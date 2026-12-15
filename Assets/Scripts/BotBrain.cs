@@ -405,7 +405,8 @@ public partial class BotBrain : MonoBehaviour
             {
                 Vector3 origin = player.transform.position + Vector3.up * player.bodyBottom;
                 if (BotNavigation.Snap(origin, 3f, out Vector3 floor) &&
-                    BotNavigation.ClearFromSnapped(floor, floor + moveDirection.normalized * 10f))
+                    BotNavigation.ClearFromSnapped(floor, floor + moveDirection.normalized * 10f) &&
+                    BotNavigation.ClearBodyTravel(origin, origin + moveDirection.normalized * 10f))
                     data.Buttons.Set(InputButton.AirDash, true);
             }
             return;
@@ -778,8 +779,10 @@ public partial class BotBrain : MonoBehaviour
 
         // At the end of a path that couldn't get all the way: whoever it was heading for can't be
         // reached from here, so it goes elsewhere for a while instead of waiting against the wall
-        if (hasGoal && pathIncomplete && AtPathEnd(feet))
+        if (hasGoal && pathIncomplete && (cornerCount == 0 || AtPathEnd(feet)))
         {
+            // A fixed objective otherwise wins ChooseGoal again before the bot can escape.
+            if (TryRecoveryRoute(now, feet)) return FollowPath(feet);
             wanderUntil = now + Random.Range(4f, 7f);
             lastSeenAt = -100f;
             hasGoal = false;
@@ -805,9 +808,10 @@ public partial class BotBrain : MonoBehaviour
         if (BotNavigation.FindPath(feet, to, path, out bool complete))
         {
             cornerCount = BotNavigation.ReadCorners(path, ref corners);
-            pathIncomplete = !complete;
+            pathIncomplete = !complete || cornerCount == 0 ||
+                Mathf.Abs(corners[cornerCount - 1].y - to.y) > 1.6f;
         }
-        else if (CanWalkStraight(feet, to))
+        else if (!BotNavigation.Ready)
         {
             corners[0] = to;
             cornerCount = 1;
@@ -827,8 +831,11 @@ public partial class BotBrain : MonoBehaviour
     {
         if (cornerCount == 0) return Vector3.zero;
         while (cornerIndex < cornerCount - 1 &&
-               (FlatDistance(feet, corners[cornerIndex]) < CornerReach ||
-                CanWalkStraight(feet, corners[cornerIndex + 1])))
+               ((FlatDistance(feet, corners[cornerIndex]) < CornerReach &&
+                 Mathf.Abs(feet.y - corners[cornerIndex].y) < 1f) ||
+                (Mathf.Abs(feet.y - corners[cornerIndex + 1].y) < 1f &&
+                 CanWalkStraight(feet, corners[cornerIndex + 1]) &&
+                 BotNavigation.ClearBodyTravel(feet, corners[cornerIndex + 1]))))
         {
             cornerIndex++;
         }
@@ -842,6 +849,7 @@ public partial class BotBrain : MonoBehaviour
     private bool AtPathEnd(Vector3 feet)
     {
         return cornerCount > 0 && cornerIndex >= cornerCount - 1 &&
+               Mathf.Abs(feet.y - corners[cornerCount - 1].y) < 1f &&
                FlatDistance(feet, corners[cornerCount - 1]) < 1f;
     }
 
@@ -910,7 +918,7 @@ public partial class BotBrain : MonoBehaviour
 
     private bool ReachedGoal(Vector3 feet)
     {
-        return FlatDistance(feet, goal) < 1.5f;
+        return Mathf.Abs(feet.y - goal.y) < 1.6f && FlatDistance(feet, goal) < 1.5f;
     }
 
     // Barely moved in the last second while trying to: jump, and on the second time pick a new goal
@@ -934,16 +942,25 @@ public partial class BotBrain : MonoBehaviour
             stuckCount = 0;
             hasGoal = false;
             lastSeenAt = -100f;
-            if (BotNavigation.RandomPoint(position, 12f, out Vector3 away))
-            {
-                goal = away;
-                hasGoal = true;
-                nextRepathAt = now + 3f;
-                wanderUntil = now + 3f;
-                PlanPath(position + Vector3.up * player.bodyBottom, goal);
-                pathForCombat = false;
-            }
+            TryRecoveryRoute(now, position + Vector3.up * player.bodyBottom);
         }
+    }
+
+    private bool TryRecoveryRoute(float now, Vector3 feet)
+    {
+        if (!BotNavigation.Ready) return false;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (!BotNavigation.RandomPoint(feet, 12f, out Vector3 away) || FlatDistance(feet, away) < 2f) continue;
+            PlanPath(feet, away);
+            if (pathIncomplete) continue;
+            goal = away;
+            hasGoal = true;
+            pathForCombat = false;
+            nextRepathAt = wanderUntil = now + 2f;
+            return true;
+        }
+        return false;
     }
 
     private static float FlatDistance(Vector3 a, Vector3 b)

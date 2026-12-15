@@ -291,6 +291,7 @@ public partial class Player
             }
             manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
+            manager.NoteSpawnDeath(transform.position);
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
         }
 

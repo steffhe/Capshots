@@ -318,6 +318,19 @@ public static class BotNavigation
         return !NavMesh.Raycast(start, to, out NavMeshHit _, filter);
     }
 
+    // The mesh preserves narrow doorways. Only shortcut a path when a standing body
+    // can sweep the segment too. Leave the bottom step clear for shallow stairs.
+    internal static bool ClearBodyTravel(Vector3 feet, Vector3 target)
+    {
+        Vector3 delta = target - feet;
+        float distance = delta.magnitude;
+        if (distance < .01f) return true;
+        const float radius = .49f;
+        return !Physics.CapsuleCast(feet + Vector3.up * (AgentClimb + radius),
+            feet + Vector3.up * (AgentHeight - radius), radius, delta / distance, distance,
+            Player.WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
     // A random walkable point, for a bot with nothing better to do
     public static bool RandomPoint(Vector3 near, float radius, out Vector3 point)
     {
