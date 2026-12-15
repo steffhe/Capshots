@@ -94,30 +94,35 @@ public class ReplayCodecTests
         Assert.AreEqual(true, Call(longClip, "AddExtra", 8, extraHistory, Pose(2, 3), 1000, 700, false, Vector3.up, false, true));
         Assert.AreEqual(3, Call(longClip, "ExtraGunForm", 0));
 
-        int collected = Constant("PickupCollected"), stationary = Constant("PickupStationary");
+        int collected = Constant("PickupCollected"), stationary = Constant("PickupStationary"), aerial = Constant("PickupAerial");
         int stillPresent = Constant("PickupStillPresent");
         Set(longClip, "Pickups", new Vector3[] {
-            Vector3.one, Vector3.zero, new Vector3(12, 7, 1), new Vector3(100, 300, collected), new Vector3(15, 7, -1),
+            Vector3.one, Vector3.zero, new Vector3(12, 7, 1), new Vector3(100, 300, collected | aerial), new Vector3(15, 7, -1),
             Vector3.right, Vector3.right, new Vector3(-100, -1, 1), new Vector3(200, stillPresent, stationary), new Vector3(-1, -1, -1),
             Vector3.forward, Vector3.zero, new Vector3(13, 8, 1), new Vector3(10, 200, collected), new Vector3(15, 8, -1)
         });
-        int grenadeFx = Constant("FxGrenade"), blastFx = Constant("FxBlast"), baseFx = Constant("FxHeistBase");
+        int grenadeFx = Constant("FxGrenade"), blastFx = Constant("FxBlast"), baseFx = Constant("FxHeistBase"), dashFx = Constant("FxDash");
         Set(longClip, "Effects", new Vector3[] {
             new Vector3(grenadeFx, 120, 7), Vector3.one, new Vector3(1, 1, 0),
             new Vector3(baseFx, 200, 0), Vector3.zero, Vector3.one,
             new Vector3(grenadeFx, 236, 7), Vector3.right, new Vector3(2, 1, 0),
+            new Vector3(dashFx, 300, 7), Vector3.up, new Vector3(3, 0, -4),
             new Vector3(blastFx, 320, 7), Vector3.forward, new Vector3(2, 0, 0)
         });
         object shortClip = Call(longClip, "Shortened");
         var fxData = Field<Vector3[]>(shortClip, "Effects");
-        Assert.AreEqual(9, fxData.Length);
+        Assert.AreEqual(12, fxData.Length);
         Assert.AreEqual(new Vector3(baseFx, -40, 0), fxData[0]);
         Assert.AreEqual(new Vector3(grenadeFx, -4, 7), fxData[3]);
-        Assert.AreEqual(new Vector3(blastFx, 80, 7), fxData[6]);
+        // A recorded air dash keeps its rebased tick and direction for the replayed jet burst
+        Assert.AreEqual(new Vector3(dashFx, 60, 7), fxData[6]);
+        Assert.AreEqual(new Vector3(3, 0, -4), fxData[8]);
+        Assert.AreEqual(new Vector3(blastFx, 80, 7), fxData[9]);
         Assert.AreEqual(true, Static("ValidFxData", fxData, false));
         var pickupData = Field<Vector3[]>(shortClip, "Pickups");
         Assert.AreEqual(10, pickupData.Length);
-        Assert.AreEqual(new Vector3(-140, 60, collected), pickupData[3]);
+        // The host's air-catch classification survives trimming
+        Assert.AreEqual(new Vector3(-140, 60, collected | aerial), pickupData[3]);
         Assert.AreEqual(new Vector3(-40, stillPresent, stationary), pickupData[8]);
         Assert.AreEqual(true, Static("ValidPickupData", pickupData, false));
         Assert.IsFalse(Field<bool>(shortClip, "Extended"));

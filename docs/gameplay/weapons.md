@@ -36,7 +36,7 @@ Sniper field of view is a local setting from 20° (default) to 32°. Larger valu
 
 ## PvP balance telemetry
 
-The host aggregates trigger pulls, damaging trigger pulls, effective health damage, kills and mean damaging-contact distance by form, separately for human and bot shooters. Warmup, friendly fire, protected hits, range drills and Outbreak are excluded from damage statistics. Completed matches log a report and desktop builds append it to `weapon-balance.txt` under `Application.persistentDataPath`. No player identifiers or external upload. Host migration starts a new telemetry segment; incomplete matches are not guaranteed to be saved. Accuracy is per trigger pull, not per pellet.
+The host aggregates trigger pulls, damaging trigger pulls, effective health damage, kills and mean damaging-contact distance by form, separately for human and bot shooters. Warmup, friendly fire, protected hits, range drills and Outbreak are excluded from damage statistics. Completed matches log a report and desktop builds append it to `weapon-balance.txt` under `Application.persistentDataPath`. No player identifiers or external upload. Host migration starts a new telemetry segment; incomplete matches are not guaranteed to be saved. Accuracy is per trigger pull, not per pellet. Each report ends with human and bot summaries (damage, kills, damage per combat second, clean wins and losses) and each form's share of equipped time on that map and mode.
 
 Read each row as an aggregate across living players in that group. Empty samples show n/a.
 
