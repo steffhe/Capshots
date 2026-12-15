@@ -121,8 +121,10 @@ def stairs(material, x0, x1, z0, z1, top, going, base=0.0):
 
 
 def machine(x0, x1, z0, z1, height):
-    """Lunar station equipment (a regolith processor or coolant stack): full cover, with a dark
-    band and a lamp strip standing a few centimetres proud of its body"""
+    """Lunar station equipment (a regolith processor or coolant stack): full cover, too tall to jump
+    onto from the floor (a jump tops out under 3 m), with a dark band and a lamp strip standing a
+    few centimetres proud of its body. Next to a lane wall use LANE_WALL, so it can't be a step up
+    onto the wall."""
     box("machine", x0, x1, 0, height, z0, z1)
     box("trim", x0 - 0.03, x1 + 0.03, height - 0.45, height - 0.3, z0 - 0.03, z1 + 0.03, collider=False)
     box("trim", x0 - 0.03, x1 + 0.03, 0, 0.18, z0 - 0.03, z1 + 0.03, collider=False)
@@ -174,7 +176,7 @@ def layout():
     box("centre", -6, -5.6, TOWER, TOWER + PARAPET, -3, 0)
     # Side steps from the middle lane's west edge up onto the tower: a third way up for each
     # team, reached from the lane gaps without crossing the tunnel mouth
-    stairs("centre", -13, -6, -5.6, -3, TOWER, "+x")
+    stairs("centre", -12, -6, -5.6, -3, TOWER, "+x")
     glow_strip("glow_white", -6, 6, 2.3, -6.05, -6)
     glow_strip("glow_white", -6, 6, 2.3, -1.5, -1.45)
     # Low walls beside the tower, to cover the run between the tunnel and the lane gaps
@@ -207,15 +209,15 @@ def layout():
     # --- Lunar machinery: tall equipment breaking the straight sight lines down both side lanes,
     # along the lane walls and the outer walls, staggered so each lane keeps 2 m or more past it.
     # Kept 0.4 m off the lane walls (their service panels) and clear of the gaps and the aprons.
-    machine(-17.6, -14.9, -24.5, -22, 3.0)    # west lane, by the lane wall's south end: shields the side spawns
-    machine(-20.6, -16.6, -4, -1, 2.6)        # west lane, mid-lane by the wall
-    machine(-40, -37.4, -8, -5, 3.2)          # west lane, against the outer wall
-    machine(14.9, 17.4, -14.5, -12, 2.6)      # east lane, by the lane wall south of the gap
-    machine(37.4, 40, -20, -17, 3.2)          # east lane, against the outer wall
-    machine(-31.5, -27.5, -28, -25.5, 2.8)    # west lane, its centre line off the south apron
-    machine(27.5, 31.5, -28, -25.5, 2.8)      # east lane, its centre line off the south apron
-    machine(10, 13.1, -30, -27.5, 2.6)        # the middle lane's edges, beside the base
-    machine(-13.1, -10, -30, -27.5, 2.6)
+    machine(-17.6, -14.9, -24.5, -22, LANE_WALL)  # west lane, by the lane wall's south end: shields the side spawns
+    machine(-20.6, -16.6, -4, -1, LANE_WALL)      # west lane, mid-lane by the wall
+    machine(-40, -37.4, -8, -5, 3.2)              # west lane, against the outer wall
+    machine(14.9, 17.4, -14.5, -12, LANE_WALL)    # east lane, by the lane wall south of the gap
+    machine(37.4, 40, -20, -17, 3.2)              # east lane, against the outer wall
+    machine(-31.5, -27.5, -28, -25.5, 3.2)        # west lane, its centre line off the south apron
+    machine(27.5, 31.5, -28, -25.5, 3.2)          # east lane, its centre line off the south apron
+    machine(10.4, 13, -30.5, -28, 3.2)            # the middle lane's edges, beside the base
+    machine(-13, -10.4, -30.5, -28, 3.2)
 
     # --- Spawn points for the south team: across the back of the map and up on the deck. Turned
     # round, the north team's. (In free-for-all every point is open to everyone.)

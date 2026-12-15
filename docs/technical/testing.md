@@ -24,7 +24,7 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 
 ## Other checks
 
-- Map generators validate their output: `python3 Tools/OfficeMap/generate.py --preview`, `python3 Tools/PrototypeMap/generate.py --preview` (fail on blocked/off-floor spawns).
+- Map generators validate their output: `python3 Tools/OfficeMap/generate.py --preview`, `python3 Tools/PrototypeMap/generate.py --preview` (fail on blocked/off-floor spawns and spawns within 6 m of an objective).
 - Test Site 07: **Capshots → Test Site 07 → Validate** (reach, sightlines, routes).
 
 ## What needs manual play-testing

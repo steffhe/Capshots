@@ -19,7 +19,7 @@ It stands as a station on the Moon: the sky, lighting and lunar surface round it
 | Tower | x -6..6, z -6..6 | A slab 3.4 m up with parapets, steps up from the south and the north and from the middle lane's west (south half) and east (north half) edges, and a tunnel straight through underneath from west to east |
 | Middle lane | x -14..14 | Crates, a low wall and a block each side of the tower, a low wall in front of each base |
 | Side lanes | x 14..40 and -40..-14 | At one end of each lane a perch 2.5 m up looking up the lane (the west lane's at the south end, the east lane's at the north), at the other a crate cluster and a wall breaking the long sight line; low walls near the middle |
-| Machinery | Side lanes and beside the bases | Tall lunar equipment (slate panels, dark bands, a lamp strip), staggered along the lane walls, the outer walls and the lane centres so no straight line runs the length of a lane (the longest at eye height is about 60 m, from 79 m), and flanking the base fronts to shield the side spawns' way out |
+| Machinery | Side lanes and beside the bases | Lunar equipment 3.2 m tall (lane-wall height next to the lane walls, so nothing steps onto them) (slate panels, dark bands, a lamp strip), staggered along the lane walls, the outer walls and the lane centres so no straight line runs the length of a lane (the longest at eye height measured about 60 m, from 79 m, with a straight-line check outside the generator; not playtested), and flanking the base fronts to shield the side spawns' way out |
 
 The south half is laid out, then placed again turned 180 degrees about the middle for the north
 half, so both teams get the same cover at the same distances. Red is the south team's side,
