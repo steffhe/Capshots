@@ -182,7 +182,7 @@ HALL_FURNITURE = [
     # Felt screens and storage: cover that breaks the long sight lines down the south corridor
     ("screen", (232, 986, 234, 1012), {}),
     ("screen", (592, 990, 594, 1012), {}),
-    ("lockers", (520, 1002, 545, 1012), {}),
+    ("lockers", (468, 1002, 493, 1012), {}),
     ("screen", (793, 998, 795, 1012), {}),
 ]
 

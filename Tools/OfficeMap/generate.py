@@ -1523,10 +1523,9 @@ def ray_blocked(p, q, solid):
 
 
 def check():
-    """Spawn points must stand on the floor in open space and keep 6 m from the objectives
-(problems: the run fails). Rooms nobody
-    can walk into are listed as notes (it walks the floor on a 25 cm grid with the player's size and
-    step height)."""
+    """Spawn points must stand on the floor in open space and keep 6 m from the objectives, and
+    every objective must be walkable (problems: the run fails). Rooms nobody can walk into are
+    listed as notes (it walks the floor on a 25 cm grid with the player's size and step height)."""
     problems = []
     for x, y, z, _, team in spawns:
         px, py = x / S + CX, -z / S + CY
@@ -1583,9 +1582,13 @@ def clean_pass():
     for g in shapes:
         if g.ref is None or g.removed:
             continue
-        flags = boxes[g.ref][7]
+        # resolve() edits g.flags (a kept duplicate takes over its twin's collider)
+        flags = g.flags.replace("-", "")
+        if g.collider:
+            flags = flags.replace("n", "")
         if not g.drawn and g.mat == "-" and boxes[g.ref][0] != "-":
-            flags = "o"  # kept as an invisible collider
+            flags = flags.replace("n", "") + "o"  # kept as an invisible collider
+        flags = flags or "-"
         # As written (centre and size to 3 decimals), so the next pass sees what the game will
         c = [float(fmt((g.lo[k] + g.hi[k]) / 2)) for k in range(3)]
         e = [float(fmt(g.hi[k] - g.lo[k])) / 2 for k in range(3)]
