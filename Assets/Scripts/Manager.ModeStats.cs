@@ -211,7 +211,7 @@ public partial class Manager
         if (actor != LocalActor) return;
         Summary.assists++;
         Profile.stats.assists++;
-        AwardXp(AssistXp, "ELIMINATION ASSIST");
+        FeedbackUI.Assist("ELIMINATION ASSIST", AwardXp(AssistXp, "ELIMINATION ASSIST", showAwardPopup: false));
     }
 
     // Host only: capture steps each player has spent on a point, towards their next whole second

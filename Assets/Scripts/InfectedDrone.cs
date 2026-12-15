@@ -1778,7 +1778,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         bool finale = QuestBoss && capshot;
         dead.Launch(Vector3.zero, direction, offset, finale ? 9f : 4f, capshot, accent,
             snatched ? DeadPlayer.NoHat : Hats.Cap, unchecked((int)Object.Id.Raw * 397 ^ Runner.Tick.Raw));
-        if (!capshot) KillSpark.Spawn(transform.position + Vector3.up, direction, accent);
+        if (!capshot) KillSpark.SpawnDestruction(transform.position + Vector3.up, direction, accent);
         // A Splitter tears apart into its smaller infected
         if (Elite == EliteAffix.Splitter)
         {

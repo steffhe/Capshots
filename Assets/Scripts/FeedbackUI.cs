@@ -140,7 +140,9 @@ public class FeedbackUI : MonoBehaviour
     private RectTransform killFeed;
 
     private AudioSource audioSource;
-    private AudioClip catchClip, denyClip, streakClip;
+    private AudioClip assistClip, doubleClip, tripleClip, chainClip, pendingAward;
+    private bool pendingAssist;
+    private AudioClip capClip, catchClip, denyClip, streakClip;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
     // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
@@ -263,6 +265,9 @@ public class FeedbackUI : MonoBehaviour
         eliminatedText = CardText("Victims", eliminatedCard, 26, UITheme.HudText, 30f, 32f, true);
         UITheme.SetFont(eliminatedText, UITheme.FontRole.Display);
         eliminatedXpText = CardText("XP", eliminatedCard, 18, UITheme.HudAccent, 62f, 22f, true);
+        eliminatedText.resizeTextForBestFit = true;
+        eliminatedText.resizeTextMinSize = 15;
+        eliminatedText.resizeTextMaxSize = 26;
         eliminatedCard.gameObject.SetActive(false);
 
         // Objective feedback under the elimination card: "CAP COLLECTED", "+1", "TEAM SCORE"
@@ -332,13 +337,21 @@ public class FeedbackUI : MonoBehaviour
 
         // Each note starts at its own zero crossing. Keep repeated hits short and
         // reserve the upper octave for a confirmed Capshot.
-        hitClip = MakeClip("Hit", .065f, t => Chime(t, 0f, 1840f, 58f) * .72f + Chime(t, 0f, 440f, 88f) * .35f);
+        hitClip = MakeClip("Hit", .08f, t => Chime(t, 0f, 1840f, 65f) * .58f +
+            Chime(t, 0f, 330f, 46f) * .37f + Chime(t, .008f, 660f, 80f) * .18f);
         headshotClip = MakeClip("Headshot", .18f, t =>
             Chime(t, 0f, 1479.98f, 40f) * .65f + Chime(t, .035f, 2217.46f, 27f) * .48f);
         killClip = MakeClip("Kill", .35f, t => Resolve(t));
         capshotKillClip = MakeClip("Capshot Kill", .6f, t => Resolve(t) +
             Chime(t, .12f, 1760f, 7f) * .36f + Chime(t, .13f, 3520f, 12f) * .09f);
+        // Short harmonies leave the initial confirmation audible even on simultaneous kills.
+        assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 660f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
+        doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1108.73f));
+        tripleClip = MakeClip("Triple Kill", .32f, t => ChainChord(t, 1318.51f));
+        chainClip = MakeClip("Multi Kill", .32f, t => ChainChord(t, 1760f));
         pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 660f, 20f) * .55f + Chime(t, .06f, 990f, 22f) * .39f);
+        capClip = MakeClip("Cap Collected", .26f, t => Chime(t, 0f, 880f, 22f) * .5f +
+            Chime(t, .055f, 1320f, 18f) * .38f + Chime(t, .09f, 1760f, 19f) * .2f);
         catchClip = MakeClip("Air Catch", .31f, t => Chime(t, 0f, 660f, 20f) * .5f +
             Chime(t, .045f, 990f, 19f) * .4f + Chime(t, .09f, 1320f, 14f) * .36f);
         denyClip = MakeClip("Cap Deny", .24f, t => Chime(t, 0f, 660f, 24f) * .48f + Chime(t, .05f, 440f, 17f) * .55f);
@@ -523,6 +536,10 @@ public class FeedbackUI : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (pendingAward != null) Play(pendingAward, .115f);
+        else if (pendingAssist && !pendingHit && !pendingShield) Play(assistClip, .105f);
+        pendingAward = null;
+        pendingAssist = false;
         if (!pendingHit && !pendingShield) return;
 
         // One marker and one sound for everything confirmed this frame, the strongest winning
@@ -573,7 +590,7 @@ public class FeedbackUI : MonoBehaviour
         FeedbackUI ui = Instance;
         // A snatched cap gets the Capshot treatment (stamp, gold, sound) under its own title
         capshot |= snatch;
-        if (HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
+        if (!ui.pendingKill && HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
         if (capshot ? HudFeedback.CapshotNamed(victimName, xp, snatch) : HudFeedback.JoinCapshot(victimName, xp))
         {
             ui.HideEliminated();
@@ -583,23 +600,55 @@ public class FeedbackUI : MonoBehaviour
 
         string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, EliminatedNameLength));
         string coloured = capshot ? $"<color={CapshotColor}>{name}</color>" : name;
-        bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold && ui.eliminatedCount < 3;
-        ui.eliminatedNames = stacking ? ui.eliminatedNames + $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured : coloured;
+        bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold;
+        if (!stacking) ui.eliminatedNames = coloured;
+        else if (ui.eliminatedCount < 3)
+            ui.eliminatedNames += $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured;
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
         ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
         ui.eliminatedHeading.text = ui.eliminatedCount == 1 ? "ELIMINATED" : $"ELIMINATED  ×{ui.eliminatedCount}";
-        ui.eliminatedText.text = ui.eliminatedNames;
+        ui.eliminatedText.text = ui.eliminatedNames + (ui.eliminatedCount > 3 ? $"  +{ui.eliminatedCount - 3}" : "");
         ui.eliminatedXpText.text = ui.eliminatedXp > 0 ? $"+{ui.eliminatedXp} XP" : "";
         Color accent = ui.eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;
         ui.eliminatedAccent.color = accent;
         ui.eliminatedXpText.color = accent;
-        float width = Mathf.Max(240f, ui.eliminatedText.preferredWidth + 56f);
+        ui.eliminatedHeading.color = ui.eliminatedCount > 1 ? accent : UITheme.HudMuted;
+        float width = Mathf.Clamp(ui.eliminatedText.preferredWidth + 56f, 240f, 600f);
         ui.eliminatedCard.sizeDelta = new Vector2(width, ui.eliminatedXp > 0 ? 92f : 70f);
         ui.eliminatedTime = 0f;
         ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
         if (!stacking) ui.eliminatedGroup.alpha = 0f;
         ui.eliminatedCard.gameObject.SetActive(true);
+    }
+
+    // The stamp can open from either the confirmation or the feed. Transfer the card only once.
+    internal static void TakeEliminations(out string names, out int count, out int xp)
+    {
+        names = "";
+        count = xp = 0;
+        FeedbackUI ui = Instance;
+        if (ui == null || ui.eliminatedTime < 0f || ui.eliminatedTime >= EliminatedHold) return;
+        names = ui.eliminatedNames;
+        count = ui.eliminatedCount;
+        xp = ui.eliminatedXp;
+        ui.HideEliminated();
+    }
+
+    internal static void Assist(string label, int xp)
+    {
+        if (Instance == null || Instance.combatSuppressed) return;
+        string reward = xp > 0 ? $"  +{xp} XP" : "";
+        AddKillFeedNote($"<color={UITheme.Hex(UITheme.HudAccent)}>{label}</color>{reward}");
+        Instance.pendingAssist = true;
+    }
+
+    internal static void KillCallout(string title, string detail, int multi)
+    {
+        if (Instance == null || Instance.combatSuppressed) return;
+        Callout(title, detail, Mathf.Max(1, multi), sound: false);
+        Instance.pendingAward = multi >= 4 ? Instance.chainClip : multi == 3 ? Instance.tripleClip :
+            multi == 2 ? Instance.doubleClip : Instance.calloutClip;
     }
 
     private void HideEliminated()
@@ -648,6 +697,7 @@ public class FeedbackUI : MonoBehaviour
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = ui.StartCoroutine(ui.ShowCallout());
+        ui.pendingAward = null;
         if (sound) ui.Play(ui.calloutClip, 0.121f);
     }
 
@@ -731,6 +781,8 @@ public class FeedbackUI : MonoBehaviour
         while (ui.feedRows.Count > 0) ui.ReleaseFeedRow(ui.feedRows[ui.feedRows.Count - 1]);
         ui.pendingHit = ui.pendingHead = ui.pendingKill = ui.pendingCapshotKill = ui.pendingShield = false;
         ui.pendingStrength = 0f;
+        ui.pendingSnatch = ui.pendingAssist = false;
+        ui.pendingAward = null;
         ui.flashAlpha = 0f;
         ui.lowHealthAmount = ui.lowHealthShown = 0f;
         ui.lowHealthFrame = -1;
@@ -775,7 +827,7 @@ public class FeedbackUI : MonoBehaviour
     {
         FeedbackUI ui = Instance;
         if (ui == null || ui.combatSuppressed) return;
-        ui.Play(denied ? ui.denyClip : aerial ? ui.catchClip : run >= 2 ? ui.streakClip : ui.pickupClip, .154f);
+        ui.Play(denied ? ui.denyClip : aerial ? ui.catchClip : run >= 2 ? ui.streakClip : ui.capClip, .154f);
     }
 
     // Local player picked up ammo
@@ -1408,7 +1460,7 @@ public class FeedbackUI : MonoBehaviour
     private IEnumerator ShowCallout()
     {
         const float pop = 0.14f, hold = 1.3f, fade = 0.25f;
-        bool motion = HudFeedback.DecorativeMotion;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         for (float t = 0f; t < pop + hold + fade; t += Time.deltaTime)
         {
             float scale = t < pop && motion ? Mathf.Lerp(1.12f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
@@ -1695,7 +1747,10 @@ public class FeedbackUI : MonoBehaviour
         });
     }
 
-    private static float Resolve(float t) => Chime(t, 0f, 440f, 24f) * .26f +
+    private static float ChainChord(float t, float peak) =>
+        Chime(t, .045f, 880f, 21f) * .46f + Chime(t, .105f, peak, 16f) * .52f;
+
+    private static float Resolve(float t) => Chime(t, 0f, 220f, 30f) * .22f + Chime(t, 0f, 440f, 24f) * .26f +
         Chime(t, 0f, 880f, 12f) * .46f + Chime(t, .06f, 1320f, 11f) * .32f;
 
     private static float Chime(float t, float delay, float hz, float decay)

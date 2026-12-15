@@ -665,7 +665,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
             push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
         extra.Ragdoll.ShowInReplay();
-        if (!headshot) KillSpark.Spawn(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
+        if (!headshot) KillSpark.SpawnDestruction(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
     }
 
     private void StepExtraDeath(ExtraDrone extra, float age)
@@ -1882,7 +1882,7 @@ internal sealed class KillReplayView : MonoBehaviour
             replayCap.ReplayFlight(0f);
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) KillSpark.Spawn(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
+        if (!clip.Headshot) KillSpark.SpawnDestruction(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
         victim.gameObject.SetActive(false);
         nextAudioScan = 0f;
     }

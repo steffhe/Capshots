@@ -205,6 +205,6 @@ public partial class Manager
         }
 
         // An ordinary kill shorts the drone out where the bullet hit; a cap shot has its own, bigger burst
-        if (!headshot) KillSpark.Spawn(position + hitOffset, hitDirection, PlayerCap.ColorFor(actor));
+        if (!headshot) KillSpark.SpawnDestruction(position + hitOffset, hitDirection, PlayerCap.ColorFor(actor));
     }
 }
