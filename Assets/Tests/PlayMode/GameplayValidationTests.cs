@@ -142,6 +142,22 @@ public partial class NetworkSmokeTests
         Transform[] spawns = (Transform[])Field(Manager, "spawnPoints");
         Assert.IsNotNull(spawns, map);
         Assert.GreaterOrEqual(spawns.Length, 2, map);
+        if (map == "Map 2")
+        {
+            // Manager.Orbit.cs adds team-side points to the scene's seven
+            Assert.GreaterOrEqual(spawns.Length, 16, "Orbit placed too few extra spawn points");
+            Type sideType = Type.GetType("SpawnSide, Assembly-CSharp", true);
+            for (int team = 0; team < 2; team++)
+            {
+                int count = 0;
+                foreach (Transform spawn in spawns)
+                {
+                    Component side = spawn.GetComponent(sideType);
+                    if (side != null && (int)Field(side, "team") == team) count++;
+                }
+                Assert.GreaterOrEqual(count, 6, "Orbit team " + team + " spawns");
+            }
+        }
         return spawns;
     }
 
