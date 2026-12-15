@@ -270,6 +270,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (mapCamera == null) mapCamera = mapcam.GetComponentInChildren<Camera>(true);
         bool covered = replayView != null || activeAwardsStage != null;
         if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
+        // The final replays play while the local drone is still alive: its own camera (and the gun
+        // overlay stacked on it) would otherwise draw the world again underneath the replay
+        Camera localCamera = alive ? Player.Local.normalCam : null;
+        if (localCamera != null && localCamera.enabled == (replayView != null)) localCamera.enabled = replayView == null;
         // The HUD goes away for the end of match banner and results
         bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);

@@ -12,7 +12,7 @@ Targets that shape the code: a 40 Hz network tick with client resimulation, up t
 - **Runtime NavMesh** is built in the background over several frames (`BotNavigation`), host only.
 - **Browser:** `BrowserGraphics` adaptive world render scale (down to 0.6), bounded hard shadows (20/30/40 m and 512/1024/2048 shadow maps by preset), FXAA. `FpsCounter` shows frame time and world resolution when enabled.
 - **Office map:** optional baked floor (**Capshots → Bake Office Map**) enables baked lighting and occlusion culling.
-- **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera and the death camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
+- **One scene camera at a time:** while a kill replay or the awards stage covers the screen, the map camera, the death camera and (during the end-of-match replays) the living local player's camera are disabled (camera only; the audio listener keeps running) so the world isn't rendered twice.
 - **Invisible overlays aren't drawn:** the full-screen damage flash and low-health edge cull themselves at alpha 0 (`cullTransparentMesh`).
 - **Sparks without physics:** hit, kill and neck sparks (`KillSpark.NewSparkCube`) are plain mesh objects sharing one cube mesh and material, never primitives with a collider; silent hit sparks get no `AudioSource` and are pooled (`KillSpark.SpawnSmall`): a finished one turns its light off, hides its cubes and is reused by the next hit.
 - **Static batching on WebGL** (Player Settings, build time): scenery marked Batching Static is combined per scene, so Test Site 07's ~1,000 renderers (2,300 material slots) no longer draw one by one. Makes the build somewhat larger (unmeasured).
