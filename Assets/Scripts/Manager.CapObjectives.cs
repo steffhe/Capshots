@@ -190,7 +190,8 @@ public partial class Manager
                 // Tools/OfficeMap/layout.py CAP_BASES and GOLDEN_CAP, kept off the spawn points
                 rawA = new Vector3(-15.72f, .2f, -31f); rawB = new Vector3(37.32f, .2f, 34.6f); rawMiddle = new Vector3(21f, .2f, -12.6f); break;
             case "Downtown":
-                rawA = new Vector3(-1f, .1f, -12f); rawB = new Vector3(-1f, .1f, 62f); rawMiddle = new Vector3(-1f, .1f, 30f); break;
+                // B sits west of the north street so it keeps 10 m from the spawn at (-1, 67)
+                rawA = new Vector3(-1f, .1f, -12f); rawB = new Vector3(-6f, .1f, 58f); rawMiddle = new Vector3(-1f, .1f, 30f); break;
             case "Prototype":
                 // Tools/PrototypeMap CAP_BASES: team 0 (blue) holds the north end, team 1 (red) the south
                 rawA = new Vector3(0f, .2f, 22.5f); rawB = new Vector3(0f, .2f, -22.5f); rawMiddle = new Vector3(0f, .2f, 0f); break;
