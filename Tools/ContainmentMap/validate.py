@@ -406,14 +406,16 @@ def _fly(idx, x, feet, z, vx, vy, vz, drag_above=None):
 
 def _pad_flight(speed, up, drop, cap):
     """MovementRules.PadFlight: how far a launch goes before it comes back down to drop"""
-    vertical = height = distance = 0.0
-    vertical = up
+    vertical, height, distance, peak = up, 0.0, 0.0, 0.0
     for _ in range(2000):
         if speed > cap:
             speed = max(cap, speed - AIR_DRAG * TICK)
         vertical += GRAVITY * TICK
         height += vertical * TICK
         distance += speed * TICK
+        peak = max(peak, height)
+        if vertical < 0 and peak < drop:
+            return -1.0
         if vertical < 0 and height <= drop:
             return distance - speed * (height - drop) / vertical
     return -1.0

@@ -206,13 +206,15 @@ public static class MovementRules
     // can't add or drop a whole tick of travel.
     private static float PadFlight(float speed, float up, float drop, float gravity, float airDrag, float airSoftCap, float dt)
     {
-        float vertical = up, height = 0f, distance = 0f;
+        float vertical = up, height = 0f, distance = 0f, peak = 0f;
         for (int i = 0; i < 2000; i++)
         {
             if (speed > airSoftCap) speed = Mathf.Max(airSoftCap, speed - airDrag * dt);
             vertical += gravity * dt;
             height += vertical * dt;
             distance += speed * dt;
+            peak = Mathf.Max(peak, height);
+            if (vertical < 0f && peak < drop) return -1f;
             if (vertical < 0f && height <= drop) return distance - speed * (height - drop) / vertical;
         }
         return -1f;
