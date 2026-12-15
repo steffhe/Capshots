@@ -53,6 +53,7 @@ public class PlayerSounds : MonoBehaviour
 
     private Vector3 lastPosition;
     private bool enemy, centred;
+    private bool movementAudible = true;
     private float movementGain = 1f, obstruction = 1f, nextMixCheck, quietUntil;
     private static AudioClip hardLandingClip, morphClip;
     // The fastest fall (m/s, negative) since leaving the ground: how hard the landing is
@@ -169,7 +170,7 @@ public class PlayerSounds : MonoBehaviour
         {
             lastDashTick = dash;
             int age = player.Runner.Tick.Raw - dash;
-            if (age >= 0 && age * player.Runner.DeltaTime < .3f)
+            if (movementAudible && age >= 0 && age * player.Runner.DeltaTime < .3f)
             {
                 quietUntil = Time.time + .2f;
                 dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f * movementGain);
@@ -185,7 +186,7 @@ public class PlayerSounds : MonoBehaviour
             airbornePeak = Mathf.Max(airbornePeak, position.y);
             fallSpeed = Mathf.Min(fallSpeed, verticalSpeed);
         }
-        if (grounded && !wasGrounded && airborneTime >= MinLandingAirTime &&
+        if (movementAudible && grounded && !wasGrounded && airborneTime >= MinLandingAirTime &&
             airbornePeak - position.y >= MinLandingDrop && fallSpeed < -MinLandingSpeed)
         {
             // Harder landings are louder: a hop is soft, a drop off a roof thumps
@@ -194,7 +195,7 @@ public class PlayerSounds : MonoBehaviour
             movementSource.PlayOneShot(hardness >= .45f ? hardLandingClip : landingClip,
                 landingVolume * Mathf.Lerp(.74f, 1.35f, hardness) * movementGain);
         }
-        if (!grounded && wasGrounded && verticalSpeed > MinThrustSpeed)
+        if (movementAudible && !grounded && wasGrounded && verticalSpeed > MinThrustSpeed)
         {
             // Jumping: the hover thrusters push off, heard by everyone nearby
             movementSource.PlayOneShot(thrustClip, thrustVolume * movementGain);
@@ -208,7 +209,7 @@ public class PlayerSounds : MonoBehaviour
     // Sliding (everyone); spawn protection ending and the sights going up or down (the local player)
     private void UpdateStateSounds(bool sliding)
     {
-        if (sliding && !wasSliding && !player.IsDead && !player.IsDowned)
+        if (movementAudible && sliding && !wasSliding && !player.IsDead && !player.IsDowned)
             movementSource.PlayOneShot(GameSfx.Slide, slideVolume * movementGain);
         wasSliding = sliding;
 
@@ -332,18 +333,26 @@ public class PlayerSounds : MonoBehaviour
                 manager != null && manager.Object != null && manager.Object.IsValid;
             enemy = compare && !manager.IsCoop && manager.AreEnemies(local.ActorId, player.ActorId);
             obstruction = 1f;
+            movementAudible = true;
+            bool nearby = false;
             if (compare)
             {
                 Vector3 ear = local.normalCam.transform.position;
                 Vector3 emitter = player.EyePosition;
-                if (!player.IsDead && !player.IsDowned && (emitter - ear).sqrMagnitude < FoleyMaxDistance * FoleyMaxDistance &&
+                float distanceSq = (emitter - ear).sqrMagnitude;
+                nearby = distanceSq <= 18f * 18f;
+                movementAudible = distanceSq < FoleyMaxDistance * FoleyMaxDistance;
+                if (!player.IsDead && !player.IsDowned && movementAudible &&
                     Physics.Linecast(ear, emitter, Player.WorldMask & ~(1 << Layers.Glass), QueryTriggerInteraction.Ignore))
                     obstruction = .62f;
             }
-            movementSource.priority = enemy ? 72 : centred ? 90 : 118;
-            dashSource.priority = enemy ? 48 : centred ? 58 : 92;
+            // Lower numbers win. Keep clear threats ahead of the pilot, then allies and distant cues.
+            int priority = centred ? 58 : nearby && enemy && obstruction == 1f ? 48 :
+                nearby ? (enemy ? 78 : 92) : enemy ? 110 : 132;
+            movementSource.priority = priority + 24;
+            dashSource.priority = priority;
             shotSource.priority = centred ? 66 : 96;
-            hoverSource.priority = enemy ? 142 : 175;
+            hoverSource.priority = priority + 94;
             movementSource.pitch = enemy ? 1.08f : 1f;
             dashSource.pitch = enemy ? 1.1f : 1f;
         }
@@ -434,6 +443,17 @@ public class PlayerSounds : MonoBehaviour
         morphSource = MakeSource();
         grabSource = MakeSource();
         reloadSource.spatialBlend = morphSource.spatialBlend = grabSource.spatialBlend = 0f;
+    }
+
+    internal void PlayReplayDash()
+    {
+        if (dashSource == null)
+        {
+            dashSource = MakeSource();
+            dashSource.spatialBlend = shotSource.spatialBlend;
+            dashSource.priority = dashSource.spatialBlend == 0f ? 58 : 78;
+        }
+        dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f);
     }
 
     // Called on every client for each shot this player fires

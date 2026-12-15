@@ -384,7 +384,14 @@ internal sealed class KillReplayView : MonoBehaviour
         hitSound = gameObject.AddComponent<AudioSource>();
         hitSound.playOnAwake = false;
         hitSound.spatialBlend = 0f;
-        if (clip.Shots.Length > 0)
+        bool victimDashes = false;
+        for (int i = 0; i < clip.Effects.Length; i += KillReplayClip.FxStride)
+            if ((int)clip.Effects[i].x == KillReplayClip.FxDash && (int)clip.Effects[i].z == clip.Victim)
+            {
+                victimDashes = true;
+                break;
+            }
+        if (clip.Shots.Length > 0 || victimDashes)
         {
             var emitter = new GameObject("Replay Return Fire");
             emitter.transform.SetParent(transform, false);
@@ -473,8 +480,17 @@ internal sealed class KillReplayView : MonoBehaviour
         }
     }
 
+    private readonly Dictionary<int, (float Start, Vector3 Direction)> replayDashes = new();
+
     private void DrawExtras(float tickTime, float elapsed)
     {
+        // Stage this frame's bursts before sampling bodies. DrawFx consumes the same events for audio.
+        for (int i = nextFx; i < clip.Effects.Length && clip.Effects[i].y <= elapsed * 40f; i += KillReplayClip.FxStride)
+        {
+            Vector3 header = clip.Effects[i];
+            if ((int)header.x == KillReplayClip.FxDash)
+                replayDashes[(int)header.z] = (header.y / 40f, clip.Effects[i + 2]);
+        }
         int tick = Mathf.FloorToInt(tickTime);
         float frame = tickTime / KillReplayClip.SampleTicks;
         int first = Mathf.Min(Mathf.FloorToInt(frame), clip.Samples - 2);
@@ -577,7 +593,7 @@ internal sealed class KillReplayView : MonoBehaviour
             float span = (segment + 1) * KillReplayClip.SampleTicks - start;
             valid = TryReplayMotion(clip.ExtraPosition(e, segment), clip.ExtraPosition(e, segment + 1), span, out _);
         }
-        float thrust = ReplayThrust(extra.Shell, extra.Root, valid && !aftermath ? motion : Vector3.zero,
+        float thrust = ReplayThrust(clip.ExtraActor(e), extra.Shell, extra.Root, valid && !aftermath ? motion : Vector3.zero,
             valid && !aftermath && sliding, extra.Gun, elapsed, reset: !valid);
         bool show = valid && !aftermath && !extra.PrimaryAttacker && HudFeedback.DecorativeMotion && tick > begin && thrust > .3f;
         for (int side = 0; side < extra.Trails.Length; side++)
@@ -612,7 +628,7 @@ internal sealed class KillReplayView : MonoBehaviour
         return true;
     }
 
-    private float ReplayThrust(DroneBody shell, Transform root, Vector3 motion, bool sliding, HeldGun gun, float clock,
+    private float ReplayThrust(int actor, DroneBody shell, Transform root, Vector3 motion, bool sliding, HeldGun gun, float clock,
         bool reset = false)
     {
         float scale = gun != null && gun.Form != null
@@ -622,6 +638,12 @@ internal sealed class KillReplayView : MonoBehaviour
         float lift = Mathf.InverseLerp(1.5f, 7f, motion.y);
         motion.y = 0f;
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
+        if (!reset && !sliding && motion.sqrMagnitude > 1f && replayDashes.TryGetValue(actor, out var dash))
+        {
+            float boost = HoverVisuals.DashBoost(clock - dash.Start);
+            push = Mathf.Max(push, boost);
+            motion = Vector3.Lerp(motion, dash.Direction * sprint, boost);
+        }
         Vector3 local = root.InverseTransformDirection(motion);
         return shell != null ? shell.SampleReplayThrust(lift, push,
             Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset) : push;
@@ -809,7 +831,23 @@ internal sealed class KillReplayView : MonoBehaviour
                 replayGlass.TryGetValue((int)data.x, out Renderer proxy))
                 OfficeGlass.Instance.SampleReplayPane(proxy, (int)data.y);
             if (age > .5f) continue;
-            if (kind == KillReplayClip.FxSpawn)
+            if (kind == KillReplayClip.FxDash)
+            {
+                if (age >= .18f || (initial && age > .05f)) continue;
+                if (!contextOnly && actor == clip.Killer && h.y >= clip.KillerStart) gunSounds.PlayReplayDash();
+                else if (!contextOnly && actor == clip.Victim && h.y >= clip.VictimStart) returnFire.PlayReplayDash();
+                else
+                {
+                    for (int e = 0; e < extras.Count; e++)
+                    {
+                        if (actor != clip.ExtraActor(e) || !extras[e].Root.gameObject.activeSelf) continue;
+                        extras[e].Sounds.transform.position = p;
+                        extras[e].Sounds.PlayReplayDash();
+                        break;
+                    }
+                }
+            }
+            else if (kind == KillReplayClip.FxSpawn)
             {
                 WarpFlash warp = WarpFlash.SpawnReplay(p, PlayerCap.ColorFor(actor));
                 warp.transform.SetParent(WorldRoot, true);
@@ -973,6 +1011,15 @@ internal sealed class KillReplayView : MonoBehaviour
             }
             float age = (tick - timing.x) / 40f;
             float endAge = (timing.y - timing.x) / 40f;
+            bool aerial = (flags & KillReplayClip.PickupAerial) != 0;
+            // Separation can precede the host pickup clock by a tick. Keep the flight
+            // airborne until the recorded catch, preserving the collection tail.
+            if (aerial && endAge >= CapPickup.FlightTime)
+            {
+                float corrected = CapPickup.FlightTime - 1f / 40f;
+                age = age < endAge ? age * corrected / endAge : corrected + (age - endAge);
+                endAge = corrected;
+            }
             bool atEnd = tick >= timing.y;
             bool expired = (flags & KillReplayClip.PickupExpired) != 0;
             if (atEnd && !collected)
@@ -1004,7 +1051,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 nextAudioScan = 0f;
             }
             if (atEnd)
-                view.Pickup.ReplayCollect(endAge, (flags & KillReplayClip.PickupDenied) != 0, !fresh || tick - timing.y <= 2f);
+                view.Pickup.ReplayCollect(endAge, (flags & KillReplayClip.PickupDenied) != 0, !fresh || tick - timing.y <= 2f,
+                    aerial ? true : (flags & KillReplayClip.PickupGround) != 0 ? false : (bool?)null);
             view.Pickup.ReplaySample(age, !fresh);
             if (!view.Pickup.gameObject.activeSelf) view.Finished = true;
         }
@@ -1723,7 +1771,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (!impactPlayed && victimVisible)
         {
             bool valid = TryReplayMotion(clip.Frames[offset + 1], clip.Frames[offset + 4], frameEnd - frameStart, out Vector3 motion);
-            ReplayThrust(victimShell, victim, motion, valid && sliding, defender, elapsed, reset: !valid);
+            ReplayThrust(clip.Victim, victimShell, victim, motion, valid && sliding, defender, elapsed, reset: !valid);
         }
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;

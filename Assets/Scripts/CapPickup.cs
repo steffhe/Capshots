@@ -454,12 +454,12 @@ public class CapPickup : MonoBehaviour
         }
     }
 
-    internal void ReplayCollect(float elapsed, bool denied, bool audio)
+    internal void ReplayCollect(float elapsed, bool denied, bool audio, bool? aerial = null)
     {
         if (replayCollectAge >= 0f) return;
         ReplaySample(elapsed, false);
         replayCollectAge = elapsed;
-        BeginCollection((replayStationary ? landsAt : launchedAt) + elapsed, denied, audio);
+        BeginCollection((replayStationary ? landsAt : launchedAt) + elapsed, denied, audio, aerial);
     }
 
     private void UpdateFlightRibbon(bool inFlight)
