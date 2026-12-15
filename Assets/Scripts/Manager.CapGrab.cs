@@ -202,7 +202,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_CapTaken(int id, int takerActor, int ownerActor, NetworkBool denied, NetworkBool counts, NetworkBool aerial, int assist, int run)
     {
-        if (caps.TryGetValue(id, out CapPickup cap) && cap != null) cap.Collected(denied);
+        if (caps.TryGetValue(id, out CapPickup cap) && cap != null) cap.Collected(denied, aerial);
         caps.Remove(id);
 
         int me = LocalActor;
@@ -230,21 +230,21 @@ public partial class Manager
                     p.CapAcquired(false);
         if (takerActor == me)
         {
-            FeedbackUI.CapPickupSound(denied, aerial, run);
+            // In FFA a credited assistant is another competitor. In teams this is a handoff.
+            bool steal = counts && !IsTeamMode && assist >= 0;
+            FeedbackUI.CapPickupSound(denied, aerial, run, steal);
             if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED");
             else if (denied)
             {
                 int xp = AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);
                 FeedbackUI.Objective(aerial ? "AIR DENIAL" : "CAP DENIED", $"+{xp} XP",
-                    ownerActor == me ? "YOUR CAP SAVED" : "TEAM CAP SAVED", UITheme.HudMuted);
+                    ownerActor == me ? "YOUR CAP SAVED" : "TEAM CAP SAVED", UITheme.Shield, UITheme.ShieldIcon);
             }
             else
             {
                 int xp = xpPerCap + (aerial ? AirCatchXp : 0);
                 xp = AwardXp(xp, "CAP GRABBED", showAwardPopup: false);
-                string title = aerial ? "AIR CATCH" : "CAP COLLECTED";
-                string chain = run >= 2 ? $"  ·  {run} CAP STREAK" : "";
-                FeedbackUI.Objective(title, "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP{chain}", UITheme.HudAccent);
+                FeedbackUI.CapScore(IsTeamMode, aerial, steal, run, xp);
                 TrackChallenge(ChallengeStat.CapsGrabbed);
             }
         }
@@ -277,10 +277,10 @@ public partial class Manager
         bool scores = counts && IsCapGrab;
         if (killer == me)
         {
-            FeedbackUI.Pickup();
-            if (!scores) return;
+            if (!scores) { FeedbackUI.Pickup(); return; }
+            FeedbackUI.CapPickupSound(false, false, 0, steal: true);
             int xp = AwardXp(xpPerCap, "CAP SNATCHED", showAwardPopup: false);
-            FeedbackUI.Objective("CAP SNATCHED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP", UITheme.HudAccent);
+            FeedbackUI.Objective("CAP SNATCHED", "+1", $"{(IsTeamMode ? "TEAM SCORE" : "SCORE")}  ·  +{xp} XP", UITheme.HudAccent, UITheme.ObjectiveCapIcon);
             TrackChallenge(ChallengeStat.CapsGrabbed);
         }
         else if (victim == me && scores)
