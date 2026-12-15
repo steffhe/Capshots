@@ -284,7 +284,7 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform healthRoot, ammoRoot;
 
-    private Image dashPanel;
+    private Image dashPanel, dashCharge;
     private Text dashLabel;
     private int dashState;
 
@@ -299,6 +299,9 @@ public class HudFeedback : MonoBehaviour
         UITheme.SetFont(dashLabel, UITheme.FontRole.Data);
         UITheme.Stretch(dashLabel.rectTransform);
         dashLabel.raycastTarget = false;
+        dashCharge = UITheme.NewImage("Dash charge", dashPanel.transform, UITheme.HudAccent, 1f);
+        UITheme.Place(dashCharge.rectTransform, new Vector2(.5f, 0f), new Vector2(0f, 4f), new Vector2(106f, 3f));
+        dashCharge.raycastTarget = false;
         dashPanel.gameObject.SetActive(false);
         dashState = 0;
     }
@@ -313,7 +316,9 @@ public class HudFeedback : MonoBehaviour
         dashPanel.gameObject.SetActive(next != 0);
         if (next == 0) return;
         dashLabel.text = next == 1 ? "DASH READY" : "DASH USED";
-        dashLabel.color = next == 1 ? UITheme.HudAccent : UITheme.HudText;
+        dashLabel.color = next == 1 ? UITheme.HudAccent : UITheme.HudMuted;
+        dashCharge.color = next == 1 ? UITheme.HudAccent : UITheme.HudTrack;
+        dashCharge.rectTransform.sizeDelta = new Vector2(next == 1 ? 106f : 22f, 3f);
     }
 
     // Spawn protection: a compact shield card above the health panel
