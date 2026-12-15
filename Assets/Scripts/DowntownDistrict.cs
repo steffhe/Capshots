@@ -94,18 +94,7 @@ public static class DowntownDistrict
             ColorBatch(dark).Ellipsoid(at + axis * .65f, Vector3.one * .12f, 17);
         }
         foreach (var entry in palette) entry.Value.Build(root.transform, entry.Key);
-        // Authored ground-level objective markers, visible to the existing Domination and cap mode
-        // code. The cap mode still validates preferred anchors against the playable deck.
-        foreach (var site in new[]{new Vector3(-1f, .0f, -12f), new Vector3(-1f, .0f, 39f), new Vector3(-1f, .0f, 62f)})
-        {
-            int index = site.z < 0 ? 0 : site.z < 50 ? 1 : 2;
-            var marker = new GameObject("Downtown objective "+(char)('A'+index));
-            marker.transform.SetParent(root.transform, false);
-            marker.transform.position = site;
-            var component = marker.AddComponent<ObjectiveMarker>();
-            component.label = ((char)('A'+index)).ToString();
-            component.radius = 3.5f;
-        }
+        // Domination markers come from the y lines in Downtown.txt (OfficeMap)
     }
 
     private sealed class DetailBatch

@@ -2320,7 +2320,7 @@ b - 9.25 1.83425 56.42268 2.4 0.18 11.8596 o 0 17.67105
 b - 25.75 1.83425 56.42268 2.4 0.18 11.8596 o 0 17.67105
 b - 9.4 1.83573 29.6316 2.4 0.18 10.2528 o 0 -20.55605
 b - 25.6 1.83573 36.9684 2.4 0.18 10.2528 o 0 20.55605
-# Domination capture points (Manager.BuildDominationPoints): south street, central plaza, north street.
+# Domination capture points (Manager.BuildDominationPoints): south street, central plaza (on the 0.095 m paving), north street.
 y A -1 0 -6 4
-y B -1 0 28 4
+y B -1 0.1 28 4
 y C -1 0 60 4
