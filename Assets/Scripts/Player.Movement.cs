@@ -135,14 +135,19 @@ public partial class Player
                 // Above walking speed (sprinting) the thrust is gentler
                 float normalSpeed = speed * LegacyStep * gunMultiplier * push;
                 horizontal = MovementRules.GroundStep(horizontal, wish, wishSpeed, normalSpeed, tuning, dt);
-                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, wishSpeed, .32f);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, wishSpeed, .4f);
             }
             else
             {
+                // Give lateral corrections more authority without strengthening a reversal or
+                // changing straight-line acceleration, the air speed cap or drag.
+                float alignment = Vector2.Dot(beforeThrust.normalized, wish);
+                float lateral = Mathf.Clamp01(1f - Mathf.Abs(alignment)) * Mathf.Clamp01(beforeThrust.magnitude / Mathf.Max(1f, tuning.airSoftCap));
+                tuning.airAccel *= 1f + .18f * lateral * push;
                 horizontal = MovementRules.AirStep(horizontal, wish, wishSpeed, tuning, dt);
                 // Keep a slide jump's carry during steering, without restoring air drag.
                 float carry = Mathf.Max(wishSpeed, beforeThrust.magnitude - tuning.airDrag * dt);
-                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, .45f);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, .55f);
 
                 // A shared Jump press belongs to takeoff, coyote time or a buffered
                 // landing first. Only consume its buffer if the dash actually happens.
@@ -150,7 +155,10 @@ public partial class Player
                     DashTick == 0 && push >= .35f && !reviving && DashEnabled &&
                     !(jumpWanted && LandingWithinBuffer(horizontal, velocity.y, dt)))
                 {
-                    horizontal = wish * (speed * slideModifier * LegacyStep * gunMultiplier);
+                    // A dash along a faster slide jump keeps its forward component after drag.
+                    // A sideways or reverse dash still redirects at the normal burst speed.
+                    float dashSpeed = speed * slideModifier * LegacyStep * gunMultiplier;
+                    horizontal = wish * Mathf.Max(dashSpeed, Vector2.Dot(horizontal, wish));
                     DashTick = tick;
                     JumpPressTick = 0;
                 }

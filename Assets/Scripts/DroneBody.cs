@@ -391,6 +391,10 @@ public class DroneBody : MonoBehaviour
         float podY = shellBottom + R * 0.8f;
         float podZ = -BodyRadiusAt(podY, R, cylinderTop, shellBottom + R) - 0.01f;
         Quaternion rear = Quaternion.Euler(90f, 0f, 0f);
+        // One rotating carriage for both levels of detail, including the mounts and trail anchors.
+        drive = new GameObject("Directional drive").transform;
+        drive.gameObject.layer = root.gameObject.layer;
+        drive.SetParent(root, false);
         var rearShrouds = new List<Renderer>();
         var simpleBells = new List<Renderer>();
         var simpleRings = new List<Renderer>();
@@ -398,14 +402,14 @@ public class DroneBody : MonoBehaviour
         {
             float side = i == 0 ? -1f : 1f;
             Vector3 at = new Vector3(side * RearSpread, podY, podZ);
-            trim.Add(MeshPart(root, "Drive mount", GunParts.MeshOf(GunDesign.Shape.Chamfer), TrimMaterial,
+            rearShrouds.Add(MeshPart(drive, "Drive mount", GunParts.MeshOf(GunDesign.Shape.Chamfer), ShellMaterial,
                 at + Vector3.forward * 0.018f, Quaternion.identity, new Vector3(0.15f, 0.15f, 0.13f)));
-            rearShrouds.Add(Part(root, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
+            rearShrouds.Add(Part(drive, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
                 at + Vector3.back * 0.028f, new Vector3(0.142f, 0.045f, 0.142f), true, rear.eulerAngles));
-            // Only the engine bell pivots; the shell and mounting block remain static.
+            // Each bell can also tilt independently within its shroud.
             Transform pivot = new GameObject("Vector drive").transform;
             pivot.gameObject.layer = root.gameObject.layer;
-            pivot.SetParent(root, false);
+            pivot.SetParent(drive, false);
             pivot.localPosition = at + Vector3.back * .068f;
             pivot.localRotation = rear;
             rearPivots[i] = pivot;
@@ -421,21 +425,21 @@ public class DroneBody : MonoBehaviour
             rearRings[i] = MeshPart(pivot, "Drive ion ring", NozzleRing(), GlowMaterial,
                 Vector3.down * .018f, Quaternion.identity, new Vector3(.105f, .018f, .105f), false);
             // Build the fixed pair from the very same meshes and neutral pose.
-            simpleBells.Add(MeshPart(root, "Fixed drive bell", rearBells[i].GetComponent<MeshFilter>().sharedMesh,
+            simpleBells.Add(MeshPart(drive, "Fixed drive bell", rearBells[i].GetComponent<MeshFilter>().sharedMesh,
                 TrimMaterial, pivot.localPosition, rear, Vector3.one));
-            simpleRings.Add(MeshPart(root, "Fixed drive ring", NozzleRing(), GlowMaterial,
+            simpleRings.Add(MeshPart(drive, "Fixed drive ring", NozzleRing(), GlowMaterial,
                 at + Vector3.back * .086f, rear, new Vector3(.105f, .018f, .105f), false));
             if (!dead) rearJets[i] = BuildJet(pivot, "Rear exhaust", Vector3.down * .030f, .062f, false);
         }
-        simpleRearBell = Merge(root, "Fixed rear bells", TrimMaterial, simpleBells, true);
+        simpleRearBell = Merge(drive, "Fixed rear bells", TrimMaterial, simpleBells, true);
         Paint(simpleRearBell, TrimColor, Color.black);
-        simpleRearRing = Merge(root, "Fixed rear rings", GlowMaterial, simpleRings, false);
-        shellList.Add(Merge(root, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
+        simpleRearRing = Merge(drive, "Fixed rear rings", GlowMaterial, simpleRings, false);
+        shellList.Add(Merge(drive, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
         if (!dead)
         {
             simpleRearHolder = new GameObject("Fixed rear exhaust").transform;
             simpleRearHolder.gameObject.layer = root.gameObject.layer;
-            simpleRearHolder.SetParent(root, false);
+            simpleRearHolder.SetParent(drive, false);
             simpleRearHolder.localPosition = new Vector3(0f, podY, podZ - .098f);
             simpleRearHolder.localRotation = rear;
             var plumes = new List<Renderer>();
@@ -663,7 +667,8 @@ public class DroneBody : MonoBehaviour
     private readonly Renderer[] rearRings = new Renderer[2];
     private readonly Renderer[] rearBells = new Renderer[2];
     private Renderer simpleRearBell, simpleRearRing, simpleRearPlume;
-    private Transform simpleRearHolder;
+    private Transform simpleRearHolder, drive;
+    private float driveYaw;
     private bool rearDetailed = true;
     private float liftRingEmission = LightGlow * .65f, rearRingEmission = LightGlow * .45f;
     private float liftWanted, pushWanted, liftNow, pushNow, ignition, liftIgnition;
@@ -686,7 +691,8 @@ public class DroneBody : MonoBehaviour
 
     internal static float RearThrust(float speed, float walk, float sprint, float sliding)
     {
-        float fast = .78f * Mathf.InverseLerp(walk * 1.06f, Mathf.Max(walk * 1.07f, sprint * .96f), speed);
+        float fast = .86f * Mathf.InverseLerp(walk * 1.02f, Mathf.Max(walk * 1.07f, sprint * .96f), speed);
+        fast += .14f * Mathf.InverseLerp(sprint * 1.02f, sprint * 1.17f, speed);
         float slide = Mathf.Clamp01(sliding) * Mathf.InverseLerp(walk * .25f, Mathf.Max(walk * .3f, sprint), speed);
         return Mathf.Max(fast, slide);
     }
@@ -811,6 +817,8 @@ public class DroneBody : MonoBehaviour
     {
         liftNow = pushNow = ignition = liftIgnition = slideNow = 0f;
         steerNow = Vector2.zero;
+        driveYaw = 0f;
+        if (drive != null) drive.localRotation = Quaternion.identity;
         brakeNow = 0f;
         ResetJet(liftJet, !off);
         for (int i = 0; i < 2; i++)
@@ -840,7 +848,9 @@ public class DroneBody : MonoBehaviour
         }
         else
         {
-            if (push > .48f && pushWanted <= .48f) ignition = 1f;
+            if ((push > .48f && pushWanted <= .48f) || (push > .96f && pushWanted <= .96f) ||
+                (push > .75f && Vector2.Dot(steerWanted, steering) < .25f && steerWanted.sqrMagnitude > .5f))
+                ignition = 1f;
             if (lift > .45f && liftWanted <= .45f) liftIgnition = 1f;
             if (sliding > .5f && slideWanted <= .5f && push > .25f) ignition = 1f;
         }
@@ -874,6 +884,7 @@ public class DroneBody : MonoBehaviour
             liftNow = liftWanted;
             pushNow = pushWanted;
             steerNow = steerWanted;
+            driveYaw = 0f;
             slideNow = slideWanted;
             ignition = liftIgnition = 0f;
         }
@@ -917,7 +928,23 @@ public class DroneBody : MonoBehaviour
         float detailRange = rearDetailed ? 24f : 22f;
         SetRearDetail(jetQuality > 0 && !jetReduced && distance < detailRange * detailRange);
         float motion = jetReduced ? .35f : 1f;
-        liftJet.Holder.localRotation = Quaternion.Euler(-steerNow.y * 10f * motion, 0f, steerNow.x * 15f * motion);
+        bool travel = gameplayJets || replayJets;
+        if (drive != null && travel)
+        {
+            // Local -Z is the outlet. Rotate it opposite travel, including reverse and side dashes.
+            // Hold the heading through flame decay and only park once both outlets go dark.
+            if (pushWanted > .055f && steerWanted.sqrMagnitude > .001f)
+            {
+                float targetYaw = Mathf.Atan2(steerWanted.x, steerWanted.y) * Mathf.Rad2Deg;
+                // Start a burst on its new heading immediately. Ease small corrections between snapshots.
+                driveYaw = dt <= 0f || pushNow < .2f || Mathf.Abs(Mathf.DeltaAngle(driveYaw, targetYaw)) > 35f
+                    ? targetYaw : Mathf.LerpAngle(driveYaw, targetYaw, 1f - Mathf.Exp(-32f * dt));
+            }
+            else if (pushNow <= .055f) driveYaw = Mathf.MoveTowardsAngle(driveYaw, 0f, dt * 720f);
+            drive.localRotation = Quaternion.AngleAxis(driveYaw, Vector3.up);
+        }
+        // The lift plume points down and slightly away from travel.
+        liftJet.Holder.localRotation = Quaternion.Euler(steerNow.y * 10f * motion, 0f, -steerNow.x * 15f * motion);
         float flourish = replayJets ? 0f : Mathf.Sin(Mathf.Clamp01((time - capPulseAt) / .8f) * Mathf.PI) * motion;
         for (int i = 0; i < 2; i++)
         {
@@ -925,7 +952,7 @@ public class DroneBody : MonoBehaviour
             // Pivot about each bell's own centre; shrouds remain stationary. The outlet,
             // plume and ribbon anchor all follow the same transform.
             float pitch = (liftNow * 5f - brakeNow * 9f) * motion;
-            float yaw = (-steerNow.x * 10f + side * slideNow * 5f) * pushNow * motion;
+            float yaw = ((travel ? 0f : -steerNow.x * 10f) + side * slideNow * 5f) * pushNow * motion;
             if (rearDetailed && rearPivots[i] != null)
                 rearPivots[i].localRotation = Quaternion.Euler(pitch, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
             Transform pivot = stabilizers[i];
@@ -939,7 +966,10 @@ public class DroneBody : MonoBehaviour
         bool coreDetail = jetQuality > 0 && !jetReduced && distance < 24f * 24f;
         bool moteDetail = jetMotes && detailedJets && distance < 14f * 14f;
         PaintPropulsionRings(liftNow, pushNow, flicker, false);
-        DrawJet(liftJet, Mathf.Max(IdleLift, liftNow), MaxLiftFlame, flicker, true, coreDetail, moteDetail,
+        float power = travel && !jetReduced ? 1f : 0f;
+        float liftLength = MaxLiftFlame * (1f + power * (.25f + .25f * liftIgnition));
+        float driveLength = MaxPushFlame * (1f + power * (.28f + .26f * ignition + .22f * slideNow));
+        DrawJet(liftJet, Mathf.Max(IdleLift, liftNow), liftLength, flicker, true, coreDetail, moteDetail,
             liftIgnition, 1f + .38f * liftNow, time, 0f);
         if (rearDetailed)
         {
@@ -948,8 +978,8 @@ public class DroneBody : MonoBehaviour
                 // Vector the pair together, biasing the opposite bell into a strafe.
                 float side = i == 0 ? -1f : 1f;
                 float throttle = Mathf.Clamp01(pushNow * (1f - side * steerNow.x * .24f * motion));
-                DrawJet(rearJets[i], throttle, MaxPushFlame, flicker, false, coreDetail, moteDetail,
-                    ignition, 1f + .13f * throttle + .23f * slideNow, time, .5f * i);
+                DrawJet(rearJets[i], throttle, driveLength, flicker, false, coreDetail, moteDetail,
+                    ignition, 1f + (.13f + power * .17f) * throttle + .23f * slideNow, time, .5f * i);
             }
         }
         else if (simpleRearPlume != null)
@@ -959,7 +989,7 @@ public class DroneBody : MonoBehaviour
             if (active)
             {
                 float boost = jetReduced ? 0f : ignition * .18f;
-                float length = Mathf.Lerp(.024f, MaxPushFlame, Mathf.Clamp01(pushNow * pushNow + boost))
+                float length = Mathf.Lerp(.024f, driveLength, Mathf.Clamp01(pushNow * pushNow + boost))
                     * flicker * (jetReduced ? .72f : 1f);
                 // Scale only along the exhaust axis: both fixed outlets stay registered.
                 simpleRearHolder.localScale = new Vector3(1f, Mathf.Max(.001f, length), 1f);

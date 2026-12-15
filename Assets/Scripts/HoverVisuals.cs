@@ -439,7 +439,7 @@ public class HoverVisuals : MonoBehaviour
             return 0f;
         }
 
-        float lift = Mathf.Max(DroneBody.LiftThrust(motion.y, grounded), LandingPulse * .68f);
+        float lift = Mathf.Max(DroneBody.LiftThrust(motion.y, grounded), LandingPulse * .92f);
         motion.y = 0f;
         float speedScale = player.ThrusterSpeedScale;
         float walk = player.WalkSpeed * speedScale;
@@ -454,7 +454,16 @@ public class HoverVisuals : MonoBehaviour
         push *= 1f - downed;
         Vector3 local = transform.InverseTransformDirection(motion);
         float speed = Mathf.Max(1f, sprint);
-        Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed + new Vector2(localAccel.x, localAccel.z) * .012f, 1f) * (1f - downed);
+        // Snapshot travel is shared with the replay path. Differenced acceleration can point
+        // the wrong way during a brake or a network correction.
+        Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
+        int dashTick = player.AirDashTick;
+        if (!grounded && dashTick != 0 && motion.sqrMagnitude > 1f)
+        {
+            float age = (player.Runner.Tick.Raw - dashTick) * player.Runner.DeltaTime;
+            if (age >= 0f && age < .18f)
+                push = Mathf.Max(push, Mathf.InverseLerp(.18f, .1f, age) * (1f - downed));
+        }
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
@@ -584,7 +593,7 @@ public class HoverVisuals : MonoBehaviour
         float spread = 1f;
         float stretch = player.RenderedSlideAmount * moving;
         float touchdown = GameSettings.ReducedMotion ? 0f : LandingPulse;
-        strength += .3f * touchdown;
+        strength += .48f * touchdown;
         if (glow != null)
         {
             // On the ground below, however high the body is: fainter and wider the higher it is
@@ -602,7 +611,7 @@ public class HoverVisuals : MonoBehaviour
                 }
                 else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
-                spread = 1f + .22f * touchdown + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
+                spread = 1f + .36f * touchdown + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
             else
             {
