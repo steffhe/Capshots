@@ -16,6 +16,17 @@ using UnityEngine.SceneManagement;
 // as it is.
 namespace TestSite07
 {
+    // Include the route layer when shipping the existing scene, even before a kit rebuild.
+    public sealed class SurveyRouteProcessor : UnityEditor.Build.IProcessSceneWithReport
+    {
+        public int callbackOrder => 0;
+
+        public void OnProcessScene(Scene scene, UnityEditor.Build.Reporting.BuildReport report)
+        {
+            if (scene.name == Builder.MapName) Builder.PrepareRoutes(scene);
+        }
+    }
+
     public static class Builder
     {
         public const string ScenePath = "Assets/Scenes/Test Site 07.unity";
@@ -53,6 +64,15 @@ namespace TestSite07
             }
         }
 
+        internal static void PrepareRoutes(Scene scene)
+        {
+            Transform routes = TestSiteRoutes.Install(scene);
+            if (routes == null) return;
+            foreach (Transform part in routes)
+                GameObjectUtility.SetStaticEditorFlags(part.gameObject,
+                    StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+        }
+
         [MenuItem("Capshots/Test Site 07/Build Scene")]
         public static void BuildScene()
         {
@@ -78,6 +98,7 @@ namespace TestSite07
                 design.transform.SetParent(map.transform, false);
                 var layout = new Layout(design.transform);
                 layout.BuildAll();
+                PrepareRoutes(scene);
 
                 Light sun = CreateSun(map.transform);
                 CreateBounds(map.transform);
