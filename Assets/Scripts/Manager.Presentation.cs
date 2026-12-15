@@ -398,6 +398,7 @@ public partial class Manager
         if (xpPopupRoutine != null) StopCoroutine(xpPopupRoutine);
         xpPopupRoutine = null;
         popups.Clear();
+        heldPopups.Clear();
         HideXpPopup();
         leaderboard.gameObject.SetActive(false);
         if (introRoutine != null) StopCoroutine(introRoutine);

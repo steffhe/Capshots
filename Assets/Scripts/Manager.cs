@@ -291,6 +291,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateCoopHud();
         UpdateTeamPings();
         UpdateModeTips();
+        UpdateHeldPopups();
 
         if (state == GameState.Ending) return;
 

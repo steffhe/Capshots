@@ -777,9 +777,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         GameSfx.PlayAt(GameSfx.ArcZap, transform.position, 1f, 60f, 0.6f);
         switch (BossPhase)
         {
-            case 2: FeedbackUI.Callout("PATIENT ZERO OVERLOADS", "DESTROY THE ENERGY NODES", 2, false); break;
-            case 3: FeedbackUI.Callout("SHIELD DOWN  ·  CAP EXPOSED", "CAPSHOTS DEAL FAR MORE", 2, false); break;
-            case 4: FeedbackUI.Callout("FINAL BREACH", "FINISH IT WITH A CAPSHOT", 3, true); break;
+            case 2: FeedbackUI.Callout("PATIENT ZERO OVERLOADS", "DESTROY THE ENERGY NODES", 2, false, priority: HudAttention.Priority.High); break;
+            case 3: FeedbackUI.Callout("SHIELD DOWN  ·  CAP EXPOSED", "CAPSHOTS DEAL FAR MORE", 2, false, priority: HudAttention.Priority.High); break;
+            case 4: FeedbackUI.Callout("FINAL BREACH", "FINISH IT WITH A CAPSHOT", 3, true, priority: HudAttention.Priority.High); break;
         }
     }
 
@@ -1792,6 +1792,6 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         dead.PlaySlowMotion(2.5f, 0.2f);
         PlasmaBlast.Spawn(transform.position + Vector3.up * 1.8f, CurrentAccent);
         GameSfx.PlayAt(GameSfx.PowerRestored, transform.position, 1f, 80f, 0.55f);
-        FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3);
+        FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3, priority: HudAttention.Priority.High);
     }
 }

@@ -10,6 +10,8 @@ using Fusion;
 // sits on a dark announcement plate under the streak callouts: blue for XP and match information,
 // gold for a level up (LEVEL UP over the new level), amber for urgent news. Tips (ShowTip) get a drawn
 // icon on the left; any message too wide for the screen wraps, and each stays up long enough to read.
+// A message less important than the local player's situation allows (HudAttention: XP, tips and minor
+// notes in a fight, information while downed) is held back until it eases, or dropped once out of date.
 public partial class Manager
 {
     [Header("XP")]
@@ -27,6 +29,8 @@ public partial class Manager
     private Image xpPlateAccent;
     private const string LevelUpHeading = "LEVEL UP";
     private readonly PopupQueue popups = new PopupQueue();
+    // Messages held back by HudAttention, oldest first, with when they arrived
+    private readonly List<(PopupQueue.Popup popup, float since)> heldPopups = new List<(PopupQueue.Popup, float)>();
     // Each tip's illustration, by its text (the queue only carries text)
     private readonly Dictionary<string, Sprite> tipIcons = new Dictionary<string, Sprite>();
     private const float PopupIconSize = 40f, PopupIconGap = 12f, PopupMaxWidth = 560f;
@@ -245,8 +249,49 @@ public partial class Manager
     private void ShowMessage(string message, PopupQueue.Kind kind = PopupQueue.Kind.Info)
     {
         if (xpPopup == null) return;
-        if (!popups.Push(new PopupQueue.Popup { text = message, kind = kind })) return;
+        PopupQueue.Popup popup = new PopupQueue.Popup { text = message, kind = kind };
+        if (!HudAttention.CanShow(HudAttention.Of(kind), FeedbackUI.Focus))
+        {
+            HoldPopup(popup);
+            return;
+        }
+        if (!popups.Push(popup)) return;
         PlayPopup(popups.Current);
+    }
+
+    private void HoldPopup(PopupQueue.Popup popup)
+    {
+        foreach (var held in heldPopups) if (held.popup.text == popup.text) return;
+        // The newest XP is the one that counts
+        if (popup.kind == PopupQueue.Kind.Xp) heldPopups.RemoveAll(h => h.popup.kind == PopupQueue.Kind.Xp);
+        heldPopups.Add((popup, Time.unscaledTime));
+        if (heldPopups.Count <= HudAttention.MaxHeld) return;
+        // Too many: the oldest of the least important goes
+        int drop = 0;
+        for (int i = 1; i < heldPopups.Count; i++)
+            if (HudAttention.Of(heldPopups[i].popup.kind) < HudAttention.Of(heldPopups[drop].popup.kind)) drop = i;
+        heldPopups.RemoveAt(drop);
+    }
+
+    // Held messages go to the popup's queue, in order, once the local player's situation allows them
+    private void UpdateHeldPopups()
+    {
+        if (heldPopups.Count == 0) return;
+        float now = Time.unscaledTime;
+        heldPopups.RemoveAll(h => HudAttention.Stale(HudAttention.Of(h.popup.kind), now - h.since, h.popup.kind == PopupQueue.Kind.Tip));
+        if (matchEnded)
+        {
+            heldPopups.Clear();
+            return;
+        }
+        HudAttention.Focus focus = FeedbackUI.Focus;
+        for (int i = 0; i < heldPopups.Count; i++)
+        {
+            PopupQueue.Popup popup = heldPopups[i].popup;
+            if (!HudAttention.CanShow(HudAttention.Of(popup.kind), focus)) continue;
+            heldPopups.RemoveAt(i--);
+            if (popups.Push(popup)) PlayPopup(popups.Current);
+        }
     }
 
     private void PlayPopup(PopupQueue.Popup popup)
@@ -284,7 +329,16 @@ public partial class Manager
         HideXpPopup();
         xpPopupRoutine = null;
         // The next message waiting, if any
-        if (popups.Next(out PopupQueue.Popup next)) PlayPopup(next);
+        HudAttention.Focus focus = FeedbackUI.Focus;
+        while (popups.Next(out PopupQueue.Popup next))
+        {
+            if (HudAttention.CanShow(HudAttention.Of(next.kind), focus))
+            {
+                PlayPopup(next);
+                break;
+            }
+            HoldPopup(next);
+        }
     }
 
     private void SetPopupAlpha(Image plate, float alpha)
