@@ -144,7 +144,7 @@ public class FeedbackUI : MonoBehaviour
     private bool pendingAssist;
     private AudioClip capClip, catchClip, denyClip, streakClip, stealClip, airDenyClip, longChainClip, pendingCap;
     private int pendingCapRank;
-    private int pickupPoints, pickupXp;
+    private int pickupPoints, pickupXp, pickupHighlight;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
     // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
@@ -741,7 +741,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
-        ui.pickupPoints = ui.pickupXp = 0;
+        ui.pickupPoints = ui.pickupXp = ui.pickupHighlight = 0;
         ui.objectiveTitle.text = title;
         ui.objectiveTitle.color = color;
         ui.objectiveAccent.color = color;
@@ -846,11 +846,17 @@ public class FeedbackUI : MonoBehaviour
         bool group = run > 1 && ui.pickupPoints > 0 && ui.objectiveTime >= 0f && ui.objectiveTime < .45f;
         int points = group ? ui.pickupPoints + 1 : 1;
         int total = group ? ui.pickupXp + xp : xp;
-        string title = steal ? (aerial ? "AIR STEAL" : "CAP STOLEN") : aerial ? "AIR CATCH" : "CAP COLLECTED";
+        // Keep a catch ahead of a ground steal and a steal ahead of a normal collection.
+        // Rank the actual events so a ground steal plus an air catch cannot invent an air steal.
+        int highlight = (aerial ? 2 : 0) + (steal ? 1 : 0);
+        if (group) highlight = Mathf.Max(highlight, ui.pickupHighlight);
+        string title = highlight == 3 ? "AIR STEAL" : highlight == 2 ? "AIR CATCH" :
+            highlight == 1 ? "CAP STOLEN" : "CAP COLLECTED";
         string detail = (team ? "TEAM SCORE" : "SCORE") + (total > 0 ? $"  ·  +{total} XP" : "");
         if (run >= 2) detail += $"  ·  {run} CAP STREAK";
-        Color tint = aerial || run >= 2 ? UITheme.Capshot : UITheme.HudAccent;
-        Objective(title, $"+{points}", detail, tint, aerial ? UITheme.Sparkle : UITheme.ObjectiveCapIcon);
+        Color tint = highlight >= 2 || run >= 2 ? UITheme.Capshot : UITheme.HudAccent;
+        Objective(title, $"+{points}", detail, tint, highlight >= 2 ? UITheme.Sparkle : UITheme.ObjectiveCapIcon);
+        ui.pickupHighlight = highlight;
         ui.pickupPoints = points;
         ui.pickupXp = total;
         if (group) ui.objectiveGroup.alpha = 1f;
