@@ -4,8 +4,9 @@ using UnityEngine;
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
 // blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's revives, map doors,
-// restored power, modification stations and electrical arcs, the loading screen's loop, and Containment
-// 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere).
+// restored power, modification stations and electrical arcs, the loading screen's loop, Containment
+// 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere), and each match map's
+// own ambience bed (played by Manager.Cues).
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
 // PlayAt places a sound in the world with the same soft fall-off as PlayerSounds' foley, scaled to a
 // chosen range. Clips are made on first use, so no audio files need to be imported.
@@ -497,7 +498,7 @@ public static class GameSfx
     {
         if (string.IsNullOrEmpty(kind)) return null;
         if (ambience.TryGetValue(kind, out AudioClip clip)) return clip;
-        const float L = 4f;
+        const float L = 4f, M = 6f;
         switch (kind)
         {
             // Wind moaning through an empty hangar, a hull creak now and then
@@ -563,6 +564,39 @@ public static class GameSfx
                 clip = MakeLoop("Ambience Vault", L, 90, (t, n, f) =>
                     (Buzz(t, 41.25f, 0.5f) + Buzz(t, 43.5f, 0.5f)) * 0.3f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
                     + f.Band(n, 0.015f, 0.003f) * 4f);
+                break;
+            // The match maps' own beds (Manager.Cues), a little longer so their events don't repeat as often.
+            // Proving Ground in orbit: the platform's life support humming, air moving, telemetry chirps and
+            // the hull ticking as it warms in the sun
+            case "orbit":
+                clip = MakeLoop("Ambience Orbit", M, 91, (t, n, f) =>
+                    Buzz(t, 55f, 0.2f) * 0.16f * (0.8f + 0.2f * Tone(t, 1f / 3f)) + f.Band(n, 0.03f, 0.004f) * 2.5f
+                    + Beep(t, 1.1f, 0.04f, 2093f) * 0.12f + Beep(t, 1.18f, 0.04f, 2637f) * 0.1f + Beep(t, 4.3f, 0.05f, 1568f) * 0.1f
+                    + HullTick(t, 2.7f, 3200f) + HullTick(t, 5.2f, 2600f) * 0.7f);
+                break;
+            // Downtown: the city's low traffic rumble, a breeze between the towers, a bird now and then
+            case "downtown":
+                clip = MakeLoop("Ambience Downtown", M, 92, (t, n, f) =>
+                    f.Low(n, 0.008f) * 9f * (0.75f + 0.25f * Tone(t, 1f / 6f)) + f.Band(n, 0.06f, 0.01f) * 0.8f * (0.5f + 0.5f * Tone(t, 0.5f))
+                    + Chirp(t, 0.8f) + Chirp(t, 0.95f) * 0.7f + Chirp(t, 3.9f) * 0.8f);
+                break;
+            // Lunar Outpost: inside the habitat, the air recycler breathing in slow pulses over a mains hum
+            case "lunar":
+                clip = MakeLoop("Ambience Lunar", M, 93, (t, n, f) =>
+                    f.Band(n, 0.05f, 0.008f) * 3f * (0.55f + 0.45f * Mathf.Max(0f, Tone(t, 1f / 3f))) + Tone(t, 60f) * 0.08f + Tone(t, 180f) * 0.03f
+                    + Beep(t, 2.2f, 0.12f, 880f) * 0.06f);
+                break;
+            // The Office: air conditioning and the buzz of strip lights
+            case "office":
+                clip = MakeLoop("Ambience Office", M, 94, (t, n, f) =>
+                    f.Low(n, 0.04f) * 2f * (0.9f + 0.1f * Tone(t, 0.5f)) + Buzz(t, 120f, 0.8f) * 0.05f + Tone(t, 2880f) * 0.006f);
+                break;
+            // Test Site 07: desert wind gusting, a thin whistle in the wires and a distant metal creak
+            case "testsite":
+                clip = MakeLoop("Ambience Test Site", M, 95, (t, n, f) =>
+                    f.Band(n, 0.02f, 0.002f) * 6f * (0.5f + 0.5f * Mathf.Max(0f, Tone(t, 1f / 6f) + 0.4f * Tone(t, 0.5f)))
+                    + Tone(t, 1046.5f) * 0.03f * Mathf.Max(0f, Tone(t, 1f / 6f))
+                    + Buzz(t, 98f + 6f * Tone(t, 1.5f), 0.4f) * 0.1f * Mathf.Clamp01(1f - Mathf.Abs(t - 4.2f) / 0.45f));
                 break;
             default:
                 return null;
@@ -655,6 +689,27 @@ public static class GameSfx
         AudioClip clip = AudioClip.Create(name, samples, 1, Rate, false);
         clip.SetData(loop, 0);
         return clip;
+    }
+
+    // A tiny metallic tick from 'at'
+    private static float HullTick(float t, float at, float frequency)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, frequency) + Tone(c, frequency * 1.47f) * 0.5f) * Mathf.Clamp01(c / 0.001f) * Decay(c, 90f) * 0.12f;
+    }
+
+    // A distant bird: two quick falling whistles from 'at'
+    private static float Chirp(float t, float at)
+    {
+        float v = 0f;
+        for (int i = 0; i < 2; i++)
+        {
+            float c = t - at - i * 0.09f;
+            if (c < 0f || c > 0.07f) continue;
+            v += Tone(c, 3800f - 9000f * c) * Mathf.Sin(Mathf.PI * c / 0.07f);
+        }
+        return v * 0.05f;
     }
 
     private static float Thump(float t, float at, float level)

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// The burst on a headshot kill: a quick flash, a "pop" with a sparkly ring to it, a spray of confetti in
+// The burst on a headshot kill: a quick flash, a "pop" with the Capshot bell motif ringing after it, a spray of confetti in
 // the cap's colours and a few yellow four-pointed stars like the sparkle in the logo, flung up and along
 // the bullet's path. Each piece is a small mesh moved by this script rather than a ParticleSystem, so it
 // can use the same lit material as the caps (a particle shader might be left out of builds).
@@ -338,7 +338,7 @@ public class CapshotBurst : MonoBehaviour
         return starMesh;
     }
 
-    // A cork-like pop (a fast downward pitch sweep with a click) followed by a short shimmering "ting",
+    // A cork-like pop (a fast downward pitch sweep with a click) followed by the Capshot motif on bells,
     // synthesized once so no audio file is needed
     internal static void Prewarm()
     {
@@ -352,8 +352,10 @@ public class CapshotBurst : MonoBehaviour
         popClip = ProceduralAssets.Audio("Capshot Pop");
         if (popClip != null) return popClip;
 
+        // The signature: the pop, then the Capshot motif (a quick rising E-G-C bell figure, shared with the
+        // killer's own Capshot confirmation in FeedbackUI) ringing out over a shimmering high C
         const int rate = 44100;
-        int samples = Mathf.CeilToInt(0.6f * rate);
+        int samples = Mathf.CeilToInt(0.95f * rate);
         float[] data = new float[samples];
         System.Random rng = new System.Random(5);
         float phase = 0f, noiseFilter = 0f, peak = 0f;
@@ -369,14 +371,15 @@ public class CapshotBurst : MonoBehaviour
             noiseFilter += (noise - noiseFilter) * 0.6f;
             float click = noiseFilter * Mathf.Exp(-t * 220f) * 0.8f;
 
-            float sinceTing = Mathf.Max(0f, t - 0.03f);
-            float shimmer = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * 9f * t);
-            float ting = t > 0.03f
-                ? (Mathf.Sin(2f * Mathf.PI * 2350f * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * 3520f * t) * 0.3f) * Mathf.Exp(-sinceTing * 7f) * shimmer * 0.45f
+            float motif = 0f;
+            for (int n = 0; n < MotifNotes.Length; n++) motif += Bell(t - 0.035f - n * 0.045f, MotifNotes[n], n == MotifNotes.Length - 1 ? 5f : 14f);
+            float sinceTing = Mathf.Max(0f, t - 0.13f);
+            float shimmer = t > 0.13f
+                ? Mathf.Sin(2f * Mathf.PI * 4186f * t) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 11f * t)) * Mathf.Exp(-sinceTing * 6f) * Mathf.Clamp01(sinceTing / 0.02f) * 0.12f
                 : 0f;
 
             float edge = Mathf.Clamp01(i / 16f) * Mathf.Clamp01((samples - i) / 1024f);
-            data[i] = (float)System.Math.Tanh(body + click + ting) * edge;
+            data[i] = (float)System.Math.Tanh(body + click + motif * 0.42f + shimmer) * edge;
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
 
@@ -390,5 +393,17 @@ public class CapshotBurst : MonoBehaviour
         popClip = AudioClip.Create("Capshot Pop", samples, 1, rate, false);
         popClip.SetData(data, 0);
         return popClip;
+    }
+
+    // The Capshot motif: E6, G6, C7
+    internal static readonly float[] MotifNotes = { 1318.51f, 1567.98f, 2093f };
+
+    // A struck bell: the note with a softer inharmonic overtone that fades faster
+    internal static float Bell(float t, float frequency, float decay)
+    {
+        if (t <= 0f) return 0f;
+        float attack = Mathf.Min(1f, t / 0.002f);
+        return attack * (Mathf.Sin(2f * Mathf.PI * frequency * t) * Mathf.Exp(-t * decay)
+            + 0.35f * Mathf.Sin(2f * Mathf.PI * frequency * 2.76f * t) * Mathf.Exp(-t * decay * 2.5f));
     }
 }

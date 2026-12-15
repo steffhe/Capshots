@@ -3,14 +3,15 @@ using UnityEngine;
 // Match-flow sounds and music for the local player, on every client (local presentation only, worked out
 // from the networked clock, state and scoreboard):
 //  - Music (MatchMusic): the menu loop softly while waiting and counting down, silence while playing,
-//    and the final stretch's loop for the last minute of a timed match or once a side reaches match point.
+//    and the final stretch's loop for the last minute of a timed match or once a side reaches match point,
+//    building (its peak layer) over the last 30 seconds, at a match point and most when both sides are on one.
 //    Outbreak (every map) follows the waves instead: quiet between waves and in a lull, combat, critical.
 //  - The clock: two beeps and a callout at 1:00 and 0:30 left, a tick each second of the last ten, and
 //    ticks for the lobby's countdown (the countdown card's own ticks are FeedbackUI.Countdown's).
 //  - The score: a chime when you (or your team) take the lead and a lower one when you lose it, and a
 //    sting with a message when either side is a score from winning (90% of Domination's target).
 //  - The room: blips for players joining and leaving, and for ready changes in the lobby.
-//  - Outbreak on maps without Containment 09's areas: one quiet ambience loop (effects volume).
+//  - Every match map but Containment 09 (its own areas): one quiet ambience loop for the map (effects volume).
 // The shooting range has none of these.
 public partial class Manager
 {
@@ -21,36 +22,40 @@ public partial class Manager
     private bool matchPointUs, matchPointThem, finalStretch;
     private int knownHumans = -1, knownReady = -1;
 
-    // Outbreak on a map without Containment 09's per-area ambience: one quiet background loop
-    private AudioSource outbreakAmbience;
-    private bool outbreakAmbienceChecked;
+    // Each match map's own quiet ambience bed (Containment 09 has its per-area loops instead)
+    private AudioSource mapAmbience;
+    private bool mapAmbienceChecked;
 
-    private void UpdateOutbreakAmbience()
+    private static string AmbienceFor(string scene) =>
+        scene.Contains("Office") ? "office" : scene.Contains("Test Site") ? "testsite" : scene.Contains("Downtown") ? "downtown" :
+        scene.Contains("Prototype") ? "lunar" : scene == "Map 2" ? "orbit" : null;
+
+    private void UpdateMapAmbience()
     {
-        if (!IsCoop || InRange) return;
-        if (!outbreakAmbienceChecked && state == GameState.Playing)
+        if (InRange) return;
+        if (!mapAmbienceChecked && state == GameState.Playing)
         {
-            outbreakAmbienceChecked = true;
+            mapAmbienceChecked = true;
             string scene = gameObject.scene.name;
             if (scene.Contains("Containment") || FindAnyObjectByType<ContainmentAtmosphere>() != null) return;
-            // Desert wind on Test Site 07, ventilation hum in the Office
-            AudioClip clip = GameSfx.Ambience(scene.Contains("Office") ? "quarters" : "hangar");
+            AudioClip clip = GameSfx.Ambience(AmbienceFor(scene));
             if (clip == null) return;
-            outbreakAmbience = gameObject.AddComponent<AudioSource>();
-            outbreakAmbience.clip = clip;
-            outbreakAmbience.loop = true;
-            outbreakAmbience.spatialBlend = 0f;
-            outbreakAmbience.volume = 0f;
-            outbreakAmbience.Play();
+            mapAmbience = gameObject.AddComponent<AudioSource>();
+            mapAmbience.clip = clip;
+            mapAmbience.loop = true;
+            mapAmbience.spatialBlend = 0f;
+            mapAmbience.volume = 0f;
+            mapAmbience.Play();
         }
-        if (outbreakAmbience == null) return;
-        float target = matchEnded || LoadingScreen.Visible ? 0f : 0.12f;
-        outbreakAmbience.volume = Mathf.MoveTowards(outbreakAmbience.volume, target, Time.unscaledDeltaTime * 0.1f);
+        if (mapAmbience == null) return;
+        // Under the fight in PvP; a little more present in Outbreak's quieter stretches (unmeasured, set by ear)
+        float target = matchEnded || LoadingScreen.Visible ? 0f : IsCoop ? 0.12f : 0.08f;
+        mapAmbience.volume = Mathf.MoveTowards(mapAmbience.volume, target, Time.unscaledDeltaTime * 0.1f);
     }
 
     private void UpdateMatchMusic()
     {
-        UpdateOutbreakAmbience();
+        UpdateMapAmbience();
         if (InRange || matchEnded) return;
         // The final stretch's loop is made during the warmup (or on joining), long before it's needed
         MatchMusic.PrepareTension();
@@ -65,7 +70,15 @@ public partial class Manager
             MatchMusic.PlayFacility(AtmosphereRules.Mood(CoopCombatActive && !lull, (quest && CoopQuestWave) || OutbreakBossFight,
                 quest && ReactorAssaultActive, quest && ExtractionStarted, OutbreakEncounter != WaveEncounter.None || surge));
         }
-        else if (state == GameState.Playing && (finalStretch || (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= 60))) MatchMusic.PlayTension();
+        else if (state == GameState.Playing && (finalStretch || (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= 60)))
+        {
+            // Builds as the end nears: in over the last 30 to 10 seconds, halfway at a match point, full
+            // when both sides are a score from winning
+            float intensity = HasTimeLimit && currentMatchTime > 0 ? Mathf.InverseLerp(30f, 10f, currentMatchTime) : 0f;
+            if (matchPointUs && matchPointThem) intensity = 1f;
+            else if (matchPointUs || matchPointThem) intensity = Mathf.Max(intensity, 0.5f);
+            MatchMusic.PlayTension(intensity);
+        }
         else MatchMusic.Stop();
     }
 

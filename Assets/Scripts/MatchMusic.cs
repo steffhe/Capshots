@@ -2,7 +2,8 @@ using System.Collections;
 using UnityEngine;
 
 // Scene-local music: a quiet range loop, the menu loop softly under the lobby, warmup and countdown,
-// the final stretch's loop (TensionMusic) for a match's last minute or match point, and one track
+// the final stretch's loop (TensionMusic) for a match's last minute or match point, building with its
+// peak layer (a second loop kept in step on its own source) as the end gets closer, and one track
 // carried across the awards and results: the victory loop for winners, the menu loop otherwise (and
 // for results without awards), with the victory loop softly under the Play of the Game. Stop fades to
 // silence (the match itself has no music). Tracks fade under loading and follow MusicOutput.
@@ -13,12 +14,15 @@ public class MatchMusic : MonoBehaviour
     private const float FadeIn = 1f, Crossfade = 1.5f, FadeOut = 0.8f;
 
     private static MatchMusic instance;
-    private static AudioClip victory, tension;
+    private static AudioClip victory, tension, tensionPeak;
     private static bool buildingTension, buildingFacility;
     private static AudioClip facilityQuiet, facilityCombat, facilityCritical;
 
     // Two sources, so one track can fade out while the next fades in
     private AudioSource current, previous;
+    // The final stretch's peak layer, in step with the tension loop; its level follows the intensity
+    private AudioSource layer;
+    private float intensity, layerLevel;
     private Track wanted = Track.None, playing = Track.None;
     private float currentFade, previousFade, leaveFade = 1f;
     private float currentLevel, previousLevel, levelTarget;
@@ -68,10 +72,11 @@ public class MatchMusic : MonoBehaviour
         music.StartCoroutine(MenuAudio.BuildMusic());
     }
 
-    // Every frame in the final stretch
-    public static void PlayTension()
+    // Every frame in the final stretch. intensity 0..1: how close the end is (the peak layer comes in with it)
+    public static void PlayTension(float intensity = 0f)
     {
         MatchMusic music = Instance();
+        music.intensity = Mathf.Clamp01(intensity);
         if (music.wanted == Track.Tension) return;
         music.wanted = Track.Tension;
         PrepareTension();
@@ -136,6 +141,10 @@ public class MatchMusic : MonoBehaviour
         IEnumerator steps = maker.Build();
         while (steps.MoveNext()) yield return null;
         tension = maker.Clip;
+        maker = new TensionMusic(true);
+        steps = maker.Build();
+        while (steps.MoveNext()) yield return null;
+        tensionPeak = maker.Clip;
         buildingTension = false;
     }
 
@@ -149,6 +158,7 @@ public class MatchMusic : MonoBehaviour
     {
         current = NewSource();
         previous = NewSource();
+        layer = NewSource();
     }
 
     private AudioSource NewSource()
@@ -244,6 +254,35 @@ public class MatchMusic : MonoBehaviour
         float level = MenuAudio.MusicLevel * GameSettings.MusicOutput * leaveFade;
         current.volume = level * currentFade * currentLevel;
         previous.volume = level * previousFade * previousLevel;
+        UpdateLayer(level, dt);
+    }
+
+    // The peak layer: started in step with the tension loop, its level easing toward the intensity
+    // over a couple of seconds and following the loop's own fade, stopped once the loop is gone
+    private void UpdateLayer(float level, float dt)
+    {
+        bool tensionOn = playing == Track.Tension && current.clip == tension && current.isPlaying;
+        if (tensionOn && tensionPeak != null && !layer.isPlaying)
+        {
+            layer.clip = tensionPeak;
+            layer.timeSamples = Mathf.Min(current.timeSamples, tensionPeak.samples - 1);
+            layer.Play();
+        }
+        layerLevel = Mathf.MoveTowards(layerLevel, tensionOn ? intensity : 0f, dt / 2f);
+        if (layer.isPlaying && tensionOn)
+        {
+            // Back in step if it drifts (measured round the loop, so the wrap at its end isn't a drift)
+            int drift = Mathf.Abs(layer.timeSamples - current.timeSamples);
+            if (Mathf.Min(drift, tension.samples - drift) > 2048) layer.timeSamples = Mathf.Min(current.timeSamples, tensionPeak.samples - 1);
+        }
+        // Fades in and out with the tension loop itself, never heard without it
+        float loopFade = current.clip == tension && current.isPlaying ? currentFade : previous.clip == tension && previous.isPlaying ? previousFade : 0f;
+        if (loopFade <= 0f && !tensionOn && layer.isPlaying)
+        {
+            layer.Stop();
+            layerLevel = 0f;
+        }
+        layer.volume = level * loopFade * layerLevel * Level(Track.Tension) * 0.8f;
     }
 
     private static float Level(Track track) => track switch

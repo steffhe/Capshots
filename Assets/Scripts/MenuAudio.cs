@@ -185,9 +185,9 @@ public class MenuAudio : MonoBehaviour
     internal static void MatchFinished(int outcome)
     {
         if (instance == null) return;
-        // Each measured to the same loudness as the draw chime (A-weighted)
-        if (outcome > 0) instance.uiSource.PlayOneShot(matchWon, UiLevel * 0.25f);
-        else if (outcome < 0) instance.uiSource.PlayOneShot(matchLost, UiLevel * 0.55f);
+        // The draw chime measured (A-weighted); the victory and defeat themes set by ear to sit near it (unmeasured)
+        if (outcome > 0) instance.uiSource.PlayOneShot(matchWon, UiLevel * 0.22f);
+        else if (outcome < 0) instance.uiSource.PlayOneShot(matchLost, UiLevel * 0.3f);
         else instance.uiSource.PlayOneShot(matchFinish, UiLevel * 0.65f);
     }
 
@@ -227,12 +227,58 @@ public class MenuAudio : MonoBehaviour
             Chime(t, 523.25f) + Chime(t - 0.08f, 659.25f) + Chime(t - 0.16f, 783.99f));
         matchFinish = Make("Match Finish", rate, 0.5f, t =>
             Chime(t, 261.63f) + Chime(t - 0.10f, 392f) + Chime(t - 0.18f, 523.25f));
-        // Won: up a major arpeggio to a ringing chord. Lost: down through A minor, low and slow.
-        matchWon = Make("Match Won", rate, 1.2f, t =>
-            Chime(t, 523.25f) + Chime(t - 0.09f, 659.25f) + Chime(t - 0.18f, 783.99f)
-            + Ring(t - 0.27f, 1046.5f) + Ring(t - 0.27f, 783.99f) * 0.7f + Ring(t - 0.27f, 659.25f) * 0.6f);
-        matchLost = Make("Match Lost", rate, 1.3f, t =>
-            Chime(t, 440f) + Chime(t - 0.16f, 349.23f) + Ring(t - 0.32f, 220f) * 1.2f + Ring(t - 0.32f, 261.63f) * 0.8f + Ring(t - 0.32f, 329.63f) * 0.6f);
+        // The result stings, short themes in the victory loop's key (VictoryMusic). Won: a brass fanfare,
+        // three quick G pickups into a held C major chord on a drum hit, with a cymbal swell and the
+        // Capshot bells on top. Lost: a falling A minor phrase on muted brass, settling on a low chord.
+        matchWon = Make("Victory Theme", rate, 2.6f, t =>
+        {
+            float v = Brass(t, 0f, 0.09f, 392f) + Brass(t, 0.12f, 0.09f, 392f) + Brass(t, 0.24f, 0.09f, 392f)
+                + Brass(t, 0.36f, 2.1f, 523.25f) + Brass(t, 0.36f, 2.1f, 659.25f) * 0.8f + Brass(t, 0.36f, 2.1f, 783.99f) * 0.7f
+                + Brass(t, 0.36f, 2.1f, 261.63f) * 0.8f + Drum(t - 0.36f) + Cymbal(t - 0.36f, 3.5f) * 0.18f;
+            for (int n = 0; n < CapshotBurst.MotifNotes.Length; n++)
+                v += CapshotBurst.Bell(t - 0.5f - n * 0.07f, CapshotBurst.MotifNotes[n], n == 2 ? 3f : 9f) * 0.12f;
+            return (float)System.Math.Tanh(v * 0.9f) * 0.75f;
+        });
+        matchLost = Make("Defeat Theme", rate, 2.4f, t =>
+        {
+            float v = Brass(t, 0f, 0.3f, 440f, 0.5f) + Brass(t, 0.32f, 0.3f, 392f, 0.5f) + Brass(t, 0.64f, 0.3f, 349.23f, 0.5f)
+                + Brass(t, 0.96f, 1.2f, 329.63f, 0.5f) + Brass(t, 0.96f, 1.2f, 220f, 0.5f) * 0.9f + Brass(t, 0.96f, 1.2f, 261.63f, 0.5f) * 0.7f
+                + Drum(t - 0.96f) * 0.7f;
+            return (float)System.Math.Tanh(v * 0.9f) * 0.75f;
+        });
+    }
+
+    // A synth brass note from 'at' held for 'hold' seconds: a saw-like stack whose brightness opens with the
+    // attack (bright 1, muted lower), a little vibrato once held, and a soft release
+    private static float Brass(float t, float at, float hold, float frequency, float bright = 1f)
+    {
+        float c = t - at;
+        if (c < 0f || c > hold + 0.35f) return 0f;
+        float env = Mathf.Clamp01(c / 0.025f) * (c > hold ? Mathf.Exp(-(c - hold) * 14f) : 1f) * (0.75f + 0.25f * Mathf.Exp(-c * 6f));
+        float vibrato = 1f + 0.004f * Mathf.Sin(2f * Mathf.PI * 5.5f * c) * Mathf.Clamp01((c - 0.3f) * 3f);
+        float open = bright * (0.55f + 0.45f * Mathf.Exp(-c * 4f));
+        float wave = 0f;
+        for (int h = 1; h <= 6; h++) wave += Mathf.Sin(2f * Mathf.PI * frequency * h * vibrato * c) / h * Mathf.Pow(open, h - 1);
+        return wave * env * 0.16f;
+    }
+
+    // A low drum hit (a falling sine thump)
+    private static float Drum(float t)
+    {
+        if (t < 0f) return 0f;
+        return Mathf.Sin(2f * Mathf.PI * (70f * t + 18f * (1f - Mathf.Exp(-t * 25f)))) * Mathf.Exp(-t * 7f) * Mathf.Clamp01(t / 0.003f) * 0.55f;
+    }
+
+    // A cymbal: bright stateless noise fading out at 'decay'
+    private static float Cymbal(float t, float decay)
+    {
+        if (t < 0f) return 0f;
+        uint h = (uint)Mathf.RoundToInt(t * 44100f) * 2654435761u;
+        h ^= h >> 15;
+        h *= 2246822519u;
+        h ^= h >> 13;
+        float n = (h & 0xFFFF) / 32767.5f - 1f;
+        return n * Mathf.Exp(-t * decay) * Mathf.Clamp01(t / 0.004f);
     }
 
     private static float Tap(float t, float start, float end, float length, float attack, float decay)

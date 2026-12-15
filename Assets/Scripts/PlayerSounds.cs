@@ -55,7 +55,9 @@ public class PlayerSounds : MonoBehaviour
     private bool enemy, centred;
     private bool movementAudible = true;
     private float movementGain = 1f, obstruction = 1f, nextMixCheck, quietUntil;
-    private static AudioClip hardLandingClip, morphClip;
+    private static AudioClip hardLandingClip;
+    // One change of form per GunSatelliteLayout.Form (pistol, machine gun, shotgun, sniper)
+    private static AudioClip[] morphClips;
     // The fastest fall (m/s, negative) since leaving the ground: how hard the landing is
     private float fallSpeed, airborneTime, airbornePeak;
     private bool wasGrounded = true;
@@ -418,11 +420,10 @@ public class PlayerSounds : MonoBehaviour
     // Start only when the model actually begins moving. The form determines the register.
     internal void PlayMorph(GunSatelliteLayout.Form form)
     {
-        if (morphSource == null || morphClip == null) return;
+        int index = (int)form;
+        if (morphSource == null || morphClips == null || index < 0 || index >= morphClips.Length) return;
         morphSource.Stop();
-        morphSource.pitch = form == GunSatelliteLayout.Form.Fan ? .78f :
-            form == GunSatelliteLayout.Form.Orbit ? .94f : form == GunSatelliteLayout.Form.Rail ? 1.18f : 1.05f;
-        morphSource.PlayOneShot(morphClip, reloadVolume * 1.05f);
+        Play(morphSource, morphClips[index], reloadVolume * 1.05f, 0.97f, 1.03f);
     }
 
     // The gun's parts locking into place at the end of a change of form (GunMorph), on every client
@@ -576,8 +577,9 @@ public class PlayerSounds : MonoBehaviour
     internal static System.Collections.Generic.IEnumerable<AudioClip> AllClips()
     {
         BuildClips();
-        foreach (AudioClip clip in new[] { hoverClip, thrustClip, dashClip, landingClip, hardLandingClip, morphClip, magOutClip, magInClip, boltClip, lockClip,
+        foreach (AudioClip clip in new[] { hoverClip, thrustClip, dashClip, landingClip, hardLandingClip, magOutClip, magInClip, boltClip, lockClip,
             pumpClip, rechargeClip, snapClip, rotorClip, swipeClip, shoveClip, snatchClip }) yield return clip;
+        foreach (AudioClip clip in morphClips) yield return clip;
         foreach (AudioClip[] shots in new[] { pistolShots, machineGunShots, sniperShots, shotgunShots })
             foreach (AudioClip clip in shots) yield return clip;
     }
@@ -662,8 +664,37 @@ public class PlayerSounds : MonoBehaviour
             (t, x) => Mathf.Min(1f, t / .005f) * (1f - x) * (1f - .45f * x));
         yield return null;
 
-        morphClip = MakeSweep("Form Unfold", .18f, 310f, 925f, 1.4f, .32f, 18f, 42f,
-            (t, x) => Mathf.Sin(x * Mathf.PI) * .74f);
+        // A change of form, its own character per form so the new gun is heard before it's seen
+        {
+            System.Random rng = new System.Random(17);
+            float growl = 0f;
+            morphClips = new[]
+            {
+                // Pistol: the parts snapping in close, a quick light chirp
+                MakeSweep("Form Tight", .13f, 540f, 1600f, .7f, .2f, 30f, 30f,
+                    (t, x) => Mathf.Min(1f, t / .004f) * (1f - x) * .7f),
+                // Machine gun: the satellites spinning up into orbit, a whirr whose flutter speeds up
+                MakeSweep("Form Orbit", .26f, 180f, 640f, 1.2f, .45f, 14f, 70f,
+                    (t, x) => Mathf.Sin(x * Mathf.PI) * .72f),
+                // Shotgun: heavy plates fanning out, a falling growl under three ratchet clicks
+                MakeClip("Form Fan", .24f, t =>
+                {
+                    growl += 2f * Mathf.PI * (240f - 140f * Mathf.Min(1f, t / .24f)) / 44100f;
+                    float v = (float)System.Math.Tanh(3f * Mathf.Sin(growl)) * Mathf.Min(1f, t / .006f) * Decay(t, 9f) * .38f;
+                    float noise = (float)rng.NextDouble() * 2f - 1f;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float c = t - i * .055f;
+                        if (c < 0f) continue;
+                        v += (noise * Decay(c, 300f) * .5f + Tone(c, 1700f - 250f * i) * Decay(c, 60f) * .25f) * (1f - .2f * i);
+                    }
+                    return v;
+                }),
+                // Sniper: the rail charging, a capacitor whine climbing high
+                MakeSweep("Form Rail", .28f, 420f, 2600f, 2.2f, .15f, 6f, 55f,
+                    (t, x) => Mathf.Min(1f, t / .01f) * (.35f + .65f * x) * Mathf.Min(1f, (.28f - t) / .02f) * .6f),
+            };
+        }
         yield return null;
 
         // Reloading an energy weapon: the cell powers down, a new one charges up, then a ready chirp
