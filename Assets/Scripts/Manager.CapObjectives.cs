@@ -192,7 +192,8 @@ public partial class Manager
             case "Downtown":
                 rawA = new Vector3(-1f, .1f, -12f); rawB = new Vector3(-1f, .1f, 62f); rawMiddle = new Vector3(-1f, .1f, 30f); break;
             case "Prototype":
-                rawA = new Vector3(-6f, .2f, -27.5f); rawB = new Vector3(6f, .2f, 27.5f); rawMiddle = new Vector3(0f, .2f, 0f); break;
+                // Tools/PrototypeMap CAP_BASES: team 0 (blue) holds the north end, team 1 (red) the south
+                rawA = new Vector3(0f, .2f, 22.5f); rawB = new Vector3(0f, .2f, -22.5f); rawMiddle = new Vector3(0f, .2f, 0f); break;
             case "Map 2":
                 // Map 2 stores its anchors in the local frame of the shared Spawns group.
                 if (spawnPoints == null || spawnPoints.Length == 0 || spawnPoints[0] == null) return false;
