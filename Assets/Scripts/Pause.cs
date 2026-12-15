@@ -14,6 +14,7 @@ using UnityEngine.SceneManagement;
 public class Pause : MonoBehaviour
 {
     public static bool paused = false;
+    private bool resumeAfterDialog;
     private bool disconnecting = false;
     private Manager manager;
     // Browser builds: whether the browser had the mouse locked last frame (see Update)
@@ -48,6 +49,17 @@ public class Pause : MonoBehaviour
     // so anyone can leave there without waiting for them to finish.
     private void Update()
     {
+        // Keep the closing press out of gameplay, including Escape on WebGL.
+        if (resumeAfterDialog)
+        {
+            if (MenuDialog.IsOpen) return;
+            resumeAfterDialog = false;
+            toggledFrame = Time.frameCount;
+            paused = false;
+            wasPointerLocked = Browser.IsPointerLocked;
+            ApplyCursor();
+            return;
+        }
         if (paused)
         {
             RefreshLobbyButtons();
@@ -398,10 +410,31 @@ public class Pause : MonoBehaviour
     }
 
 
+    // The Workshop owns a separate canvas. Borrow the input lock without opening
+    // the pause panel. When entered from Pause, restore it before focus returns.
+    internal void ShowUpgradeDialog(MenuDialog dialog)
+    {
+        if (resumeAfterDialog) return;
+        if (paused)
+        {
+            GameObject panel = transform.GetChild(0).gameObject;
+            panel.SetActive(false);
+            dialog.BeforeClose += () =>
+            {
+                if (this != null && panel != null && paused) panel.SetActive(true);
+            };
+            return;
+        }
+        if (TouchControls.UsingTouch) return;
+        resumeAfterDialog = true;
+        paused = true;
+        ApplyCursor();
+    }
+
     public void TogglePause()
     {
         // An open dialog (the leave confirmation) takes Esc / B itself
-        if (disconnecting || toggledFrame == Time.frameCount || MenuDialog.IsOpen) return;
+        if (resumeAfterDialog || disconnecting || toggledFrame == Time.frameCount || MenuDialog.IsOpen) return;
         toggledFrame = Time.frameCount;
 
         paused = !paused;
@@ -415,6 +448,11 @@ public class Pause : MonoBehaviour
         transform.GetChild(0).gameObject.SetActive(paused);
         // Over everything else on the screen, the end screens included
         if (paused) transform.SetAsLastSibling();
+        ApplyCursor();
+    }
+
+    private void ApplyCursor()
+    {
         // Resuming while dead: nothing else locks the mouse again until the next spawn (Look does it
         // while alive), so lock it here, and in a browser the next click takes it back
         // On the end screens the mouse stays free, for the vote and its buttons.

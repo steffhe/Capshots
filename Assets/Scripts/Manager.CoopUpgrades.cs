@@ -36,7 +36,6 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, CoopStreak> coopStreaks = new Dictionary<PlayerRef, CoopStreak>();
     private MenuDialog upgradeDialog;
     private bool upgradeDialogCards, upgradeDialogMods;
-    private bool resumeAfterUpgrade;
     private int upgradeHintWave = -1;
     private int availableWave = -1, availableScrap;
     private long availableUpgrades;
@@ -449,12 +448,6 @@ public partial class Manager
     // preparation ends, and saving records as waves are cleared
     private void UpdateCoopUpgrades()
     {
-        if (resumeAfterUpgrade && !MenuDialog.IsOpen)
-        {
-            resumeAfterUpgrade = false;
-            Pause pause = FindAnyObjectByType<Pause>();
-            if (pause != null && Pause.paused) pause.TogglePause();
-        }
         // Cards close when the wave starts; the Workshop's modifications stay open while standing there
         if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
             CloseUpgradePicker();
@@ -483,8 +476,7 @@ public partial class Manager
     // Local: standing at a Workshop terminal, which sells the drone modifications at any time
     private bool LocalAtModWorkshop => HasWorkshop && Object != null && Object.IsValid && AtWorkshop(Runner.LocalPlayer, 0f);
 
-    // The three upgrade cards and, at a Workshop, the drone modifications. Opened over the pause menu so
-    // the cursor is free and the drone stays put.
+    // The picker owns the screen whether opened directly or from Pause.
     public void OpenUpgradePicker()
     {
         if (upgradeDialog != null || Object == null || !Object.IsValid) return;
@@ -493,13 +485,6 @@ public partial class Manager
         List<CoopUpgrade> offer = pick ? OfferFor(stats) : new List<CoopUpgrade>();
         bool mods = LocalAtModWorkshop;
         if (offer.Count == 0 && !mods) return;
-        Pause pause = FindAnyObjectByType<Pause>();
-        if (pause != null && !Pause.paused && !TouchControls.UsingTouch)
-        {
-            pause.TogglePause();
-            resumeAfterUpgrade = Pause.paused;
-        }
-
         string message = offer.Count == 0
             ? $"{stats.Scrap} SCRAP  /  "
                 + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : (IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES."))
@@ -511,6 +496,8 @@ public partial class Manager
         upgradeDialogMods = mods;
         upgradeDialog = MenuDialog.Open(title, message, null,
             UITheme.ButtonStyle.Secondary, null, mods ? "CLOSE" : "LATER", () => upgradeDialog = null, 760f);
+        Pause pause = FindAnyObjectByType<Pause>();
+        if (pause != null) pause.ShowUpgradeDialog(upgradeDialog);
         Button first = null;
         foreach (CoopUpgrade upgrade in offer)
         {
