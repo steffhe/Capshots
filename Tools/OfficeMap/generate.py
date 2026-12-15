@@ -10,6 +10,7 @@ Output format, one item per line (world units are metres, y up, the office floor
     m <name> <r> <g> <b> <a> <texture> <tile> <smoothness> <kind>   a material
     b <material> <cx> <cy> <cz> <sx> <sy> <sz> <flags>              a box
     s <x> <y> <z> <yaw> [team]                                      a spawn point (team -1 or none: anyone's)
+    y <letter> <x> <y> <z> <radius>                                 a Domination capture point, on the floor
     l <x> <y> <z> <yaw> <height> <r> <g> <b> <text...>              a sign
     c <x> <y> <z> <pitch> <yaw>                                     the map camera
     p <cx> <cy> <cz> <sx> <sy> <sz> <frost cy> <frost sy>          a glass pane that shatters
@@ -24,7 +25,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "MapPalette"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "MapCheck"))
 import layout as L  # noqa: E402
+import mapgeom  # noqa: E402
 import palette as P  # noqa: E402
 
 S = L.SCALE
@@ -1350,6 +1353,33 @@ def hall_item(kind, where, opts):
             else:
                 t = z0 + (i + 0.5) * (z1 - z0) / n
                 cbox("chair", (x0 + x1) / 2, 0.47, t, x1 - x0, 0.1, 0.55, "n")
+    elif kind == "screen":
+        # A free-standing felt acoustic screen on two black feet: full cover, 1.85 m
+        along_x = x1 - x0 >= z1 - z0
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        if along_x:
+            box("divider", x0, x1, 0.08, 1.85, cz - 0.03, cz + 0.03, "n")
+            for fx in (x0 + 0.15, x1 - 0.15):
+                cbox("metal", fx, 0.04, cz, 0.06, 0.08, 0.5, "n")
+            box("-", x0, x1, 0.0, 1.85, cz - 0.05, cz + 0.05, "o")
+        else:
+            box("divider", cx - 0.03, cx + 0.03, 0.08, 1.85, z0, z1, "n")
+            for fz in (z0 + 0.15, z1 - 0.15):
+                cbox("metal", cx, 0.04, fz, 0.5, 0.08, 0.06, "n")
+            box("-", cx - 0.05, cx + 0.05, 0.0, 1.85, z0, z1, "o")
+    elif kind == "lockers":
+        # A row of white storage lockers with an oak top: half cover, 1.2 m
+        box("desk", x0, x1, 0.0, 1.16, z0, z1)
+        box("walnut", x0 - 0.01, x1 + 0.01, 1.16, 1.2, z0 - 0.01, z1 + 0.01)
+        along_x = x1 - x0 >= z1 - z0
+        n = max(1, int(round(max(x1 - x0, z1 - z0) / 0.5)))
+        for i in range(1, n):
+            if along_x:
+                t = x0 + (x1 - x0) * i / n
+                box("frame", t - 0.005, t + 0.005, 0.05, 1.12, z0 - 0.004, z1 + 0.004, "n")
+            else:
+                t = z0 + (z1 - z0) * i / n
+                box("frame", x0 - 0.004, x1 + 0.004, 0.05, 1.12, t - 0.005, t + 0.005, "n")
     elif kind == "booth":
         box("orange", x0 + 0.05, x1 - 0.05, 0.0, 2.3, z0 + 0.05, z1 - 0.05)
         box("frame", x0, x1, 2.3, 2.4, z0, z1, "n")
@@ -1392,8 +1422,10 @@ for room in rooms:
 
 SPAWN_LIFT = 1.2
 spawns = []
-for px, py, facing in L.SPAWNS:
-    spawns.append((wx(px), SPAWN_LIFT, wz(py), facing % 360, -1))
+for px, py, facing, team in L.SPAWNS:
+    spawns.append((wx(px), SPAWN_LIFT, wz(py), facing % 360, team))
+# Domination's capture points, on the floor
+points = [(letter, wx(px), 0.0, wz(py), radius) for letter, px, py, radius in L.POINTS]
 
 cam = L.MAP_CAMERA
 camera = (wx(cam[0]), cam[2], wz(cam[1]), cam[3], cam[4])
@@ -1491,7 +1523,8 @@ def ray_blocked(p, q, solid):
 
 
 def check():
-    """Spawn points must stand on the floor in open space (problems: the run fails). Rooms nobody
+    """Spawn points must stand on the floor in open space and keep 6 m from the objectives
+(problems: the run fails). Rooms nobody
     can walk into are listed as notes (it walks the floor on a 25 cm grid with the player's size and
     step height)."""
     problems = []
@@ -1506,8 +1539,17 @@ def check():
             if x0 - 0.6 < x < x1 + 0.6 and z0 - 0.6 < z < z1 + 0.6 and y0 < 2.1 and y1 > 0.05:
                 problems.append("spawn (%.0f, %.0f) is blocked by %s" % (px, py, mat))
                 break
+    anchors = [(wx(px), wz(py)) for px, py in L.CAP_BASES + [L.GOLDEN_CAP]] + [(x, z) for _, x, _, z, _ in points]
+    for x, y, z, _, team in spawns:
+        for ax, az in anchors:
+            if math.hypot(x - ax, z - az) < 6.0:
+                problems.append("spawn (%.0f, %.0f) is within 6 m of an objective" % (x / S + CX, -z / S + CY))
     surf, clear = walk_grid()
     seen, dist = reach(surf, clear, [(x, z) for x, y, z, _, t in spawns])
+    for name, (ax, az) in zip(("cap base 0", "cap base 1", "golden cap") + tuple("point " + p[0] for p in points), anchors):
+        i, j = cell_of(ax, az)
+        if not seen[i][j]:
+            problems.append("nobody can walk to " + name)
     places = [(room.label, r) for room in rooms for r in room.rects] + [("the courtyard", L.GARDEN), ("the garden house", L.GARDEN_HOUSE)]
     for name, r in places:
         if True:
@@ -1518,6 +1560,49 @@ def check():
                 print("note: nobody can walk into " + name)
     print("walkable floor: %.0f m2" % (sum(sum(c) for c in seen) * CELL * CELL))
     return problems
+
+
+def clean_pass():
+    """Tools/MapCheck: drops duplicate and buried boxes and pushes coplanar faces (z-fighting) apart
+    by 9 mm, which survives fmt()'s 3 decimals. The glass panes take part but never move."""
+    kinds = {m[0]: m[8] for m in MATERIALS}
+    looks = {m[0]: tuple(m[1:8]) for m in MATERIALS}
+    shapes = []
+    for i, (mat, x0, x1, y0, y1, z0, z1, flags) in enumerate(boxes):
+        drawn = mat != "-" and "o" not in flags
+        collider = "o" in flags or "n" not in flags
+        shapes.append(mapgeom.Box(mat, ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0),
+                                  0.0, collider, drawn, kinds.get(mat, "none"), flags, "b", i))
+    for x0, x1, y0, y1, z0, z1, f0, f1 in panes:
+        g = mapgeom.Box("glass", ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0),
+                        0.0, True, True, "glass", "g", "b", None)
+        g.frozen = True
+        shapes.append(g)
+    fixed = mapgeom.resolve(shapes, looks, nudge=0.009)
+    out = []
+    for g in shapes:
+        if g.ref is None or g.removed:
+            continue
+        flags = boxes[g.ref][7]
+        if not g.drawn and g.mat == "-" and boxes[g.ref][0] != "-":
+            flags = "o"  # kept as an invisible collider
+        # As written (centre and size to 3 decimals), so the next pass sees what the game will
+        c = [float(fmt((g.lo[k] + g.hi[k]) / 2)) for k in range(3)]
+        e = [float(fmt(g.hi[k] - g.lo[k])) / 2 for k in range(3)]
+        out.append((g.mat, c[0] - e[0], c[0] + e[0], c[1] - e[1], c[1] + e[1], c[2] - e[2], c[2] + e[2], flags))
+    boxes[:] = out
+    return fixed
+
+
+def clean_geometry():
+    total = {}
+    for _ in range(4):
+        fixed = clean_pass()
+        for k, n in fixed.items():
+            total[k] = total.get(k, 0) + n
+        if not fixed:
+            break
+    print("geometry: %s" % (", ".join("%s %d" % kv for kv in sorted(total.items())) or "clean"))
 
 
 def fmt(v):
@@ -1574,6 +1659,8 @@ def write(path):
             fmt((x0 + x1) / 2), fmt((y0 + y1) / 2), fmt((z0 + z1) / 2), fmt(x1 - x0), fmt(y1 - y0), fmt(z1 - z0), fmt((f0 + f1) / 2), fmt(f1 - f0)))
     for x, y, z, yaw, team in spawns:
         lines.append("s %s %s %s %s" % (fmt(x), fmt(y), fmt(z), fmt(yaw)) + (" %d" % team if team >= 0 else ""))
+    for letter, x, y, z, radius in points:
+        lines.append("y %s %s %s %s %s" % (letter, fmt(x), fmt(y), fmt(z), fmt(radius)))
     for x, y, z, yaw, height, color, text in labels:
         lines.append("l %s %s %s %s %s %s %s %s %s" % (fmt(x), fmt(y), fmt(z), fmt(yaw), fmt(height), fmt(color[0]), fmt(color[1]), fmt(color[2]), text))
     lines.append("c %s %s %s %s %s" % tuple(fmt(v) for v in camera))
@@ -1596,11 +1683,16 @@ def preview(path):
         if mat in ("glass", "window"):
             c = (90, 200, 230)
         d.rectangle([(bx0 - x0) * k, (z1 - bz1) * k, (bx1 - x0) * k, (z1 - bz0) * k], fill=c)
+    for letter, x, y, z, radius in points:
+        px, py = (x - x0) * k, (z1 - z) * k
+        d.ellipse([px - radius * k, py - radius * k, px + radius * k, py + radius * k], outline=(255, 210, 60), width=3)
+        d.text((px - 3, py - 5), letter, fill=(255, 210, 60))
     for x, y, z, yaw, team in spawns:
         px, py = (x - x0) * k, (z1 - z) * k
-        d.ellipse([px - 6, py - 6, px + 6, py + 6], fill=(255, 0, 0))
+        c = {0: (40, 110, 255), 1: (255, 0, 0)}.get(team, (255, 255, 255))
+        d.ellipse([px - 6, py - 6, px + 6, py + 6], fill=c)
         a = math.radians(yaw)
-        d.line([px, py, px + math.sin(a) * 16, py - math.cos(a) * 16], fill=(255, 0, 0), width=3)
+        d.line([px, py, px + math.sin(a) * 16, py - math.cos(a) * 16], fill=c, width=3)
     for x, y, z, yaw, height, color, text in labels:
         d.text(((x - x0) * k, (z1 - z) * k), text, fill=(0, 0, 0))
     img.save(path)
@@ -1610,6 +1702,7 @@ if __name__ == "__main__":
     root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     target = os.path.join(root, "Assets", "Resources", "Maps", "Office.txt")
     os.makedirs(os.path.dirname(target), exist_ok=True)
+    clean_geometry()
     problems = check()
     write(target)
     print("%d glass panes" % len(panes))

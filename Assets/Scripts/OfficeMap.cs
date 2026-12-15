@@ -20,7 +20,8 @@ using UnityEngine.Rendering;
 // position so floor and wall patterns line up and keep their scale. Colliders are plain box
 // colliders: on the Ground layer, or on the Glass layer for glass, which blocks players but lets
 // shots through (Weapon.canBeShot leaves it out). Every player builds the same map from the same
-// file, so nothing here is networked. The spawn points and the map camera are set on the Manager.
+// file, so nothing here is networked. The spawn points and the map camera are set on the Manager;
+// capture points become ObjectiveMarkers for Domination.
 //
 // The floor can also be baked in the editor (Capshots > Bake Office Map, see OfficeMapBaker): the
 // meshes, colliders and signs are then saved as a prefab placed under this object, so the scene can
@@ -750,6 +751,16 @@ public class OfficeMap : MonoBehaviour
             points[i] = go.transform;
         }
         if (manager != null && points.Length > 0) manager.spawnPoints = points;
+        // Domination finds these by type (Manager.BuildDominationPoints)
+        foreach (OfficeMapData.CapturePoint point in data.capturePoints)
+        {
+            var go = new GameObject("Capture Point " + point.label);
+            go.transform.SetParent(transform, false);
+            go.transform.position = point.position;
+            ObjectiveMarker marker = go.AddComponent<ObjectiveMarker>();
+            marker.label = point.label;
+            marker.radius = point.radius;
+        }
     }
 
     // Outbreak's doors (each a solid block under an unscaled root that the door's leaf detail moves

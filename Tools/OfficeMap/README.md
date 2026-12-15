@@ -13,8 +13,9 @@ That file is generated. To change the map:
    ```bash
    python3 Tools/OfficeMap/generate.py --preview
    ```
-   It writes `Office.txt`, redraws `preview.png` (a top-down view, spawn points in red) and
-   fails if a spawn point is off the floor or blocked. It also walks the floor on a 25 cm grid
+   It writes `Office.txt`, redraws `preview.png` (a top-down view: spawn points blue, red or white
+   by team, capture points as yellow rings) and fails if a spawn point is off the floor, blocked or
+   within 6 m of an objective, or an objective can't be walked to. It also walks the floor on a 25 cm grid
    with the player's size and step height and notes any room (or the courtyard, or the garden
    house) nobody can walk into. Doors go on runs with at least 80 cm of corridor in front of them
    (`DOOR_DEPTH`) when a room has one, so every room can be entered today.
@@ -30,6 +31,20 @@ That file is generated. To change the map:
    game ignores the old bake and builds the floor at load (with a warning in the console), so it
    can't go out of step. **Capshots → Remove Office Map Bake** goes back to no bake.
 
+## Gameplay
+
+The layout, rooms and room numbers follow the real floor and stay as they are; gameplay changes go
+in the corridors and lounges.
+
+- Spawns (`SPAWNS`) carry a team: 0 (blue) in the south wing, 1 (red) in the north and east wings,
+  -1 for the few in the middle by walking distance. No two spawns of opposing teams see each other
+  at eye height through solid geometry (the garden's glass is see-through, as in game).
+- Objectives (`CAP_BASES`, `GOLDEN_CAP`, `POINTS`) stay clear of the spawns. Cap Heist bases are by
+  the south print room and where the north and east corridors meet; Golden Cap and Domination B are
+  in the courtyard garden, Domination A by the south print room and C in the east lounge. The cap
+  anchors are also in `Manager.PreferredCapSites` (metres), so change both together.
+- Felt screens and lockers in the south corridor break its long sight lines.
+
 What the generator works out by itself:
 
 - Walls: each side of a room facing a corridor gets a glass wall with the frosted film, facing
@@ -37,6 +52,8 @@ What the generator works out by itself:
   with its windows is there).
 - Doors: on the longest corridor-facing side with room to walk in front of it, in the middle (two
   doors on sides over 13 m).
+- Geometry: before writing, it runs `Tools/MapCheck` on the boxes (the glass panes take part but
+  never move), dropping buried boxes and pushing coplanar faces 9 mm apart, so nothing flickers.
 - Furniture: desk clusters that fit each office and keep clear of the doors, a table and chairs
   in meeting rooms, and so on. Corridor furniture is listed in `layout.py`.
 

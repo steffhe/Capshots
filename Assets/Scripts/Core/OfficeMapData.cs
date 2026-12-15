@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 
-// The Office map as data: the boxes, materials, signs and spawn points that
+// The Office map as data: the boxes, materials, signs, spawn points and Domination capture points ("y") that
 // Tools/OfficeMap/generate.py writes to Assets/Resources/Maps/Office.txt. OfficeMap builds the
 // scene from it. Other generated maps use the same format; Containment 09 (Tools/ContainmentMap)
 // adds boxes turned about y (an optional yaw after a box's flags), slowly pulsing glow materials
@@ -97,6 +97,14 @@ public class OfficeMapData
         public float yaw, height;
         public Color color;
         public string text;
+    }
+
+    // A Domination capture point ("y" lines), on the floor
+    public struct CapturePoint
+    {
+        public string label;
+        public Vector3 position;
+        public float radius;
     }
 
     public struct Spawn
@@ -237,6 +245,7 @@ public class OfficeMapData
     public readonly List<Pane> panes = new List<Pane>();
     public readonly List<Sign> signs = new List<Sign>();
     public readonly List<Spawn> spawns = new List<Spawn>();
+    public readonly List<CapturePoint> capturePoints = new List<CapturePoint>();
     // Size of the squares boxes are merged in (0: OfficeMap's default); "g" in the file. A small, dense
     // map draws fewer meshes with bigger squares.
     public float cellSize;
@@ -308,6 +317,14 @@ public class OfficeMapData
                             position = new Vector3(F(p[1]), F(p[2]), F(p[3])),
                             yaw = F(p[4]),
                             team = p.Length > 5 ? int.Parse(p[5], NumberStyles.Integer, CultureInfo.InvariantCulture) : -1,
+                        });
+                        break;
+                    case "y":
+                        data.capturePoints.Add(new CapturePoint
+                        {
+                            label = p[1],
+                            position = new Vector3(F(p[2]), F(p[3]), F(p[4])),
+                            radius = F(p[5]),
                         });
                         break;
                     case "l":

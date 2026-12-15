@@ -19,4 +19,5 @@ Trims and panels seated into a wall are left alone: their buried part is never s
 Where it's used:
 
 - `Tools/ContainmentMap/generate.py` runs `resolve()` on the layout before validating and writing it, so the layout code can place trims flush.
+- `Tools/OfficeMap/generate.py` runs `resolve()` the same way; `Office.txt` is checked by the Map Geometry workflow too.
 - `Downtown.txt` (written by hand) and `Prototype.txt` were cleaned with it and are checked by the Map Geometry workflow.

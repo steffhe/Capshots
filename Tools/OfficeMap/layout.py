@@ -179,6 +179,11 @@ HALL_FURNITURE = [
     ("counter", (932, 890, 940, 924), {"coffee": True}),
     ("booth", (1043, 932, 1061, 982), {}),
     ("booth", (1061, 932, 1078, 982), {}),
+    # Felt screens and storage: cover that breaks the long sight lines down the south corridor
+    ("screen", (232, 986, 234, 1012), {}),
+    ("screen", (592, 990, 594, 1012), {}),
+    ("lockers", (520, 1002, 545, 1012), {}),
+    ("screen", (793, 998, 795, 1012), {}),
 ]
 
 # The courtyard garden, at the same level as the floor and walled in glass that breaks. A gravel
@@ -207,25 +212,43 @@ GARDEN_BENCHES = [(905, 580, 935, 586), (1033, 592, 1063, 598)]
 GARDEN_VENT = (1040, 560, 1062, 574)
 GARDEN_LIGHTS = [(876, 445), (1092, 735), (964, 352), (1004, 826), (950, 600), (1018, 580)]
 
-# Where players appear: (x, y, facing) with facing in degrees on the plan, 0 = up (north),
-# 90 = right (east). They're all in corridors and lounges, spread around the floor.
+# Where players appear: (x, y, facing, team) with facing in degrees on the plan, 0 = up (north),
+# 90 = right (east). They're all in corridors and lounges, spread around the floor. Team 0 (blue)
+# has the south wing, team 1 (red) the north and east wings; -1 is anyone's (the middle, by walking
+# distance from both ends). Free for all uses every point.
 SPAWNS = [
-    (783, 290, 180),
-    (800, 622, 0),
-    (854, 770, 0),
-    (180, 1000, 90),
-    (500, 1000, 90),
-    (700, 1000, 270),
-    (1000, 960, 270),
-    (1110, 600, 0),
-    (1110, 400, 180),
-    (1190, 200, 180),
-    (1000, 140, 270),
-    (800, 139, 90),
-    (1312, 465, 270),
-    (1262, 728, 270),
-    (1010, 328, 270),
-    (1140, 920, 0),
+    (783, 290, 180, 1),
+    (800, 622, 0, -1),
+    (854, 800, 0, 0),
+    (180, 1000, 90, 0),
+    (420, 1000, 90, 0),
+    (700, 1000, 270, 0),
+    (1000, 960, 270, 0),
+    (1145, 630, 270, 1),
+    (1150, 465, 270, 1),
+    (1188, 290, 180, 1),
+    (1000, 140, 270, 1),
+    (800, 139, 90, 1),
+    (1312, 465, 270, 1),
+    (1262, 728, 270, 1),
+    (1060, 327, 270, 1),
+    (1140, 920, 0, -1),
+    (110, 880, 180, 0),
+    (300, 1000, 90, 0),
+    (848, 960, 0, 0),
+]
+
+# Objectives, kept off the spawn points (plan px). Cap Heist bases: team 0's in the south wing's open
+# corridor by the print room, team 1's where the north and east corridors meet. Golden Cap and
+# Domination's B are in the courtyard garden, which has doors on every side and glass that breaks.
+# Manager.CapObjectives (PreferredCapSites, "Office") has the same cap anchors in metres.
+CAP_BASES = [(525, 960), (1188, 140)]
+GOLDEN_CAP = (984, 730)
+# Domination: (letter, x, y, radius in metres)
+POINTS = [
+    ("A", 525, 960, 3.5),
+    ("B", 984, 730, 4.0),
+    ("C", 1290, 545, 3.5),
 ]
 
 # The camera shown while you're dead: in the courtyard's south-west corner, looking north over

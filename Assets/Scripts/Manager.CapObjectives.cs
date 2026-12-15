@@ -187,7 +187,8 @@ public partial class Manager
         switch (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)
         {
             case "Office":
-                rawA = new Vector3(-43.32f, .2f, -34.2f); rawB = new Vector3(37.48f, .2f, 29.8f); rawMiddle = new Vector3(6.28f, .2f, -3.96f); break;
+                // Tools/OfficeMap/layout.py CAP_BASES and GOLDEN_CAP, kept off the spawn points
+                rawA = new Vector3(-15.72f, .2f, -31f); rawB = new Vector3(37.32f, .2f, 34.6f); rawMiddle = new Vector3(21f, .2f, -12.6f); break;
             case "Downtown":
                 rawA = new Vector3(-1f, .1f, -12f); rawB = new Vector3(-1f, .1f, 62f); rawMiddle = new Vector3(-1f, .1f, 30f); break;
             case "Prototype":
