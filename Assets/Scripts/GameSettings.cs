@@ -371,7 +371,8 @@ public static class GameSettings
 
     // Only secondary, local visual effects use this. Never use it for simulation, hit detection,
     // objective cues, projectile paths, audio or the capshot stars.
-    public static float CosmeticDensity => !Browser.IsBrowser || BrowserParticles == 2 ? 1f : BrowserParticles == 1 ? 0.75f : 0.5f;
+    // Follows BrowserGraphics.EffectiveParticles, which adaptive may lower below the setting.
+    public static float CosmeticDensity => !Browser.IsBrowser || BrowserGraphics.EffectiveParticles == 2 ? 1f : BrowserGraphics.EffectiveParticles == 1 ? 0.75f : 0.5f;
 
     public static int CosmeticCount(int original, int minimum = 1)
     {

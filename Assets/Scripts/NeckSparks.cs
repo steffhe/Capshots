@@ -129,7 +129,7 @@ public class NeckSparks : MonoBehaviour
         int count = GameSettings.CosmeticCount(Mathf.Max(1, Mathf.RoundToInt(Random.Range(2f, 6f) * (0.4f + 0.6f * strength))));
         // A distant offscreen broken-neck decoration needn't allocate/update new sparks.
         // Keep the sound and flash cadence; existing sparks still age normally.
-        if (Browser.IsBrowser && GameSettings.BrowserParticles < 2)
+        if (Browser.IsBrowser && BrowserGraphics.EffectiveParticles < 2)
         {
             Camera camera = Camera.main;
             if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 40f * 40f)
