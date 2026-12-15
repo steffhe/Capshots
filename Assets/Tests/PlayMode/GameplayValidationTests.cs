@@ -160,6 +160,7 @@ public partial class NetworkSmokeTests
         Vector3 start = Walkable(homes[0] - Vector3.up * 0.4f, map);
         Assert.GreaterOrEqual(Vector3.Distance(homes[0], homes[1]), 6f, map);
         Route(start, Walkable(homes[1] - Vector3.up * 0.4f, map), map);
+        if (map == "Map 2") CheckTransferRoutes(start);
         int index = 0;
         foreach (Transform spawn in SceneSpawns(map))
         {
@@ -176,6 +177,65 @@ public partial class NetworkSmokeTests
                 Route(start, Walkable(cap - Vector3.up * 0.4f, label + " pickup"), label);
             }
         }
+    }
+
+    // Exercise Orbit's optional shortcuts alongside the mandatory ground paths.
+    private static void CheckTransferRoutes(Vector3 start)
+    {
+        var group = GameObject.Find("Map/Maintenance");
+        Assert.IsNotNull(group, "Orbit maintenance routes missing");
+        var prefab = Resources.Load<GameObject>("Player");
+        var pilot = prefab.GetComponent(PlayerType);
+        var body = prefab.GetComponent<CharacterController>();
+        var forms = (Gun[])Field(prefab.GetComponent(Type.GetType("Weapon, Assembly-CSharp", true)), "loadout");
+        Assert.IsNotEmpty(forms);
+        int mask = (int)PlayerType.GetField("WorldMask", Any).GetValue(null);
+        var arc = new Vector2[MovementRules.SimulationHz * 2];
+        Vector3 low = Vector3.up * body.radius, high = Vector3.up * (body.height - body.radius);
+        int decks = 0;
+        foreach (BoxCollider deck in group.GetComponentsInChildren<BoxCollider>())
+        {
+            if (deck.name != "Transfer deck") continue;
+            decks++;
+            Bounds b = deck.bounds;
+            Vector3 centre = new Vector3(b.center.x, b.max.y, b.center.z);
+            Vector3 top = Walkable(centre, "Orbit deck");
+            Route(start, top, "Orbit stair up");
+            Route(top, start, "Orbit stair down");
+            Route(start, Walkable(new Vector3(centre.x, 0f, centre.z), "Orbit underpass"), "Orbit lower route");
+            Vector3 direction = centre.z < 24.5f ? Vector3.forward : Vector3.back;
+            Vector3 line = centre + direction * (b.extents.z - .45f);
+            foreach (Gun form in forms)
+            {
+                float scale = form.moveSpeedMultiplier;
+                float walk = (float)Get(pilot, "WalkSpeed") * scale;
+                var tuning = new MovementRules.Tuning
+                {
+                    airAccel = (float)Field(pilot, "airAcceleration"),
+                    airDrag = (float)Field(pilot, "airDrag"),
+                    airSoftCap = (float)Get(pilot, "SprintSpeed") * scale
+                };
+                string label = $"Orbit {form.name} from {line}";
+                int last = MovementRules.SampleJump(arc, tuning, walk, tuning.airSoftCap,
+                    (float)Field(pilot, "jumpForce") * MovementRules.LegacyStep, Physics.gravity.y,
+                    walk * (float)Field(pilot, "slideModifier"), 1, 0f);
+                Assert.Greater(last, 0, label);
+                Vector3 previous = line;
+                for (int i = 1; i <= last; i++)
+                {
+                    Vector3 next = line + direction * arc[i].x + Vector3.up * arc[i].y;
+                    Vector3 step = next - previous;
+                    Assert.IsFalse(Physics.CapsuleCast(previous + low, previous + high, body.radius - .01f,
+                        step.normalized, step.magnitude, mask, QueryTriggerInteraction.Ignore), label);
+                    previous = next;
+                }
+                Assert.IsTrue(Physics.Raycast(previous + Vector3.up * .1f, Vector3.down, out RaycastHit hit,
+                    .12f, mask, QueryTriggerInteraction.Ignore), label);
+                Assert.AreEqual("Transfer deck", hit.collider.name, label);
+                Assert.AreNotSame(deck, hit.collider, label);
+            }
+        }
+        Assert.AreEqual(4, decks);
     }
 
     [UnityTest]

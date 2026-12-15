@@ -12,8 +12,8 @@ using UnityEngine.SceneManagement;
 // service vehicle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
 // renderers are moved onto satellite versions of their own materials (so textures and lightmaps
-// stay), per scene, because the materials are shared with other maps. Scenery only (no colliders);
-// local on every peer.
+// stay), per scene, because the materials are shared with other maps. MapLook builds scenery only.
+// Manager installs the separate solid maintenance routes on every peer before navigation.
 public class OrbitalPlatform : SetDressing
 {
     // How far the deck reaches past the boundary walls
@@ -34,6 +34,95 @@ public class OrbitalPlatform : SetDressing
     private float floor;
     private readonly List<Mesh> reflectorMeshes = new List<Mesh>();
     private readonly StaticGeometry serviceAssets = new StaticGeometry();
+
+    // Called before navigation collection, independently of the cosmetic sky setup.
+    // Map 2's StarterAssets floor is at world y = 0. Keep unit world transforms
+    // under Map so the minimap and bot bake both see the same boxes as the player.
+    public static void InstallRoutes(Scene scene)
+    {
+        if (scene.name != "Map 2") return;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            if (root.name != "Map") continue;
+            if (root.transform.Find("Maintenance") != null) return;
+            GameObject routes = new GameObject("Maintenance");
+            SceneManager.MoveGameObjectToScene(routes, scene);
+            routes.transform.SetParent(root.transform, true);
+            routes.AddComponent<OrbitalPlatform>().BuildMaintenance();
+            return;
+        }
+    }
+
+    private void BuildMaintenance()
+    {
+        const float mid = 24.5f, halfGap = 6.1f, length = 5.4f, width = 3.4f;
+        const int rises = 15;
+        const float rise = .2f, tread = .42f, height = rises * rise;
+        int ground = LayerMask.NameToLayer("Ground");
+
+        void Panel(Vector3 at, Vector3 size, Color tint, float yaw = 0f)
+            => serviceAssets.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(at, Quaternion.Euler(0f, yaw, 0f), size));
+
+        void Solid(string label, Vector3 at, Vector3 size, Color tint)
+        {
+            var part = new GameObject(label) { layer = ground };
+            part.transform.SetParent(transform, false);
+            part.transform.localPosition = at;
+            part.AddComponent<BoxCollider>().size = size;
+            Panel(at, size, tint);
+        }
+
+        // The raised strip crosses the ground lane at right angles. Keep both
+        // sides open below it so a missed jump never strands a pilot.
+        foreach (float x in new[] { -26.8f, 43.1f })
+        foreach (int sign in new[] { -1, 1 })
+        {
+            Vector3 P(float offset, float y, float back) => new Vector3(x + offset, y, mid + sign * (halfGap + back));
+            Color lane = x < 0f ? Cyan : Amber;
+            Solid("Transfer deck", P(0f, height - .18f, length / 2f), new Vector3(width, .36f, length), HullDark);
+            for (int i = 1; i < rises; i++)
+            {
+                float top = i * rise;
+                float back = length + (rises - i - .5f) * tread;
+                Solid("Service stair", P(0f, top / 2f, back), new Vector3(width, top, tread), Frame);
+                if (i % 3 == 1)
+                    Panel(P(0f, top + .009f, back + .15f), new Vector3(width - .18f, .012f, .08f), lane);
+            }
+            foreach (int side in new[] { -1, 1 })
+            {
+                Solid("Dock support", P(side * 1.48f, 1.32f, .32f), new Vector3(.4f, 2.64f, .52f), Frame);
+                Panel(P(side * 1.48f, 1.92f, .32f), new Vector3(.42f, .38f, .54f), lane);
+                Panel(P(side * 1.57f, height + .012f, length / 2f), new Vector3(.09f, .016f, length - .12f), lane);
+                for (int i = 0; i < 2; i++)
+                    Panel(P(side * .36f, height + .012f, 1.16f + i * .78f),
+                        new Vector3(.85f, .016f, .16f), Hull, -sign * side * 32f);
+            }
+            Panel(P(0f, height + .012f, .45f), new Vector3(2.85f, .016f, .14f), Amber);
+            Panel(P(0f, height - .18f, -.012f), new Vector3(2.84f, .12f, .02f), lane);
+        }
+
+        // Staggered power cabinets screen entries to the central structure.
+        // The short axis faces the approach, leaving the long perimeter lanes open.
+        void Cabinet(float x, float z, bool across, float h)
+        {
+            Vector3 Size(float w, float y, float d) => across ? new Vector3(w, y, d) : new Vector3(d, y, w);
+            Vector3 P(float u, float y, float v) => new Vector3(x, y, z) + Size(u, 0f, v);
+            Solid("Power cabinet", P(0f, h / 2f, 0f), Size(3.6f, h, 1.24f), Hull);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Panel(P(side * 1.56f, h / 2f, 0f), Size(.18f, h + .02f, 1.26f), Frame);
+                Panel(P(0f, h * .54f, side * .626f), Size(2.7f, h * .56f, .018f), HullDark);
+                for (int i = 0; i < 6; i++)
+                    Panel(P(-1.1f + i * .26f, h * .54f, side * .642f), Size(.11f, h * .36f, .018f), Frame);
+                Panel(P(.92f, h * .66f, side * .642f), Size(.55f, .09f, .018f), Amber);
+            }
+        }
+        Cabinet(-10f, 22.5f, false, 1.55f);
+        Cabinet(-2f, 13f, true, 1.25f);
+        Cabinet(10f, 39f, true, 1.25f);
+        Cabinet(34f, 26f, false, 1.55f);
+        serviceAssets.Flush(this, "Maintenance hardware");
+    }
 
     public static void Build(Scene scene)
     {
@@ -260,7 +349,41 @@ public class OrbitalPlatform : SetDressing
             AddServiceAsset(serviceAssets, ServiceAsset.AvionicsCabinet, At(x, 0.02f, deck.center.y - 4f), facing, 0.9f);
             AddServiceAsset(serviceAssets, ServiceAsset.CoolingRack, At(x, 0.02f, deck.center.y + 1f), facing, 0.85f);
             AddServiceAsset(serviceAssets, ServiceAsset.CargoPod, At(x, 0.02f, deck.center.y + 6f), facing, 0.8f);
+            BuildDockStations(x, side);
             serviceAssets.Flush(this, "Orbital service strip " + side);
+        }
+    }
+
+    // Small power and docking stations opposite the transfer decks. Only the
+    // guide lamps change over time, using the shared reduced-motion beacon path.
+    private void BuildDockStations(float x, int side)
+    {
+        foreach (int end in new[] { -1, 1 })
+        {
+            float z = deck.center.y + end * 13f;
+            void Piece(Color tint, float u, float y, float v, Vector3 size, float tilt = 0f)
+            {
+                serviceAssets.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(At(x + side * u, y, z + v),
+                    Quaternion.Euler(0f, 0f, side * tilt), size));
+            }
+            Piece(HullDark, 0f, .35f, 0f, new Vector3(2.2f, .7f, 2.8f));
+            Piece(Hull, 0f, 1.65f, 0f, new Vector3(.9f, 1.9f, 1.1f));
+            Piece(Frame, 0f, 2.68f, 0f, new Vector3(.5f, .26f, 5.4f));
+            foreach (int wing in new[] { -1, 1 })
+            {
+                float offset = wing * 1.75f;
+                Piece(Frame, 0f, 2.92f, offset, new Vector3(2.6f, .12f, 2.5f), 32f);
+                for (int i = -2; i <= 2; i++)
+                for (int j = -2; j <= 2; j++)
+                    Piece((i + j) % 2 == 0 ? Solar : SolarAlternate,
+                        i * .42f - .053f, 3.005f + i * .262f, offset + j * .47f,
+                        new Vector3(.46f, .05f, .43f), 32f);
+                Piece(Amber, -.64f, 1.38f, wing * .84f, new Vector3(.42f, 1.4f, .26f));
+                Piece(Frame, -.93f, 2f, wing * .84f, new Vector3(.74f, .24f, .32f));
+            }
+            Color signal = side < 0 ? Cyan : Amber;
+            Blink(Box("Dock approach lamp", At(x - side * .52f, 2.14f, z), new Vector3(.18f, .22f, .82f),
+                signal, lit: true), signal, 2.8f, end < 0 ? 0f : .5f);
         }
     }
 
