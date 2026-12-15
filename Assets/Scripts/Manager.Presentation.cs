@@ -871,6 +871,7 @@ public partial class Manager
     #region Skipping the cinematics
 
     private Button skipButton;
+    private int skipLabelState = -1;
 
     // Waits through a cinematic beat, ending at once if the vote to skip passes
     private IEnumerator WaitCinematic(float seconds)
@@ -901,9 +902,14 @@ public partial class Manager
         // Replays and the awards stage add their own UI to the canvas: stay on top of them
         if (skipButton.transform.GetSiblingIndex() != skipButton.transform.parent.childCount - 1)
             skipButton.transform.SetAsLastSibling();
-        string key = TouchControls.UsingTouch ? "" : $"[{KeyFor(GameInput.Ready)}]  ";
-        string label = mySkipVote ? $"SKIP VOTED  ·  {SkipVotes}/{SkipNeeded}" : $"{key}VOTE SKIP  ·  {SkipVotes}/{SkipNeeded}";
-        UITheme.SetLabel(skipButton, label);
+        // Relabel only when something shown changes (no per-frame strings on WebGL)
+        int labelState = (mySkipVote ? 1 : 0) | (TouchControls.UsingTouch ? 2 : 0) | (MenuNavigation.UsingGamepad ? 4 : 0) | (SkipVotes << 3) | (SkipNeeded << 11);
+        if (labelState != skipLabelState)
+        {
+            skipLabelState = labelState;
+            string key = TouchControls.UsingTouch ? "" : $"[{KeyFor(GameInput.Ready)}]  ";
+            UITheme.SetLabel(skipButton, mySkipVote ? $"SKIP VOTED  ·  {SkipVotes}/{SkipNeeded}" : $"{key}VOTE SKIP  ·  {SkipVotes}/{SkipNeeded}");
+        }
         skipButton.interactable = !mySkipVote;
         if (!mySkipVote && !GameInput.Blocked && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) SkipVote();
     }
