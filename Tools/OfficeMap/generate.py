@@ -10,7 +10,7 @@ Output format, one item per line (world units are metres, y up, the office floor
     m <name> <r> <g> <b> <a> <texture> <tile> <smoothness> <kind>   a material
     b <material> <cx> <cy> <cz> <sx> <sy> <sz> <flags>              a box
     s <x> <y> <z> <yaw> [team]                                      a spawn point (team -1 or none: anyone's)
-    y <letter> <x> <y> <z> <radius>                                 a Domination capture point, on the floor
+    y <letter> <x> <y> <z> <radius>                                 a Domination capture point, on the floor it covers
     l <x> <y> <z> <yaw> <height> <r> <g> <b> <text...>              a sign
     c <x> <y> <z> <pitch> <yaw>                                     the map camera
     p <cx> <cy> <cz> <sx> <sy> <sz> <frost cy> <frost sy>          a glass pane that shatters

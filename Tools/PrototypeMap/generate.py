@@ -3,7 +3,7 @@
 
 An open arena in the vein of Proving Ground: a flat grid floor, three clear lanes split by two long
 walls, a tower in the middle with a tunnel through it, a raised base deck at each end, and a few
-blocks, crates and low walls for cover. Everything is boxes, in the same format as the Office map,
+blocks, crates, low walls and lunar machinery for cover. Everything is boxes, in the same format as the Office map,
 so the same builder (OfficeMap) makes it when the scene loads.
 
 The south half is laid out here, and placed again turned 180 degrees about the middle for the north
@@ -53,6 +53,7 @@ MATERIALS = {
     "glow_red": (*P.rgb(P.GLOW_RED), 1, "none", 1.0, 0.0, "glow"),
     "glow_blue": (*P.rgb(P.GLOW_BLUE), 1, "none", 1.0, 0.0, "glow"),
     "glow_white": (*P.rgb(P.LAMP), 1, "none", 1.0, 0.0, "glow"),
+    "machine": (*P.rgb(P.SLATE), 1, "panels", 1.2, 0.35, "opaque"),
 }
 # What a material becomes on the other side of the map
 SWAP = {"red": "blue", "blue": "red", "glow_red": "glow_blue", "glow_blue": "glow_red"}
@@ -86,6 +87,15 @@ def f(v):
 half = []     # the south half, placed again turned round for the north
 whole = []    # things placed once (the floor and the outer walls)
 spawns = []   # (x, y, z, yaw) for the south team; turned round for the north
+# The two teams' sides: the south is red (team 1), the north blue (team 0), as the colours show
+SOUTH_TEAM, NORTH_TEAM = 1, 0
+# Domination's capture points (letter, x, y, z, radius): A and C mid-lane on the west and east,
+# turned round onto each other so both teams are as far from each; B on the tower top
+POINTS = [("A", -26.0, 0.0, 0.0, 4.0), ("B", 0.0, TOWER, 0.0, 4.0), ("C", 26.0, 0.0, 0.0, 4.0)]
+# Cap Heist bases in front of each base deck (off the spawns) and the Golden Cap in the tunnel.
+# Manager.PreferredCapSites ("Prototype") has the same points: change both together.
+CAP_BASES = [(0.0, 22.5), (0.0, -22.5)]   # team 0 (north), team 1 (south)
+GOLDEN_CAP = (0.0, 0.0)
 
 
 def box(material, x0, x1, y0, y1, z0, z1, **kw):
@@ -108,6 +118,17 @@ def stairs(material, x0, x1, z0, z1, top, going, base=0.0):
             box(material, x0, x1, 0, h, z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1)
         else:
             box(material, x0, x1, 0, h, z1 - (z1 - z0) * t1, z1 - (z1 - z0) * t0)
+
+
+def machine(x0, x1, z0, z1, height):
+    """Lunar station equipment (a regolith processor or coolant stack): full cover, too tall to jump
+    onto from the floor (a jump tops out under 3 m), with a dark band and a lamp strip standing a
+    few centimetres proud of its body. Next to a lane wall use LANE_WALL, so it can't be a step up
+    onto the wall."""
+    box("machine", x0, x1, 0, height, z0, z1)
+    box("trim", x0 - 0.03, x1 + 0.03, height - 0.45, height - 0.3, z0 - 0.03, z1 + 0.03, collider=False)
+    box("trim", x0 - 0.03, x1 + 0.03, 0, 0.18, z0 - 0.03, z1 + 0.03, collider=False)
+    glow_strip("glow_white", x0 + 0.3, x1 - 0.3, height - 0.75, z0 - 0.03, z0)
 
 
 def glow_strip(material, x0, x1, y, z0, z1):
@@ -151,7 +172,11 @@ def layout():
     box("centre", -6, 1, TOWER, TOWER + PARAPET, -6, -5.6)
     box("centre", 4, 6, TOWER, TOWER + PARAPET, -6, -5.6)
     box("centre", 5.6, 6, TOWER, TOWER + PARAPET, -5.6, 0)
-    box("centre", -6, -5.6, TOWER, TOWER + PARAPET, -5.6, 0)
+    # The west parapet leaves the top of the side steps open (turned round: the east steps)
+    box("centre", -6, -5.6, TOWER, TOWER + PARAPET, -3, 0)
+    # Side steps from the middle lane's west edge up onto the tower: a third way up for each
+    # team, reached from the lane gaps without crossing the tunnel mouth
+    stairs("centre", -12, -6, -5.6, -3, TOWER, "+x")
     glow_strip("glow_white", -6, 6, 2.3, -6.05, -6)
     glow_strip("glow_white", -6, 6, 2.3, -1.5, -1.45)
     # Low walls beside the tower, to cover the run between the tunnel and the lane gaps
@@ -178,8 +203,21 @@ def layout():
     box("crate", 24.5, 27.5, 0, 3, -15.5, -12.5)
     box("crate", 22.5, 24, 0, 1.5, -13.5, -12)
     box("crate", 27.5, 29, 0, 1.5, -12, -10.5)
-    box("wall", 18, 24, 0, LANE_WALL, -21.5, -20.5)
+    box("wall", 18, 24.75, 0, LANE_WALL, -21.5, -20.5)
     box("crate", 30, 38, 0, LOW_WALL, -4.4, -3.6)
+
+    # --- Lunar machinery: tall equipment breaking the straight sight lines down both side lanes,
+    # along the lane walls and the outer walls, staggered so each lane keeps 2 m or more past it.
+    # Kept 0.4 m off the lane walls (their service panels) and clear of the gaps and the aprons.
+    machine(-17.6, -14.9, -24.5, -22, LANE_WALL)  # west lane, by the lane wall's south end: shields the side spawns
+    machine(-20.6, -16.6, -4, -1, LANE_WALL)      # west lane, mid-lane by the wall
+    machine(-40, -37.4, -8, -5, 3.2)              # west lane, against the outer wall
+    machine(14.9, 17.4, -14.5, -12, LANE_WALL)    # east lane, by the lane wall south of the gap
+    machine(37.4, 40, -20, -17, 3.2)              # east lane, against the outer wall
+    machine(-31.5, -27.5, -28, -25.5, 3.2)        # west lane, its centre line off the south apron
+    machine(27.5, 31.5, -28, -25.5, 3.2)          # east lane, its centre line off the south apron
+    machine(10, 13, -30.5, -28, 3.2)              # the middle lane's edges, beside the base
+    machine(-13, -10, -30.5, -28, 3.2)
 
     # --- Spawn points for the south team: across the back of the map and up on the deck. Turned
     # round, the north team's. (In free-for-all every point is open to everyone.)
@@ -194,7 +232,8 @@ def all_boxes():
 
 
 def all_spawns():
-    return spawns + [(-x, y, -z, (yaw + 180) % 360) for x, y, z, yaw in spawns]
+    return [(x, y, z, yaw, SOUTH_TEAM) for x, y, z, yaw in spawns] + \
+        [(-x, y, -z, (yaw + 180) % 360, NORTH_TEAM) for x, y, z, yaw in spawns]
 
 
 # ---------------------------------------------------------------- checks
@@ -202,7 +241,11 @@ def all_spawns():
 def check(boxes, points):
     problems = []
     solid = [b for b in boxes if b.collider]
-    for x, y, z, yaw in points:
+    anchors = list(CAP_BASES) + [GOLDEN_CAP] + [(px, pz) for _, px, _, pz, _ in POINTS]
+    for x, y, z, yaw, team in points:
+        for ax, az in anchors:
+            if math.hypot(x - ax, z - az) < 6.0:
+                problems.append("spawn (%s, %s) is within 6 m of an objective" % (f(x), f(z)))
         feet = y - SPAWN_LIFT
         under = [b for b in solid if b.x0 <= x <= b.x1 and b.z0 <= z <= b.z1 and abs(b.y1 - feet) < 0.01]
         if not under:
@@ -253,8 +296,15 @@ def preview(boxes, points, path, scale=8):
                         py in (int((HALF + 1 - b.z1) * scale), int(math.ceil((HALF + 1 - b.z0) * scale)) - 1)
                     k = shade * (0.7 if edge and b.y1 > 0 else 1.0)
                     pixels[i * 3:i * 3 + 3] = bytes(int(min(255, c * k * 255)) for c in (r, g, bl))
-    for n, (x, y, z, yaw) in enumerate(points):
-        colour = (255, 89, 77) if z < 0 else (60, 140, 255)
+    for letter, x, y, z, r in POINTS:
+        # Capture points as yellow rings
+        cx, cy = (x + HALF + 1) * scale, (HALF + 1 - z) * scale
+        for a in range(360):
+            px, py = int(cx + math.cos(math.radians(a)) * r * scale), int(cy + math.sin(math.radians(a)) * r * scale)
+            if 0 <= px < size and 0 <= py < size:
+                pixels[(py * size + px) * 3:(py * size + px) * 3 + 3] = bytes((255, 210, 60))
+    for n, (x, y, z, yaw, team) in enumerate(points):
+        colour = (255, 89, 77) if team == 1 else (60, 140, 255)
         cx, cy = (x + HALF + 1) * scale, (HALF + 1 - z) * scale
         for py in range(int(cy - 5), int(cy + 6)):
             for px in range(int(cx - 5), int(cx + 6)):
@@ -273,7 +323,8 @@ def main():
     for name, (r, g, b, a, tex, tile, smooth, kind) in MATERIALS.items():
         lines.append("m %s %s %s %s %s %s %s %s %s" % (name, f(r), f(g), f(b), f(a), tex, f(tile), f(smooth), kind))
     lines += [b.line() for b in boxes]
-    lines += ["s %s %s %s %s" % (f(x), f(y), f(z), f(yaw)) for x, y, z, yaw in points]
+    lines += ["s %s %s %s %s %d" % (f(x), f(y), f(z), f(yaw), team) for x, y, z, yaw, team in points]
+    lines += ["y %s %s %s %s %s" % (letter, f(x), f(y), f(z), f(r)) for letter, x, y, z, r in POINTS]
     # The map view: from behind the south base, looking up the map
     lines.append("c 0 46 -62 38 0")
     with open(OUT, "w", newline="\n") as fh:
