@@ -31,6 +31,17 @@ public partial class Manager
     private Text minimapDeckLabel;
     private readonly List<OfficeMapData.Box> minimapGeometry = new();
     private readonly Dictionary<int, Texture2D> minimapDeckTextures = new();
+    // Office has hundreds of panes. Keep the static colour under each glass
+    // pixel so opening a route never erases a neighbouring wall or desk.
+    private sealed class GlassDeck
+    {
+        public int revision = -1;
+        public readonly List<(int pixel, int pane, Color32 under)> pixels = new();
+    }
+
+    private OfficeGlass minimapGlass;
+    private int firstMinimapPane;
+    private readonly Dictionary<int, GlassDeck> glassDecks = new();
     private Vector2 minimapWorldCenter;
     private float minimapWorldSize;
     private int minimapDeck = int.MinValue;
@@ -228,6 +239,11 @@ public partial class Manager
             var layout = OfficeMapData.Parse(generated.layout.text);
             foreach (var b in layout.boxes)
                 if (b.collider && !b.far && b.size.x < 240f && b.size.z < 240f) minimapGeometry.Add(b);
+            if (generated.layout.name == "Office")
+            {
+                minimapGlass = generated.GetComponent<OfficeGlass>();
+                firstMinimapPane = minimapGeometry.Count;
+            }
             foreach (var pane in layout.panes)
                 minimapGeometry.Add(new OfficeMapData.Box { center = pane.center, size = pane.size, collider = true, glass = true });
         }
@@ -260,10 +276,12 @@ public partial class Manager
         float floor = deck * 3f;
         float unit = minimapWorldSize / TerrainResolution;
         Vector2 min = minimapWorldCenter - Vector2.one * minimapWorldSize * .5f;
+        GlassDeck glass = minimapGlass != null ? new GlassDeck() : null;
         // Walkable slabs first, then walls/cover and ramp indicators on top.
         for (int pass = 0; pass < 2; pass++)
-        foreach (var b in minimapGeometry)
+        for (int i = 0; i < minimapGeometry.Count; i++)
         {
+            var b = minimapGeometry[i];
             Bounds bounds = b.Bounds;
             bool slab = Mathf.Abs(b.pitch) < .1f && b.size.y < .8f && b.size.x > 1.8f && b.size.z > 1.8f;
             bool ramp = Mathf.Abs(b.pitch) > 1f;
@@ -285,7 +303,10 @@ public partial class Manager
                     Vector3 q = inverse * (new Vector3(min.x + (x + .5f) * unit, b.center.y, min.y + (y + .5f) * unit) - b.center);
                     if (Mathf.Abs(q.x) > b.size.x * .5f + unit * .5f || Mathf.Abs(q.z) > b.size.z * .5f + unit * .5f) continue;
                 }
-                pixels[y * TerrainResolution + x] = color;
+                int pixel = y * TerrainResolution + x;
+                if (glass != null && i >= firstMinimapPane)
+                    glass.pixels.Add((pixel, i - firstMinimapPane, pixels[pixel]));
+                else pixels[pixel] = color;
             }
         }
         var texture = new Texture2D(TerrainResolution, TerrainResolution, TextureFormat.RGBA32, false);
@@ -293,8 +314,27 @@ public partial class Manager
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.filterMode = FilterMode.Bilinear;
         texture.SetPixels32(pixels);
-        texture.Apply(false, true);
+        if (glass != null && glass.pixels.Count > 0) glassDecks[deck] = glass;
+        else texture.Apply(false, true);
         return texture;
+    }
+
+    // Restore first, then draw the remaining glass. Adjacent panes can share a
+    // pixel. Coalesce every state change since this deck was last visible.
+    private void RefreshGlassDeck(GlassDeck deck, Texture2D texture)
+    {
+        if (deck.revision == minimapGlass.Revision) return;
+        var pixels = texture.GetPixelData<Color32>(0);
+        foreach (var p in deck.pixels) pixels[p.pixel] = p.under;
+        foreach (var p in deck.pixels)
+        {
+            int state = minimapGlass.PaneState(p.pane);
+            if (state == OfficeGlass.Broken) continue;
+            pixels[p.pixel] = state == OfficeGlass.Cracked
+                ? new Color32(255, 192, 94, 250) : new Color32(102, 197, 215, 215);
+        }
+        texture.Apply(false, false);
+        deck.revision = minimapGlass.Revision;
     }
 
     private void UpdateMinimapTerrain(Player local, Vector3 origin, float yaw, float half)
@@ -309,6 +349,8 @@ public partial class Manager
             minimapTerrain.texture = texture;
             minimapDeckLabel.text = deck == 0 ? "GROUND" : deck > 0 ? "UPPER " + deck : "LOWER " + -deck;
         }
+        if (minimapGlass != null && glassDecks.TryGetValue(minimapDeck, out GlassDeck glass))
+            RefreshGlassDeck(glass, minimapDeckTextures[minimapDeck]);
         Vector2 offset = minimapWorldCenter - new Vector2(origin.x, origin.z);
         float angle = yaw * Mathf.Deg2Rad, c = Mathf.Cos(angle), s = Mathf.Sin(angle);
         float scale = half / MinimapRange;
@@ -322,6 +364,8 @@ public partial class Manager
     {
         foreach (var texture in minimapDeckTextures.Values) if (texture != null) Destroy(texture);
         minimapDeckTextures.Clear();
+        glassDecks.Clear();
+        minimapGlass = null;
     }
 
     private void BuildMinimap()
