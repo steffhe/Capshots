@@ -695,10 +695,12 @@ def _hub():
     _posts((-15, -7.5, 0, 7.5), -9.1, BALCONY)
     stairs("grate", -8, -5, -26.5, -16.5, BALCONY, "-z", trim="hub_accent")
     stairs("grate", 5, 8, -26.5, -16.5, BALCONY, "-z", trim="hub_accent")
-    stairs("grate", 11, 14, -19.5, -9.5, BALCONY, "+z", trim="hub_accent")
+    # Along the north balcony's edge, rising westwards away from the east gates, so the gates'
+    # approach and the walkway under the balcony stay clear
+    stairs("grate", 3, 13, -12.5, -9.5, BALCONY, "-x", trim="hub_accent")
     railing(-17.5, -26.5, 17.5, -26.5, BALCONY, gaps=((-14.5, -11.5), (-8, -5), (5, 8), (11.5, 14.5)),
             glow_mat="hub_glow")
-    railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-14.5, -11.5), (-4, -1), (11, 14)), glow_mat="hub_glow")
+    railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-14.5, -11.5), (-4, -1), (3, 5)), glow_mat="hub_glow")
     deco("hazard", -4, -1, BALCONY - 0.01, BALCONY + 0.005, -9.5, -9.1)
     # A gantry over the gap, carrying the warning
     for x in (-4.1, -0.9):
@@ -1298,7 +1300,7 @@ def _facility_anchors():
     kit.facility_anchors.extend((
         ("utility", 0, 1, -39, 0, -48),
         ("utility", 1, 2, 42, 0, -52.5),
-        ("utility", 2, 3, 8, 0, -12),
+        ("utility", 2, 3, 9.5, 0, -7),
         ("utility", 3, 4, -48, 0, -7),
         ("utility", 4, 5, 55, 0, 5.5),
         ("utility", 5, 6, -43, 0, 35.5),
@@ -1333,7 +1335,7 @@ def _cover_island(x, z, floor, accent, light, width=2.4):
 
 def _arena_cover():
     """Extra cover in the open Hub floor and the Vault pit, clear of gates, stairs and the boss's energy nodes"""
-    _cover_island(4.5, -12, 0.0, "hub_accent", "hub_glow")
+    _cover_island(10.5, -15, 0.0, "hub_accent", "hub_glow")
     _cover_island(14.5, -26, 0.0, "hub_accent", "hub_glow")
     for x, z in ((-9, 40.5), (9, 40.5), (0, 36.5)):
         _cover_island(x, z, LOWER, "vault_accent", "vault_glow")

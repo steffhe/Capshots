@@ -988,11 +988,12 @@ public class OfficeMap : MonoBehaviour
                 sign.layer = gameObject.layer;
                 sign.transform.SetParent(emblem.transform, false);
                 sign.transform.localRotation = Quaternion.Euler(-45f, face * 180f, -45f);
-                sign.transform.localScale = Vector3.one * 1.9f;
                 SpriteRenderer sprite = sign.AddComponent<SpriteRenderer>();
                 sprite.sprite = UITheme.EquipmentIcon(station.kind, true);
                 sprite.color = Manager.StationColor((CoopMod)station.kind);
                 sprite.shadowCastingMode = ShadowCastingMode.Off;
+                // Sized by the sprite's bounds: the capshot star's texture is far larger than the others
+                StationMachine.FitSprite(sprite, 1.8f);
             }
             // A holographic outline identifies the equipment class even when its sprite is small.
             // It follows the existing powered visibility, rotation and upgrade-tier scale.
@@ -1023,11 +1024,11 @@ public class OfficeMap : MonoBehaviour
                 sign.layer = gameObject.layer;
                 sign.transform.SetParent(beacon.transform, false);
                 sign.transform.localRotation = Quaternion.Euler(0f, face * 90f, 0f);
-                sign.transform.localScale = Vector3.one * 0.75f;
                 SpriteRenderer sprite = sign.AddComponent<SpriteRenderer>();
                 sprite.sprite = UITheme.UpgradeIcon;
                 sprite.color = Manager.UpgradeColor;
                 sprite.shadowCastingMode = ShadowCastingMode.Off;
+                StationMachine.FitSprite(sprite, 0.55f);
             }
         }
         // The main quest's locations: a floating holographic marker each (no collider), which the

@@ -3,8 +3,11 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Cosmetic equipment display attached to existing console housings. All animated components
-// use cached meshes and local state only. No collider, purchase trigger or networked field.
+// Cosmetic Outbreak equipment display attached to existing console housings (everyone, local only):
+// framed modification cartridges (housing, icon window, spinning mechanism, tier lamps), and for a
+// Workshop a calibration gantry around its six cartridges with a header emblem, light strip and a
+// scan bar that sweeps while something is affordable. All animated components use cached meshes and
+// local state only. No collider, purchase trigger or networked field.
 public sealed class StationMachine : MonoBehaviour
 {
     private static readonly Color Ink = new Color(.118f, .157f, .208f);
@@ -17,6 +20,7 @@ public sealed class StationMachine : MonoBehaviour
         public Transform rotor;
         public Renderer energy;
         public Renderer[] lamps;
+        public Renderer accent;
         public SpriteRenderer icon;
         public Quaternion rest;
         public int state = -1, level = -1;
@@ -30,6 +34,10 @@ public sealed class StationMachine : MonoBehaviour
     private readonly List<(Renderer renderer, MaterialPropertyBlock original)> legacyLights = new();
     private TextMeshPro label;
     private bool workshop;
+    // Workshop gantry: the header light strip and the sweeping scan bar
+    private Renderer strip, scan;
+    private float scanSpan, scanY;
+    private int readyCount, stripState = -1;
     private float nextAnimate;
     private int lastMods = -1, lastScrap = -1;
     private bool lastPower;
@@ -98,9 +106,65 @@ public sealed class StationMachine : MonoBehaviour
         float z = tall ? halfDepth + .035f : -.20f;
         for (int i = 0; i < 6; i++)
             machine.BuildModule((CoopMod)i, new Vector3((i - 2.5f) * spacing, y, z), scale);
-        machine.BuildLabel(new Vector3(0f, y - .32f, z + .08f), width, .16f);
+        float half = .43f * scale;
+        machine.BuildGantry(width, y, z, half, console.Bounds.max.y - origin.y);
+        machine.BuildLabel(new Vector3(0f, y - half - .11f, z + .16f), width, .12f);
         machine.ShowState(false, 0, 0);
         return machine;
+    }
+
+    // Fits a world-space icon to a size in its parent's units, whatever the sprite's pixel size
+    // (the capshot star is a 2048 px texture; the rasterised icons are 64-128 px)
+    public static void FitSprite(SpriteRenderer sprite, float size)
+    {
+        if (sprite == null || sprite.sprite == null) return;
+        Vector3 bounds = sprite.sprite.bounds.size;
+        sprite.transform.localScale = Vector3.one * (size / Mathf.Max(.001f, Mathf.Max(bounds.x, bounds.y)));
+    }
+
+    // The Workshop's frame: a back plate, two pillars down to the desk, a header with the upgrade
+    // emblem and a light strip, a label shelf, and a scan bar across the cartridges
+    private void BuildGantry(float width, float y, float z, float half, float deskTop)
+    {
+        var frame = new GameObject("Calibration gantry"){layer = gameObject.layer}.transform;
+        frame.SetParent(transform, false);
+        Quaternion id = Quaternion.identity;
+        var box = GunDesign.Shape.Box; var shell = GunDesign.Shape.Chamfer; var rod = GunDesign.Shape.Cylinder;
+        float outer = width * .5f + .1f;
+        float top = y + half + .05f;
+        float shelf = y - half - .11f;
+        float bottom = Mathf.Min(shelf - .1f, deskTop);
+        float head = top + .08f;
+        var parts = new List<Renderer>
+        {
+            Part(frame, "Back plate", box, new Vector3(0f, (top + shelf) * .5f, z - .05f), new Vector3(width + .12f, top - shelf + .12f, .04f), id, Ink),
+            Part(frame, "Header", shell, new Vector3(0f, head, z + .02f), new Vector3(width + .38f, .16f, .26f), id, Steel),
+            Part(frame, "Header plate", box, new Vector3(0f, head, z + .152f), new Vector3(.36f, .11f, .01f), id, Ink),
+            Part(frame, "Shelf", shell, new Vector3(0f, shelf, z + .03f), new Vector3(width + .26f, .2f, .24f), id, Steel),
+            Part(frame, "Shelf plate", box, new Vector3(0f, shelf, z + .148f), new Vector3(width * .92f, .13f, .01f), id, Ink),
+        };
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * outer;
+            parts.Add(Part(frame, "Pillar", shell, new Vector3(x, (head + .08f + bottom) * .5f, z), new Vector3(.13f, head + .08f - bottom, .18f), id, Steel));
+            parts.Add(Part(frame, "Pillar inlay", box, new Vector3(x, (top + bottom) * .5f, z + .092f), new Vector3(.045f, (top - bottom) * .82f, .01f), id, Ceramic));
+            parts.Add(Part(frame, "Foot", shell, new Vector3(x, bottom + .03f, z + .02f), new Vector3(.2f, .06f, .26f), id, Ink));
+            parts.Add(Part(frame, "Coolant line", rod, new Vector3(x - side * .11f, (top + shelf) * .5f, z - .01f), new Vector3(.035f, .035f, top - shelf), Quaternion.Euler(90f, 0f, 0f), Ceramic));
+        }
+        MergeStatic(frame, parts, "Workshop gantry");
+        strip = Part(frame, "Header light strip", box, new Vector3(0f, top - .005f, z + .15f), new Vector3(width + .2f, .022f, .02f), id, Locked, true);
+        scan = Part(frame, "Scan bar", box, new Vector3(0f, y, z + .13f), new Vector3(.025f, half * 2f + .05f, .012f), id, Manager.UpgradeColor, true);
+        scan.enabled = false;
+        scanSpan = width * .5f - .04f;
+        scanY = y;
+        var emblem = new GameObject("Upgrade emblem"){layer = gameObject.layer};
+        emblem.transform.SetParent(frame, false);
+        emblem.transform.localPosition = new Vector3(0f, head, z + .16f);
+        emblem.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        var icon = emblem.AddComponent<SpriteRenderer>();
+        icon.sprite = UITheme.UpgradeIcon; icon.color = Manager.UpgradeColor;
+        icon.shadowCastingMode = ShadowCastingMode.Off;
+        FitSprite(icon, .09f);
     }
 
     private static StationMachine Create(Transform parent, string name, Vector3 origin, Vector3 facing, Vector3 at)
@@ -132,21 +196,28 @@ public sealed class StationMachine : MonoBehaviour
         block.SetColor("_EmissionColor", color * glow); r.SetPropertyBlock(block);
     }
 
+    // One modification cartridge, about 0.92 x 0.86 before scale: a framed dark housing with the
+    // equipment icon in a top window, its own mechanism spinning in the middle and tier lamps below
     private void BuildModule(CoopMod kind, Vector3 pos, float scale)
     {
         var root = new GameObject(kind.ToString()){layer = gameObject.layer}.transform;
         root.SetParent(transform, false); root.localPosition = pos; root.localScale = Vector3.one * scale;
         Quaternion id = Quaternion.identity;
-        var shell = GunDesign.Shape.Chamfer; var ring = GunDesign.Shape.Ring; var rod = GunDesign.Shape.Cylinder;
+        var shell = GunDesign.Shape.Chamfer; var ring = GunDesign.Shape.Ring; var rod = GunDesign.Shape.Cylinder; var box = GunDesign.Shape.Box;
         Color color = Manager.StationColor(kind);
         var staticParts = new List<Renderer>();
-        Renderer Fixed(string name, GunDesign.Shape shape, Vector3 p, Vector3 size, Quaternion q, Color tint)
-        { var r = Part(root, name, shape, p, size, q, tint); staticParts.Add(r); return r; }
-        Fixed("Recessed chassis", shell, new Vector3(0, 0, -.025f), new Vector3(.92f, .81f, .12f), id, Ink);
-        Fixed("Upper clamp", shell, new Vector3(0, .36f, .035f), new Vector3(.82f, .12f, .13f), id, Steel);
-        Fixed("Lower clamp", shell, new Vector3(0, -.36f, .035f), new Vector3(.82f, .12f, .13f), id, Steel);
+        Transform mount = new GameObject("Mechanism mount"){layer = gameObject.layer}.transform;
+        mount.SetParent(root, false); mount.localPosition = new Vector3(0f, -.06f, .03f); mount.localScale = Vector3.one * .55f;
+        Renderer Fixed(string name, GunDesign.Shape shape, Vector3 p, Vector3 size, Quaternion q, Color tint, Transform parent = null)
+        { var r = Part(parent != null ? parent : mount, name, shape, p, size, q, tint); staticParts.Add(r); return r; }
+        Fixed("Recessed chassis", shell, new Vector3(0, 0, -.025f), new Vector3(.92f, .86f, .12f), id, Ink, root);
+        Fixed("Top bezel", shell, new Vector3(0, .395f, .035f), new Vector3(.92f, .075f, .14f), id, Steel, root);
+        Fixed("Bottom bezel", shell, new Vector3(0, -.395f, .035f), new Vector3(.92f, .075f, .14f), id, Steel, root);
+        Fixed("Left bezel", box, new Vector3(-.4275f, 0, .035f), new Vector3(.065f, .86f, .14f), id, Steel, root);
+        Fixed("Right bezel", box, new Vector3(.4275f, 0, .035f), new Vector3(.065f, .86f, .14f), id, Steel, root);
+        Fixed("Window divider", box, new Vector3(0, .17f, .03f), new Vector3(.79f, .03f, .08f), id, Ceramic, root);
         var rotor = new GameObject("Mechanism"){layer = gameObject.layer}.transform;
-        rotor.SetParent(root, false); rotor.localPosition = new Vector3(0, 0, .095f);
+        rotor.SetParent(mount, false); rotor.localPosition = new Vector3(0, 0, .095f);
         Renderer energy;
         switch (kind)
         {
@@ -171,15 +242,35 @@ public sealed class StationMachine : MonoBehaviour
             default:
                 Fixed("Outer induction ring", ring, Vector3.forward * .06f, new Vector3(.79f, .79f, .12f), id, Steel);
                 Fixed("Inner magnetic ring", ring, Vector3.forward * .10f, new Vector3(.58f, .58f, .11f), id, Ceramic);
-                for (int i = 0; i < 4; i++) 
+                for (int i = 0; i < 4; i++)
                 {float a = i * 90f; Quaternion q = Quaternion.Euler(0, 0, a); Fixed("Induction clamp", shell, q * Vector3.up * .34f + Vector3.forward * .13f, new Vector3(.18f, .18f, .14f), q, Ceramic); }
                 energy = Part(rotor,"Overcharge crystal", shell, Vector3.zero, new Vector3(.31f, .42f, .17f), Quaternion.Euler(0, 0, 45), color, true); break;
         }
         // Merge the stationary housing by tint; six small machines never need dozens of draw calls.
+        MergeStatic(root, staticParts, "Station housing " + kind);
+        int max = StationRules.Definition(kind).MaxLevel;
+        float lampStep = Mathf.Min(.18f, .7f / Mathf.Max(1, max));
+        var lamps = new Renderer[max];
+        for (int i = 0; i < max; i++) lamps[i] = Part(root,"Tier "+(i + 1), shell, new Vector3((i - (max - 1) * .5f) * lampStep, -.31f, .09f), new Vector3(lampStep * .72f, .045f, .03f), id, Locked, true);
+        Renderer accent = Part(root, "Identity strip", box, new Vector3(0, .395f, .108f), new Vector3(.46f, .022f, .02f), id, Locked, true);
+        var glyph = new GameObject("Equipment identity"){layer = gameObject.layer};
+        glyph.transform.SetParent(root, false);
+        glyph.transform.localPosition = new Vector3(0, .265f, .1f);
+        glyph.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        var icon = glyph.AddComponent<SpriteRenderer>();
+        icon.sprite = UITheme.EquipmentIcon((int)kind, true);
+        icon.color = color;
+        icon.shadowCastingMode = ShadowCastingMode.Off;
+        FitSprite(icon, .16f);
+        modules.Add(new Module{kind = kind, rotor = rotor, energy = energy, lamps = lamps, accent = accent, icon = icon, rest = rotor.localRotation});
+    }
+
+    private void MergeStatic(Transform root, List<Renderer> parts, string name)
+    {
         foreach (Color tint in new[]{Ink, Steel, Ceramic})
         {
             var list = new List<CombineInstance>(); var remove = new List<GameObject>();
-            foreach (Renderer r in staticParts)
+            foreach (Renderer r in parts)
             {
                 r.GetPropertyBlock(block);
                 if (block.GetColor("_BaseColor") != tint) continue;
@@ -187,25 +278,13 @@ public sealed class StationMachine : MonoBehaviour
                 remove.Add(r.gameObject);
             }
             if (list.Count == 0) continue;
-            var mesh = new Mesh{name ="Station housing "+kind}; mesh.CombineMeshes(list.ToArray(), true, true); owned.Add(mesh); mesh.UploadMeshData(true);
+            var mesh = new Mesh{name = name}; mesh.CombineMeshes(list.ToArray(), true, true); owned.Add(mesh); mesh.UploadMeshData(true);
             var go = new GameObject("Machined housing", typeof(MeshFilter), typeof(MeshRenderer)){layer = gameObject.layer};
             go.transform.SetParent(root, false); go.GetComponent<MeshFilter>().sharedMesh = mesh;
             var r2 = go.GetComponent<MeshRenderer>(); r2.sharedMaterial = DroneBody.TrimMaterial;
             r2.shadowCastingMode = ShadowCastingMode.Off; r2.receiveShadows = false; Paint(r2, tint, 0);
             foreach (var old in remove) {old.SetActive(false); Destroy(old); }
         }
-        int max = StationRules.Definition(kind).MaxLevel;
-        var lamps = new Renderer[max];
-        for (int i = 0; i < max; i++) lamps[i] = Part(root,"Tier "+(i + 1), shell, new Vector3((i - (max - 1) * .5f) * .20f, -.24f, .16f), new Vector3(.15f, .07f, .035f), id, Locked, true);
-        var glyph = new GameObject("Equipment identity"){layer = gameObject.layer};
-        glyph.transform.SetParent(root, false);
-        glyph.transform.localPosition = new Vector3(0, .24f, .21f);
-        glyph.transform.localScale = Vector3.one * .17f;
-        var icon = glyph.AddComponent<SpriteRenderer>();
-        icon.sprite = UITheme.EquipmentIcon((int)kind, true);
-        icon.color = color;
-        icon.shadowCastingMode = ShadowCastingMode.Off;
-        modules.Add(new Module{kind = kind, rotor = rotor, energy = energy, lamps = lamps, icon = icon, rest = rotor.localRotation});
     }
 
     private void BuildLabel(Vector3 position, float width, float height)
@@ -251,6 +330,7 @@ public sealed class StationMachine : MonoBehaviour
         if (lastPower != powered) SetLegacyLights(powered);
         lastMods = packed; lastScrap = scrap; lastPower = powered;
         int installed = 0, total = 0, ready = 0;
+        bool anyLit = false;
         foreach (Module m in modules)
         {
             ModDefinition def = StationRules.Definition(m.kind);
@@ -259,12 +339,20 @@ public sealed class StationMachine : MonoBehaviour
             bool affordable = StationRules.CanBuy(packed, m.kind, scrap, powered);
             int state = !lit ? 0 : level >= def.MaxLevel ? 3 : affordable ? 2 : 1;
             installed += level; total += def.MaxLevel; if (affordable) ready++;
+            if (lit) anyLit = true;
             if (m.state == state && m.level == level) continue;
             m.state = state; m.level = level; m.lit = lit; m.glow = -1;
             Color color = Manager.StationColor(m.kind);
             for (int i = 0; i < m.lamps.Length; i++) Paint(m.lamps[i], !lit ? Locked : i < level ? color : Locked, i < level && lit ? 1.4f : 0f);
             Paint(m.energy, lit ? color : Locked, lit ? (state == 1?.3f:1f) : 0f);
+            Paint(m.accent, lit ? (state == 1 ? Color.Lerp(color, Locked, .5f) : color) : Locked, state == 3 ? 1.4f : state == 2 ? 1f : state == 1 ? .25f : 0f);
             if (m.icon != null) m.icon.color = lit ? Color.Lerp(color, Color.white, .25f) : Locked;
+        }
+        readyCount = ready;
+        if (strip != null)
+        {
+            int next = !anyLit ? 0 : ready > 0 ? 2 : 1;
+            if (next != stripState) {stripState = next; Paint(strip, next == 0 ? Locked : Manager.UpgradeColor, next == 2 ? 1.3f : next == 1 ? .45f : 0f); }
         }
         if (label == null) return;
         string status;
@@ -299,6 +387,12 @@ public sealed class StationMachine : MonoBehaviour
             m.rotor.localScale = Vector3.one * (1f + (motion?.14f:0f) * pulse);
             float glow = m.lit ? (m.state == 1?.3f:1f) + pulse * .8f : 0f;
             if (Mathf.Abs(glow - m.glow) > .045f) {m.glow = glow; Paint(m.energy, m.lit ? Manager.StationColor(m.kind) : Locked, glow); }
+        }
+        if (scan != null)
+        {
+            bool sweep = motion && readyCount > 0;
+            if (scan.enabled != sweep) scan.enabled = sweep;
+            if (sweep) scan.transform.localPosition = new Vector3(Mathf.Sin(now * 1.1f) * scanSpan, scanY, scan.transform.localPosition.z);
         }
     }
 
