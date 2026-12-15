@@ -263,7 +263,12 @@ public class OfficeMapTests
             new Vector3(9.25f, 1.15f, 63.5f), new Vector3(25.75f, 1.15f, 63.5f),
             new Vector3(-25.65f, 4.8f, 5.85f), new Vector3(-13.35f, 4.8f, -5.85f),
             new Vector3(11.1f, 4.8f, 51f), new Vector3(23.9f, 4.8f, 51f),
-            new Vector3(-22f, 4.2f, 21.4f), new Vector3(-16f, 7.2f, 13.85f)
+            new Vector3(-22f, 4.2f, 21.4f), new Vector3(-16f, 7.2f, 13.85f),
+            new Vector3(9.4f, 1.15f, 23.8f), new Vector3(25.6f, 1.15f, 42.8f),
+            new Vector3(11f, 4.8f, 35.8f), new Vector3(24f, 4.8f, 30.8f),
+            new Vector3(11.14f, 1.2f, 33.5f), new Vector3(23.86f, 1.2f, 33.5f),
+            new Vector3(20.3f, 4.8f, 39.9f), new Vector3(14.7f, 4.8f, 50.1f),
+            new Vector3(22.4f, 4.8f, 36.3f), new Vector3(12.6f, 4.8f, 53.7f)
         })
         {
             var body = new Bounds(point, new Vector3(.85f, 1.75f, .85f));
