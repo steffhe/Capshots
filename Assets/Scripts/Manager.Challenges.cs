@@ -28,7 +28,7 @@ public partial class Manager
         if (InRange) return;
         ProfileData profile = Profile;
         if (!IsCoop && profile.Mastery.Record(weapon, headshot))
-            ShowMessage($"{weapon.ToUpperInvariant()}  ·  MASTERY {profile.Mastery.Level(WeaponMastery.Slot(weapon))}", PopupQueue.Kind.Info);
+            ShowMessage($"{weapon.ToUpperInvariant()}  ·  MASTERY {profile.Mastery.Level(WeaponMastery.Slot(weapon))}", PopupQueue.Kind.Minor);
         LifetimeStats life = profile.stats;
         life.bestStreak = Mathf.Max(life.bestStreak, streak);
         TrackChallenge(ChallengeStat.Kills, 1, false);
@@ -84,7 +84,7 @@ public partial class Manager
             life.challengesCompleted++;
             // Saves the profile too
             AwardXp(done.Xp, "CHALLENGE COMPLETE", showAwardPopup: false);
-            if (!matchEnded) FeedbackUI.Callout("CHALLENGE COMPLETE", $"{done.Title}  ·  +{done.Xp} XP");
+            if (!matchEnded) FeedbackUI.Callout("CHALLENGE COMPLETE", $"{done.Title}  ·  +{done.Xp} XP", priority: HudAttention.Priority.Low);
         }
         if (save && completed.Count == 0) Data.SaveProfile(profile);
     }

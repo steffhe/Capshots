@@ -27,6 +27,9 @@ using UnityEngine.UI;
 //    with a heartbeat sound, quickening as the bleed-out runs down; under the crosshair the seconds
 //    left, a draining bar, the self-revive key prompt and the revive progress (Downed).
 //  - Match end: ClearCombat takes every combat notification away before the final replay.
+//  - Attention (Core/HudAttention): Focus says how pressed the local player is (hurt, low health, the
+//    Capshot stamp, downed); a callout below the focus's level, or below the callout showing, waits
+//    (CalloutsHeld) and drops once out of date. The Manager holds its message popup the same way.
 public class FeedbackUI : MonoBehaviour
 {
     public static FeedbackUI Instance { get; private set; }
@@ -155,6 +158,35 @@ public class FeedbackUI : MonoBehaviour
     private Text calloutTitle, calloutDetail;
     private Coroutine calloutRoutine;
     private const int MaxCalloutStars = 5;
+    private HudAttention.Priority calloutPriority;
+
+    // Callouts waiting their turn (HudAttention): behind a more important one, or until the fight eases
+    private struct HeldCallout
+    {
+        public string title, detail;
+        public int stars;
+        public bool gold, sound;
+        public Sprite icon;
+        // A kill callout's own award sound, played when the card shows
+        public AudioClip award;
+        public HudAttention.Priority priority;
+        public float since;
+    }
+    private readonly List<HeldCallout> heldCallouts = new List<HeldCallout>();
+
+    // How pressed the local player is, for HudAttention (fed by Damaged, LowHealth and Downed)
+    private float lastHurtAt = -10f, healthFraction = 1f;
+    public static HudAttention.Focus Focus
+    {
+        get
+        {
+            FeedbackUI ui = Instance;
+            if (ui == null) return HudAttention.Focus.Calm;
+            int frame = Time.frameCount - 1;
+            return HudAttention.FocusFor(ui.downedFrame >= frame, ui.lowHealthFrame >= frame ? ui.healthFraction : 1f,
+                Time.unscaledTime - ui.lastHurtAt, HudFeedback.CapshotShowing);
+        }
+    }
 
     // The screen's top safe-area inset (and wide-screen margin), so callouts and the XP popup stay
     // under a phone's notch
@@ -387,6 +419,7 @@ public class FeedbackUI : MonoBehaviour
         CombatEvents++;
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
+        ui.lastHurtAt = Time.unscaledTime;
 
         ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(fraction * 2f)) * Mathf.Min(ui.maxFlashAlpha, 0.28f));
 
@@ -405,6 +438,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         Instance.lowHealthAmount = fraction > 0f && fraction < LowHealthThreshold ? 1f - fraction / LowHealthThreshold : 0f;
+        Instance.healthFraction = fraction;
         Instance.lowHealthFrame = Time.frameCount;
     }
 
@@ -657,9 +691,10 @@ public class FeedbackUI : MonoBehaviour
     internal static void KillCallout(string title, string detail, int multi)
     {
         if (Instance == null || Instance.combatSuppressed) return;
-        Callout(title, detail, Mathf.Max(1, multi), sound: false);
-        Instance.pendingAward = multi >= 4 ? Instance.chainClip : multi == 3 ? Instance.tripleClip :
-            multi == 2 ? Instance.doubleClip : Instance.calloutClip;
+        FeedbackUI ui = Instance;
+        ui.QueueCallout(new HeldCallout { title = title, detail = detail, stars = Mathf.Max(1, multi), gold = true,
+            award = multi >= 4 ? ui.chainClip : multi == 3 ? ui.tripleClip : multi == 2 ? ui.doubleClip : ui.calloutClip,
+            priority = HudAttention.Priority.Normal, since = Time.unscaledTime });
     }
 
     private void HideEliminated()
@@ -671,11 +706,73 @@ public class FeedbackUI : MonoBehaviour
     // A multi-kill or streak for the local player: a dark card with 'stars' gold sparkles (0 for none)
     // over the title and an optional detail line. gold false is the interface's blue, for progress
     // (Gun Game's next form) rather than an achievement. Pops in, holds and fades; a new one replaces
-    // the last. sound false: the caller plays its own cue (GameSfx).
-    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true, Sprite icon = null)
+    // the last of the same or lower priority, and waits behind a higher one or while the local player
+    // is too pressed for it (HudAttention). sound false: the caller plays its own cue (GameSfx).
+    public static void Callout(string title, string detail = null, int stars = 1, bool gold = true, bool sound = true, Sprite icon = null,
+        HudAttention.Priority priority = HudAttention.Priority.Normal)
     {
         if (Instance == null || Instance.combatSuppressed) return;
-        FeedbackUI ui = Instance;
+        Instance.QueueCallout(new HeldCallout { title = title, detail = detail, stars = stars, gold = gold, sound = sound, icon = icon,
+            priority = priority, since = Time.unscaledTime });
+    }
+
+    private void QueueCallout(HeldCallout held)
+    {
+        if (CalloutMustWait(held.priority))
+        {
+            HoldCallout(held);
+            return;
+        }
+        pendingAward = null;
+        ShowCallout(held);
+    }
+
+    private bool CalloutMustWait(HudAttention.Priority priority) =>
+        !HudAttention.CanShow(priority, Focus) || (calloutRoutine != null && !HudAttention.Replaces(priority, calloutPriority));
+
+    private void HoldCallout(HeldCallout held)
+    {
+        foreach (HeldCallout h in heldCallouts) if (h.title == held.title && h.detail == held.detail) return;
+        heldCallouts.Add(held);
+        if (heldCallouts.Count > HudAttention.MaxHeld)
+        {
+            // The least important (the oldest of those) goes
+            int drop = 0;
+            for (int i = 1; i < heldCallouts.Count; i++) if (heldCallouts[i].priority < heldCallouts[drop].priority) drop = i;
+            heldCallouts.RemoveAt(drop);
+        }
+    }
+
+    // The most important callout waiting, once nothing more important is showing and the focus allows
+    private void UpdateHeldCallouts()
+    {
+        if (heldCallouts.Count == 0) return;
+        float now = Time.unscaledTime;
+        for (int i = heldCallouts.Count - 1; i >= 0; i--)
+            if (HudAttention.Stale(heldCallouts[i].priority, now - heldCallouts[i].since, false)) heldCallouts.RemoveAt(i);
+        HudAttention.Focus focus = Focus;
+        int best = -1;
+        // A waiting callout lets the one showing finish unless it is more important, so released
+        // callouts of the same priority take turns rather than replacing each other every frame
+        for (int i = 0; i < heldCallouts.Count; i++)
+            if (HudAttention.CanShow(heldCallouts[i].priority, focus) && (calloutRoutine == null || heldCallouts[i].priority > calloutPriority)
+                && (best < 0 || heldCallouts[i].priority > heldCallouts[best].priority)) best = i;
+        if (best < 0) return;
+        HeldCallout next = heldCallouts[best];
+        heldCallouts.RemoveAt(best);
+        ShowCallout(next);
+    }
+
+    private void ShowCallout(HeldCallout held)
+    {
+        FeedbackUI ui = this;
+        string title = held.title, detail = held.detail;
+        int stars = held.stars;
+        bool gold = held.gold;
+        Sprite icon = held.icon;
+        // Small screens: a low-priority callout keeps just its title
+        if (held.priority == HudAttention.Priority.Low && UITheme.IsPhone) detail = null;
+        ui.calloutPriority = held.priority;
         Color accent = gold ? UITheme.Capshot : UITheme.HudAccent;
         ui.calloutAccent.color = accent;
         ui.calloutTitle.color = gold ? UITheme.Capshot : UITheme.HudText;
@@ -707,9 +804,9 @@ public class FeedbackUI : MonoBehaviour
         ui.calloutCard.sizeDelta = new Vector2(Mathf.Max(260f, width), height);
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
-        ui.calloutRoutine = ui.StartCoroutine(ui.ShowCallout());
-        ui.pendingAward = null;
-        if (sound) ui.Play(ui.calloutClip, 0.121f);
+        ui.calloutRoutine = ui.StartCoroutine(ui.AnimateCallout());
+        if (held.award != null) ui.pendingAward = held.award;
+        else if (held.sound) ui.Play(ui.calloutClip, 0.121f);
     }
 
     // The start countdown: "GET READY" over the seconds left, popping on each new second. seconds 0 or
@@ -788,6 +885,7 @@ public class FeedbackUI : MonoBehaviour
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = null;
         ui.callout.gameObject.SetActive(false);
+        ui.heldCallouts.Clear();
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
         ui.deathRoutine = null;
         ui.deathCard.gameObject.SetActive(false);
@@ -1282,6 +1380,7 @@ public class FeedbackUI : MonoBehaviour
 
     private void Update()
     {
+        UpdateHeldCallouts();
         // The kill feed keeps to the HUD's centred area and the safe area (HudRules.EdgeInsets)
         RectTransform canvasRect = root.parent as RectTransform;
         if (canvasRect != null)
@@ -1503,7 +1602,7 @@ public class FeedbackUI : MonoBehaviour
         }
     }
 
-    private IEnumerator ShowCallout()
+    private IEnumerator AnimateCallout()
     {
         const float pop = 0.14f, hold = 1.3f, fade = 0.25f;
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;

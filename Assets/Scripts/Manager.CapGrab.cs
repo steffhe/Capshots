@@ -234,7 +234,7 @@ public partial class Manager
             // In FFA a credited assistant is another competitor. In teams this is a handoff.
             bool steal = counts && !IsTeamMode && assist >= 0;
             FeedbackUI.CapPickupSound(denied, aerial, run, steal);
-            if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED");
+            if (!counts) ShowMessage(denied ? "CAP BACK" : "CAP GRABBED", PopupQueue.Kind.Minor);
             else if (denied)
             {
                 int xp = AwardXp(xpPerDeny, "DENIED", showAwardPopup: false);

@@ -408,7 +408,7 @@ public partial class Manager
         }
         if (!stationPulse) PulseWorkshop(at, mod);
         string tier = $"{definition.Name} {level}/{definition.MaxLevel}";
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon(kind, true));
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout("MODIFICATION INSTALLED", $"{tier}  ·  {definition.Description}", 1, false, icon: UITheme.EquipmentIcon(kind, true), priority: HudAttention.Priority.Low);
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {tier}");
     }
 
@@ -436,7 +436,7 @@ public partial class Manager
         string who = player == Runner.LocalPlayer ? "YOU" : Stats.TryGet(player, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
-        ShowMessage($"{who} ACTIVATED AN ARC TRAP  /  {StationRules.TrapBoostSeconds:0}s OF DISCHARGES");
+        ShowMessage($"{who} ACTIVATED AN ARC TRAP  /  {StationRules.TrapBoostSeconds:0}s OF DISCHARGES", PopupQueue.Kind.Minor);
     }
 
     // Cosmetic only, so unreliable: arcs between infected, shockwaves and bursts, sustained-fire sparks

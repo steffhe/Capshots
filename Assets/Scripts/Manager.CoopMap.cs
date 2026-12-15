@@ -1002,7 +1002,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_AmmoRefilled([RpcTarget] PlayerRef player)
     {
-        ShowMessage("WEAPON ENERGY REFILLED");
+        ShowMessage("WEAPON ENERGY REFILLED", PopupQueue.Kind.Minor);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -1046,7 +1046,7 @@ public partial class Manager
         string who = contributor == Runner.LocalPlayer ? "YOU" : Stats.TryGet(contributor, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
-        ShowMessage($"{who} AND SQUAD CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}");
+        ShowMessage($"{who} AND SQUAD CONTRIBUTED {amount} SCRAP  /  {door.name} {total}/{door.cost}", PopupQueue.Kind.Minor);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

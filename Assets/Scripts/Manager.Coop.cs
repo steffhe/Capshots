@@ -187,7 +187,7 @@ public partial class Manager
     private void RPC_ScrapDonated(PlayerRef sender, PlayerRef recipient)
     {
         if (Runner.LocalPlayer == sender || Runner.LocalPlayer == recipient)
-            ShowMessage($"{CoopName(sender)} SHARED {ScrapDonation} SCRAP WITH {CoopName(recipient)}");
+            ShowMessage($"{CoopName(sender)} SHARED {ScrapDonation} SCRAP WITH {CoopName(recipient)}", PopupQueue.Kind.Minor);
     }
 
     private int CoopReadyCount(out int humans)
@@ -929,7 +929,7 @@ public partial class Manager
             }
             else if (WaveStage == WaveRules.StageSurge)
             {
-                FeedbackUI.Callout("FINAL SURGE", "THE REST OF THE WAVE IS COMING IN", 2, false, false);
+                FeedbackUI.Callout("FINAL SURGE", "THE REST OF THE WAVE IS COMING IN", 2, false, false, priority: HudAttention.Priority.High);
                 GameSfx.Play2D(GameSfx.Alert, 0.04f, 0.85f);
             }
         }
@@ -949,7 +949,7 @@ public partial class Manager
         if (!IsCoop || Object == null || !Object.IsValid) return;
         if (victim == Runner.LocalPlayer)
         {
-            FeedbackUI.Callout("LATCHER ON YOUR BACK", $"SHOVE {SnatchKey()} x{InfectedRules.LatchShakes} TO SHAKE IT OFF, OR A SQUADMATE CAN HIT IT", 2, false, false);
+            FeedbackUI.Callout("LATCHER ON YOUR BACK", $"SHOVE {SnatchKey()} x{InfectedRules.LatchShakes} TO SHAKE IT OFF, OR A SQUADMATE CAN HIT IT", 2, false, false, priority: HudAttention.Priority.Urgent);
             GameSfx.Play2D(GameSfx.Alert, 0.04f, 1.2f);
         }
         else ShowMessage($"{CoopName(victim)} HAS A LATCHER  /  SHOOT IT OFF THEIR BACK", PopupQueue.Kind.Urgent);

@@ -121,13 +121,13 @@ public partial class Manager
         {
             matchPointUs = finalStretch = true;
             GameSfx.Play2D(GameSfx.MatchPointUs, 0.053f);
-            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : "ONE MORE TO WIN", 1, true, sound: false);
+            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : "ONE MORE TO WIN", 1, true, sound: false, priority: HudAttention.Priority.High);
         }
         if (!matchPointThem && theirs >= near && theirs < target)
         {
             matchPointThem = finalStretch = true;
             GameSfx.Play2D(GameSfx.MatchPointThem, 0.04f);
-            FeedbackUI.Callout(IsTeamMode ? "ENEMY MATCH POINT" : "RIVAL AT MATCH POINT", IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : "ONE MORE AND THEY WIN", 0, false, sound: false);
+            FeedbackUI.Callout(IsTeamMode ? "ENEMY MATCH POINT" : "RIVAL AT MATCH POINT", IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : "ONE MORE AND THEY WIN", 0, false, sound: false, priority: HudAttention.Priority.High);
         }
     }
 

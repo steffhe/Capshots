@@ -54,9 +54,9 @@ public partial class Manager
         if (GunGameRules.Unarmed(kills))
         {
             string key = TouchControls.UsingTouch ? "GRAB" : ControlsHint.UsingGamepad() ? "D-PAD RIGHT" : ControlsHint.Key(GameInput.Snatch);
-            FeedbackUI.Callout("NO GUN", $"SNATCH OR SHOVE A KILL TO WIN  ({key})", 1, true);
+            FeedbackUI.Callout("NO GUN", $"SNATCH OR SHOVE A KILL TO WIN  ({key})", 1, true, priority: HudAttention.Priority.High);
             return;
         }
-        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? "LAST FORM: THEN A SNATCH OR SHOVE KILL TO WIN" : $"STEP {step + 1} OF {GunGameRules.Steps}", last ? 1 : 0, last);
+        FeedbackUI.Callout(GunGameRules.Ladder[step].ToUpperInvariant(), last ? "LAST FORM: THEN A SNATCH OR SHOVE KILL TO WIN" : $"STEP {step + 1} OF {GunGameRules.Steps}", last ? 1 : 0, last, priority: HudAttention.Priority.High);
     }
 }

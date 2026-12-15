@@ -416,7 +416,7 @@ public partial class Manager
         string name = definition.Name;
         Player buyer = Player.FindPlayer(player);
         if (buyer != null) PulseWorkshop(buyer.transform.position, null);
-        if (player == Runner.LocalPlayer) FeedbackUI.Callout($"{name} {level}/{definition.MaxLevel}", definition.Description, 1, false, icon: UITheme.EquipmentIcon(upgrade, false));
+        if (player == Runner.LocalPlayer) FeedbackUI.Callout($"{name} {level}/{definition.MaxLevel}", definition.Description, 1, false, icon: UITheme.EquipmentIcon(upgrade, false), priority: HudAttention.Priority.Low);
         else FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(player.PlayerId))} INSTALLED {name}");
     }
 
@@ -622,7 +622,7 @@ public partial class Manager
         if (FacilityBalanceEnabled) Profile.outbreak.RecordContainmentWave(OutbreakDifficulty, OutbreakEndless, wave);
         TrackChallenge(ChallengeStat.OutbreakWaves, 1, false);
         Data.SaveProfile(Launcher.myProfile);
-        if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2);
+        if (best && wave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {wave}", 2, priority: HudAttention.Priority.Low);
     }
 
     private float nextContainmentReconcile;
@@ -656,7 +656,7 @@ public partial class Manager
                 records.wavesCleared += waves;
                 records.RecordContainmentWave(OutbreakDifficulty, false, ContainmentClearedWave);
                 TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
-                if (record && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OPERATION RECORD", $"{ContainmentClearedWave}/{OperationRules.ObjectiveCount} OBJECTIVES", 2);
+                if (record && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OPERATION RECORD", $"{ContainmentClearedWave}/{OperationRules.ObjectiveCount} OBJECTIVES", 2, priority: HudAttention.Priority.Low);
             }
             else
             {
@@ -665,7 +665,7 @@ public partial class Manager
                 // ClearWave accounts for the final wave of the newly observed delta.
                 bool best = records.ClearWave(OutbreakDifficulty, OutbreakEndless, ContainmentClearedWave);
                 TrackChallenge(ChallengeStat.OutbreakWaves, waves, false);
-                if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2);
+                if (best && ContainmentClearedWave > 1) FeedbackUI.Callout("NEW OUTBREAK RECORD", $"WAVE {ContainmentClearedWave}", 2, priority: HudAttention.Priority.Low);
             }
             changed = true;
         }

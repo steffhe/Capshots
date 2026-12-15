@@ -433,7 +433,7 @@ public partial class Manager
             case OperationEventKind.Surge:
                 GameSfx.Play2D(GameSfx.Alert, 0.045f, 0.85f);
                 FeedbackUI.Callout(encounter == OperationEncounter.Decode ? "HIVE MIND INCOMING" : "STAGE SURGE",
-                    encounter == OperationEncounter.Decode ? "IT WANTS THE RECEIVER  ·  KEEP DECODING" : $"AN ELITE {OperationRules.StageElite(encounter).ToString().ToUpperInvariant()} LEADS IT  ·  PROTECT THE DEVICE", 2, false, false);
+                    encounter == OperationEncounter.Decode ? "IT WANTS THE RECEIVER  ·  KEEP DECODING" : $"AN ELITE {OperationRules.StageElite(encounter).ToString().ToUpperInvariant()} LEADS IT  ·  PROTECT THE DEVICE", 2, false, false, priority: HudAttention.Priority.High);
                 break;
             case OperationEventKind.HoldComplete:
                 GameSfx.Play2D(GameSfx.PowerRestored, 0.45f, 1.2f);
