@@ -310,15 +310,15 @@ public class HudFeedback : MonoBehaviour
     {
         if (dashPanel == null) return;
         Player local = Player.Local;
-        int next = local == null || local.IsGrounded || !local.DashEnabled ? 0 : local.AirDashTick == 0 ? 1 : 2;
+        int next = local == null || local.IsGrounded || !local.DashEnabled ? 0 : local.AirDashTick != 0 ? 2 : local.SharedDashReady ? 1 : 3;
         if (next == dashState) return;
         dashState = next;
         dashPanel.gameObject.SetActive(next != 0);
         if (next == 0) return;
-        dashLabel.text = next == 1 ? "DASH READY" : "DASH USED";
+        dashLabel.text = next == 1 ? "DASH READY" : next == 3 ? "CHARGED" : "DASH USED";
         dashLabel.color = next == 1 ? UITheme.HudAccent : UITheme.HudMuted;
-        dashCharge.color = next == 1 ? UITheme.HudAccent : UITheme.HudTrack;
-        dashCharge.rectTransform.sizeDelta = new Vector2(next == 1 ? 106f : 22f, 3f);
+        dashCharge.color = next != 2 ? UITheme.HudAccent : UITheme.HudTrack;
+        dashCharge.rectTransform.sizeDelta = new Vector2(next != 2 ? 106f : 22f, 3f);
     }
 
     // Spawn protection: a compact shield card above the health panel

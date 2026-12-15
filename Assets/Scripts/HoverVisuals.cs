@@ -343,6 +343,8 @@ public class HoverVisuals : MonoBehaviour
         return ribbonMaterial;
     }
 
+    internal static float DashBoost(float age) => age >= 0f ? Mathf.InverseLerp(.18f, .1f, age) : 0f;
+
     internal static TrailRenderer ReplayMovementTrail(Transform parent, Color tint, int side)
     {
         var go = new GameObject("Replay Thrust Ribbon");
@@ -462,7 +464,7 @@ public class HoverVisuals : MonoBehaviour
         {
             float age = (player.Runner.Tick.Raw - dashTick) * player.Runner.DeltaTime;
             if (age >= 0f && age < .18f)
-                push = Mathf.Max(push, Mathf.InverseLerp(.18f, .1f, age) * (1f - downed));
+                push = Mathf.Max(push, DashBoost(age) * (1f - downed));
         }
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;

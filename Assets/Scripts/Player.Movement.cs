@@ -16,6 +16,9 @@ public partial class Player
     internal bool DashEnabled => manager != null && (!manager.InRange || manager.FreeRange)
         && !manager.Deploying && !manager.Ending && !IsDowned && !IsDead;
 
+    // Presentation only. Never consult this prediction when consuming input.
+    internal bool SharedDashReady { get; private set; }
+
     private void Move(PlayerInputData input, NetworkButtons pressed)
     {
         float dt = Runner.DeltaTime;
@@ -160,6 +163,8 @@ public partial class Player
                     float dashSpeed = speed * slideModifier * LegacyStep * gunMultiplier;
                     horizontal = wish * Mathf.Max(dashSpeed, Vector2.Dot(horizontal, wish));
                     DashTick = tick;
+                    if (HasStateAuthority && Runner.IsForward)
+                        manager.RecordReplayFx(KillReplayClip.FxDash, ActorId, transform.position, direction, tick);
                     JumpPressTick = 0;
                 }
             }
@@ -206,6 +211,7 @@ public partial class Player
         else if (controller.isGrounded && !LaunchPadLatched)
         {
             velocity = launchPad.LaunchVelocity;
+            DashTick = JumpPressTick = 0;
             Sliding = false;
             LastGroundedTick = 0;
             Grounded = false;
@@ -213,9 +219,13 @@ public partial class Player
         }
 
         Velocity = velocity;
+        if (HasInputAuthority && Runner.IsForward)
+            SharedDashReady = !Grounded && !Sliding && DashTick == 0 && push >= .35f && !reviving &&
+                !MovementRules.WithinTicks(tick, LastGroundedTick, SecondsToTicks(coyoteTime)) &&
+                !LandingWithinBuffer(new Vector2(velocity.x, velocity.z), velocity.y, dt);
     }
 
-    // Only queried on a possible dash. Check the footprint and the projected landing
+    // Queried on dash input or for the local airborne prompt. Check the footprint and the projected landing
     // point so a jump queued over a platform edge is not spent on a dash.
     private bool LandingWithinBuffer(Vector2 horizontal, float vertical, float dt)
     {

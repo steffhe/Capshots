@@ -25,7 +25,8 @@ public partial class Manager
         public int shots, hits, damage, kills, contacts;
         public float distance;
         public int capshots, switches, timedKills, drops, scored, own, denied, rangedMisses;
-        public float equipped, active, killSeconds, missDistance;
+        public float equipped, active, killSeconds, missDistance, combat, openingDistance;
+        public int openings, cleanWins, cleanLosses;
         public AccuracySample hip, raising, aimed, ground, air, dash;
         public readonly int[] missesByRange = new int[3];
         public readonly int[] contactsByRange = new int[3], damageByRange = new int[3], killsByRange = new int[3];
@@ -43,7 +44,8 @@ public partial class Manager
 
     // One contact is one damaged target, even for a multi-pellet shot. A miss
     // has no known target range and belongs only in the overall trigger total.
-    internal void RecordFormContact(string gun, bool bot, float metres, int applied, bool killed, bool capshot, float killSeconds)
+    internal void RecordFormContact(string gun, bool bot, float metres, int applied, bool killed, bool capshot, float killSeconds,
+        bool opening, string defendingForm, bool defendingBot)
     {
         if (!RecordsWeaponBalance || applied <= 0) return;
         WeaponBalanceEntry entry = BalanceFor(gun, bot);
@@ -52,8 +54,18 @@ public partial class Manager
         entry.damageByRange[band] += applied;
         if (killed) entry.killsByRange[band]++;
         if (killed && capshot) entry.capshots++;
+        if (opening)
+        {
+            entry.openings++;
+            entry.openingDistance += metres;
+        }
         if (killed && killSeconds >= 0f)
         {
+            if (!string.IsNullOrEmpty(defendingForm))
+            {
+                entry.cleanWins++;
+                BalanceFor(defendingForm, defendingBot).cleanLosses++;
+            }
             entry.timedKills++;
             entry.killSeconds += killSeconds;
         }
@@ -75,12 +87,13 @@ public partial class Manager
         entry.drops++;
     }
 
-    internal void RecordFormTime(string gun, bool bot, bool active)
+    internal void RecordFormTime(string gun, bool bot, bool active, bool combat)
     {
         if (!RecordsWeaponBalance) return;
         var entry = BalanceFor(gun, bot);
         entry.equipped += Runner.DeltaTime;
         if (active) entry.active += Runner.DeltaTime;
+        if (combat) entry.combat += Runner.DeltaTime;
     }
 
     internal void RecordFormSwitch(string gun, bool bot)
@@ -132,6 +145,7 @@ public partial class Manager
             report.AppendLine($"  {pair.Key.gun} ({(pair.Key.bot ? "bots" : "humans")}): {e.shots} shots, {e.hits} damaging shots, {accuracy} accuracy, {e.damage} damage, {e.kills} kills, {range} m mean hit distance");
             report.AppendLine($"    {e.capshots} lethal capshots, {BalanceRate(e.damage, e.shots)} effective damage per trigger");
             report.AppendLine($"    {e.equipped:F1}s equipped, {e.active:F1}s active, {BalanceRate(e.damage, e.active)} damage/active s, {e.switches} switches in ({BalanceRate(60f * e.switches, e.equipped)}/equipped min)");
+            report.AppendLine($"    {e.combat:F2}s combat (2s after trigger), {BalanceRate(e.damage, e.combat)} damage/combat s | clean W/L {e.cleanWins}/{e.cleanLosses} | {BalanceRate(e.openingDistance, e.openings)} m mean opening range (n={e.openings})");
             report.AppendLine($"    Hip {e.hip}, raising ADS {e.raising}, full ADS {e.aimed} | clean TTK {BalanceRate(e.killSeconds * 1000f, e.timedKills)} ms (n={e.timedKills})");
             report.AppendLine($"    Estimated target accuracy | grounded {e.ground}, airborne {e.air}, first 200 ms of dash {e.dash}");
             report.AppendLine($"    Estimated miss distance {BalanceRate(e.missDistance, e.rangedMisses)} m (n={e.rangedMisses}), {e.shots - e.hits - e.rangedMisses} unknown");

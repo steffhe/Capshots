@@ -149,7 +149,8 @@ public partial class Manager
             }
             if (taker == null) continue;
             bool denied = taker.ActorId == cap.OwnerActor || SameTeam(taker.ActorId, cap.OwnerActor);
-            FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupCollected | (denied ? KillReplayClip.PickupDenied : 0));
+            FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupCollected |
+                (aerial ? KillReplayClip.PickupAerial : KillReplayClip.PickupGround) | (denied ? KillReplayClip.PickupDenied : 0));
             bool counts = State == GameState.Playing && !InRange;
             int assist = -1, run = 0;
             if (counts && !denied)

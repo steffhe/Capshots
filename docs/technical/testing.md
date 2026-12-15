@@ -45,6 +45,14 @@ Run before a release that touches `Manager`, `Player`, `Weapon`, `NetworkSession
 
 Multiplayer Play Mode (`com.unity.multiplayer.playmode`) isn't in the project yet; adding it would let one editor run the host and clients for this list.
 
+### Movement and feedback regression pass
+
+- On host and client, land on a powered Outbreak pad with and without a spent dash. Expect one charge on ascent, no automatic dash from held jump and one burst on a new directional press. Check neutral input, coyote jumps, buffered landings and revives.
+- In Team Cap Grab, check distance alone before 150 ms, then CATCH or DENY. Compare collections at 53 and 54 flight ticks against the host result in highlights. Check ordinary ground grabs and unrelated objective pickups too.
+- Compare lateral and reverse dashes in live play, killcam, cinematic cuts and objective highlights. Listen for a single burst and check that respawns and replay starts do not retrigger old events.
+- On WebGL, repeat Test Site 07 with seven bots and identical quality settings. Compare cold and repeat frame times, busy fights and replay playback. Compare open and covered enemies around 18 m and beyond 45 m.
+- Fire once and idle for three seconds. Expect two combat seconds. Repeat with overlapping misses, a switch and a death. Verify paired clean wins and losses across human and bot rows and a fresh report segment after host migration.
+
 ## Without a Unity editor (e.g. cloud sessions)
 
 Code cannot be compiled or tested locally. Validate by careful reading, keep changes small, run the Python generators if relevant, and rely on CI's EditMode run on the PR. Report clearly what was not verified.

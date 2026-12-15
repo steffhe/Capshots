@@ -196,8 +196,13 @@ public class Weapon : NetworkBehaviour
         PlasmaGrenade.SetWorldMask(canBeShot.value);
     }
 
+    // Host-only balance window per body. Another trigger refreshes the window, never stacks it.
+    private Gun combatForm;
+    private int combatTick;
+
     public override void Spawned()
     {
+        combatForm = null;
         if (HasStateAuthority)
         {
             Energy = MaxEnergyNow;
@@ -252,7 +257,12 @@ public class Weapon : NetworkBehaviour
         Manager session = Manager.Instance;
         if (HasStateAuthority && Runner.IsForward && Object != null && Object.IsValid && player != null &&
             session != null && session.RecordsWeaponBalance && !player.IsDead && !Unarmed && CurrentGun != null)
-            session.RecordFormTime(CurrentGun.gunName, player.IsBot, GunReady);
+        {
+            int age = Runner.Tick.Raw - combatTick;
+            if (combatForm != CurrentGun || age < 0 || age * Runner.DeltaTime >= 2f) combatForm = null;
+            session.RecordFormTime(CurrentGun.gunName, player.IsBot, GunReady, combatForm != null);
+        }
+        else if (HasStateAuthority && Runner.IsForward) combatForm = null;
         if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid
             && (Manager.Instance == null || !Manager.Instance.IsCoop))
             player.ReplayHistory.RecordActions(Runner.Tick.Raw, isAiming, CookProgress, ThrowProgress);
@@ -950,6 +960,8 @@ public class Weapon : NetworkBehaviour
             // Read before the hit: a killed infected is despawned inside TakeDamage
             int targetMaxHealth = h.target.CombatMaxHealth;
             Player victim = h.target as Player;
+            Gun defendingForm = trackBalance && victim != null && victim.OwnWeapon != null && !victim.OwnWeapon.Unarmed
+                ? victim.OwnWeapon.CurrentGun : null;
             int healthBefore = victim != null ? victim.Health : 0;
             int applied = 0;
             string rejection = null;
@@ -973,7 +985,8 @@ public class Weapon : NetworkBehaviour
                     balanceContacts++;
                     float metres = Vector3.Distance(origin, h.point);
                     balanceDistance += metres;
-                    balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot, victim.CleanKillSeconds);
+                    balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot, victim.CleanKillSeconds,
+                        healthBefore == targetMaxHealth, defendingForm != null ? defendingForm.gunName : null, victim.IsBot);
                 }
             }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
@@ -991,6 +1004,8 @@ public class Weapon : NetworkBehaviour
         pelletHits.Clear();
         if (trackBalance)
         {
+            combatForm = gun;
+            combatTick = Runner.Tick.Raw;
             balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance,
                 isAiming, AimProgress >= 1f, candidate, estimatedRange, candidateHit);
             balanceManager.RecordAwardShot(player.Owner, Equipped, balanceContacts > 0, balanceKills > 0);
