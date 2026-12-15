@@ -207,7 +207,8 @@ public partial class Manager
                 rawMiddle = frame.TransformPoint(-23.13f, -39.310703f, 6.55f);
                 break;
             case "Test Site 07":
-                rawA = new Vector3(60f, .1f, 10f); rawB = new Vector3(60f, .1f, 80f); rawMiddle = new Vector3(60f, .15f, 45f); break;
+                // Front of each spawn lot (spawns at z 5/10 and 80/85), 6.4 m from the nearest spawn
+                rawA = new Vector3(60f, .1f, 14f); rawB = new Vector3(60f, .1f, 76f); rawMiddle = new Vector3(60f, .15f, 45f); break;
             default: return false;
         }
         return true;
