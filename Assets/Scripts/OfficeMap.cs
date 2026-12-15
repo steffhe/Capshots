@@ -948,7 +948,9 @@ public class OfficeMap : MonoBehaviour
             trigger.isTrigger = true;
             trigger.center = Vector3.up * 0.5f;
             trigger.size = new Vector3(3f, 1f, 3f);
-            go.AddComponent<OutbreakLaunchPad>().LaunchVelocity = launchPad.velocity;
+            OutbreakLaunchPad pad = go.AddComponent<OutbreakLaunchPad>();
+            pad.LaunchVelocity = launchPad.velocity;
+            pad.Landing = launchPad.landing;
         }
         var traps = new List<CoopMapTrap>();
         int warningMaterial = data.materials.FindIndex(m => m.name == "glow_warm");

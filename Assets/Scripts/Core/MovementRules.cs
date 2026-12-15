@@ -179,6 +179,47 @@ public static class MovementRules
         return Vector2.ClampMagnitude(actual, speed);
     }
 
+    // A launch pad's launch from where the body stands (feet) to the pad's landing point: the pad's
+    // upward speed, and the horizontal speed whose flight, tick by tick as Player simulates it (air drag
+    // above airSoftCap, then gravity, then the move), comes down to the landing's height there. So
+    // anywhere on the pad's trigger carries the body to the same spot.
+    public static Vector3 PadLaunch(Vector3 feet, Vector3 landing, float up, float gravity, float airDrag, float airSoftCap, float dt)
+    {
+        Vector2 offset = new Vector2(landing.x - feet.x, landing.z - feet.z);
+        float distance = offset.magnitude;
+        float drop = landing.y - feet.y;
+        if (distance < .01f || up <= 0f || gravity >= 0f || dt <= 0f || PadFlight(0f, up, drop, gravity, airDrag, airSoftCap, dt) < 0f)
+            return Vector3.up * Mathf.Max(0f, up);
+        float low = 0f, high = 200f;
+        for (int i = 0; i < 32; i++)
+        {
+            float mid = (low + high) * .5f;
+            if (PadFlight(mid, up, drop, gravity, airDrag, airSoftCap, dt) < distance) low = mid;
+            else high = mid;
+        }
+        Vector2 speed = offset / distance * high;
+        return new Vector3(speed.x, up, speed.y);
+    }
+
+    // How far a launch at horizontal speed goes before it comes down to drop (relative to the take-off),
+    // or -1 if its arc never rises that high. The crossing is interpolated within its tick, so rounding
+    // can't add or drop a whole tick of travel.
+    private static float PadFlight(float speed, float up, float drop, float gravity, float airDrag, float airSoftCap, float dt)
+    {
+        float vertical = up, height = 0f, distance = 0f, peak = 0f;
+        for (int i = 0; i < 2000; i++)
+        {
+            if (speed > airSoftCap) speed = Mathf.Max(airSoftCap, speed - airDrag * dt);
+            vertical += gravity * dt;
+            height += vertical * dt;
+            distance += speed * dt;
+            peak = Mathf.Max(peak, height);
+            if (vertical < 0f && peak < drop) return -1f;
+            if (vertical < 0f && height <= drop) return distance - speed * (height - drop) / vertical;
+        }
+        return -1f;
+    }
+
     // How high a jump rises, as Player simulates it: gravity (negative) is added to the vertical speed
     // before each tick's move
     public static float JumpApex(float jumpSpeed, float gravity, float dt)

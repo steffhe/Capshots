@@ -36,7 +36,7 @@ Generated files are checked in; edit the generator, not the output. `OfficeMapTe
 
 PlayMode `GameplayValidationTests` checks walking routes between competitive spawns and Cap Heist bases in both directions, Golden Cap access from each spawn, Domination access and connectivity between Containment landing bay spawns. On Orbit the same PlayMode pass checks two-way stair access, the lower routes and straight sprint dashes between transfer decks with each unaimed weapon profile. The spawn probes compare straight sprint jumps and early air dashes in eight directions with same-deck paths. Inspect the log for `shortcut candidate` when a landing has no walking route or the walking distance exceeds twice the straight distance. These are review leads for the starting layout, without upgrades, full steering, later door states or launch pads.
 
-[Test Site 07](../test-site-07/README.md) also has a dedicated editor scan for elevated surfaces and chained jumps.
+[Test Site 07](../test-site-07/README.md) also has a dedicated editor scan for elevated surfaces and chained jumps. Containment 09's generator checks walking access in every door order and the launch pads' flights, and with `--movement` where jumps and air dashes reach ([Tools/ContainmentMap](../../Tools/ContainmentMap/README.md#phase-6g-traversal-pass)).
 
 ## Map style
 

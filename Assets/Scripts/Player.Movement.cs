@@ -210,7 +210,10 @@ public partial class Player
         }
         else if (controller.isGrounded && !LaunchPadLatched)
         {
-            velocity = launchPad.LaunchVelocity;
+            // Aimed from where the body stands on the pad, so the whole trigger lands on the same spot
+            MovementRules.Tuning air = MoveTuning(gunMultiplier);
+            velocity = MovementRules.PadLaunch(transform.position + Vector3.up * bodyBottom, launchPad.Landing,
+                launchPad.LaunchVelocity.y, Physics.gravity.y, air.airDrag, air.airSoftCap, dt);
             DashTick = JumpPressTick = 0;
             Sliding = false;
             LastGroundedTick = 0;

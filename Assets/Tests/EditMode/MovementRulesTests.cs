@@ -232,6 +232,46 @@ public class MovementRulesTests
         Assert.AreEqual(Vector2.right * 21f, MovementRules.DashVelocity(Vector2.right * 21f, Vector2.right, 18f));
     }
 
+    // Flies a launch as Player.Move does (air drag, gravity, then the move) until it comes back down
+    // to the landing's height
+    private static Vector3 FlyLaunch(Vector3 feet, Vector3 velocity, float landingHeight, float softCap)
+    {
+        MovementRules.Tuning tuning = Tuning;
+        tuning.airSoftCap = softCap;
+        Vector2 horizontal = new Vector2(velocity.x, velocity.z);
+        float vertical = velocity.y;
+        for (int i = 0; i < 400; i++)
+        {
+            horizontal = MovementRules.AirStep(horizontal, Vector2.zero, 0f, tuning, Dt);
+            vertical += -20f * Dt;
+            feet += new Vector3(horizontal.x, vertical, horizontal.y) * Dt;
+            // Back to where, within the tick, it crossed the landing's height
+            if (vertical < 0f && feet.y <= landingHeight)
+                return feet - new Vector3(horizontal.x, vertical, horizontal.y) * ((feet.y - landingHeight) / vertical);
+        }
+        return feet;
+    }
+
+    [Test]
+    public void PadLaunch_AimsAtTheLandingFromAnywhereOnThePad()
+    {
+        var landing = new Vector3(13f, 5f, -7f);
+        foreach (float along in new[] { -2f, 0f, 2f })
+        foreach (float side in new[] { -1.5f, 1.5f })
+        foreach (float cap in new[] { 10.5f, Sprint, 19f })
+        {
+            var feet = new Vector3(13f + side, 5f, -29f + along);
+            Vector3 launch = MovementRules.PadLaunch(feet, landing, 11f, -20f, 8f, cap, Dt);
+            Assert.AreEqual(11f, launch.y, 1e-5f, "the pad's upward speed is kept");
+            Vector3 end = FlyLaunch(feet, launch, landing.y, cap);
+            Assert.Less(Vector2.Distance(new Vector2(end.x, end.z), new Vector2(landing.x, landing.z)), 0.3f,
+                $"from {along} along, {side} aside, air cap {cap}");
+        }
+        // Standing on the landing point, or an arc too low to come down there, launches straight up
+        Assert.AreEqual(Vector3.up * 11f, MovementRules.PadLaunch(landing, landing, 11f, -20f, 8f, Sprint, Dt));
+        Assert.AreEqual(Vector3.up * 11f, MovementRules.PadLaunch(Vector3.zero, new Vector3(5f, 20f, 0f), 11f, -20f, 8f, Sprint, Dt));
+    }
+
     // The Player prefab's jump, with the project's gravity: high enough to get onto the Prototype map's
     // 2.5 m decks (DECK), not onto its 3 m crates, and well short of its 4.5 m lane walls (LANE_WALL).
     // The capsule also steps up 0.3 m (STEP) on top of the jump.
