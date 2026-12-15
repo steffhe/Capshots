@@ -91,6 +91,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         Instance = this;
         TestSiteRoutes.Install(gameObject.scene);
+        OrbitalPlatform.InstallRoutes(gameObject.scene);
     }
 
     private void OnDestroy()
