@@ -172,7 +172,18 @@ public partial class Manager
     private bool TryAuthoredCapSites(Vector3 seed, out Vector3 a, out Vector3 middle, out Vector3 b)
     {
         a = middle = b = seed;
-        Vector3 rawA, rawB, rawMiddle;
+        if (!PreferredCapSites(out Vector3 rawA, out Vector3 rawMiddle, out Vector3 rawB)) return false;
+        if (!TryObjectiveFloor(rawA, out a) || !TryObjectiveFloor(rawB, out b) ||
+            !BotNavigation.ConnectedOnMesh(seed, a, objectivePath) || !BotNavigation.ConnectedOnMesh(seed, b, objectivePath) ||
+            !BotNavigation.ConnectedOnMesh(a, b, objectivePath)) return false;
+        if (!TryObjectiveFloor(rawMiddle, out middle) || !BotNavigation.ConnectedOnMesh(seed, middle, objectivePath)) middle = (a + b) * .5f;
+        return (a - b).sqrMagnitude >= 36f;
+    }
+
+    // World-space anchors also identify the two ends for arenas without SpawnSide components.
+    private bool PreferredCapSites(out Vector3 rawA, out Vector3 rawMiddle, out Vector3 rawB)
+    {
+        rawA = rawMiddle = rawB = default;
         switch (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name)
         {
             case "Office":
@@ -182,16 +193,19 @@ public partial class Manager
             case "Prototype":
                 rawA = new Vector3(-6f, .2f, -27.5f); rawB = new Vector3(6f, .2f, 27.5f); rawMiddle = new Vector3(0f, .2f, 0f); break;
             case "Map 2":
-                rawA = new Vector3(-46.3f, -39.310703f, -24.9f); rawB = new Vector3(2.3f, -39f, 26.22f); rawMiddle = new Vector3(-16.165f, -39.310703f, -1.1f); break;
+                // Map 2 stores its anchors in the local frame of the shared Spawns group.
+                if (spawnPoints == null || spawnPoints.Length == 0 || spawnPoints[0] == null) return false;
+                Transform frame = spawnPoints[0].parent;
+                if (frame == null) return false;
+                rawA = frame.TransformPoint(-46.3f, -39.310703f, -24.9f);
+                rawB = frame.TransformPoint(2.3f, -39f, 26.22f);
+                rawMiddle = frame.TransformPoint(-16.165f, -39.310703f, -1.1f);
+                break;
             case "Test Site 07":
                 rawA = new Vector3(60f, .1f, 10f); rawB = new Vector3(60f, .1f, 80f); rawMiddle = new Vector3(60f, .15f, 45f); break;
             default: return false;
         }
-        if (!TryObjectiveFloor(rawA, out a) || !TryObjectiveFloor(rawB, out b) ||
-            !BotNavigation.ConnectedOnMesh(seed, a, objectivePath) || !BotNavigation.ConnectedOnMesh(seed, b, objectivePath) ||
-            !BotNavigation.ConnectedOnMesh(a, b, objectivePath)) return false;
-        if (!TryObjectiveFloor(rawMiddle, out middle) || !BotNavigation.ConnectedOnMesh(seed, middle, objectivePath)) middle = (a + b) * .5f;
-        return (a - b).sqrMagnitude >= 36f;
+        return true;
     }
 
     // If the mesh is unavailable, use only the map's original, physically clear spawn decks.
