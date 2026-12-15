@@ -32,6 +32,11 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public int Mods => manager != null && Object != null && Object.IsValid ? manager.CoopModsOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
+    // Manager switches the first-person camera off while a replay covers the screen; it still counts
+    // as the player's view for sound mixing and hidden-shell checks
+    internal bool ViewCovered;
+    internal bool FirstPersonView => normalCam != null &&
+        (normalCam.isActiveAndEnabled || ViewCovered && normalCam.gameObject.activeInHierarchy);
     public GameObject cameraParent;
     public Transform weaponParent;
     public Transform groundDetector;

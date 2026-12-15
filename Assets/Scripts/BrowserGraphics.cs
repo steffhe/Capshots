@@ -56,14 +56,15 @@ public class BrowserGraphics : MonoBehaviour
     private VolumeProfile reducedBloomProfile;
     public static int EffectiveGoal { get; private set; } = 60;
     // The player's video settings after automatic effect reductions (shadows -1 = off)
-    public static int EffectivePost => instance != null ? instance.post : GameSettings.BrowserPostMode;
-    public static int EffectiveParticles => instance != null ? instance.particles : GameSettings.BrowserParticles;
+    public static int EffectivePost => instance != null && instance.effectsApplied ? instance.post : GameSettings.BrowserPostMode;
+    public static int EffectiveParticles => instance != null && instance.effectsApplied ? instance.particles : GameSettings.BrowserParticles;
     public static int EffectiveShadows => instance != null && instance.shadowApplied != int.MinValue ? instance.shadowApplied : GameSettings.BrowserShadows;
     public static int EffectStep => instance != null ? instance.effectStep : 0;
     private int effectStep, effectStepBefore, post = 2, particles = 2;
     private float effectRaiseAt = -100f, noEffectRaiseUntil, nextEffectDrop, effectRaiseWait = 20f;
     private float cappedEffectElapsed;
-    private int lateEffectFrames, effectGoodWindows;
+    private int lateEffectFrames, effectHitchFrames, effectGoodWindows;
+    private bool effectsApplied;
     public static int RefreshEstimate => instance != null ? instance.refreshHz : 0;
     // Restore authored camera settings after each render context: newly created viewmodel,
     // death and replay cameras copy these values, so never leave a disabled value on the source.
@@ -244,6 +245,7 @@ public class BrowserGraphics : MonoBehaviour
     {
         BrowserPerformanceRules.EffectiveEffects(effectStep, GameSettings.BrowserPostMode, GameSettings.BrowserShadows,
             GameSettings.BrowserParticles, out post, out int shadow, out particles);
+        effectsApplied = true;
         if (lightened != null && shadow != shadowApplied)
         {
             Lighten(lightened, shadow);
@@ -404,7 +406,7 @@ public class BrowserGraphics : MonoBehaviour
     private void ClearWindow()
     {
         elapsed = cappedElapsed = cappedEffectElapsed = 0f;
-        frames = lateFrames = hitchFrames = lateEffectFrames = 0;
+        frames = lateFrames = hitchFrames = lateEffectFrames = effectHitchFrames = 0;
     }
 
     private void Adapt()
@@ -424,6 +426,7 @@ public class BrowserGraphics : MonoBehaviour
         float effectBudget = Mathf.Max(budget, 1f / 60f);
         cappedEffectElapsed += Mathf.Min(dt, effectBudget * 2f);
         if (dt > effectBudget * 1.20f) lateEffectFrames++;
+        if (dt > effectBudget * 3f) effectHitchFrames++;
         if (elapsed < Window) return;
 
         int sampledFrames = frames;
@@ -432,6 +435,7 @@ public class BrowserGraphics : MonoBehaviour
         float hitches = hitchFrames / (float)frames;
         float effectRatio = cappedEffectElapsed / frames / effectBudget;
         float effectLate = lateEffectFrames / (float)frames;
+        float effectHitches = effectHitchFrames / (float)frames;
         int gc = System.GC.CollectionCount(0);
         bool collected = gc != gcAtWindow;
         gcAtWindow = gc;
@@ -443,9 +447,9 @@ public class BrowserGraphics : MonoBehaviour
         float pressure = BrowserPerformanceRules.FramePressure(mean / budget, late, hitches);
         bool overloaded = BrowserPerformanceRules.ShouldLower(mean / budget, late, hitches, collected, lastQuality == 0);
         bool stable = BrowserPerformanceRules.StableWindow(mean / budget, late, hitches, collected);
-        bool effectsOverloaded = BrowserPerformanceRules.ShouldLower(effectRatio, effectLate, hitches, collected, lastQuality == 0);
-        bool effectsStable = BrowserPerformanceRules.StableWindow(effectRatio, effectLate, hitches, collected);
-        if (now - effectRaiseAt < RaiseTrial && effectsOverloaded && effectStepBefore > effectStep)
+        bool effectsOverloaded = BrowserPerformanceRules.ShouldLower(effectRatio, effectLate, effectHitches, collected, lastQuality == 0);
+        bool effectsStable = BrowserPerformanceRules.StableWindow(effectRatio, effectLate, effectHitches, collected);
+        if (!checkDrop && now - effectRaiseAt < RaiseTrial && effectsOverloaded && effectStepBefore > effectStep)
         {
             // The restored effect was too much: put the reduction back and wait longer next time
             SetEffectStep(effectStepBefore, "effect restore undone (frames slowed)");

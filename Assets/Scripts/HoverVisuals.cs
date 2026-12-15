@@ -431,7 +431,7 @@ public class HoverVisuals : MonoBehaviour
         if (drones.Length == 0) return 0f;
         // The first-person camera excludes the local shell; skip its jet rendering work.
         // If another view takes over, resume normally.
-        bool hidden = player.IsLocal && player.normalCam != null && player.normalCam.isActiveAndEnabled
+        bool hidden = player.IsLocal && player.FirstPersonView
             && (player.normalCam.cullingMask & (1 << Layers.LocalPlayer)) == 0;
         bool off = player.IsDead || player.IsDowned || hidden;
         if (snapped || off)

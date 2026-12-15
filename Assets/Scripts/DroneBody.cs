@@ -203,7 +203,7 @@ public class DroneBody : MonoBehaviour
         if (!steadySources.TryGetValue(current, out Material source)) source = current;
         if (!steadyMaterials.TryGetValue((source, color), out Material steady) || steady == null)
         {
-            steady = new Material(source) { name = source.name + " (steady)", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            steady = new Material(source) { name = source.name + " (steady)" };
             steady.SetColor(BaseColorId, color); // URP
             steady.SetColor(ColorId, color);     // built-in shaders
             steady.SetColor(EmissionColorId, Color.black);
