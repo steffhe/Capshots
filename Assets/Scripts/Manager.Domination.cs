@@ -100,11 +100,12 @@ public partial class Manager
     // A spot near 'near' with flat, open floor the size of a capture point and room to stand on it.
     // Only fixed scenery counts (not glass that can be shot out, bodies or anything that moves), so
     // every machine, including one joining mid-match, finds the same spot.
-    private static bool FindPointFloor(Vector3 near, out Vector3 floor)
+    // sameDeck: only floor at near's deck (near is a drone centre, the floor a metre lower), as on the Office
+    private static bool FindPointFloor(Vector3 near, out Vector3 floor, bool sameDeck = false)
     {
         // Office's ceiling and roof slabs are wide enough to pass the flatness test.
         // Search from the spawn deck inside the building, below those slabs.
-        bool office = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Office";
+        bool office = sameDeck || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Office";
         float radius = DominationRules.DefaultRadius;
         foreach (Vector3 offset in DominationRules.SearchOffsets(3f, 5))
         {

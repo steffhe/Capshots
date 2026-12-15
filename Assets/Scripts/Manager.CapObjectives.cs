@@ -199,9 +199,11 @@ public partial class Manager
                 if (spawnPoints == null || spawnPoints.Length == 0 || spawnPoints[0] == null) return false;
                 Transform frame = spawnPoints[0].parent;
                 if (frame == null) return false;
-                rawA = frame.TransformPoint(-46.3f, -39.310703f, -24.9f);
-                rawB = frame.TransformPoint(2.3f, -39f, 26.22f);
-                rawMiddle = frame.TransformPoint(-16.165f, -39.310703f, -1.1f);
+                // About 7 m in from the far south-west and north-east spawn points, and the middle
+                // off the central one (Manager.Orbit.cs keeps added spawns 6 m from all three)
+                rawA = frame.TransformPoint(-41.33f, -39.310703f, -19.85f);
+                rawB = frame.TransformPoint(-2.73f, -39f, 21.25f);
+                rawMiddle = frame.TransformPoint(-23.13f, -39.310703f, 6.55f);
                 break;
             case "Test Site 07":
                 rawA = new Vector3(60f, .1f, 10f); rawB = new Vector3(60f, .1f, 80f); rawMiddle = new Vector3(60f, .15f, 45f); break;
