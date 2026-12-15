@@ -18,11 +18,15 @@ public static class GameSfx
     private static AudioSource ui;
     private static AudioSource[] pool;
     private static int nextPooled;
+    // Lower numbers win. Enforce this in the pool even on platforms without native voice priority.
+    private const int PassBy = 64, WorldCue = 105, Debris = 170;
+    private static readonly int[] ranks = new int[PoolSize];
     private static readonly Dictionary<int, AnimationCurve> rolloffs = new Dictionary<int, AnimationCurve>();
     // Impacts this frame: a shotgun blast is 8 pellets, a couple of impact sounds are plenty
     private static int impactFrame = -1, impactsThisFrame;
     private static float lastWhizAt = -10f;
     private static AudioListener listener;
+    private static int listenerScanFrame = -1;
 
     #region Playing
 
@@ -36,16 +40,23 @@ public static class GameSfx
 
     // A sound at a point in the world, full within 2 m and fading out completely by maxDistance
     public static void PlayAt(AudioClip clip, Vector3 position, float volume, float maxDistance = 45f, float pitch = 1f)
+        => PlayWorld(clip, position, volume, maxDistance, pitch, WorldCue);
+
+    private static void PlayWorld(AudioClip clip, Vector3 position, float volume, float maxDistance, float pitch, int rank)
     {
         if (clip == null || !EnsureHost()) return;
-        AudioSource source = pool[nextPooled];
-        // Prefer one that has finished; otherwise the oldest goes
+        int slot = -1;
         for (int i = 0; i < PoolSize; i++)
         {
-            AudioSource candidate = pool[(nextPooled + i) % PoolSize];
-            if (!candidate.isPlaying) { source = candidate; nextPooled = (nextPooled + i) % PoolSize; break; }
+            int index = (nextPooled + i) % PoolSize;
+            if (!pool[index].isPlaying) { slot = index; break; }
+            if (ranks[index] >= rank && (slot < 0 || ranks[index] > ranks[slot])) slot = index;
         }
-        nextPooled = (nextPooled + 1) % PoolSize;
+        if (slot < 0) return;
+        nextPooled = (slot + 1) % PoolSize;
+        ranks[slot] = rank;
+        AudioSource source = pool[slot];
+        source.priority = rank;
         source.transform.position = position;
         source.maxDistance = maxDistance;
         source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff(maxDistance));
@@ -75,9 +86,15 @@ public static class GameSfx
     public static void Impact(Vector3 point, ShotEffects.Surface surface)
     {
         if (impactFrame != Time.frameCount) { impactFrame = Time.frameCount; impactsThisFrame = 0; }
-        if (++impactsThisFrame > 2) return;
+        if (impactsThisFrame >= 2) return;
+        Vector3? ear = ListenerPosition();
+        if (!ear.HasValue) return;
+        // Leave one cue for a close hit even if distant pellets arrive first.
+        float distanceSq = (point - ear.Value).sqrMagnitude;
+        if (distanceSq >= 35f * 35f || (distanceSq > 15f * 15f && impactsThisFrame != 0)) return;
+        impactsThisFrame++;
         bool soft = surface == ShotEffects.Surface.Plaster || surface == ShotEffects.Surface.Dirt;
-        PlayAt(soft ? ImpactSoft : ImpactHard, point, soft ? 0.07f : 0.075f, 35f, Random.Range(0.9f, 1.12f));
+        PlayWorld(soft ? ImpactSoft : ImpactHard, point, soft ? 0.07f : 0.075f, 35f, Random.Range(0.9f, 1.12f), Debris);
     }
 
     // Someone else's shot passing close by the listener: a whiz where it passed nearest
@@ -98,13 +115,15 @@ public static class GameSfx
         if (distance > 2.5f) return;
         lastWhizAt = Time.time;
         float closeness = 1f - distance / 2.5f;
-        PlayAt(Whiz, nearest, 0.015f + 0.023f * closeness, 12f, Random.Range(0.92f, 1.1f));
+        PlayWorld(Whiz, nearest, 0.015f + 0.023f * closeness, 12f, Random.Range(0.92f, 1.1f), PassBy);
     }
 
     private static Vector3? ListenerPosition()
     {
         if (listener == null || !listener.isActiveAndEnabled)
         {
+            if (listenerScanFrame == Time.frameCount) return null;
+            listenerScanFrame = Time.frameCount;
             listener = null;
             foreach (AudioListener l in Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
@@ -123,6 +142,7 @@ public static class GameSfx
         host = new GameObject("Game Sfx");
         ui = host.AddComponent<AudioSource>();
         ui.playOnAwake = false;
+        ui.priority = 60;
         ui.spatialBlend = 0f;
         pool = new AudioSource[PoolSize];
         for (int i = 0; i < PoolSize; i++)
