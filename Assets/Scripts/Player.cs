@@ -32,6 +32,11 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public int Mods => manager != null && Object != null && Object.IsValid ? manager.CoopModsOf(Owner) : 0;
     public Transform CombatTransform => transform;
     public Camera normalCam;
+    // Manager switches the first-person camera off while a replay covers the screen; it still counts
+    // as the player's view for sound mixing and hidden-shell checks
+    internal bool ViewCovered;
+    internal bool FirstPersonView => normalCam != null &&
+        (normalCam.isActiveAndEnabled || ViewCovered && normalCam.gameObject.activeInHierarchy);
     public GameObject cameraParent;
     public Transform weaponParent;
     public Transform groundDetector;
@@ -1187,6 +1192,9 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         r.SetPropertyBlock(ghostBlock);
     }
 
+    private static bool SameColor(Color a, Color b) =>
+        Mathf.Abs(a.r - b.r) < .002f && Mathf.Abs(a.g - b.g) < .002f && Mathf.Abs(a.b - b.b) < .002f;
+
     private void EndGhost()
     {
         foreach (KeyValuePair<Renderer, GhostedRenderer> entry in ghosted)
@@ -1195,7 +1203,14 @@ public partial class Player : NetworkBehaviour, IDamageTarget
             if (r == null) continue;
             r.sharedMaterials = entry.Value.materials;
             r.shadowCastingMode = entry.Value.shadows;
-            SetGhostAlpha(r, entry.Value.materials[0], 1f);
+            // A drone's steady-colour material that still holds the part's colour needs no block, so the
+            // part batches again; if the colour changed while ghosted, the block keeps the new one
+            Material original = entry.Value.materials[0];
+            r.GetPropertyBlock(ghostBlock);
+            if (entry.Value.materials.Length == 1 && DroneBody.IsSteadyMaterial(original) &&
+                (!ghostBlock.HasColor("_BaseColor") || SameColor(ghostBlock.GetColor("_BaseColor"), original.GetColor("_BaseColor"))))
+                r.SetPropertyBlock(null);
+            else SetGhostAlpha(r, original, 1f);
         }
         ghosted = null;
         ghostedGun = null;

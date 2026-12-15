@@ -8,18 +8,21 @@ public partial class FpsCounter
     {
         public int frames, spikes;
         public double ms;
-        public float worst;
+        public float worst, worstAt;
+        public bool worstGc;
 
-        public void Add(float duration)
+        // Records when the worst frame came (seconds into the window) and whether a garbage
+        // collection ran in it, to tell first-use hitches from collections
+        public void Add(float duration, bool gc = false)
         {
+            if (duration > worst) { worst = duration; worstAt = (float)(ms / 1000d); worstGc = gc; }
             frames++;
             ms += duration;
             if (duration > 1000f / 30f) spikes++;
-            worst = Mathf.Max(worst, duration);
         }
 
         public override string ToString() => frames == 0 ? "no samples" :
-            $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max, {spikes} over 33 ms";
+            $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max at {worstAt:0.0}s{(worstGc ? " (GC)" : "")}, {spikes} over 33 ms";
     }
 
     private struct MatchSample
@@ -40,6 +43,7 @@ public partial class FpsCounter
     private Manager observed;
     private int lastObservedFrame = -1;
     private double observedAt;
+    private int observedGcCount;
     private Intervals lookDelay;
     private Counter draws, passes, mainThread, gcBytes, materials;
     private bool workloadChanged;
@@ -101,17 +105,20 @@ public partial class FpsCounter
         bool consecutive = lastObservedFrame == Time.frameCount - 1;
         observedAt = now;
         lastObservedFrame = Time.frameCount;
+        int gcCount = System.GC.CollectionCount(0);
+        bool gc = gcCount != observedGcCount;
+        observedGcCount = gcCount;
         if (!consecutive || ms <= 0f || !float.IsFinite(ms)) return;
         ref MatchSample sample = ref matches[(matchesStarted - 1) % matches.Length];
-        if (manager.ShowingAwards) sample.awards.Add(ms);
-        else if (manager.ShowingReplay) sample.replay.Add(ms);
+        if (manager.ShowingAwards) sample.awards.Add(ms, gc);
+        else if (manager.ShowingReplay) sample.replay.Add(ms, gc);
         if (!manager.CountsForSummary) return;
         if (sample.opening.ms < 15000d)
         {
-            sample.opening.Add(ms);
+            sample.opening.Add(ms, gc);
             if (GamePrewarmer.MapWarmupPending) sample.warmFrames++;
         }
-        else if (sample.following.ms < 15000d) sample.following.Add(ms);
+        else if (sample.following.ms < 15000d) sample.following.Add(ms, gc);
     }
 
     private string MatchHistory()

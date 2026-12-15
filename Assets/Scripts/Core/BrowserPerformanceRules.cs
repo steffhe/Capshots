@@ -46,4 +46,55 @@ public static class BrowserPerformanceRules
     public static int MatchingPreset(int quality, int scale, bool adaptive, int particles, int shadows, int post, bool fxaa, int target, int msaa = 1)
         => quality >= 0 && quality < 3 && scale == (quality == 0 ? 75 : quality == 1 ? 90 : 100) &&
             adaptive && particles == quality && shadows == quality && post == quality && fxaa && target == 0 && msaa == 1 ? quality : -1;
+
+    // Automatic effect reductions, used one step at a time once a lower resolution no longer helps
+    // (the processor is the limit). Each step lowers the next item from the player's own setting:
+    // post-processing, shadows, post-processing, shadows, particles, particles, then shadows off
+    // (-1), so the biggest draw-call savings come first. Steps that would change nothing are skipped.
+    private static readonly byte[] EffectLadder = { 0, 1, 0, 1, 2, 2, 3 };
+    public static int MaxEffectStep => EffectLadder.Length;
+
+    public static void EffectiveEffects(int step, int post, int shadows, int particles,
+        out int effectivePost, out int effectiveShadows, out int effectiveParticles)
+    {
+        effectivePost = post;
+        effectiveShadows = shadows;
+        effectiveParticles = particles;
+        for (int i = 0; i < step && i < EffectLadder.Length; i++)
+        {
+            switch (EffectLadder[i])
+            {
+                case 0: effectivePost = Math.Max(0, effectivePost - 1); break;
+                case 1: effectiveShadows = Math.Max(Math.Min(0, effectiveShadows), effectiveShadows - 1); break;
+                case 2: effectiveParticles = Math.Max(0, effectiveParticles - 1); break;
+                default: effectiveShadows = -1; break;
+            }
+        }
+    }
+
+    // The nearest step in the given direction (+1 lower, -1 restore) that changes an effect,
+    // or the current step when there is none.
+    public static int NextEffectStep(int step, int direction, int post, int shadows, int particles)
+    {
+        EffectiveEffects(step, post, shadows, particles, out int p0, out int s0, out int r0);
+        for (int next = step + direction; next >= 0 && next <= EffectLadder.Length; next += direction)
+        {
+            EffectiveEffects(next, post, shadows, particles, out int p, out int s, out int r);
+            if (p != p0 || s != s0 || r != r0) return direction < 0 ? LowestEquivalent(next, post, shadows, particles) : next;
+        }
+        return step;
+    }
+
+    // Restoring lands on the first step that gives those effects, so a later lowering starts there
+    private static int LowestEquivalent(int step, int post, int shadows, int particles)
+    {
+        EffectiveEffects(step, post, shadows, particles, out int p0, out int s0, out int r0);
+        while (step > 0)
+        {
+            EffectiveEffects(step - 1, post, shadows, particles, out int p, out int s, out int r);
+            if (p != p0 || s != s0 || r != r0) break;
+            step--;
+        }
+        return step;
+    }
 }

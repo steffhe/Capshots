@@ -322,7 +322,7 @@ public class PlayerSounds : MonoBehaviour
     // Sample cover at most eight times per second per nearby drone, staggered by actor.
     private void UpdateMix()
     {
-        bool localView = player.IsLocal && player.normalCam != null && player.normalCam.isActiveAndEnabled;
+        bool localView = player.IsLocal && player.FirstPersonView;
         if (localView != centred)
         {
             centred = localView;
@@ -338,7 +338,7 @@ public class PlayerSounds : MonoBehaviour
             Player local = Player.Local;
             Manager manager = Manager.Instance;
             bool compare = !player.IsLocal && local != null && local.Object != null && local.Object.IsValid &&
-                local.normalCam != null && local.normalCam.isActiveAndEnabled &&
+                local.FirstPersonView &&
                 manager != null && manager.Object != null && manager.Object.IsValid;
             enemy = compare && !manager.IsCoop && manager.AreEnemies(local.ActorId, player.ActorId);
             obstruction = 1f;

@@ -18,6 +18,9 @@ using UnityEngine;
 // Only looks change: the capsule and sphere keep their colliders and hitboxes, their renderers are just
 // swapped for the drone's parts. None of the parts have colliders. Parts that share a material and a
 // colour and never move on their own are merged into one mesh each (Merge), to keep the draw calls down.
+// Steady colours (shell, accents, trim, visor, soot) use shared per-colour copies of the part's material
+// (PaintSteady) instead of a property block, which would keep the part out of URP's SRP Batcher; parts
+// whose colour animates (lights, rings, jets, eyes, the hit flash) keep property blocks.
 public class DroneBody : MonoBehaviour
 {
     // Off-white shell, and how far it's tinted towards the team colour in Team Deathmatch
@@ -149,8 +152,8 @@ public class DroneBody : MonoBehaviour
             ? Color.Lerp(new Color(0.10f, 0.11f, 0.14f), color, 0.3f)
             : teamMode ? Color.Lerp(ShellColor, color, TeamShellTint) : ShellColor;
         shellColorNow = shellColor;
-        Paint(shell, shellColor, Color.black);
-        Paint(accents, Color.Lerp(color, Color.black, 0.1f), Color.black);
+        PaintSteady(shell, shellColor);
+        PaintSteady(accents, Color.Lerp(color, Color.black, 0.1f));
         Paint(lights, color, dead ? Color.black : color * LightGlow);
         // Recolour without reviving disabled rings or losing the cinematic deployment load.
         Paint(thruster, color, dead ? Color.black : color * liftRingEmission);
@@ -166,6 +169,50 @@ public class DroneBody : MonoBehaviour
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+    private static readonly Dictionary<(Material, Color), Material> steadyMaterials = new Dictionary<(Material, Color), Material>();
+    private static readonly Dictionary<Material, Material> steadySources = new Dictionary<Material, Material>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSteady()
+    {
+        steadyMaterials.Clear();
+        steadySources.Clear();
+    }
+
+    // A shared steady-colour copy made by PaintSteady (never edited or destroyed by its users)
+    internal static bool IsSteadyMaterial(Material material) => material != null && steadySources.ContainsKey(material);
+
+    private void PaintSteady(Renderer[] renderers, Color color)
+    {
+        if (renderers == null) return;
+        foreach (Renderer r in renderers) PaintSteady(r, color);
+    }
+
+    // Colour without glow from a material shared by every part of that material and colour. A ghosted
+    // (transparent) or multi-material part keeps the property block, so nothing it depends on changes.
+    private void PaintSteady(Renderer r, Color color)
+    {
+        if (r == null) return;
+        Material current = r.sharedMaterial;
+        if (current == null || current.renderQueue >= 3000 || r.sharedMaterials.Length != 1)
+        {
+            Paint(r, color, Color.black);
+            return;
+        }
+        if (!steadySources.TryGetValue(current, out Material source)) source = current;
+        if (!steadyMaterials.TryGetValue((source, color), out Material steady) || steady == null)
+        {
+            steady = new Material(source) { name = source.name + " (steady)" };
+            steady.SetColor(BaseColorId, color); // URP
+            steady.SetColor(ColorId, color);     // built-in shaders
+            steady.SetColor(EmissionColorId, Color.black);
+            steadyMaterials[(source, color)] = steady;
+            steadySources[steady] = source;
+        }
+        if (current != steady) r.sharedMaterial = steady;
+        if (r.HasPropertyBlock()) r.SetPropertyBlock(null);
+    }
 
     private void Paint(Renderer[] renderers, Color color, Color emission)
     {
@@ -253,7 +300,8 @@ public class DroneBody : MonoBehaviour
         if (hitFlash > 0f)
         {
             hitFlash = Mathf.Max(0f, hitFlash - Time.deltaTime / HitFlashTime);
-            Paint(shell, shellColorNow, Color.white * (1.6f * hitFlash));
+            if (hitFlash > 0f) Paint(shell, shellColorNow, Color.white * (1.6f * hitFlash));
+            else PaintSteady(shell, shellColorNow);
         }
 
         bool low = health > 0f && health < LowHealth;
@@ -421,7 +469,7 @@ public class DroneBody : MonoBehaviour
                     Vector3.up * .020f, new Vector3(.085f, .012f, .085f))
             };
             rearBells[i] = Merge(pivot, "Vector bell", TrimMaterial, bell, true);
-            Paint(rearBells[i], TrimColor, Color.black);
+            PaintSteady(rearBells[i], TrimColor);
             rearRings[i] = MeshPart(pivot, "Drive ion ring", NozzleRing(), GlowMaterial,
                 Vector3.down * .018f, Quaternion.identity, new Vector3(.105f, .018f, .105f), false);
             // Build the fixed pair from the very same meshes and neutral pose.
@@ -432,7 +480,7 @@ public class DroneBody : MonoBehaviour
             if (!dead) rearJets[i] = BuildJet(pivot, "Rear exhaust", Vector3.down * .030f, .062f, false);
         }
         simpleRearBell = Merge(drive, "Fixed rear bells", TrimMaterial, simpleBells, true);
-        Paint(simpleRearBell, TrimColor, Color.black);
+        PaintSteady(simpleRearBell, TrimColor);
         simpleRearRing = Merge(drive, "Fixed rear rings", GlowMaterial, simpleRings, false);
         shellList.Add(Merge(drive, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
         if (!dead)
@@ -459,7 +507,7 @@ public class DroneBody : MonoBehaviour
         accents = accentList.ToArray();
         lights = lightList.ToArray();
         Renderer trimMerged = Merge(root, "Trim", TrimMaterial, trim, true);
-        Paint(trimMerged, TrimColor, Color.black);
+        PaintSteady(trimMerged, TrimColor);
         // Default to the merged neutral hardware until a visible detailed pose is needed.
         SetRearDetail(false);
         // Ragdolls retain the rings and nozzle hardware, with emission disabled in SetColor.
@@ -600,7 +648,7 @@ public class DroneBody : MonoBehaviour
             var fin = MeshPart(pivot, "Steering vane", chamfer, TrimMaterial,
                 new Vector3(side * 0.038f, 0f, -0.075f), Quaternion.Euler(0f, side * 10f, 0f),
                 new Vector3(0.08f, 0.041f, 0.20f));
-            Paint(fin, TrimColor, Color.black);
+            PaintSteady(fin, TrimColor);
             stabilizers[i] = pivot;
         }
     }
@@ -1077,7 +1125,7 @@ public class DroneBody : MonoBehaviour
             mark.transform.localRotation = Quaternion.LookRotation(normal) * Quaternion.Euler(0f, 0f, Next(0f, 180f));
             float size = Next(0.07f, 0.11f);
             Renderer soot = Part(mark.transform, "Soot", PrimitiveType.Sphere, ShellMaterial, Vector3.zero, new Vector3(size, size * Next(0.55f, 0.8f), 0.01f), false);
-            Paint(soot, Soot, Color.black);
+            PaintSteady(soot, Soot);
             if (i >= ScorchCount - 2)
             {
                 Renderer crack = Part(mark.transform, "Crack", PrimitiveType.Cube, GlowMaterial, new Vector3(0f, 0f, 0.004f), new Vector3(size * 0.8f, 0.006f, 0.004f), false, new Vector3(0f, 0f, Next(-30f, 30f)));
@@ -1165,7 +1213,7 @@ public class DroneBody : MonoBehaviour
         Vector3 visorCentre = FaceDesigns.ScreenCentre * r;
         Vector3 visorRadii = FaceDesigns.ScreenRadii * r;
         Renderer visor = Part(root, "Face", PrimitiveType.Sphere, VisorMaterial, visorCentre, visorRadii * 2f);
-        Paint(visor, VisorColor, Color.black);
+        PaintSteady(visor, VisorColor);
         faceScreen = visor;
         idleClockOffset = Random.Range(0f, 100f);
 
@@ -1402,7 +1450,7 @@ public class DroneBody : MonoBehaviour
         darkParts = darkList.ToArray();
         blush = blushList.ToArray();
         if (block == null) block = new MaterialPropertyBlock();
-        Paint(darkParts, VisorColor, Color.black);
+        PaintSteady(darkParts, VisorColor);
         PaintFaceInk();
         return parts;
     }

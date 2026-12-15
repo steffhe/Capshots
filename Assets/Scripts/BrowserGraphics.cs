@@ -18,6 +18,12 @@ using UnityEngine.SceneManagement;
 // Raising counts stable windows without resetting on GC or isolated-hitch windows (only slow
 // windows reset), and a raise that turns out too much is undone exactly, never overshot by a
 // bigger drop, so failed raise attempts cannot ratchet the scale downward.
+//
+// When a lower resolution doesn't help, adaptive steps effects down below the player's settings
+// instead (post-processing, shadows, particles, then shadows off; BrowserPerformanceRules), judged
+// against 60 FPS at most so a 120 Hz screen doesn't cost the shadows. They come back one step at a
+// time once frames are steady at full scale; a step that slows frames again is undone. Nothing is
+// saved, and changing a video setting starts again from the player's own choices.
 public class BrowserGraphics : MonoBehaviour
 {
     public const float MinScale = 0.6f;
@@ -37,7 +43,7 @@ public class BrowserGraphics : MonoBehaviour
     private float ceiling = 1f;
     private float budget = 1f / 60f;
     private bool adaptive = true;
-    private int width, height, refreshHz, limitApplied = -2, shadowApplied = -1;
+    private int width, height, refreshHz, limitApplied = -2, shadowApplied = int.MinValue;
     private float nextRefreshPoll;
     private bool supportsMsaa2, supportsMsaa4, msaaChecked;
     public static int AppliedMsaa => instance != null && instance.lightened != null ? instance.lightened.msaaSampleCount : 1;
@@ -49,6 +55,16 @@ public class BrowserGraphics : MonoBehaviour
     private Volume reducedBloom;
     private VolumeProfile reducedBloomProfile;
     public static int EffectiveGoal { get; private set; } = 60;
+    // The player's video settings after automatic effect reductions (shadows -1 = off)
+    public static int EffectivePost => instance != null && instance.effectsApplied ? instance.post : GameSettings.BrowserPostMode;
+    public static int EffectiveParticles => instance != null && instance.effectsApplied ? instance.particles : GameSettings.BrowserParticles;
+    public static int EffectiveShadows => instance != null && instance.shadowApplied != int.MinValue ? instance.shadowApplied : GameSettings.BrowserShadows;
+    public static int EffectStep => instance != null ? instance.effectStep : 0;
+    private int effectStep, effectStepBefore, post = 2, particles = 2;
+    private float effectRaiseAt = -100f, noEffectRaiseUntil, nextEffectDrop, effectRaiseWait = 20f;
+    private float cappedEffectElapsed;
+    private int lateEffectFrames, effectHitchFrames, effectGoodWindows;
+    private bool effectsApplied;
     public static int RefreshEstimate => instance != null ? instance.refreshHz : 0;
     // Restore authored camera settings after each render context: newly created viewmodel,
     // death and replay cameras copy these values, so never leave a disabled value on the source.
@@ -132,13 +148,21 @@ public class BrowserGraphics : MonoBehaviour
             // Recheck on quality/pipeline change; HDR support may differ between assets.
             CheckMsaaSupport(lightened);
             lastQuality = quality;
-            shadowApplied = -1;
+            shadowApplied = int.MinValue;
             limitApplied = -2;
         }
 
         if (settingsRevision != GameSettings.BrowserVideoRevision || pipelineChanged)
         {
             bool first = settingsRevision < 0;
+            // The player changed a video setting: start again from their own choices
+            if (settingsRevision != GameSettings.BrowserVideoRevision)
+            {
+                effectStep = 0;
+                effectRaiseAt = -100f;
+                noEffectRaiseUntil = 0f;
+                effectRaiseWait = 20f;
+            }
             settingsRevision = GameSettings.BrowserVideoRevision;
             float oldCeiling = ceiling;
             bool oldAdaptive = adaptive;
@@ -157,13 +181,7 @@ public class BrowserGraphics : MonoBehaviour
                 if (lightened.msaaSampleCount != samples) lightened.msaaSampleCount = samples;
             }
 
-            int shadow = GameSettings.BrowserShadows;
-            if (lightened != null && shadow != shadowApplied)
-            {
-                Lighten(lightened, shadow);
-                shadowApplied = shadow;
-                ResetMeasurements();
-            }
+            ApplyEffects();
             targetApplied = GameSettings.BrowserTarget;
             int limit = GameSettings.BrowserFrameLimit;
             if (limit != limitApplied)
@@ -173,8 +191,6 @@ public class BrowserGraphics : MonoBehaviour
                 limitApplied = limit;
                 ResetMeasurements();
             }
-            SetReducedBloom(GameSettings.BrowserPostMode == 1);
-            SetOverrideHooks(!GameSettings.BrowserPostProcessing || !GameSettings.BrowserFxaa);
             // A changed effect budget may make the GPU faster. Re-probe without losing the learned scale.
             ResetMeasurements();
         }
@@ -225,11 +241,36 @@ public class BrowserGraphics : MonoBehaviour
         return SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor) >= samples;
     }
 
+    private void ApplyEffects()
+    {
+        BrowserPerformanceRules.EffectiveEffects(effectStep, GameSettings.BrowserPostMode, GameSettings.BrowserShadows,
+            GameSettings.BrowserParticles, out post, out int shadow, out particles);
+        effectsApplied = true;
+        if (lightened != null && shadow != shadowApplied)
+        {
+            Lighten(lightened, shadow);
+            shadowApplied = shadow;
+        }
+        SetReducedBloom(post == 1);
+        SetOverrideHooks(post == 0 || !GameSettings.BrowserFxaa);
+    }
+
+    private void SetEffectStep(int step, string decision)
+    {
+        if (step == effectStep) return;
+        effectStep = step;
+        ApplyEffects();
+        lastDecision = decision;
+        skipWindow = true;
+        ClearWindow();
+    }
+
+    // Shadows -1 is off: no shadow distance, so URP skips the shadow caster pass
     private static void Lighten(UniversalRenderPipelineAsset asset, int quality)
     {
-        asset.shadowDistance = quality == 0 ? 20f : quality == 1 ? 30f : 40f;
+        asset.shadowDistance = quality < 0 ? 0f : quality == 0 ? 20f : quality == 1 ? 30f : 40f;
         asset.shadowCascadeCount = quality >= 2 ? 2 : 1;
-        asset.mainLightShadowmapResolution = quality == 0 ? 512 : quality == 1 ? 1024 : 2048;
+        asset.mainLightShadowmapResolution = quality <= 0 ? 512 : quality == 1 ? 1024 : 2048;
     }
 
     private void SetReducedBloom(bool enabled)
@@ -303,7 +344,7 @@ public class BrowserGraphics : MonoBehaviour
 
     private void SuppressPost(UniversalAdditionalCameraData data)
     {
-        if (!GameSettings.BrowserPostProcessing && data.renderPostProcessing)
+        if (post == 0 && data.renderPostProcessing)
         {
             suppressedPost.Add(data);
             data.renderPostProcessing = false;
@@ -352,7 +393,7 @@ public class BrowserGraphics : MonoBehaviour
         ClearWindow();
         previousFrameTime = Time.realtimeSinceStartupAsDouble;
         gcAtWindow = System.GC.CollectionCount(0);
-        goodWindows = slowWindows = 0;
+        goodWindows = slowWindows = effectGoodWindows = 0;
         checkDrop = false;
         probeSamples = 0;
         probePressure = 0f;
@@ -364,8 +405,8 @@ public class BrowserGraphics : MonoBehaviour
 
     private void ClearWindow()
     {
-        elapsed = cappedElapsed = 0f;
-        frames = lateFrames = hitchFrames = 0;
+        elapsed = cappedElapsed = cappedEffectElapsed = 0f;
+        frames = lateFrames = hitchFrames = lateEffectFrames = effectHitchFrames = 0;
     }
 
     private void Adapt()
@@ -381,12 +422,20 @@ public class BrowserGraphics : MonoBehaviour
         frames++;
         if (dt > budget * 1.20f) lateFrames++;
         if (dt > budget * 3f) hitchFrames++;
+        // Effects are only given up to reach 60 FPS, even when the screen asks for more
+        float effectBudget = Mathf.Max(budget, 1f / 60f);
+        cappedEffectElapsed += Mathf.Min(dt, effectBudget * 2f);
+        if (dt > effectBudget * 1.20f) lateEffectFrames++;
+        if (dt > effectBudget * 3f) effectHitchFrames++;
         if (elapsed < Window) return;
 
         int sampledFrames = frames;
         float mean = cappedElapsed / frames;
         float late = lateFrames / (float)frames;
         float hitches = hitchFrames / (float)frames;
+        float effectRatio = cappedEffectElapsed / frames / effectBudget;
+        float effectLate = lateEffectFrames / (float)frames;
+        float effectHitches = effectHitchFrames / (float)frames;
         int gc = System.GC.CollectionCount(0);
         bool collected = gc != gcAtWindow;
         gcAtWindow = gc;
@@ -398,6 +447,17 @@ public class BrowserGraphics : MonoBehaviour
         float pressure = BrowserPerformanceRules.FramePressure(mean / budget, late, hitches);
         bool overloaded = BrowserPerformanceRules.ShouldLower(mean / budget, late, hitches, collected, lastQuality == 0);
         bool stable = BrowserPerformanceRules.StableWindow(mean / budget, late, hitches, collected);
+        bool effectsOverloaded = BrowserPerformanceRules.ShouldLower(effectRatio, effectLate, effectHitches, collected, lastQuality == 0);
+        bool effectsStable = BrowserPerformanceRules.StableWindow(effectRatio, effectLate, effectHitches, collected);
+        if (!checkDrop && now - effectRaiseAt < RaiseTrial && effectsOverloaded && effectStepBefore > effectStep)
+        {
+            // The restored effect was too much: put the reduction back and wait longer next time
+            SetEffectStep(effectStepBefore, "effect restore undone (frames slowed)");
+            effectRaiseAt = -100f;
+            noEffectRaiseUntil = now + effectRaiseWait;
+            effectRaiseWait = Mathf.Min(effectRaiseWait * 2f, 240f);
+            return;
+        }
         if (checkDrop)
         {
             // Do not judge a scale change from a single noisy or GC-heavy window.
@@ -438,7 +498,24 @@ public class BrowserGraphics : MonoBehaviour
                 lastDecision = "raise undone (frames slowed)";
                 return;
             }
-            if (RenderScale <= MinScale + .001f || now < noDropUntil) return;
+            if (RenderScale <= MinScale + .001f || now < noDropUntil)
+            {
+                // A lower resolution can't help: give up effects instead, one step every few seconds
+                if (!effectsOverloaded)
+                {
+                    // Over a high refresh goal but fine for 60: effects may come back
+                    RestoreEffect(now, effectsStable);
+                    return;
+                }
+                if (now < nextEffectDrop) return;
+                int lower = BrowserPerformanceRules.NextEffectStep(effectStep, 1, GameSettings.BrowserPostMode,
+                    GameSettings.BrowserShadows, GameSettings.BrowserParticles);
+                if (lower == effectStep) return;
+                SetEffectStep(lower, "effects lowered (resolution did not help)");
+                nextEffectDrop = now + 3f;
+                noEffectRaiseUntil = Mathf.Max(noEffectRaiseUntil, now + 20f);
+                return;
+            }
             scaleBeforeDrop = RenderScale;
             pressureBeforeDrop = pressure;
             probePressure = 0f;
@@ -453,7 +530,12 @@ public class BrowserGraphics : MonoBehaviour
         else if (stable)
         {
             slowWindows = 0;
-            if (RenderScale >= ceiling - .001f || now < noRaiseUntil) { goodWindows = 0; return; }
+            if (RenderScale >= ceiling - .001f || now < noRaiseUntil)
+            {
+                goodWindows = 0;
+                RestoreEffect(now, effectsStable);
+                return;
+            }
             if (++goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
@@ -464,6 +546,18 @@ public class BrowserGraphics : MonoBehaviour
         }
         // GC or isolated hitches: neither evidence for nor against headroom; keep the count.
         else slowWindows = 0;
+    }
+
+    // Full scale and steady frames: bring back one effect after a long stable stretch
+    private void RestoreEffect(float now, bool effectsStable)
+    {
+        if (effectStep == 0 || !effectsStable || now < noEffectRaiseUntil || now < noRaiseUntil) { effectGoodWindows = 0; return; }
+        if (++effectGoodWindows < GoodWindowsToRaise * 2) return;
+        effectGoodWindows = 0;
+        effectStepBefore = effectStep;
+        effectRaiseAt = now;
+        SetEffectStep(BrowserPerformanceRules.NextEffectStep(effectStep, -1, GameSettings.BrowserPostMode,
+            GameSettings.BrowserShadows, GameSettings.BrowserParticles), "effects restored (stable)");
     }
 
     private void SetScale(float scale)

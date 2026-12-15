@@ -1020,6 +1020,14 @@ internal sealed class KillReplayView : MonoBehaviour
                 age = age < endAge ? age * corrected / endAge : corrected + (age - endAge);
                 endAge = corrected;
             }
+            // The mirror case: a ground pickup recorded a tick before the flight ends still lands first
+            else if ((flags & KillReplayClip.PickupGround) != 0 && (flags & KillReplayClip.PickupStationary) == 0 &&
+                endAge > 0f && endAge < CapPickup.FlightTime)
+            {
+                float corrected = CapPickup.FlightTime;
+                age = age < endAge ? age * corrected / endAge : corrected + (age - endAge);
+                endAge = corrected;
+            }
             bool atEnd = tick >= timing.y;
             bool expired = (flags & KillReplayClip.PickupExpired) != 0;
             if (atEnd && !collected)

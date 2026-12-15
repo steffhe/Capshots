@@ -59,9 +59,12 @@ public partial class Manager
                 distance = Mathf.Min(distance, Mathf.Min((e.Position - clip.Frames[i * 3]).sqrMagnitude,
                     (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude));
             if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
-            // Important discrete events outrank interpolated grenade samples.
-            float priority = (int)e.Header.x == KillReplayClip.FxHeistBase ? -1f :
-                (int)e.Header.x == KillReplayClip.FxGrenade ? distance + 2500f : distance;
+            // Important discrete events outrank interpolated grenade samples. Air dashes are frequent:
+            // the killer's and victim's rank just below the other events, bystanders' below grenades.
+            int kind = (int)e.Header.x, actor = (int)e.Header.z;
+            float priority = kind == KillReplayClip.FxHeistBase ? -1f :
+                kind == KillReplayClip.FxGrenade ? distance + 2500f :
+                kind == KillReplayClip.FxDash ? distance + (actor == clip.Killer || actor == clip.Victim ? 2025f : 5000f) : distance;
             selected.Add((e.Header, e.Position, e.Data, priority, order));
         }
         selected.Sort((a,b) => { int order = a.Priority.CompareTo(b.Priority); return order != 0 ? order : b.Header.y.CompareTo(a.Header.y); });
