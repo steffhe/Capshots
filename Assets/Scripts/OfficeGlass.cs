@@ -114,6 +114,7 @@ public class OfficeGlass : MonoBehaviour
     public void Build(List<OfficeMapData.Pane> paneData, Material glass, Material frost, int glassLayer, float frostTile = 0f)
     {
         Instance = this;
+        office = gameObject.scene.name == "Office";
         this.frostTile = frostTile;
         glassMask = 1 << glassLayer;
         intactMaterial = glass;
@@ -231,6 +232,9 @@ public class OfficeGlass : MonoBehaviour
     private static readonly Collider[] overlaps = new Collider[32];
 
     public int PaneCount => panes.Count;
+    internal int Revision { get; private set; }
+    internal int PaneState(int index) => index >= 0 && index < panes.Count ? panes[index].state : Intact;
+    private bool office;
 
     public Collider ColliderOf(int index) => index >= 0 && index < panes.Count ? panes[index].collider : null;
 
@@ -291,6 +295,7 @@ public class OfficeGlass : MonoBehaviour
         if (state == pane.state) return;
         int before = pane.state;
         pane.state = state;
+        Revision++;
         int flags = StateDirty(before) | StateDirty(state);
         if ((before == Broken) != (state == Broken) && pane.data.frostHeight > 0f) flags |= FrostDirty;
         if (pane.chunk.dirty == 0) dirtyChunks++;
@@ -384,14 +389,22 @@ public class OfficeGlass : MonoBehaviour
                 + Vector3.up * Random.Range(-0.5f, 0.5f) * size.y;
             float side = Random.value < 0.5f ? -1f : 1f;
             float s = Random.Range(0.07f, 0.28f);
+            Vector3 velocity = normal * side * Random.Range(0.3f, 2.2f) + across * Random.Range(-0.6f, 0.6f) + Vector3.up * Random.Range(-0.2f, 1.2f);
+            if (office)
+            {
+                // Clear the opening from the centre out within the existing shard budget.
+                float lateral = Vector3.Dot(position - pane.center, across);
+                velocity += across * Mathf.Clamp(lateral * 1.5f, -1.2f, 1.2f);
+                if (GameSettings.ReducedMotion) velocity *= .4f;
+            }
             shards[slot] = new Shard
             {
                 active = true,
                 position = position,
-                velocity = normal * side * Random.Range(0.3f, 2.2f) + across * Random.Range(-0.6f, 0.6f) + Vector3.up * Random.Range(-0.2f, 1.2f),
+                velocity = velocity,
                 size = new Vector3(s, s * Random.Range(0.5f, 1.4f), 0.008f),
                 rotation = Random.rotation,
-                spin = Random.insideUnitSphere * 720f,
+                spin = Random.insideUnitSphere * (office && GameSettings.ReducedMotion ? 180f : 720f),
                 life = Random.Range(5f, 8f),
             };
         }
@@ -417,7 +430,24 @@ public class OfficeGlass : MonoBehaviour
         foreach (Pane pane in chunk.panes)
         {
             pane.indexStart = builder.triangles.Count;
+            int first = builder.uvs.Count;
             OfficeMap.AddBox(builder, pane.data.center, pane.data.size, 0f);
+            if (office)
+            {
+                // Project the same fracture through both faces. Adjacent panels
+                // vary deterministically, with no new textures or draw calls.
+                var d = pane.data;
+                bool alongX = d.size.x >= d.size.z;
+                int variant = Mathf.RoundToInt(d.center.x * 17f + d.center.z * 31f);
+                for (int i = first; i < builder.uvs.Count; i++)
+                {
+                    Vector3 delta = builder.vertices[i] - d.center;
+                    float u = alongX ? delta.x / d.size.x : delta.z / d.size.z;
+                    float v = delta.y / d.size.y;
+                    builder.uvs[i] = new Vector2(.5f + ((variant & 1) == 0 ? u : -u),
+                        .5f + ((variant & 2) == 0 ? v : -v));
+                }
+            }
             pane.indexCount = builder.triangles.Count - pane.indexStart;
         }
         chunk.paneIndices = builder.triangles.ToArray();
