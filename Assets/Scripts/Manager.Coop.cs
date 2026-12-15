@@ -75,7 +75,7 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS", PopupQueue.Kind.Minor);
+    private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
     private EliteAffix[] coopWaveElites;
     [Networked] private int ordinarySpawnFailures { get; set; }

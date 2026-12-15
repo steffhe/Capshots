@@ -20,7 +20,7 @@ EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests ca
 | Bots / input | `BotLogicTests`, `AimAssistTests` |
 | Profile / cosmetics | `ProfileDataTests`, `HatsTests`, `FacesTests`, `FaceDesignsTests`, `SurfacePrintTests` |
 | Maps | `OfficeMapTests`, `PrototypeMapTests`, `ContainmentMapTests`, `BoundaryLayoutTests` |
-| UI rules | `HudRulesTests` (safe width, energy segments, health states, score strip, hit marker tiers, damage arc merging, kill sound fallback), `PopupQueueTests`, `TextRulesTests` (name cleaning and escaping) |
+| UI rules | `HudRulesTests` (safe width, energy segments, health states, score strip, hit marker tiers, damage arc merging, kill sound fallback), `PopupQueueTests`, `HudAttentionTests` (focus, priorities, waiting, callout replacement), `TextRulesTests` (name cleaning and escaping) |
 
 ## Other checks
 

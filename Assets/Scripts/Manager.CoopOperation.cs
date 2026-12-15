@@ -446,7 +446,7 @@ public partial class Manager
                 if (encounter == OperationEncounter.Overseer) ShowMessage("THE OVERSEER CARRIED THE CIPHER  /  DECODE THE RELEASE CODE AT THE OBSERVATORY RECEIVER");
                 if (encounter == OperationEncounter.Decode) ShowMessage("RELEASE CODE ACCEPTED  /  THE CONTAINMENT VAULT IS OPEN");
                 string log = encounter == OperationEncounter.CrewLog ? ResearchLogs[0] : encounter == OperationEncounter.TunnelLog ? ResearchLogs[1] : encounter == OperationEncounter.Warden ? ResearchLogs[2] : null;
-                if (log != null) ShowMessage("LOG: " + log, PopupQueue.Kind.Minor);
+                if (log != null) ShowMessage("LOG: " + log);
                 string next = OperationRules.NextStep(OperationProgress);
                 if (next.Length > 0) ShowMessage("NEXT  ·  " + next);
                 break;

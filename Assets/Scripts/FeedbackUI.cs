@@ -167,6 +167,8 @@ public class FeedbackUI : MonoBehaviour
         public int stars;
         public bool gold, sound;
         public Sprite icon;
+        // A kill callout's own award sound, played when the card shows
+        public AudioClip award;
         public HudAttention.Priority priority;
         public float since;
     }
@@ -689,9 +691,10 @@ public class FeedbackUI : MonoBehaviour
     internal static void KillCallout(string title, string detail, int multi)
     {
         if (Instance == null || Instance.combatSuppressed) return;
-        Callout(title, detail, Mathf.Max(1, multi), sound: false);
-        Instance.pendingAward = multi >= 4 ? Instance.chainClip : multi == 3 ? Instance.tripleClip :
-            multi == 2 ? Instance.doubleClip : Instance.calloutClip;
+        FeedbackUI ui = Instance;
+        ui.QueueCallout(new HeldCallout { title = title, detail = detail, stars = Mathf.Max(1, multi), gold = true,
+            award = multi >= 4 ? ui.chainClip : multi == 3 ? ui.tripleClip : multi == 2 ? ui.doubleClip : ui.calloutClip,
+            priority = HudAttention.Priority.Normal, since = Time.unscaledTime });
     }
 
     private void HideEliminated()
@@ -709,16 +712,19 @@ public class FeedbackUI : MonoBehaviour
         HudAttention.Priority priority = HudAttention.Priority.Normal)
     {
         if (Instance == null || Instance.combatSuppressed) return;
-        FeedbackUI ui = Instance;
-        HeldCallout held = new HeldCallout { title = title, detail = detail, stars = stars, gold = gold, sound = sound, icon = icon,
-            priority = priority, since = Time.unscaledTime };
-        if (ui.CalloutMustWait(priority))
+        Instance.QueueCallout(new HeldCallout { title = title, detail = detail, stars = stars, gold = gold, sound = sound, icon = icon,
+            priority = priority, since = Time.unscaledTime });
+    }
+
+    private void QueueCallout(HeldCallout held)
+    {
+        if (CalloutMustWait(held.priority))
         {
-            ui.HoldCallout(held);
+            HoldCallout(held);
             return;
         }
-        ui.ShowCallout(held);
-        ui.pendingAward = null;
+        pendingAward = null;
+        ShowCallout(held);
     }
 
     private bool CalloutMustWait(HudAttention.Priority priority) =>
@@ -742,10 +748,15 @@ public class FeedbackUI : MonoBehaviour
     {
         if (heldCallouts.Count == 0) return;
         float now = Time.unscaledTime;
-        heldCallouts.RemoveAll(h => HudAttention.Stale(h.priority, now - h.since, false));
+        for (int i = heldCallouts.Count - 1; i >= 0; i--)
+            if (HudAttention.Stale(heldCallouts[i].priority, now - heldCallouts[i].since, false)) heldCallouts.RemoveAt(i);
+        HudAttention.Focus focus = Focus;
         int best = -1;
+        // A waiting callout lets the one showing finish unless it is more important, so released
+        // callouts of the same priority take turns rather than replacing each other every frame
         for (int i = 0; i < heldCallouts.Count; i++)
-            if (!CalloutMustWait(heldCallouts[i].priority) && (best < 0 || heldCallouts[i].priority > heldCallouts[best].priority)) best = i;
+            if (HudAttention.CanShow(heldCallouts[i].priority, focus) && (calloutRoutine == null || heldCallouts[i].priority > calloutPriority)
+                && (best < 0 || heldCallouts[i].priority > heldCallouts[best].priority)) best = i;
         if (best < 0) return;
         HeldCallout next = heldCallouts[best];
         heldCallouts.RemoveAt(best);
@@ -794,7 +805,8 @@ public class FeedbackUI : MonoBehaviour
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = ui.StartCoroutine(ui.AnimateCallout());
-        if (held.sound) ui.Play(ui.calloutClip, 0.121f);
+        if (held.award != null) ui.pendingAward = held.award;
+        else if (held.sound) ui.Play(ui.calloutClip, 0.121f);
     }
 
     // The start countdown: "GET READY" over the seconds left, popping on each new second. seconds 0 or

@@ -266,19 +266,28 @@ public partial class Manager
         if (popup.kind == PopupQueue.Kind.Xp) heldPopups.RemoveAll(h => h.popup.kind == PopupQueue.Kind.Xp);
         heldPopups.Add((popup, Time.unscaledTime));
         if (heldPopups.Count <= HudAttention.MaxHeld) return;
-        // Too many: the oldest of the least important goes
+        // Too many: the oldest of the least important goes, a kept one (tip, level-up) only if all are
         int drop = 0;
         for (int i = 1; i < heldPopups.Count; i++)
-            if (HudAttention.Of(heldPopups[i].popup.kind) < HudAttention.Of(heldPopups[drop].popup.kind)) drop = i;
+        {
+            bool keptI = KeptPopup(heldPopups[i].popup), keptDrop = KeptPopup(heldPopups[drop].popup);
+            if (keptI != keptDrop ? keptDrop : HudAttention.Of(heldPopups[i].popup.kind) < HudAttention.Of(heldPopups[drop].popup.kind)) drop = i;
+        }
         heldPopups.RemoveAt(drop);
     }
+
+    // Held for as long as it takes rather than dropped as out of date: tips, and level-ups (shown once)
+    private static bool KeptPopup(PopupQueue.Popup popup) =>
+        popup.kind == PopupQueue.Kind.Tip || popup.text.Contains(LevelUpHeading);
 
     // Held messages go to the popup's queue, in order, once the local player's situation allows them
     private void UpdateHeldPopups()
     {
         if (heldPopups.Count == 0) return;
         float now = Time.unscaledTime;
-        heldPopups.RemoveAll(h => HudAttention.Stale(HudAttention.Of(h.popup.kind), now - h.since, h.popup.kind == PopupQueue.Kind.Tip));
+        for (int i = heldPopups.Count - 1; i >= 0; i--)
+            if (HudAttention.Stale(HudAttention.Of(heldPopups[i].popup.kind), now - heldPopups[i].since, KeptPopup(heldPopups[i].popup)))
+                heldPopups.RemoveAt(i);
         if (matchEnded)
         {
             heldPopups.Clear();

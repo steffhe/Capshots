@@ -468,7 +468,7 @@ public partial class Manager
             upgradeHintWave = OutbreakWave;
             string key = TouchControls.UsingTouch ? "TAP UPGRADE"
                 : "PRESS " + KeyFor(GameInput.Ready);
-            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP", PopupQueue.Kind.Minor);
+            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
         }
         if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }

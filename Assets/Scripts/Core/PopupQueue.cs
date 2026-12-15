@@ -8,7 +8,7 @@ using System.Collections.Generic;
 //    and waits behind info.
 //  - Tip (first-match and facility tutorials) queues like info and stays up long enough to read; info
 //    cuts it short, and it is shown again in full after.
-//  - Minor (a squadmate shared scrap, UPGRADE READY) queues like info but is low priority on the
+//  - Minor (a squadmate shared scrap, WEAPON ENERGY REFILLED) queues like info but is low priority on the
 //    shared HUD scale (HudAttention), so it waits out a fight or drops.
 // The same text as the one showing or one waiting is dropped. Pure logic, so the EditMode tests can
 // check it, with how long each message stays up (HoldSeconds); the Manager does the showing.

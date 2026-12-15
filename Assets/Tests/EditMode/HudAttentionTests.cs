@@ -61,9 +61,9 @@ public class HudAttentionTests
     {
         PopupQueue q = new PopupQueue();
         q.Push(new PopupQueue.Popup { text = "+100 XP", kind = PopupQueue.Kind.Xp });
-        q.Push(new PopupQueue.Popup { text = "UPGRADE READY", kind = PopupQueue.Kind.Minor });
+        q.Push(new PopupQueue.Popup { text = "WEAPON ENERGY REFILLED", kind = PopupQueue.Kind.Minor });
         Assert.AreEqual(1, q.Waiting, "the XP waits behind it");
-        Assert.AreEqual("UPGRADE READY", q.Current.text);
+        Assert.AreEqual("WEAPON ENERGY REFILLED", q.Current.text);
         Assert.IsTrue(q.Next(out PopupQueue.Popup next));
         Assert.AreEqual("+100 XP", next.text);
     }
