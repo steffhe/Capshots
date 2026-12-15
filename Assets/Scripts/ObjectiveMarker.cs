@@ -1,7 +1,7 @@
 using UnityEngine;
 
-// A capture point (Test Site 07 places A, B and C in its scene; OfficeMap makes the Office's from
-// its layout file): where it goes and how big it is. Domination
+// A capture point (Test Site 07 places A, B and C in its scene; OfficeMap makes the Office's and Lunar
+// Outpost's from their layout files, Manager.Orbit.cs Orbit's): where it goes and how big it is. Domination
 // (Manager.Domination.cs) finds them with FindObjectsByType<ObjectiveMarker>, sorted by label, and
 // draws them itself; nothing here runs in a match.
 public class ObjectiveMarker : MonoBehaviour

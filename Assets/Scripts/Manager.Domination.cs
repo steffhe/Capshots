@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // drones); each owned point earns its team a point a second. First team to DominationRules.ScoreToWin,
 // or the most when the time runs out, wins. Kills still count on the scoreboard but don't score.
 //
-// The points come from the map's ObjectiveMarkers (Test Site 07 places A, B and C; Office.txt lists its own), or, on other
+// The points come from the map's ObjectiveMarkers (Test Site 07 places A, B and C; Office.txt and Prototype.txt list theirs; Manager.Orbit.cs adds Orbit's), or, on other
 // maps, are laid along the line between the two spawns farthest apart, each on clear, flat floor
 // near its stop (FindPointFloor; a spawn point when none is found). The host moves the capture ten
 // times a second (FixedUpdateNetwork) into networked arrays, in warmup and the countdown too (so the
@@ -100,11 +100,12 @@ public partial class Manager
     // A spot near 'near' with flat, open floor the size of a capture point and room to stand on it.
     // Only fixed scenery counts (not glass that can be shot out, bodies or anything that moves), so
     // every machine, including one joining mid-match, finds the same spot.
-    private static bool FindPointFloor(Vector3 near, out Vector3 floor)
+    // sameDeck: only floor at near's deck (near is a drone centre, the floor a metre lower), as on the Office
+    private static bool FindPointFloor(Vector3 near, out Vector3 floor, bool sameDeck = false)
     {
         // Office's ceiling and roof slabs are wide enough to pass the flatness test.
         // Search from the spawn deck inside the building, below those slabs.
-        bool office = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Office";
+        bool office = sameDeck || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Office";
         float radius = DominationRules.DefaultRadius;
         foreach (Vector3 offset in DominationRules.SearchOffsets(3f, 5))
         {

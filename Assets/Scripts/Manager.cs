@@ -130,6 +130,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         if (NetworkSession.IsPractice(Runner) && gameObject.scene.path == RangeScenePath) BuildRange();
         InitializeUI();
+        InstallOrbitLayout();
         BuildDominationPoints();
         ResetIdleKick();
         MenuAudio.Create(playMusic: false);
