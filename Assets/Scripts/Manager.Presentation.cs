@@ -10,10 +10,11 @@ using UnityEngine.UI;
 //   the rules (stepping aside early if a fight starts).
 // - Ending: clear the combat notifications, announce match completion on a cinematic band, replay the final elimination when available, then fade
 //   through the outcome banner and awards. Results and voting follow the host's tick deadlines.
+//   A majority of the humans can vote (Ready or the skip button) to cut straight to the results.
 public partial class Manager
 {
     // How long everyone stays frozen on the result banner before the cut to the results
-    private const float FinalPlayTime = 1.5f;
+    private const float FinalPlayTime = 1.2f;
     private const float ExtractionFinalPlayTime = 5f;
     private float FinalPlayDuration => IsCoop && CoopExtracted && HasQuest ? ExtractionFinalPlayTime : FinalPlayTime;
     private const float BannerTime = 1.6f;
@@ -23,7 +24,7 @@ public partial class Manager
     private const float ResultsFadeIn = 0.5f;
     // The host removes the bodies just after everyone has cut away from the frozen match
     private const float PostFinishDespawnDelay = CutFadeTime + 0.3f;
-    private const float ResultsTime = 22f;
+    private const float ResultsTime = MatchPacingRules.ResultsSeconds;
 
     // XP earned this match and the reason for the last award (the result), for the results screen
     private int xpGained;
@@ -314,7 +315,7 @@ public partial class Manager
         camera.fieldOfView = 54f;
         try
         {
-            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            for (float t = 0f; t < duration && !SkipRequested; t += Time.unscaledDeltaTime)
             {
                 float normalized = Mathf.Clamp01(t / Mathf.Max(0.1f, duration));
                 float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normalized - 0.25f) / 0.75f));
@@ -450,7 +451,7 @@ public partial class Manager
         float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength, 0f, FinalPlayDuration + BannerTime);
         if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
             yield return PlayEvacuationShot(hold);
-        else if (hold > 0f) yield return new WaitForSecondsRealtime(hold);
+        else if (hold > 0f) yield return WaitCinematic(hold);
         Destroy(announcement.gameObject);
         if (endVolume != null) endVolume.weight = 0f;
 
@@ -462,7 +463,7 @@ public partial class Manager
         if (clip != null && replaySlot > 0.25f)
         {
             StartReplay(clip, true);
-            yield return new WaitForSecondsRealtime(replaySlot);
+            yield return WaitCinematic(replaySlot);
             StopReplay();
         }
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
@@ -479,13 +480,13 @@ public partial class Manager
                 float end = Time.unscaledTime + bestSlot;
                 // Large replay data may arrive a few frames after the state snapshot.
                 float dataDeadline = Mathf.Min(end - 0.6f, Time.unscaledTime + 0.5f);
-                while (localBestPlay == null && Time.unscaledTime < dataDeadline &&
+                while (localBestPlay == null && !SkipRequested && Time.unscaledTime < dataDeadline &&
                     (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > 0.6f)
                     yield return null;
                 if (localBestPlay != null && end - Time.unscaledTime > 0.25f)
                 {
                     StartReplay(localBestPlay, true, BestPlayLabel(FinalBestPlayReason));
-                    yield return new WaitForSecondsRealtime(Mathf.Max(0f, end - Time.unscaledTime));
+                    yield return WaitCinematic(Mathf.Max(0f, end - Time.unscaledTime));
                     StopReplay();
                 }
             }
@@ -495,7 +496,7 @@ public partial class Manager
         // The outcome has already been shown. Preserve the common tick deadline rather
         // than showing a second result banner after the Play of the Game.
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
-        if (remaining > 0f) yield return new WaitForSecondsRealtime(remaining);
+        if (remaining > 0f) yield return WaitCinematic(remaining);
 
         // 2. Fade to black and cut to the map camera
         Image black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
@@ -525,8 +526,8 @@ public partial class Manager
         {
             float untilResults = (ResultsOpen.RemainingTime(Runner) ?? 0f) - ResultsFadeIn;
             float slotEnd = Time.unscaledTime + Mathf.Max(0f, untilResults);
-            while ((awards == null || awards.Count == 0) && Time.unscaledTime < slotEnd - CutFadeTime - 1f) yield return null;
-            if (awards != null && awards.Count > 0 && Time.unscaledTime < slotEnd - CutFadeTime - AwardsFadeIn)
+            while ((awards == null || awards.Count == 0) && !SkipRequested && Time.unscaledTime < slotEnd - CutFadeTime - 1f) yield return null;
+            if (awards != null && awards.Count > 0 && !SkipRequested && Time.unscaledTime < slotEnd - CutFadeTime - AwardsFadeIn)
             {
                 activeAwardsStage = AwardStage.Create(AwardEntries(), mapcam.GetComponentInChildren<Camera>(), MatchCanvas);
                 black.transform.SetAsLastSibling();
@@ -539,7 +540,9 @@ public partial class Manager
                 Destroy(activeAwardsStage.gameObject);
                 activeAwardsStage = null;
             }
-            while (Time.unscaledTime < slotEnd) yield return null;
+            // A passed skip vote brings the results forward
+            while (Time.unscaledTime < slotEnd && (ResultsOpen.RemainingTime(Runner) ?? 0f) > ResultsFadeIn)
+                yield return null;
         }
 
         // 4. Results (and the vote for the next map, when there is one)
@@ -861,6 +864,54 @@ public partial class Manager
             yield return null;
         }
         if (group != null) group.alpha = 1f;
+    }
+
+    #endregion
+
+    #region Skipping the cinematics
+
+    private Button skipButton;
+    private int skipLabelState = -1;
+
+    // Waits through a cinematic beat, ending at once if the vote to skip passes
+    private IEnumerator WaitCinematic(float seconds)
+    {
+        float end = Time.unscaledTime + seconds;
+        while (Time.unscaledTime < end && !SkipRequested) yield return null;
+    }
+
+    // Everyone, each frame while the match is ending: the skip button (bottom right) with the
+    // host's count, and Ready (or a click / tap) to vote
+    private void UpdateSkipVote()
+    {
+        bool cinematic = matchEnded && (showingFinishView || activeAwardsStage != null);
+        bool show = cinematic && SkipVoteOpen && MatchCanvas != null;
+        if (activeAwardsStage != null && SkipRequested) activeAwardsStage.Skip = true;
+        if (!show)
+        {
+            if (skipButton != null) skipButton.gameObject.SetActive(false);
+            return;
+        }
+        if (skipButton == null)
+        {
+            skipButton = UITheme.NewButton(MatchCanvas, "SKIP", UITheme.ButtonStyle.Secondary, SkipVote, 20, 46f);
+            skipButton.name = "Skip Cinematics";
+            UITheme.Place((RectTransform)skipButton.transform, new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(300f, 46f));
+        }
+        if (!skipButton.gameObject.activeSelf) skipButton.gameObject.SetActive(true);
+        // Replays and the awards stage add their own UI to the canvas: stay on top of them
+        if (skipButton.transform.GetSiblingIndex() != skipButton.transform.parent.childCount - 1)
+            skipButton.transform.SetAsLastSibling();
+        // Relabel only when something shown changes (no per-frame strings on WebGL)
+        int labelState = (mySkipVote ? 1 : 0) | (TouchControls.UsingTouch ? 2 : 0) | (MenuNavigation.UsingGamepad ? 4 : 0) | (SkipVotes << 3) | (SkipNeeded << 11);
+        if (labelState != skipLabelState)
+        {
+            skipLabelState = labelState;
+            string key = TouchControls.UsingTouch ? "" : $"[{KeyFor(GameInput.Ready)}]  ";
+            UITheme.SetLabel(skipButton, mySkipVote ? $"SKIP VOTED  ·  {SkipVotes}/{SkipNeeded}" : $"{key}VOTE SKIP  ·  {SkipVotes}/{SkipNeeded}");
+        }
+        skipButton.interactable = !mySkipVote;
+        if (!mySkipVote && !GameInput.Blocked && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) SkipVote();
     }
 
     #endregion

@@ -7,8 +7,10 @@ using Fusion;
 
 // Voting for the next map on the results screen. When the match ends the host picks the choices
 // (this map first, to play again, then others at random), everyone votes with a click, and when the
-// results time is up the host loads the winner for the whole session: same room, same settings, same
-// people and bots. Anyone can leave to the menu instead.
+// results time is up (or shortly after every human has voted) the host loads the winner for the whole
+// session: same room, same settings, same people and bots. Anyone can leave to the menu instead.
+// Also the vote to skip the end-of-match cinematics: once a majority of the humans press Ready, the
+// host moves the results forward and every machine cuts straight to them (MatchPacingRules).
 public partial class Manager
 {
     public const int VoteOptions = 3;
@@ -23,6 +25,19 @@ public partial class Manager
     private bool DedicatedParty => fromDedicatedLobby && !NetworkSession.IsPractice(Runner);
     private const float PartyResultsMinimum = 5f;
 
+    // Host: every human has voted, so the vote closes shortly (shown on the vote heading)
+    [Networked] private NetworkBool VotingDecided { get; set; }
+
+    // The vote to skip the cinematics: the host's count and how many votes it needs, and whether it
+    // passed (every machine then cuts to the results)
+    [Networked] private byte SkipVotes { get; set; }
+    [Networked] private byte SkipNeeded { get; set; }
+    [Networked] private NetworkBool CinematicsSkipped { get; set; }
+    private readonly HashSet<PlayerRef> skipVoters = new HashSet<PlayerRef>();
+    private bool SkipRequested => Object != null && Object.IsValid && CinematicsSkipped;
+    private bool SkipVoteOpen => Object != null && Object.IsValid && State == GameState.Ending && !CinematicsSkipped &&
+        ResultsOpen.IsRunning && (ResultsOpen.RemainingTime(Runner) ?? 0f) > MatchPacingRules.SkipLeadSeconds;
+
     private void ScheduleResults()
     {
         float replay = HasFinalReplay ? lastKillReplay.EndReplayLength(false) : 0f;
@@ -32,6 +47,104 @@ public partial class Manager
         float opens = finishView + CutFadeTime + awards + ResultsFadeIn;
         ResultsOpen = TickTimer.CreateFromSeconds(Runner, opens);
         ResultsDeadline = TickTimer.CreateFromSeconds(Runner, opens + ResultsTime);
+        VotingDecided = false;
+        CinematicsSkipped = false;
+        skipVoters.Clear();
+        SkipVotes = 0;
+        SkipNeeded = (byte)Mathf.Min(255, MatchPacingRules.SkipVotesNeeded(HumansInMatch(out _)));
+    }
+
+    // Host: the humans still in the match (bots never vote), and how many of them have voted for a map
+    private int HumansInMatch(out int mapVotes)
+    {
+        int humans = 0;
+        mapVotes = 0;
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+        {
+            PlayerRef player = entry.Key;
+            if (!player.IsRealPlayer || IsBot(player)) continue;
+            if (player != Runner.LocalPlayer && !Runner.IsPlayerCommitted(player)) continue;
+            humans++;
+            if (votes.ContainsKey(player)) mapVotes++;
+        }
+        return humans;
+    }
+
+    // Host, once a second while the match is ending (and after each vote): people leaving can complete
+    // either vote
+    private void TickEndPacing()
+    {
+        if (State != GameState.Ending) return;
+        CheckSkipVote();
+        CheckVotesComplete();
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_SkipVote(RpcInfo info = default)
+    {
+        if (!SkipVoteOpen) return;
+        PlayerRef voter = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!voter.IsRealPlayer || IsBot(voter) || !Stats.ContainsKey(voter)) return;
+        if (voter != Runner.LocalPlayer && !Runner.IsPlayerCommitted(voter)) return;
+        skipVoters.Add(voter);
+        CheckSkipVote();
+    }
+
+    private void CheckSkipVote()
+    {
+        if (!SkipVoteOpen) return;
+        int humans = 0, count = 0;
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+        {
+            PlayerRef player = entry.Key;
+            if (!player.IsRealPlayer || IsBot(player)) continue;
+            if (player != Runner.LocalPlayer && !Runner.IsPlayerCommitted(player)) continue;
+            humans++;
+            if (skipVoters.Contains(player)) count++;
+        }
+        SkipVotes = (byte)Mathf.Min(255, count);
+        SkipNeeded = (byte)Mathf.Min(255, MatchPacingRules.SkipVotesNeeded(humans));
+        if (count > 0 && MatchPacingRules.SkipPasses(count, humans)) SkipCinematics();
+    }
+
+    // Host: the vote passed. Bring the results forward (the vote keeps its full length) and let every
+    // machine cut away from the replays and awards.
+    private void SkipCinematics()
+    {
+        CinematicsSkipped = true;
+        if (!FinishViewDeadline.ExpiredOrNotRunning(Runner))
+        {
+            FinishViewDeadline = TickTimer.CreateFromSeconds(Runner, 0.1f);
+            if (despawnTimer.IsRunning)
+                despawnTimer = TickTimer.CreateFromSeconds(Runner, 0.1f + PostFinishDespawnDelay);
+        }
+        float opens = MatchPacingRules.SkipToResultsSeconds;
+        if ((ResultsOpen.RemainingTime(Runner) ?? 0f) <= opens) return;
+        ResultsOpen = TickTimer.CreateFromSeconds(Runner, opens);
+        ResultsDeadline = TickTimer.CreateFromSeconds(Runner, opens + ResultsTime);
+    }
+
+    // Everyone: Ready (or the on-screen button) votes to skip, once
+    private bool mySkipVote;
+
+    private void SkipVote()
+    {
+        if (mySkipVote || !SkipVoteOpen) return;
+        mySkipVote = true;
+        RPC_SkipVote();
+        GameSfx.Play2D(GameSfx.Alert, 0.02f);
+    }
+
+    // Host: once every human has voted for a map, close the vote shortly (after a minimum on the results)
+    private void CheckVotesComplete()
+    {
+        if (!VoteIsOpen || closingResults) return;
+        int humans = HumansInMatch(out int voted);
+        if (!MatchPacingRules.EveryoneVoted(voted, humans)) return;
+        VotingDecided = true;
+        float remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;
+        float close = MatchPacingRules.EarlyVoteClose(remaining, ResultsTime - remaining);
+        if (close < remaining - 0.1f) ResultsDeadline = TickTimer.CreateFromSeconds(Runner, close);
     }
 
     // The choices: map index + 1 (in Launcher.Maps), 0 for none
@@ -115,6 +228,7 @@ public partial class Manager
         int[] counts = new int[VoteOptions];
         foreach (KeyValuePair<PlayerRef, int> vote in votes) counts[vote.Value]++;
         for (int i = 0; i < VoteOptions; i++) VoteCounts.Set(i, (byte)Mathf.Min(counts[i], 255));
+        CheckVotesComplete();
     }
 
     // Host, when the results time is up: the choice with the most votes (a tie, or no votes at all,
@@ -451,7 +565,7 @@ public partial class Manager
         if (voteInstruction != null)
         {
             voteInstruction.text = voteAccepting
-                ? (myVote >= 0 ? $"YOUR VOTE  ·  {total} TOTAL  ·  CHANGE ANY TIME" : $"SELECT A MAP  ·  {total} VOTES CAST")
+                ? (VotingDecided ? "EVERYONE HAS VOTED  ·  CLOSING" : myVote >= 0 ? $"YOUR VOTE  ·  {total} TOTAL  ·  CHANGE ANY TIME" : $"SELECT A MAP  ·  {total} VOTES CAST")
                 : ResultsDeadline.ExpiredOrNotRunning(Runner) || closingResults ? "VOTING CLOSED" : "VOTING OPENS SHORTLY";
             voteInstruction.color = voteAccepting && myVote >= 0 ? UITheme.Success : UITheme.MutedText;
         }

@@ -36,7 +36,7 @@ public class AwardStage : MonoBehaviour
     }
 
     // Timing: a moment for the title, then each player's card, then a long hold on all of them
-    private const float IntroTime = 0.65f, PerAward = 0.65f, HoldTime = 4.4f;
+    private const float IntroTime = 0.65f, PerAward = 0.65f, HoldTime = 3.6f;
     public static float Duration(int count) => IntroTime + count * PerAward + HoldTime;
 
     // Far above any map, so the map's own geometry is never in the shot (the camera's far plane is short)
@@ -347,7 +347,7 @@ public class AwardStage : MonoBehaviour
         float start = Time.unscaledTime;
         float duration = Mathf.Max(.01f, until - start);
         GameSfx.Play2D(GameSfx.HighlightReveal, .14f);
-        while (Time.unscaledTime < until)
+        while (Time.unscaledTime < until && !Skip)
         {
             float age = Time.unscaledTime - start;
             float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .65f));
@@ -380,6 +380,9 @@ public class AwardStage : MonoBehaviour
 
     // Reveals the awards one by one, then holds; ends after Duration
     // until: when to end (unscaled time); by default after Duration
+    // Set by the Manager when the vote to skip the cinematics passes: Play and PlayHighlight end early
+    public bool Skip;
+
     public IEnumerator Play(float until = -1f)
     {
         float start = Time.unscaledTime;
@@ -387,7 +390,7 @@ public class AwardStage : MonoBehaviour
         yield return new WaitForSecondsRealtime(IntroTime);
         for (int i = 0; i < drones.Count; i++)
         {
-            if (until >= 0f && Time.unscaledTime >= until) yield break;
+            if (Skip || (until >= 0f && Time.unscaledTime >= until)) yield break;
             drones[i].shownAt = Time.time;
             drones[i].root.gameObject.SetActive(true);
             StartCoroutine(Fade(cards[i], 0.3f));
@@ -395,7 +398,7 @@ public class AwardStage : MonoBehaviour
             yield return new WaitForSecondsRealtime(PerAward);
         }
         float end = until >= 0f ? until : start + Duration(drones.Count);
-        while (Time.unscaledTime < end) yield return null;
+        while (Time.unscaledTime < end && !Skip) yield return null;
     }
 
     private void OnDestroy()
