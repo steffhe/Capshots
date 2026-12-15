@@ -334,6 +334,59 @@ public static partial class UITheme
         return sprite;
     }
 
+    // The damage direction arc (FeedbackUI): a thick band of a ring, centred on straight up and fading
+    // towards its ends, with a pointed tip on its outer edge. Drawn in texture pixels round a centre
+    // below the texture, the band's middle DamageArcRadius from it; the shadow is the same shape a few
+    // pixels bigger all round, for a dark rim behind the colour.
+    public const float DamageArcRadius = 160f;
+    public const int DamageArcWidth = 176, DamageArcHeight = 60;
+    // The band's middle on the centre line, as a pivot inside the sprite
+    public static Vector2 DamageArcPivot => new Vector2(0.5f, (DamageArcRadius - DamageArcBottom) / DamageArcHeight);
+    private const float DamageArcBottom = 132f;
+    private static Sprite damageArc, damageArcShadow;
+    public static Sprite DamageArc(bool shadow)
+    {
+        Sprite cached = shadow ? damageArcShadow : damageArc;
+        if (cached != null) return cached;
+        const int samples = 3;
+        const float halfBand = 6f, halfSpread = 26f, tipLength = 18f, tipHalfWidth = 15f;
+        float grow = shadow ? 3f : 0f;
+        Texture2D tex = NewTexture(shadow ? "UITheme Damage Arc Shadow" : "UITheme Damage Arc", DamageArcWidth, DamageArcHeight);
+        Color32[] pixels = new Color32[DamageArcWidth * DamageArcHeight];
+        for (int y = 0; y < DamageArcHeight; y++)
+        {
+            for (int x = 0; x < DamageArcWidth; x++)
+            {
+                float coverage = 0f;
+                for (int sy = 0; sy < samples; sy++)
+                {
+                    for (int sx = 0; sx < samples; sx++)
+                    {
+                        Vector2 p = new Vector2(x + (sx + 0.5f) / samples - DamageArcWidth / 2f, y + (sy + 0.5f) / samples + DamageArcBottom);
+                        float d = p.magnitude;
+                        float angle = Mathf.Abs(Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg);
+                        // Full strength over the middle, easing out to nothing at the ends
+                        float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(halfSpread * 0.3f, halfSpread, angle));
+                        float band = Mathf.Abs(d - DamageArcRadius) <= halfBand + grow ? fade : 0f;
+                        // The tip: a triangle standing on the band's outer edge, pointing away from the centre
+                        float rise = p.y - (DamageArcRadius + halfBand - 1f);
+                        float tip = rise >= -grow && rise <= tipLength + grow
+                            && Mathf.Abs(p.x) <= tipHalfWidth * (1f - rise / tipLength) + grow * 1.4f ? 1f : 0f;
+                        coverage += Mathf.Max(band, tip);
+                    }
+                }
+                pixels[y * DamageArcWidth + x] = new Color32(255, 255, 255, (byte)(255f * coverage / (samples * samples)));
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        Sprite sprite = Sprite.Create(tex, new Rect(0, 0, DamageArcWidth, DamageArcHeight), DamageArcPivot, 100f);
+        sprite.name = tex.name;
+        if (shadow) damageArcShadow = sprite;
+        else damageArc = sprite;
+        return sprite;
+    }
+
     private static Sprite MakeRing(string name, int size, float thicknessFraction)
     {
         float outer = size / 2f - 1f;

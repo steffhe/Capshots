@@ -22,7 +22,7 @@ using UnityEngine.UI;
 //  - Death: a dark card with ELIMINATED BY, the killer, the weapon, CAPSHOT for a cap shot and the
 //    respawn countdown with a progress bar. Hidden while the kill cam plays (its overlay has the same
 //    card) and gone once the new body is back.
-//  - Damage: outlined chevrons point towards incoming hits, and a short red flash hugs the screen edges.
+//  - Damage: dark-rimmed arcs round the crosshair point towards incoming hits (flashing on each hit), and a short red flash hugs the screen edges.
 //  - Downed (Outbreak): the world drains to black and white behind a dark red vignette that pulses
 //    with a heartbeat sound, quickening as the bleed-out runs down; under the crosshair the seconds
 //    left, a draining bar, the self-revive key prompt and the revive progress (Downed).
@@ -73,20 +73,25 @@ public class FeedbackUI : MonoBehaviour
     private float downedLeft, downedTotal = 1f, downedRevive, downedShown, downedPhase;
     private int downedFrame = -1;
 
-    // One chevron per incoming direction (see Damaged)
+    // One arc per incoming direction (see Damaged)
     private class DamageIndicator
     {
-        public RectTransform pivot;
+        public RectTransform pivot, arc;
         public CanvasGroup group;
+        public Image fill;
         public Vector3 source;
-        public float timeLeft, strength, duration;
-        public readonly Image[] arms = new Image[2];
+        public float timeLeft, strength, duration, pop;
+        public Vector3 size = Vector3.one;
     }
     private readonly List<DamageIndicator> damageIndicators = new List<DamageIndicator>();
     private Transform viewer;
     private const int MaxDamageIndicators = 4;
-    // Nearby directions share one chevron.
+    // Nearby directions share one arc.
     private const float DamageIndicatorMerge = 35f;
+    // Each hit flashes its arc hot and a touch bigger, settling over this long
+    private const float DamageIndicatorPop = 0.16f;
+    private static readonly Color DamageArcColor = new Color(1f, 0.3f, 0.24f);
+    private static readonly Color DamageArcHot = new Color(1f, 0.86f, 0.8f);
 
     // This frame's confirmed hits, merged and shown once in LateUpdate
     private bool pendingHit, pendingHead, pendingKill, pendingCapshotKill, pendingShield, pendingSnatch;
@@ -1258,7 +1263,7 @@ public class FeedbackUI : MonoBehaviour
         return Vector3.SignedAngle(forward, toSource, Vector3.up);
     }
 
-    // Refresh a nearby chevron, or reuse the one closest to fading when all are in use.
+    // Refresh a nearby arc, or reuse the one closest to fading when all are in use.
     private void AddDamageIndicator(Vector3 source, float strength, bool pvp)
     {
         // Damage from right on top of you (a grenade stuck to you) has no direction to show
@@ -1287,16 +1292,14 @@ public class FeedbackUI : MonoBehaviour
         pick.source = source;
         pick.duration = pvp ? indicatorTime * Mathf.Lerp(0.75f, 1.15f, pick.strength) : indicatorTime;
         pick.timeLeft = pick.duration;
-        for (int i = 0; i < pick.arms.Length; i++)
-        {
-            RectTransform arm = pick.arms[i].rectTransform;
-            float scale = pvp ? Mathf.Lerp(0.9f, 1.6f, pick.strength) : 1f;
-            arm.sizeDelta = new Vector2(16f * scale, 4f * scale);
-            arm.anchoredPosition = new Vector2((i == 0 ? -6f : 6f) * scale, indicatorRadius);
-        }
+        pick.pop = DamageIndicatorPop;
+        // Harder hits get a wider, thicker arc
+        pick.size = pvp ? new Vector3(Mathf.Lerp(0.85f, 1.35f, pick.strength), Mathf.Lerp(0.85f, 1.2f, pick.strength), 1f) : Vector3.one;
+        pick.arc.anchoredPosition = new Vector2(0f, indicatorRadius);
+        pick.arc.sizeDelta = new Vector2(UITheme.DamageArcWidth, UITheme.DamageArcHeight) * (indicatorRadius / UITheme.DamageArcRadius);
         pick.pivot.localEulerAngles = new Vector3(0f, 0f, -angle);
-        pick.group.alpha = Mathf.Lerp(0.8f, 1f, pick.strength);
         pick.pivot.gameObject.SetActive(true);
+        ShowDamageIndicator(pick);
     }
 
     private DamageIndicator NewDamageIndicator()
@@ -1311,22 +1314,23 @@ public class FeedbackUI : MonoBehaviour
         Center(indicator.pivot, Vector2.zero);
         indicator.pivot.SetSiblingIndex(damageFlash.transform.GetSiblingIndex() + 1);
 
-        Color coral = new Color(1f, 0.34f, 0.27f);
-        for (int side = -1; side <= 1; side += 2)
-        {
-            Image arm = UITheme.NewImage("Chevron Arm", indicator.pivot, coral, 0f);
-            UITheme.Place(arm.rectTransform, new Vector2(0.5f, 0.5f),
-                new Vector2(side * 6f, indicatorRadius), new Vector2(16f, 4f));
-            arm.rectTransform.localEulerAngles = new Vector3(0f, 0f, -side * 40f);
-            UITheme.AddCombatOutline(arm);
-            indicator.arms[side < 0 ? 0 : 1] = arm;
-        }
+        // The arc's pivot is the band's middle, so it sits on the radius and scales in place
+        Image shadow = UITheme.NewImage("Arc Shadow", indicator.pivot, new Color(0.02f, 0.025f, 0.04f, 0.7f), 0f);
+        shadow.sprite = UITheme.DamageArc(true);
+        indicator.arc = shadow.rectTransform;
+        UITheme.Place(indicator.arc, new Vector2(0.5f, 0.5f), new Vector2(0f, indicatorRadius),
+            new Vector2(UITheme.DamageArcWidth, UITheme.DamageArcHeight) * (indicatorRadius / UITheme.DamageArcRadius));
+        indicator.arc.pivot = UITheme.DamageArcPivot;
+        indicator.arc.anchoredPosition = new Vector2(0f, indicatorRadius);
+        indicator.fill = UITheme.NewImage("Arc", indicator.arc, DamageArcColor, 0f);
+        indicator.fill.sprite = UITheme.DamageArc(false);
+        UITheme.Stretch(indicator.fill.rectTransform);
 
         damageIndicators.Add(indicator);
         return indicator;
     }
 
-    // Keep pointing at the source as the player turns, then fade over the second half.
+    // Keep pointing at the source as the player turns, settle the hit's flash, then fade over the second half.
     private void UpdateDamageIndicators()
     {
         foreach (DamageIndicator indicator in damageIndicators)
@@ -1339,10 +1343,21 @@ public class FeedbackUI : MonoBehaviour
                 indicator.pivot.gameObject.SetActive(false);
                 continue;
             }
+            indicator.pop = Mathf.Max(0f, indicator.pop - Time.deltaTime);
             indicator.pivot.localEulerAngles = new Vector3(0f, 0f, -AngleTo(indicator.source));
-            indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicator.duration * 0.5f))
-                * Mathf.Lerp(0.8f, 1f, indicator.strength);
+            ShowDamageIndicator(indicator);
         }
+    }
+
+    private static void ShowDamageIndicator(DamageIndicator indicator)
+    {
+        float hot = indicator.pop / DamageIndicatorPop;
+        hot *= hot;
+        indicator.fill.color = Color.Lerp(DamageArcColor, DamageArcHot, hot);
+        float pop = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1f + 0.18f * hot : 1f;
+        indicator.arc.localScale = indicator.size * pop;
+        indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicator.duration * 0.5f))
+            * Mathf.Lerp(0.85f, 1f, indicator.strength);
     }
 
     // The elimination card: fades in settling from a touch larger, holds, fades
