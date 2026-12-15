@@ -56,10 +56,16 @@ public class TensionMusic
             float barStart = bar * Bar;
             if (peakLayer)
             {
+                // The lead a slice of samples a step, so no frame does more than a little of it
                 for (int half = 0; half < 2; half++)
                 {
-                    Saw(barStart + half * Bar * 0.5f, Bar * 0.5f - 0.03f, Lead[bar * 2 + half]);
-                    yield return null;
+                    float hold = Bar * 0.5f - 0.03f;
+                    int count = Mathf.RoundToInt((hold + 0.06f) * Rate);
+                    for (int from = 0; from < count; from += LeadSlice)
+                    {
+                        Saw(barStart + half * Bar * 0.5f, hold, Lead[bar * 2 + half], from, Mathf.Min(count, from + LeadSlice));
+                        yield return null;
+                    }
                 }
                 Snare(barStart + Beat, 1f);
                 Snare(barStart + Beat * 3f, 1f);
@@ -172,12 +178,14 @@ public class TensionMusic
     }
 
     // A detuned saw lead (two voices a few cents apart), ducked with the bass so it pumps with the kick
-    private void Saw(float start, float hold, int note)
+    // (samples from..to of the note)
+    private const int LeadSlice = 6000;
+
+    private void Saw(float start, float hold, int note, int from, int to)
     {
         int first = Mathf.RoundToInt(start * Rate);
-        int count = Mathf.RoundToInt((hold + 0.06f) * Rate);
         float f = Frequency(note);
-        for (int i = 0; i < count; i++)
+        for (int i = from; i < to; i++)
         {
             float t = (float)i / Rate;
             float wave = 0f;

@@ -258,7 +258,7 @@ public class MatchMusic : MonoBehaviour
     }
 
     // The peak layer: started in step with the tension loop, its level easing toward the intensity
-    // (in over a couple of seconds, out with the loop), stopped once silent
+    // over a couple of seconds and following the loop's own fade, stopped once the loop is gone
     private void UpdateLayer(float level, float dt)
     {
         bool tensionOn = playing == Track.Tension && current.clip == tension && current.isPlaying;
@@ -268,15 +268,21 @@ public class MatchMusic : MonoBehaviour
             layer.timeSamples = Mathf.Min(current.timeSamples, tensionPeak.samples - 1);
             layer.Play();
         }
-        layerLevel = Mathf.MoveTowards(layerLevel, tensionOn ? intensity : 0f, dt / (tensionOn ? 2f : Crossfade));
+        layerLevel = Mathf.MoveTowards(layerLevel, tensionOn ? intensity : 0f, dt / 2f);
         if (layer.isPlaying && tensionOn)
         {
             // Back in step if it drifts (measured round the loop, so the wrap at its end isn't a drift)
             int drift = Mathf.Abs(layer.timeSamples - current.timeSamples);
             if (Mathf.Min(drift, tension.samples - drift) > 2048) layer.timeSamples = Mathf.Min(current.timeSamples, tensionPeak.samples - 1);
         }
-        if (!tensionOn && layerLevel <= 0f && layer.isPlaying) layer.Stop();
-        layer.volume = level * layerLevel * Level(Track.Tension) * 0.8f;
+        // Fades in and out with the tension loop itself, never heard without it
+        float loopFade = current.clip == tension && current.isPlaying ? currentFade : previous.clip == tension && previous.isPlaying ? previousFade : 0f;
+        if (loopFade <= 0f && !tensionOn && layer.isPlaying)
+        {
+            layer.Stop();
+            layerLevel = 0f;
+        }
+        layer.volume = level * loopFade * layerLevel * Level(Track.Tension) * 0.8f;
     }
 
     private static float Level(Track track) => track switch
