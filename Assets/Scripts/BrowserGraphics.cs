@@ -155,7 +155,13 @@ public class BrowserGraphics : MonoBehaviour
         {
             bool first = settingsRevision < 0;
             // The player changed a video setting: start again from their own choices
-            if (settingsRevision != GameSettings.BrowserVideoRevision) effectStep = 0;
+            if (settingsRevision != GameSettings.BrowserVideoRevision)
+            {
+                effectStep = 0;
+                effectRaiseAt = -100f;
+                noEffectRaiseUntil = 0f;
+                effectRaiseWait = 20f;
+            }
             settingsRevision = GameSettings.BrowserVideoRevision;
             float oldCeiling = ceiling;
             bool oldAdaptive = adaptive;
