@@ -376,28 +376,37 @@ public class FeedbackUI : MonoBehaviour
         headshotClip = MakeClip("Headshot", .18f, t =>
             Chime(t, 0f, 1479.98f, 40f) * .65f + Chime(t, .035f, 2217.46f, 27f) * .48f);
         killClip = MakeClip("Kill", .35f, t => Resolve(t));
-        capshotKillClip = MakeClip("Capshot Kill", .6f, t => Resolve(t) +
-            Chime(t, .12f, 1760f, 7f) * .36f + Chime(t, .13f, 3520f, 12f) * .09f);
+        // The kill, then the Capshot motif rung on bells (the same figure as the burst's pop)
+        capshotKillClip = MakeClip("Capshot Kill", .7f, t => Resolve(t) +
+            CapshotBurst.Bell(t - .1f, CapshotBurst.MotifNotes[0], 16f) * .22f +
+            CapshotBurst.Bell(t - .145f, CapshotBurst.MotifNotes[1], 16f) * .24f +
+            CapshotBurst.Bell(t - .19f, CapshotBurst.MotifNotes[2], 6f) * .3f);
         // Short harmonies leave the initial confirmation audible even on simultaneous kills.
         assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 660f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
         doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1108.73f));
         tripleClip = MakeClip("Triple Kill", .32f, t => ChainChord(t, 1318.51f));
         chainClip = MakeClip("Multi Kill", .32f, t => ChainChord(t, 1760f));
         pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 660f, 20f) * .55f + Chime(t, .06f, 990f, 22f) * .39f);
-        capClip = MakeClip("Cap Collected", .26f, t => Chime(t, 0f, 880f, 22f) * .5f +
-            Chime(t, .055f, 1320f, 18f) * .38f + Chime(t, .09f, 1760f, 19f) * .2f);
-        catchClip = MakeClip("Air Catch", .31f, t => Chime(t, 0f, 660f, 20f) * .5f +
-            Chime(t, .045f, 990f, 19f) * .4f + Chime(t, .09f, 1320f, 14f) * .36f);
-        denyClip = MakeClip("Cap Deny", .24f, t => Chime(t, 0f, 660f, 24f) * .48f + Chime(t, .05f, 440f, 17f) * .55f);
-        streakClip = MakeClip("Cap Chain", .3f, t => Chime(t, 0f, 990f, 17f) * .45f +
-            Chime(t, .055f, 1244.51f, 14f) * .38f + Chime(t, .11f, 1480f, 17f) * .3f);
-        stealClip = MakeClip("Cap Steal", .28f, t => Chime(t, 0f, 1320f, 27f) * .4f +
-            Chime(t, .04f, 880f, 21f) * .48f + Chime(t, .1f, 1760f, 16f) * .34f);
-        airDenyClip = MakeClip("Air Denial", .27f, t => Chime(t, 0f, 1320f, 26f) * .38f +
-            Chime(t, .045f, 880f, 24f) * .44f + Chime(t, .09f, 660f, 16f) * .46f);
-        longChainClip = MakeClip("Cap Chain Four", .35f, t => Chime(t, 0f, 990f, 21f) * .44f +
-            Chime(t, .05f, 1244.51f, 18f) * .38f + Chime(t, .10f, 1480f, 17f) * .3f +
-            Chime(t, .15f, 1980f, 16f) * .27f);
+        // Each cap pickup has its own character, all rung on bells so they read as "cap" sounds:
+        // a coin-like ka-ching for a grab, rising runs for a chain, a whoosh up for a catch in the air,
+        // a sly zip for a steal and a muffled thud going down for a denial
+        capClip = MakeClip("Cap Grab", .3f, t => Hiss(t, 0f, 260f) * .25f +
+            CapshotBurst.Bell(t, 987.77f, 24f) * .34f + CapshotBurst.Bell(t - .055f, 1318.51f, 15f) * .38f);
+        streakClip = MakeClip("Cap Chain", .34f, t => CapshotBurst.Bell(t, 987.77f, 20f) * .32f +
+            CapshotBurst.Bell(t - .055f, 1244.51f, 18f) * .3f + CapshotBurst.Bell(t - .11f, 1479.98f, 13f) * .3f);
+        longChainClip = MakeClip("Cap Chain Four", .5f, t => CapshotBurst.Bell(t, 987.77f, 22f) * .3f +
+            CapshotBurst.Bell(t - .05f, 1244.51f, 20f) * .28f + CapshotBurst.Bell(t - .1f, 1479.98f, 18f) * .28f +
+            CapshotBurst.Bell(t - .15f, 1975.53f, 8f) * .3f + Tone(t, 3951f) * Mathf.Clamp01((t - .15f) * 30f) * Decay(Mathf.Max(0f, t - .15f), 9f) * (.5f + .5f * Tone(t, 14f)) * .08f);
+        catchClip = MakeClip("Air Catch", .4f, t => Hiss(t, 0f, 0f) * Mathf.Clamp01(t / .08f) * Decay(Mathf.Max(0f, t - .08f), 30f) * .22f +
+            Tone(t, 660f + 2600f * Mathf.Min(t, .12f)) * Mathf.Min(1f, t / .01f) * Decay(t, 18f) * .2f +
+            CapshotBurst.Bell(t - .1f, 1318.51f, 12f) * .32f + CapshotBurst.Bell(t - .14f, 1975.53f, 12f) * .22f);
+        stealClip = MakeClip("Cap Steal", .34f, t => Tone(t, 2400f - 9000f * Mathf.Min(t, .14f)) * Mathf.Min(1f, t / .004f) * Mathf.Clamp01((.12f - t) / .02f) * .18f +
+            CapshotBurst.Bell(t - .12f, 880f, 22f) * .34f + CapshotBurst.Bell(t - .165f, 1760f, 14f) * .28f);
+        denyClip = MakeClip("Cap Deny", .32f, t => Tone(t, 110f + 60f * Decay(t, 40f)) * Mathf.Min(1f, t / .003f) * Decay(t, 22f) * .5f + Hiss(t, 0f, 120f) * .2f +
+            CapshotBurst.Bell(t - .02f, 659.25f, 22f) * .3f + CapshotBurst.Bell(t - .075f, 440f, 15f) * .36f);
+        airDenyClip = MakeClip("Air Denial", .38f, t => Hiss(t, 0f, 0f) * Mathf.Clamp01(t / .05f) * Decay(Mathf.Max(0f, t - .05f), 40f) * .2f +
+            Tone(t, 110f) * Mathf.Clamp01((t - .06f) * 300f) * Decay(Mathf.Max(0f, t - .06f), 24f) * .4f +
+            CapshotBurst.Bell(t - .06f, 1318.51f, 24f) * .26f + CapshotBurst.Bell(t - .11f, 880f, 20f) * .3f + CapshotBurst.Bell(t - .16f, 659.25f, 14f) * .34f);
         deathClip = MakeDeathClip();
         // A dull knock: a shot that hit a spawn shield and did nothing
         shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 420f) * 0.7f + Tone(t, 630f) * 0.3f) * Decay(t, 45f));
@@ -1897,6 +1906,18 @@ public class FeedbackUI : MonoBehaviour
 
     private static float Resolve(float t) => Chime(t, 0f, 220f, 30f) * .22f + Chime(t, 0f, 440f, 24f) * .26f +
         Chime(t, 0f, 880f, 12f) * .46f + Chime(t, .06f, 1320f, 11f) * .32f;
+
+    // Stateless white noise from 'delay' (decay 0: held), for clicks and whooshes in the chime clips
+    private static float Hiss(float t, float delay, float decay)
+    {
+        float age = t - delay;
+        if (age < 0f) return 0f;
+        uint h = (uint)Mathf.RoundToInt(t * 44100f) * 2654435761u;
+        h ^= h >> 15;
+        h *= 2246822519u;
+        h ^= h >> 13;
+        return ((h & 0xFFFF) / 32767.5f - 1f) * (decay > 0f ? Decay(age, decay) : 1f);
+    }
 
     private static float Chime(float t, float delay, float hz, float decay)
     {

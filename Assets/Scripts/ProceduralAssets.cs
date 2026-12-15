@@ -73,7 +73,8 @@ public static class ProceduralAssets
         yield return PlasmaSounds.Stick;
         yield return PlasmaSounds.Throw;
         yield return PlasmaSounds.Boom;
-        foreach (string area in new[] { "hangar", "machinery", "quarters", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault" })
+        foreach (string area in new[] { "hangar", "machinery", "quarters", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault",
+            "orbit", "downtown", "lunar", "office", "testsite" })
             yield return GameSfx.Ambience(area);
         var menu = new MenuMusic();
         var steps = menu.Build();
@@ -87,6 +88,10 @@ public static class ProceduralAssets
         steps = tension.Build();
         while (steps.MoveNext()) { }
         yield return tension.Clip;
+        var tensionPeak = new TensionMusic(true);
+        steps = tensionPeak.Build();
+        while (steps.MoveNext()) { }
+        yield return tensionPeak.Clip;
         steps = MatchMusic.BuildFacility();
         while (steps.MoveNext()) { }
         yield return MatchMusic.FacilityQuietClip;

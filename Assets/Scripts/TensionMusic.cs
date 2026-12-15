@@ -5,8 +5,10 @@ using UnityEngine;
 // A minor at 128 BPM for the last minute of a timed match or once a side is a score from winning.
 // 8 bars (15 seconds) of Am, Am, F, G, Am, Am, F, E: a pulsing eighth-note bass ducking under a kick on
 // every beat, sixteenth hats, a low drone, and in the second half a plucked sixteenth arpeggio on top.
-// Every note is written into the loop wrapping round its end, so the loop is seamless. Mono, quiet
-// under the game's sounds. Build makes it a bar at a time and mixes it a slice at a time (a step per
+// The peak layer (new TensionMusic(true)) is a second loop of the same length, played in step on top
+// as the end gets closer (MatchMusic.PlayTension's intensity): a snare on the backbeat with a roll into
+// the top, off-beat open hats and a saw lead over the chords. Every note is written into the loop
+// wrapping round its end, so the loop is seamless. Mono, quiet under the game's sounds. Build makes it a bar at a time and mixes it a slice at a time (a step per
 // frame, so the browser never stalls on it), then Clip holds it.
 public class TensionMusic
 {
@@ -24,7 +26,17 @@ public class TensionMusic
     };
     private static readonly int[] ArpOrder = { 0, 1, 2, 1, 0, 2, 1, 2 };
 
+    // Two melody notes a bar for the peak layer's lead (MIDI)
+    private static readonly int[] Lead = { 76, 79, 81, 79, 77, 76, 74, 71, 76, 79, 81, 84, 81, 77, 76, 80 };
+
     public AudioClip Clip { get; private set; }
+
+    private readonly bool peakLayer;
+
+    public TensionMusic(bool peak = false)
+    {
+        peakLayer = peak;
+    }
 
     private int length;
     private float[] ducked, dry;
@@ -32,7 +44,8 @@ public class TensionMusic
 
     public IEnumerator Build()
     {
-        Clip = ProceduralAssets.Audio("Tension Music");
+        string name = peakLayer ? "Tension Music Peak" : "Tension Music";
+        Clip = ProceduralAssets.Audio(name);
         if (Clip != null) yield break;
         length = Mathf.RoundToInt(Bars * Bar * Rate);
         ducked = new float[length];
@@ -41,6 +54,22 @@ public class TensionMusic
         for (int bar = 0; bar < Bars; bar++)
         {
             float barStart = bar * Bar;
+            if (peakLayer)
+            {
+                for (int half = 0; half < 2; half++)
+                {
+                    Saw(barStart + half * Bar * 0.5f, Bar * 0.5f - 0.03f, Lead[bar * 2 + half]);
+                    yield return null;
+                }
+                Snare(barStart + Beat, 1f);
+                Snare(barStart + Beat * 3f, 1f);
+                // The last bar rolls into the top of the loop: sixteenths over its second half, getting louder
+                if (bar == Bars - 1)
+                    for (int s = 8; s < 16; s++) Snare(barStart + s * Beat * 0.25f, 0.35f + 0.6f * (s - 8) / 7f);
+                for (int beat = 0; beat < 4; beat++) OpenHat(barStart + (beat + 0.5f) * Beat);
+                yield return null;
+                continue;
+            }
             int root = Roots[bar];
             Drone(barStart, Bar, root - 12);
             for (int i = 0; i < 8; i++) Bass(barStart + i * Beat * 0.5f, Beat * 0.42f, root, i % 2 == 0 ? 1f : 0.7f);
@@ -58,7 +87,7 @@ public class TensionMusic
         float[] data = new float[length];
         IEnumerator mixing = Mix(data);
         while (mixing.MoveNext()) yield return null;
-        Clip = AudioClip.Create("Tension Music", length, 1, Rate, false);
+        Clip = AudioClip.Create(name, length, 1, Rate, false);
         Clip.SetData(data, 0);
     }
 
@@ -139,6 +168,53 @@ public class TensionMusic
             float t = (float)i / Rate;
             float wave = Mathf.Sin(2f * Mathf.PI * f * t) + 0.3f * Mathf.Sin(6f * Mathf.PI * f * t);
             Add(dry, first + i, wave * Mathf.Exp(-t * 18f) * Mathf.Clamp01(t * 2000f) * 0.05f);
+        }
+    }
+
+    // A detuned saw lead (two voices a few cents apart), ducked with the bass so it pumps with the kick
+    private void Saw(float start, float hold, int note)
+    {
+        int first = Mathf.RoundToInt(start * Rate);
+        int count = Mathf.RoundToInt((hold + 0.06f) * Rate);
+        float f = Frequency(note);
+        for (int i = 0; i < count; i++)
+        {
+            float t = (float)i / Rate;
+            float wave = 0f;
+            for (int h = 1; h <= 7; h++)
+                wave += (Mathf.Sin(2f * Mathf.PI * f * h * t) + Mathf.Sin(2f * Mathf.PI * f * 1.004f * h * t)) / h;
+            float env = Mathf.Clamp01(t / 0.02f) * Mathf.Clamp01((hold + 0.06f - t) / 0.06f) * (0.8f + 0.2f * Mathf.Exp(-t * 8f));
+            Add(ducked, first + i, wave * env * 0.045f);
+        }
+    }
+
+    // A snare: a short tone body under a burst of noise
+    private void Snare(float start, float level)
+    {
+        int first = Mathf.RoundToInt(start * Rate);
+        int count = Mathf.RoundToInt(0.18f * Rate);
+        for (int i = 0; i < count; i++)
+        {
+            float t = (float)i / Rate;
+            float body = Mathf.Sin(2f * Mathf.PI * (190f + 60f * Mathf.Exp(-t * 40f)) * t) * Mathf.Exp(-t * 30f) * 0.25f;
+            float rattle = Noise() * Mathf.Exp(-t * 22f) * 0.22f;
+            Add(dry, first + i, (body + rattle) * Mathf.Clamp01(t * 3000f) * level);
+        }
+    }
+
+    // An open hat: high-passed noise with a longer tail than the closed one
+    private void OpenHat(float start)
+    {
+        int first = Mathf.RoundToInt(start * Rate);
+        int count = Mathf.RoundToInt(0.16f * Rate);
+        float previous = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            float t = (float)i / Rate;
+            float n = Noise();
+            float high = n - previous;
+            previous = n;
+            Add(dry, first + i, high * Mathf.Exp(-t * 18f) * 0.05f);
         }
     }
 
