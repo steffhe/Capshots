@@ -32,6 +32,12 @@ Every match map scene needs a `Manager` with a `NetworkObject`, spawn points, a 
 
 Generated files are checked in; edit the generator, not the output. `OfficeMapTests`, `PrototypeMapTests` and `ContainmentMapTests` check the generated data. [Tools/MapCheck](../../Tools/MapCheck/README.md) checks Downtown, Prototype and Containment 09 for flickering coplanar faces, buried and duplicate boxes and floating pieces (the Map Geometry workflow fails on any of the first three); Containment 09's generator fixes them itself before writing. Office isn't covered yet: it still has about 2,200 flickering face pairs and 38 buried boxes.
 
+## Traversal checks
+
+PlayMode `GameplayValidationTests` checks walking routes between competitive spawns and Cap Heist bases in both directions, Golden Cap access from each spawn, Domination access and connectivity between Containment landing bay spawns. The spawn probes compare straight sprint jumps and early air dashes in eight directions with same-deck paths. Inspect the log for `shortcut candidate` when a landing has no walking route or the walking distance exceeds twice the straight distance. These are review leads for the starting layout, without upgrades, full steering, later door states or launch pads.
+
+[Test Site 07](../test-site-07/README.md) also has a dedicated editor scan for elevated surfaces and chained jumps.
+
 ## Map style
 
 Every stage uses one palette, derived from the UI palette ([ui-audio-visuals](ui-audio-visuals.md)). The values live in `Tools/MapPalette/palette.py` (sRGB hex).

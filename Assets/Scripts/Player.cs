@@ -92,7 +92,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
 
     // Speeds and the jump force were tuned for the old Rigidbody movement, which multiplied them by
     // the 0.02 s physics step (and a mass of 1). This turns them into metres per second.
-    private const float LegacyStep = 0.02f;
+    private const float LegacyStep = MovementRules.LegacyStep;
 
     private Transform uiHealthBar;
     private Text uiAmmo;

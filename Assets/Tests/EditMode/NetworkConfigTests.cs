@@ -33,6 +33,7 @@ public class NetworkConfigTests
         };
         Assert.AreEqual(TickRate.ValidateResult.Ok, selection.Validate());
         Assert.AreEqual(selection.Client, TickRate.Resolve(selection).Client);
+        Assert.AreEqual(MovementRules.SimulationHz, selection.Client, "Traversal probes must match Fusion");
     }
 
     // Timers round up to whole ticks, so a fire rate between two ticks would fire slower than set

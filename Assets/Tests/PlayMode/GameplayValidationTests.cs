@@ -59,6 +59,69 @@ public partial class NetworkSmokeTests
             $"{label} has no complete bot path from {start} to {end}");
     }
 
+    // Sample potential bypasses separately from mandatory walking routes. Dash shortcuts
+    // can be intentional, so log reproducible endpoints instead of banning all of them.
+    private static void ProbeShortcuts(Vector3 floor, string label)
+    {
+        var prefab = Resources.Load<GameObject>("Player");
+        var pilot = prefab.GetComponent(PlayerType);
+        var body = prefab.GetComponent<CharacterController>();
+        var tuning = new MovementRules.Tuning
+        {
+            airAccel = (float)Field(pilot, "airAcceleration"),
+            airDrag = (float)Field(pilot, "airDrag"),
+            airSoftCap = (float)Get(pilot, "SprintSpeed")
+        };
+        float walk = (float)Get(pilot, "WalkSpeed");
+        float jump = (float)Field(pilot, "jumpForce") * MovementRules.LegacyStep;
+        float dash = walk * (float)Field(pilot, "slideModifier");
+        int mask = (int)PlayerType.GetField("WorldMask", Any).GetValue(null);
+        Vector3 low = Vector3.up * body.radius, high = Vector3.up * (body.height - body.radius);
+        float radius = body.radius - .01f;
+        var arc = new Vector2[MovementRules.SimulationHz * 3];
+        var path = new NavMeshPath();
+        var snap = Navigation.GetMethod("SnapOnDeck", Any);
+        var route = Navigation.GetMethod("ConnectedOnMesh", Any);
+        Vector3 start = Walkable(floor, label, 2f);
+        foreach (int dashTick in new[] { -1, 1 })
+        {
+            int last = MovementRules.SampleJump(arc, tuning, walk, tuning.airSoftCap, jump,
+                Physics.gravity.y, dash, dashTick, -8f);
+            Assert.Greater(last, 0, label + " invalid jump profile");
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 direction = Quaternion.Euler(0f, 45f * i, 0f) * Vector3.forward;
+                Vector3 previous = floor;
+                for (int j = 1; j <= last; j++)
+                {
+                    Vector3 next = floor + direction * arc[j].x + Vector3.up * arc[j].y;
+                    Vector3 step = next - previous;
+                    if (!Physics.CapsuleCast(previous + low, previous + high, radius, step.normalized,
+                        out RaycastHit hit, step.magnitude, mask, QueryTriggerInteraction.Ignore))
+                    {
+                        previous = next;
+                        continue;
+                    }
+                    if (step.y >= 0f || hit.normal.y < .85f) break;
+                    Vector3 landing = previous + step.normalized * hit.distance + Vector3.up * .02f;
+                    if (Physics.CheckCapsule(landing + low, landing + high, radius, mask, QueryTriggerInteraction.Ignore)) break;
+                    object[] args = { landing, .85f, CapObjectiveRules.DeckTolerance, Vector3.zero };
+                    bool connected = (bool)snap.Invoke(null, args) &&
+                        (bool)route.Invoke(null, new object[] { start, args[3], path });
+                    float length = 0f;
+                    if (connected)
+                    {
+                        Vector3[] corners = path.corners;
+                        for (int k = 1; k < corners.Length; k++) length += Vector3.Distance(corners[k - 1], corners[k]);
+                    }
+                    if (!connected || length > 2f * Vector3.Distance(floor, landing))
+                        Debug.Log($"{label} shortcut candidate {floor} to {landing}, dash tick {dashTick}, walkable {connected}, path {length:0.0} m");
+                    break;
+                }
+            }
+        }
+    }
+
     private static Vector3 CheckSpawn(Transform spawn, string label)
     {
         Assert.IsTrue(spawn != null, label + " missing spawn");
@@ -102,7 +165,10 @@ public partial class NetworkSmokeTests
         {
             string label = $"{map} spawn {index++}";
             Vector3 floor = CheckSpawn(spawn, label);
-            Route(start, Walkable(floor, label), label);
+            Vector3 spawnFloor = Walkable(floor, label);
+            Route(start, spawnFloor, label);
+            Route(spawnFloor, start, label + " exit");
+            ProbeShortcuts(floor, label);
             foreach (Vector3 direction in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
             {
                 var args = new object[] { floor + Vector3.up * 0.4f, direction };
@@ -110,6 +176,23 @@ public partial class NetworkSmokeTests
                 Route(start, Walkable(cap - Vector3.up * 0.4f, label + " pickup"), label);
             }
         }
+    }
+
+    [UnityTest]
+    public IEnumerator GoldenCapRoutes([ValueSource(nameof(Arenas))] string map)
+    {
+        var options = FreeForAll(1);
+        options["mode"] = 7;
+        options["mapname"] = map;
+        yield return StartPractice(options, map);
+        yield return WaitForPlaying();
+        yield return WaitForNavigation();
+        yield return Wait(() => (bool)(NetworkBool)Get(Manager, "CapObjectivesReady"), 25f, map + " Golden Cap");
+        Assert.IsFalse((bool)Field(Manager, "objectiveFallback"), map + " used emergency Golden Cap placement");
+        var homes = (NetworkArray<Vector3>)Get(Manager, "ObjectiveHomes");
+        Vector3 centre = Walkable(homes[0] - Vector3.up * .4f, map + " Golden Cap");
+        foreach (Transform spawn in SceneSpawns(map))
+            Route(Walkable(CheckSpawn(spawn, map), map), centre, map + " Golden Cap from " + spawn.name);
     }
 
     [UnityTest]
@@ -183,8 +266,14 @@ public partial class NetworkSmokeTests
         yield return StartPractice(options, "Containment 09");
         yield return WaitForPlaying();
         yield return WaitForNavigation();
-        foreach (var spawn in SceneSpawns("Containment 09"))
-            Walkable(CheckSpawn(spawn, "Containment 09"), "survivor", 2f);
+        Transform[] survivors = SceneSpawns("Containment 09");
+        Vector3 first = Walkable(CheckSpawn(survivors[0], "Containment 09"), "landing bay", 2f);
+        foreach (var spawn in survivors)
+        {
+            Vector3 floor = CheckSpawn(spawn, "Containment 09");
+            if (spawn != survivors[0]) Route(first, Walkable(floor, "survivor", 2f), "landing bay " + spawn.name);
+            ProbeShortcuts(floor, "Containment 09 " + spawn.name);
+        }
         var entries = (IList)Field(Manager, "coopInfectedSpawns");
         Assert.Greater(entries.Count, 0);
         foreach (object entry in entries)

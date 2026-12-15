@@ -8,6 +8,39 @@ using UnityEngine;
 // Velocities are horizontal, as (x, z) in a Vector2.
 public static class MovementRules
 {
+    public const float LegacyStep = .02f;
+    public const int SimulationHz = 40;
+
+    public static Vector2 DashVelocity(Vector2 velocity, Vector2 direction, float speed)
+        => direction * Mathf.Max(speed, Vector2.Dot(velocity, direction));
+
+    // Straight, full-input PvP probes. Tick zero is takeoff. A shared jump press
+    // cannot also dash on that tick. Collision sweeps belong to the scene validator.
+    public static int SampleJump(Vector2[] samples, Tuning tuning, float walk, float entrySpeed,
+        float jumpSpeed, float gravity, float dashSpeed, int dashTick, float rise)
+    {
+        if (samples == null || samples.Length < 2 || jumpSpeed <= 0f || gravity >= 0f) return 0;
+        const float dt = 1f / SimulationHz;
+        Vector2 velocity = Vector2.right * entrySpeed;
+        float vertical = jumpSpeed;
+        samples[0] = Vector2.zero;
+        for (int tick = 0; tick < samples.Length - 1; tick++)
+        {
+            velocity = AirStep(velocity, Vector2.right, walk, tuning, dt);
+            if (tick > 0 && tick == dashTick)
+                velocity = DashVelocity(velocity, Vector2.right, dashSpeed);
+            vertical += gravity * dt;
+            Vector2 previous = samples[tick];
+            Vector2 next = previous + new Vector2(velocity.x, vertical) * dt;
+            samples[tick + 1] = next;
+            if (vertical >= 0f || next.y > rise) continue;
+            if (previous.y < rise) return 0;
+            samples[tick + 1] = Vector2.Lerp(previous, next, (rise - previous.y) / (vertical * dt));
+            return tick + 1;
+        }
+        return 0;
+    }
+
     // How fast speed changes, in m/s per second. Filled in from Player's Inspector fields.
     public struct Tuning
     {
