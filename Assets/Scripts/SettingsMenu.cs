@@ -32,7 +32,7 @@ public class SettingsMenu : MenuPanel
     private GameObject panel;
     private RectTransform panelRect;
 
-    private Slider sensSlider, stickSlider, fovSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
+    private Slider sensSlider, stickSlider, fovSlider, scopeSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
     private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider, touchSizeSlider, touchOpacitySlider;
     private Text sensCaption, stickCaption;
     private Button touchControlSelector;
@@ -455,6 +455,7 @@ public class SettingsMenu : MenuPanel
         // Gamepad look, separate from the mouse: the caption gives degrees a second at a full push
         stickSlider = SliderSetting(page, "STICK SENSITIVITY", " ", GameSettings.MinStickSensitivity, GameSettings.MaxStickSensitivity, false, GameSettings.StickSensitivity, Times, v => GameSettings.StickSensitivity = Mathf.Round(v * 20f) / 20f);
         stickCaption = Caption(stickSlider);
+        scopeSlider = SliderSetting(page, "SNIPER FIELD OF VIEW", "Higher values show more of the arena at lower magnification", GameSettings.DefaultScopeFov, GameSettings.MaxScopeFov, true, GameSettings.ScopeFov, Whole, v => GameSettings.ScopeFov = v);
         fovSlider = SliderSetting(page, "FIELD OF VIEW", null, GameSettings.MinFov, GameSettings.MaxFov, true, GameSettings.Fov, Whole, v => GameSettings.Fov = v);
 
         Section(page, "MOVEMENT & VIEW");
@@ -1082,6 +1083,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(sensSlider, GameSettings.Sensitivity, Whole);
         UITheme.SetSlider(stickSlider, GameSettings.StickSensitivity, Times);
         UITheme.SetSlider(adsSlider, GameSettings.AdsSensitivity, Times);
+        UITheme.SetSlider(scopeSlider, GameSettings.ScopeFov, Whole);
         UITheme.SetSlider(fovSlider, GameSettings.Fov, Whole);
         UITheme.SetSlider(volumeSlider, GameSettings.Volume, Percent);
         UITheme.SetSlider(effectsSlider, GameSettings.EffectsVolume, Percent);

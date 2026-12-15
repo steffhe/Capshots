@@ -124,6 +124,15 @@ public static class GameSettings
         set { SetFloat(FovKey, Mathf.Clamp(value, MinFov, MaxFov)); PlayerPrefs.Save(); }
     }
 
+    // A personal lens choice. The authored scope and its accuracy timing stay intact.
+    private const string ScopeFovKey = "settings.scopeFov";
+    public const float DefaultScopeFov = 20f, MaxScopeFov = 32f;
+    public static float ScopeFov
+    {
+        get => Mathf.Clamp(GetFloat(ScopeFovKey, DefaultScopeFov), DefaultScopeFov, MaxScopeFov);
+        set { SetFloat(ScopeFovKey, Mathf.Clamp(value, DefaultScopeFov, MaxScopeFov)); PlayerPrefs.Save(); }
+    }
+
     // Look sensitivity is multiplied by this while aiming down sights
     public static float AdsSensitivity
     {
@@ -783,6 +792,7 @@ public static class GameSettings
         StickSensitivity = 1f;
         AdsSensitivity = 1f;
         Fov = DefaultFov;
+        ScopeFov = DefaultScopeFov;
         ToggleSprint = false;
         InvertY = false;
         ScreenShake = true;

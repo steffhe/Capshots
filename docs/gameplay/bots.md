@@ -20,7 +20,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 - Count: up to 7 (`Launcher.MaxBots`); quick play fills an empty room with 5. A bot leaves when a person joins a full room and returns when they leave. Teams are filled evenly.
 - Skill (`BotLogic.Easy/Normal/Hard`): reaction time, aim error and sight range. Bots fire when their aim, error included, is on the target, so the error makes them miss rather than just wait. Normal and Hard retreat to heal when badly hurt. Outbreak squadmates use their own, sharper table (`BotLogic.SquadmateSkill`).
 - Personality by bot slot: Balanced, Rusher, Sniper, Grenadier (`BotLogic.Personality`).
-- Form choice by distance: `ShotgunRange` 9 m, `PistolRange` 18 m, `SniperRange` 40 m thresholds in `BotLogic`.
+- PvP bots switch into the shotgun at 80% of their personality's close range and stay with it up to the full threshold (7.6 m and 9.5 m for Balanced). Pistol and sniper defaults remain 18 m and 40 m. Close-form aim error uses a 4.5 m distance floor. Initial reaction takes an extra 45–110 ms by skill inside 3 m, tapering to zero at 10 m. Preferred spacing is 5.75 m before personality scaling.
 - Bot shots use `Weapon.BotRaycast` (no lag-compensation rewind needed on the host).
 - Bots briefly crouch during fights and slide while sprinting between fights or closing on an enemy along a clear stretch of NavMesh. Harder bots use both moves more often. The Shooting Range dummy uses its scripted movement.
 - Bots go for nearby caps in Cap Grab modes (while fighting too, for a cap within 7 m) and throw grenades at mid range.

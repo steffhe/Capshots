@@ -249,6 +249,10 @@ public class Weapon : NetworkBehaviour
     public override void FixedUpdateNetwork()
     {
         SimulateWeapon();
+        Manager session = Manager.Instance;
+        if (HasStateAuthority && Runner.IsForward && Object != null && Object.IsValid && player != null &&
+            session != null && session.RecordsWeaponBalance && !player.IsDead && !Unarmed && CurrentGun != null)
+            session.RecordFormTime(CurrentGun.gunName, player.IsBot, GunReady);
         if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid
             && (Manager.Instance == null || !Manager.Instance.IsCoop))
             player.ReplayHistory.RecordActions(Runner.Tick.Raw, isAiming, CookProgress, ThrowProgress);
@@ -320,6 +324,8 @@ public class Weapon : NetworkBehaviour
             BurstLeft = 0;
             FireQueue = TickTimer.None;
             MorphTimer = change == GunTransform.Change.Instant ? TickTimer.None : TickTimer.CreateFromSeconds(Runner, MorphSeconds);
+            if (HasStateAuthority && change != GunTransform.Change.Instant && manager != null && CurrentGun != null)
+                manager.RecordFormSwitch(CurrentGun.gunName, player.IsBot);
             // Outbreak's Adaptive Core: a form change (not the automatic starting pick) restores energy
             float adaptive = change == GunTransform.Change.Instant ? 0f : CoopRules.AdaptiveEnergy(CoopUpgrades);
             if (adaptive > 0f) Energy = Mathf.Min(MaxEnergyNow, Energy + MaxEnergyNow * adaptive);
@@ -766,6 +772,38 @@ public class Weapon : NetworkBehaviour
         return bloom;
     }
 
+    // Balance only. Approximate intent from the current host pose, never from a pellet or a rewind.
+    // Test one sight line at most. An obscured best candidate leaves the sample unclassified.
+    private Player BalanceTarget(Manager manager, Vector3 origin, Vector3 forward, out float metres)
+    {
+        Player best = null;
+        Vector3 point = default;
+        metres = 0f;
+        float bestError = float.PositiveInfinity;
+        foreach (Player other in Player.All)
+        {
+            if (other == null || other == player || other.Object == null || !other.Object.IsValid ||
+                other.Runner != Runner || other.IsDead || other.IsProtected ||
+                !manager.AreEnemies(player.ActorId, other.ActorId)) continue;
+            Vector3 centre = other.EyePosition - Vector3.up * .45f;
+            Vector3 delta = centre - origin;
+            float depth = Vector3.Dot(delta, forward);
+            if (depth <= 0f) continue;
+            float lateralSq = (delta - depth * forward).sqrMagnitude;
+            float allowance = .45f + .07f * depth; // body radius plus roughly four degrees
+            if (lateralSq > allowance * allowance) continue;
+            float error = lateralSq / (depth * depth);
+            if (error > bestError || (error == bestError && delta.sqrMagnitude >= metres * metres)) continue;
+            best = other;
+            bestError = error;
+            point = centre;
+            metres = delta.magnitude;
+        }
+        if (best == null || Physics.Linecast(origin, point, Player.WorldMask & ~(1 << Layers.Glass),
+            QueryTriggerInteraction.Ignore)) return null;
+        return best;
+    }
+
     // One shot. Runs on the host (which decides hits and damage) and is predicted on the shooter's
     // own game (ammo, cooldown, tracer and sound without waiting for the host).
     // A shotgun fires several pellets; the ones that hit the same player add up into one hit, which is
@@ -895,6 +933,9 @@ public class Weapon : NetworkBehaviour
         // Optional PvP balance telemetry: one trigger, including misses, counted on the host only.
         Manager balanceManager = dealDamage ? Manager.Instance : null;
         bool trackBalance = balanceManager != null && balanceManager.RecordsWeaponBalance;
+        float estimatedRange = 0f;
+        Player candidate = trackBalance ? BalanceTarget(balanceManager, origin, view * Vector3.forward, out estimatedRange) : null;
+        bool candidateHit = false;
         int balanceDamage = 0, balanceKills = 0, balanceContacts = 0;
         float balanceDistance = 0f;
         foreach (PelletHit h in pelletHits)
@@ -926,12 +967,13 @@ public class Weapon : NetworkBehaviour
             {
                 if (applied > 0)
                 {
+                    if (victim == candidate) candidateHit = true;
                     balanceDamage += applied;
                     balanceKills += killed ? 1 : 0;
                     balanceContacts++;
                     float metres = Vector3.Distance(origin, h.point);
                     balanceDistance += metres;
-                    balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot);
+                    balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot, victim.CleanKillSeconds);
                 }
             }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
@@ -949,7 +991,8 @@ public class Weapon : NetworkBehaviour
         pelletHits.Clear();
         if (trackBalance)
         {
-            balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance);
+            balanceManager.RecordWeaponBalance(gun.gunName, player.IsBot, balanceDamage, balanceKills, balanceContacts, balanceDistance,
+                isAiming, AimProgress >= 1f, candidate, estimatedRange, candidateHit);
             balanceManager.RecordAwardShot(player.Owner, Equipped, balanceContacts > 0, balanceKills > 0);
         }
 
@@ -1148,7 +1191,7 @@ public class Weapon : NetworkBehaviour
         look.AddRecoil(up, sideways, gun.kickRecovery);
 
         // Through a scope the view is zoomed in, so the same shake would look several times bigger
-        float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(gun.scopeFov / GameSettings.Fov) : 1f;
+        float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(GameSettings.ScopeFov / GameSettings.Fov) : 1f;
         look.FireKick(gun.shake * zoom, gun.fovPunch * zoom);
         Rumble.Shot(gun);
     }

@@ -183,18 +183,20 @@ public partial class BotBrain : MonoBehaviour
         bool fighting = target != null;
         float targetDistance = fighting ? Vector3.Distance(eye, TargetPoint()) : -1f;
 
+        Gun gun = weapon != null ? weapon.CurrentGun : null;
+        bool closeForm = gun != null && gun.pellets > 1;
+
         // Gun form for the distance (not too often: changing form takes 0.35 seconds)
         if (weapon != null && now >= nextGunChangeAt)
         {
-            int wanted = BotLogic.ChooseGun(weapon.loadout, targetDistance, style.shotgunRange, style.sniperRange);
+            float closeRange = BotLogic.CloseFormRange(style.shotgunRange, closeForm);
+            int wanted = BotLogic.ChooseGun(weapon.loadout, targetDistance, closeRange, style.sniperRange);
             if (wanted != weapon.EquippedIndex)
             {
                 data.WeaponSlot = (byte)(wanted + 1);
                 nextGunChangeAt = now + Random.Range(2.5f, 4f);
             }
         }
-        Gun gun = weapon != null ? weapon.CurrentGun : null;
-
         // Where to go and which way to move
         Vector3 moveDirection = Vector3.zero;
         bool sprint = false;
@@ -285,6 +287,9 @@ public partial class BotBrain : MonoBehaviour
             {
                 float error = BotLogic.AimError(now - targetSince, skill);
                 float metres = Mathf.Tan(error * Mathf.Deg2Rad) * Mathf.Max(targetDistance, 1f);
+                // A fixed angular error used to shrink to almost nothing at point
+                // blank. Keep a small, skill-scaled tracking error while acquiring.
+                if (closeForm) metres = Mathf.Max(metres, Mathf.Tan(error * Mathf.Deg2Rad) * 4.5f);
                 aimOffset = Random.insideUnitSphere * metres;
                 nextAimOffsetAt = now + Random.Range(0.25f, 0.5f);
             }
@@ -319,7 +324,8 @@ public partial class BotBrain : MonoBehaviour
         // Never from inside a wall: the shot would start inside it and go straight through
         bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
         bool unarmed = weapon != null && weapon.Unarmed;
-        if (fighting && !unarmed && gun != null && now >= fireAllowedAt && !eyeInWall)
+        float settle = fighting && closeForm ? BotLogic.CloseSettle(targetDistance, skill.reactionMin) : 0f;
+        if (fighting && !unarmed && gun != null && now >= fireAllowedAt + settle && !eyeInWall)
         {
             // On where it's aiming, aim error included: the error is what makes a bot miss (a check
             // against the exact target would only hold its fire until the error happened to be small)
@@ -635,7 +641,7 @@ public partial class BotBrain : MonoBehaviour
         }
 
         float preferred = 18f;
-        if (gun != null && gun.pellets > 1) preferred = 5f;
+        if (gun != null && gun.pellets > 1) preferred = 5.75f;
         else if (scoped) preferred = 45f;
         else if (gun != null && gun.burst == 1) preferred = 12f;
         // A rusher gets in close, a sniper hangs back

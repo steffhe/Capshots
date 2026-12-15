@@ -74,6 +74,7 @@ public partial class Manager
     private void ClearCapRewards()
     {
         capShooters.Clear();
+        balanceDrops.Clear();
         capReplays.Clear();
         capRuns.Clear();
     }
@@ -161,6 +162,15 @@ public partial class Manager
                     CapFlight.AssistEligible(shooter.PlayerId, taker.ActorId, cap.OwnerActor, !IsTeamMode || SameTeam(shooter.PlayerId, taker.ActorId)))
                     assist = shooter.PlayerId;
             }
+            if (counts && RecordsWeaponBalance && balanceDrops.TryGetValue(id, out var balance))
+            {
+                if (denied) balance.denied++;
+                else
+                {
+                    balance.scored++;
+                    if (capShooters.TryGetValue(id, out var source) && source == taker.Owner) balance.own++;
+                }
+            }
             if (counts && denied) CountModeStat(taker.Owner, ModeStat.Denies);
             if (done == null) done = new List<int>();
             done.Add(id);
@@ -183,6 +193,7 @@ public partial class Manager
         {
             capExpiry.Remove(id);
             capShooters.Remove(id);
+            balanceDrops.Remove(id);
             capReplays.Remove(id);
             RemoveCap(id);
         }

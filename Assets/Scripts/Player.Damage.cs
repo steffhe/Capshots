@@ -49,6 +49,12 @@ public partial class Player
     // for damage that isn't a bullet: the ragdoll is then knocked away from the attacker.
     // damageSource is where the damage came from, for the victim's damage direction marker, when that
     // isn't the attacker (a grenade's blast); left out, it's the attacker, and none for your own.
+    // Local host sample, valid only for an uninterrupted full-health kill by one body and form.
+    private Player balanceAttacker;
+    private string balanceForm;
+    private int balanceStart, balanceRemaining;
+    internal float CleanKillSeconds { get; private set; } = -1f;
+
     public bool TakeDamage(int damage, PlayerRef attacker, string weaponName, bool headshot, Vector3 bulletDirection = default, Vector3 hitOffset = default, Vector3? damageSource = null)
     {
         return TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset, damageSource, null, null, null);
@@ -114,6 +120,20 @@ public partial class Player
         manager?.RecordPvPDamage(Owner, attacker, appliedDamage);
 
         Player attackerPlayer = FindPlayer(attacker);
+        if (manager != null && manager.RecordsWeaponBalance)
+        {
+            int before = Health + appliedDamage;
+            if (before == MaxHealthNow)
+            {
+                balanceAttacker = attackerPlayer;
+                balanceForm = weaponName;
+                balanceStart = Runner.Tick.Raw;
+            }
+            else if (before != balanceRemaining || balanceAttacker != attackerPlayer || balanceForm != weaponName)
+                balanceAttacker = null;
+            balanceRemaining = Health;
+            CleanKillSeconds = Health == 0 && balanceAttacker != null ? (Runner.Tick.Raw - balanceStart) * Runner.DeltaTime : -1f;
+        }
         // Bots have no screen to flash; they turn to face whoever hit them instead
         if (IsBot) { if (brain != null) brain.OnDamaged(attackerPlayer); }
         else
@@ -257,6 +277,7 @@ public partial class Player
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap, DeathTick);
+                manager.TrackBalanceDrop(droppedCap, death.weaponName, death.attacker);
                 death.replay?.SetCapLanding(landing);
             }
             if (goldenVictim && manager.TryGoldenReplayDrop(out Vector3 goldenLanding)) death.replay?.SetCapLanding(goldenLanding);
