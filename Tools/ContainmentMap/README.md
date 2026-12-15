@@ -35,8 +35,11 @@ them (the caged device column, conduit cabinets with cable runs, the log termina
 generated floor is bounded at x=±70 m and z=±60 m; the scene boundary walls and floor match it.
 
 Room walls are 6 m high (Landing Bay, Reactor and Biodome 7 m, Observatory 8 m, Hub 9 m). The Hub's
-south and north balconies (y=5 m) are joined by stairs and by two deterministic launch pads across
-the atrium (red and inactive until Reactor power is restored); a marked gap in the north railing is a one-way drop to the floor. Tunnels 10 and 11 run
+south and north balconies (y=5 m) are joined by stairs and by two launch pads across
+the atrium (red and inactive until Reactor power is restored). The game keeps a pad's upward speed and
+aims the rest at its landing point from where the player stands on it (`MovementRules.PadLaunch`, with
+the air drag), so the whole trigger lands in the same spot, under the balcony ceilings; the railing gaps in
+front of the pads are as wide as a body on the trigger's edge. A marked gap in the north railing is a one-way drop to the floor. Tunnels 10 and 11 run
 under the ground floor (floor y=-4 m, 3 m clearance under the slab) from hatch houses in Engineering
 and Crew Quarters to the Labs and the Reactor pit; each is closed by its own powered door blocks.
 The Reactor pit and the Vault are holes in the ground slab; `MapLook` leaves the lunar surface mesh
@@ -50,7 +53,7 @@ slits outside (`_wall`), so the facades don't read as bare slabs. Roofs have col
 cameras stop under them, but cast no shadow, so the rooms are lit as before. Special roofs: the
 Landing Bay's is torn open over the crashed shuttle (`BREACH`), the Reactor's core rises through a
 collared vent (`REACTOR_VENT`), the Hub, Biodome and Observatory have glazed lanterns (the Hub's at
-11.2 m, above the launch pads' arcs, which peak just under 10 m), and the Vault has a sealed
+11.2 m, above the launch pads' arcs, which peak at about 10 m), and the Vault has a sealed
 containment cap. Only the Cargo Yard is open to the sky. Outside, the regolith carries solar
 fields, a comms mast, a tank farm, a spare landing pad, a coolant line, boulders and a wrecked
 rover, none reachable. Signs given a width (`kit.sign(..., width)`, `_label`, the props' panels)
@@ -106,6 +109,19 @@ labels are numbered HYDRO 01–05.
 - `thumbnail.py`: renders the map view to `view.png` and the menu/pause thumbnail
   (`Assets/Resources/MapThumbnails/7.png`, the scene's build index). Needs Pillow.
 
+## Phase 6G traversal pass
+
+With the current movement (2.6 m jump plus the 0.3 m step, air dashes, slide jumps and Overdrive),
+`generate.py --movement` found one way out of the facility: from the Cargo Yard's 5.4 m container stacks
+a jump and air dash cleared the yard's 6 m walls, onto the roofs and the regolith, where nothing led
+back. Invisible colliders now carry the yard's walls and fences to 10 m (`CARGO_FENCE`). The launch pads
+fell about a metre short under the air drag, and from the back of the trigger caught the far railing; they
+are aimed now (above). The Reactor pit, where the three cooling terminals are worked under attack, had
+only its two corner stairs: two coolant blocks in its north-east corner (1.3 m and 2.6 m) and a gap in
+the railing above make a jump-up service exit that the infected's navigation can't use. No jump or air
+dash reaches a section behind a shut door, and no dead end was found. Infected navigation needed no
+change: a door's collider goes when it opens and the host rebuilds the navigation tiles it covered.
+
 ## Lines in the map file
 
 On top of the Office map format (see `Core/OfficeMapData`), which Containment 09 extends:
@@ -128,8 +144,9 @@ Outbreak lines:
 - `q x y z`: a Reactor cooling-terminal interaction point.
 - `r x y z`: the Reactor console interaction point.
 - `n x y z`: the free weapon-energy refill station.
-- `j x y z vx vy vz lx ly lz`: a launch pad at `x y z`, with deterministic launch velocity `vx vy vz`
-  and expected landing point `lx ly lz`.
+- `j x y z vx vy vz lx ly lz`: a launch pad at `x y z`, with launch velocity `vx vy vz` and landing
+  point `lx ly lz`. The game uses `vy` and aims the horizontal speed at the landing from where the
+  player stands (`vx vz` is the pad centre's, for reference).
 - `t x y z sx sy sz phase [paid]`: a power-gated arc trap volume and its phase offset in simulation
   ticks. With `paid` it only discharges once a survivor pays Scrap to activate it.
 - `u kind x y z ex ey ez`: an Outbreak machine (`CoopMod` value: the Weapon Overcharger; the format
@@ -154,7 +171,7 @@ infection stage 1, 2 and 3 (waves 5, 10 and 15).
 
 `OfficeMap` builds the doors, door detail, spawn markers and launch-pad triggers, and the kinetic
 groups and `ContainmentAtmosphere` (cosmetic and local: zone moods, motion, ambience, the PA). `Player.Move`
-applies pad impulses during predicted and host simulation; the pad's per-player latch is networked
+applies pad launches (aimed from the body's predicted position) during predicted and host simulation; the pad's per-player latch is networked
 so resimulation cannot retrigger it.
 Trap phases are derived from Fusion ticks on every peer; only the host applies their damage.
 
@@ -164,7 +181,7 @@ Trap phases are derived from Fusion ticks on every peer; only the host applies t
    is 140 × 120 m.
 2. Run it from the repository root (Python 3, standard library only):
    ```bash
-   python3 Tools/ContainmentMap/generate.py --preview
+   python3 Tools/ContainmentMap/generate.py --preview [--movement]
    python3 Tools/ContainmentMap/thumbnail.py
    ```
    It writes `Containment 09.txt` and redraws `preview.png`. It reports a problem if:
@@ -177,7 +194,22 @@ Trap phases are derived from Fusion ticks on every peer; only the host applies t
    - a tunnel (10 or 11) is reachable with every other door open but its own; each jump pad and
      landing point is reachable through normal map routes;
    - each arc trap stands clear and is reachable only after the powered Cargo Yard door opens;
-   - either early branch cannot reach the Hub through its gate, or the Hub is reachable without one.
+   - either early branch cannot reach the Hub through its gate, or the Hub is reachable without one;
+   - in any order the doors can be opened in (route doors once walked to, powered doors once the
+     Reactor's terminals and console can be, the Vault once the operation's locations can be; about
+     870 states, on the graph of walking areas between doors), something an open door has opened,
+     an infected spawn above all, can't be walked to from the Landing Bay, or a door can never open.
+     It also lists, without failing, the doors whose sections can be walked to another way first
+     (Engineering and Crew Quarters through the Hub, the Labs through tunnel 10, the Biodome and
+     Observatory over the skybridges): their infected spawns wait for their own door;
+   - a launch pad's aimed flight, from the trigger's edges and with any gun's air cap, touches a
+     railing or ceiling or misses its landing by over 1.5 m.
+
+   `--movement` (about a minute and a half more) also jumps, at speeds up to a slide jump with an air dash, in 16
+   directions from every edge of the walkable area, with no doors open, every route door but the Vault,
+   and all of them. It reports a jump that leaves the facility or lands on a roof, one that reaches
+   something behind a shut door, and any area of 40 or more cells that no walk, jump or drop leads back
+   from. Air drag and air steering are left out, so it errs towards finding too much.
 3. `ContainmentMapTests` (EditMode) checks the generated file.
 
 The grid walk is a rough stand-in for Unity's navigation mesh: actual movement, the bots' and

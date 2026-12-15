@@ -132,6 +132,41 @@ public class ContainmentMapTests
                 "launch pads must bridge the gap between the balconies");
         }
 
+        // Powered, a pad aims its launch at its landing from anywhere a body can touch its 3 m trigger
+        // (MovementRules.PadLaunch). With the air drag and any gun's sprinting speed as the drag's floor,
+        // the flight clears the railings, the ceilings over the balconies and the Hub's lantern.
+        const float dt = 1f / 40f, gravity = -20f, airDrag = 8f;
+        var air = new MovementRules.Tuning { airAccel = 25f, airDrag = airDrag };
+        foreach (OfficeMapData.LaunchPad launchPad in Data.launchPads)
+        {
+            Vector3 forward = launchPad.landing - launchPad.position;
+            forward.y = 0f;
+            forward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            foreach (float along in new[] { -2f, 0f, 2f })
+            foreach (float side in new[] { -1.5f, 0f, 1.5f })
+            foreach (float cap in new[] { 10.5f, 15f, 18.75f })
+            {
+                Vector3 feet = launchPad.position + forward * along + right * side;
+                Vector3 v = MovementRules.PadLaunch(feet, launchPad.landing, launchPad.velocity.y, gravity, airDrag, cap, dt);
+                air.airSoftCap = cap;
+                Vector2 horizontal = new Vector2(v.x, v.z);
+                float vertical = v.y;
+                string what = $"a launch from {feet} with a {cap} m/s air cap";
+                for (int tick = 0; tick < 200; tick++)
+                {
+                    horizontal = MovementRules.AirStep(horizontal, Vector2.zero, 0f, air, dt);
+                    vertical += gravity * dt;
+                    feet += new Vector3(horizontal.x, vertical, horizontal.y) * dt;
+                    if (vertical < 0f && feet.y <= launchPad.landing.y) break;
+                    var body = new Bounds(feet + Vector3.up * 0.975f, new Vector3(0.9f, 1.85f, 0.9f));
+                    Assert.IsFalse(Data.boxes.Exists(b => b.collider && b.Bounds.Intersects(body)), what + " hits something at " + feet);
+                }
+                Assert.Less(Vector2.Distance(new Vector2(feet.x, feet.z), new Vector2(launchPad.landing.x, launchPad.landing.z)), 0.5f,
+                    what + " lands at " + feet);
+            }
+        }
+
         AssertStandsClear(new Vector3(-2.5f, 5f, -9f), "the balcony drop");
         AssertStandsClear(new Vector3(-2.5f, 0f, -11f), "the balcony drop landing");
 
@@ -146,6 +181,23 @@ public class ContainmentMapTests
             Assert.IsTrue(Data.doors.Exists(d => d.id == id && d.effect == "powered"), "tunnel door " + id);
         Assert.IsTrue(Data.infectedSpawns.Exists(s => s.door == 10 && s.position.y < 0f), "tunnel 10 spawns underground");
         Assert.IsTrue(Data.infectedSpawns.Exists(s => s.door == 11 && s.position.y < 0f), "tunnel 11 spawns underground");
+    }
+
+    // The Cargo Yard is open to the sky: its walls and fences stay solid (invisibly) up to 10 m, above a
+    // jump and air dash from its 5.4 m container stacks, so nobody gets out onto the roofs or the regolith
+    [Test]
+    public void CargoYard_IsWalledAboveAJumpFromItsContainers()
+    {
+        float highest = Data.boxes.Where(b => b.collider && b.Bounds.min.x > 30.5f && b.Bounds.max.x < 69f
+            && b.Bounds.min.z > 18.5f && b.Bounds.max.z < 59f && b.Bounds.max.y < 9f).Max(b => b.Bounds.max.y);
+        Assert.AreEqual(5.4f, highest, 0.01f, "the container stacks' height changed: check the walls still clear a jump from them");
+        const float height = 9.5f;
+        for (float u = 19f; u <= 58f; u += 1f)
+        {
+            foreach (Vector3 p in new[] { new Vector3(30f, height, u), new Vector3(69.5f, height, u),
+                         new Vector3(u + 12f, height, 18f), new Vector3(u + 12f, height, 59.5f) })
+                Assert.IsTrue(Data.boxes.Exists(b => b.collider && b.Bounds.Contains(p)), "the Cargo Yard's edge is open at " + p);
+        }
     }
 
     [Test]

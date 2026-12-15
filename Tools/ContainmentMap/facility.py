@@ -22,6 +22,9 @@ WALL_HEIGHT, WALL_THICKNESS, OPENING_HEIGHT = 6.0, 1.0, 4.5
 LOWER = -4.0            # the underground floor
 HATCH_HEIGHT = 3.0      # tunnel and hatch gates
 BALCONY = 5.0           # the Hub's upper level
+# Invisible height of the Cargo Yard's fences and walls: above the highest jump from its container stacks
+# (5.4 m + a 2.6 m jump + the 0.3 m step)
+CARGO_FENCE = 10.0
 # Where the crashed shuttle broke through the Landing Bay's roof (x0, x1, z0, z1)
 BREACH = (-6.0, 6.0, -55.5, -46.5)
 # The opening in the Reactor's roof the core rises through
@@ -698,9 +701,11 @@ def _hub():
     # Along the north balcony's edge, rising westwards away from the east gates, so the gates'
     # approach and the walkway under the balcony stay clear
     stairs("grate", 3, 13, -12.5, -9.5, BALCONY, "-x", trim="hub_accent")
-    railing(-17.5, -26.5, 17.5, -26.5, BALCONY, gaps=((-14.5, -11.5), (-8, -5), (5, 8), (11.5, 14.5)),
+    # The gaps in front of the launch pads (x = 13 south, -13 north) are as wide as a body on the edge
+    # of the pad's trigger, so a launch from its side doesn't catch the railing's end
+    railing(-17.5, -26.5, 17.5, -26.5, BALCONY, gaps=((-14.5, -11.5), (-8, -5), (5, 8), (10.5, 15.5)),
             glow_mat="hub_glow")
-    railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-14.5, -11.5), (-4, -1), (3, 5)), glow_mat="hub_glow")
+    railing(-17.5, -9.5, 17.5, -9.5, BALCONY, gaps=((-15.5, -10.5), (-4, -1), (3, 5)), glow_mat="hub_glow")
     deco("hazard", -4, -1, BALCONY - 0.01, BALCONY + 0.005, -9.5, -9.1)
     # A gantry over the gap, carrying the warning
     for x in (-4.1, -0.9):
@@ -709,7 +714,9 @@ def _hub():
     deco("trim", -4.2, -0.8, BALCONY + 2.3, BALCONY + 2.7, -9.4, -9.36)
     _label(-2.5, BALCONY + 2.5, -9.42, 180, 0.3, WARM, "ONE-WAY DROP", 3.0)
     _label(-2.5, BALCONY + 2.5, -9.18, 0, 0.3, WARM, "ONE-WAY DROP", 3.0)
-    # Launch pads: across the atrium between the balconies, dark red until Reactor power is restored
+    # Launch pads: across the atrium between the balconies, dark red until Reactor power is restored. The
+    # game keeps the upward 11 m/s and aims the rest at the landing from where the player stands
+    # (MovementRules.PadLaunch); 24 m/s is about what the pad's centre needs with air drag
     for x, z, vz, land in ((13, -29, 24, -7), (-13, -7, -24, -29)):
         deco("hub_accent", x - 1.4, x + 1.4, BALCONY, BALCONY + 0.03, z - 1.4, z + 1.4)
         for state, light in (("open", "glow_warm"), ("closed", "glow_red")):
@@ -890,9 +897,17 @@ def _reactor():
     stairs("grate", 36, 40, -2, 6, 0.0, "+z", LOWER, "hazard")
     stairs("grate", 48, 52, -10, -2, 0.0, "-z", LOWER, "hazard")
     railing(36, -10, 52, -10, 0, gaps=((48, 52),), glow_mat="reactor_glow")
-    railing(36, 6, 52, 6, 0, gaps=((36, 40),), glow_mat="reactor_glow")
+    railing(36, 6, 52, 6, 0, gaps=((36, 40), (48.4, 52)), glow_mat="reactor_glow")
     railing(36, -10, 36, 6, 0, glow_mat="reactor_glow")
     railing(52, -10, 52, 6, 0, glow_mat="reactor_glow")
+    # A third way out of the pit for the cooling terminals, in its north-east corner, away from both
+    # stairs: two coolant blocks to jump up (1.3 m, then 1.3 m and 1.4 m to the ledge) through a gap in
+    # the railing. Too high for the infected's navigation, so it doesn't change their routes.
+    for x0, x1, top in ((46.4, 48.4, LOWER + 1.3), (48.4, 52.0, LOWER + 2.6)):
+        box("reactor_accent", x0, x1, LOWER, top, 4.4, 6.0)
+        deco("hazard", x0 + 0.05, x1 - 0.05, top, top + 0.02, 4.45, 4.75)
+    deco("hazard", 48.4, 52, 0.021, 0.035, 6.5, 6.9)
+    _label(50.2, LOWER + 1.9, 4.38, 180, 0.22, WARM, "SERVICE EXIT", 3.2)
     # The core: a column of light rising from the pit, held by rings and pipes
     cx, cz = 44, -2
     ngon("frame", cx, cz, LOWER, LOWER + 0.6, 3.4, 8, 0, True, True)
@@ -1046,9 +1061,13 @@ def _cargo_yard():
           {"s": [(44, 5, None)], "w": [(24, 5, None)]}, skip=("n", "e"), name_side="w", ceiling=False, roof=False)
     for z0, z1, x0, x1 in ((59, 60, 30, 70), ):
         box("cargo_wall", x0, x1, 0, 1.2, z0, z1)
-        collider_only(x0, x1, 1.2, 6, z0, z1)
+        collider_only(x0, x1, 1.2, CARGO_FENCE, z0, z1)
     box("cargo_wall", 69, 70, 0, 1.2, 18, 60)
-    collider_only(69, 70, 1.2, 6, 18, 60)
+    collider_only(69, 70, 1.2, CARGO_FENCE, 18, 60)
+    # The yard is open to the sky: from the stacked containers (5.4 m) a jump and air dash would clear its
+    # 6 m walls onto the roofs and the regolith, so invisible colliders carry them up to CARGO_FENCE
+    collider_only(29.5, 30.5, WALL_HEIGHT, CARGO_FENCE, 17.5, 60)
+    collider_only(30.5, 70, WALL_HEIGHT, CARGO_FENCE, 17.5, 18.5)
     for x in range(30, 71, 4):
         box("frame", x - 0.15, x + 0.15, 1.2, 4.5, 59.35, 59.65, False, True)
     for z in range(18, 61, 4):
