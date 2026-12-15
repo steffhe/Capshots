@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // drones); each owned point earns its team a point a second. First team to DominationRules.ScoreToWin,
 // or the most when the time runs out, wins. Kills still count on the scoreboard but don't score.
 //
-// The points come from the map's ObjectiveMarkers (Test Site 07 places A, B and C; Office.txt lists its own), or, on other
+// The points come from the map's ObjectiveMarkers (Test Site 07 places A, B and C; Office.txt and Prototype.txt list theirs; Manager.Orbit.cs adds Orbit's), or, on other
 // maps, are laid along the line between the two spawns farthest apart, each on clear, flat floor
 // near its stop (FindPointFloor; a spawn point when none is found). The host moves the capture ten
 // times a second (FixedUpdateNetwork) into networked arrays, in warmup and the countdown too (so the
