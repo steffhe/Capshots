@@ -119,8 +119,10 @@ public sealed partial class LobbyShowcase
             teamKeys[i] = member != null && member.registered && member.team >= 0 && member.team <= 1 ? member.team : 2;
             if (teamKeys[i] < 2) teamSides = immersive;
         }
-        // Three to nine drones stand in two staggered rows (team modes too: see LobbyShowcaseRules.TeamBackOffset).
-        bool twoRows = LobbyShowcaseRules.TwoRows(count);
+        // The full stage has room for three side by side. A lone rear pilot
+        // would sit behind the front pair and its own plate. Keep the compact
+        // strip's label lanes and the larger squads' staggered rows.
+        bool twoRows = LobbyShowcaseRules.TwoRows(count) && !(immersive && count == 3);
         rowsActive = twoRows && immersive;
         rowLayout = twoRows;
         if (twoRows)
