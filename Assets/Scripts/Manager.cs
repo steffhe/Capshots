@@ -90,6 +90,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void Awake()
     {
         Instance = this;
+        TestSiteRoutes.Install(gameObject.scene);
     }
 
     private void OnDestroy()

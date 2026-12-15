@@ -47,6 +47,7 @@ namespace TestSite07
             NavMeshDataInstance navInstance = default;
             try
             {
+                TestSiteRoutes.Install(scene);
                 PhysicsScene physics = scene.GetPhysicsScene();
                 Physics.SyncTransforms();
                 GameObject[] roots = scene.GetRootGameObjects();
@@ -163,6 +164,15 @@ namespace TestSite07
                 places.Add(("workshop control room", new Vector3(95f, 4.6f, 50f)));
                 places.Add(("workshop balcony", new Vector3(110f, 4.6f, 46f)));
                 places.Add(("CD depot", new Vector3(20f, 0.2f, 69f)));
+                foreach (float x in new[] { TestSiteRoutes.DeckX, Layout.SizeX - TestSiteRoutes.DeckX })
+                {
+                    foreach (float z in new[] { TestSiteRoutes.DeckZ, Layout.SizeZ - TestSiteRoutes.DeckZ })
+                    {
+                        places.Add(($"survey stand {x}, {z}", new Vector3(x, TestSiteRoutes.DeckHeight, z)));
+                        foreach (float dx in new[] { -1.75f, 1.75f })
+                            places.Add(($"ground bypass {x + dx}, {z}", new Vector3(x + dx, .12f, z)));
+                    }
+                }
                 foreach (SpawnSide s in sides) places.Add((s.name, s.transform.position + Vector3.down));
 
                 var snapped = new List<(string name, Vector3 at)>();
@@ -332,6 +342,7 @@ namespace TestSite07
 
             var tuning = new MovementRules.Tuning
             {
+                accel = pilot.groundAcceleration, sprintAccel = pilot.sprintAcceleration,
                 airAccel = pilot.airAcceleration, airDrag = pilot.airDrag, airSoftCap = pilot.SprintSpeed
             };
             float jump = pilot.jumpForce * MovementRules.LegacyStep;
@@ -345,6 +356,126 @@ namespace TestSite07
                 ("slide jump", slide, -1), ("dash", pilot.SprintSpeed, 1),
                 ("slide + dash", slide, Mathf.Max(1, Mathf.FloorToInt(jump / -Physics.gravity.y * MovementRules.SimulationHz)))
             };
+            // Verify the marked lines independently of the optional roof search.
+            // A walkable stand alone does not prove its air approach is clear.
+            void Crossing(string label, Vector3 start, Vector3 direction, float speed, int dashTick,
+                float landingHeight, BoxCollider target, float scale, BoxCollider source = null)
+            {
+                var samples = new Vector2[MovementRules.SimulationHz * 2];
+                var profile = tuning;
+                profile.airSoftCap *= scale;
+                int last = MovementRules.SampleJump(samples, profile, pilot.WalkSpeed * scale, speed * scale, jump,
+                    Physics.gravity.y, burst * scale, dashTick, landingHeight - start.y);
+                if (last == 0 || !Supported(start, source))
+                {
+                    problem($"{label} missing takeoff or insufficient jump height at {Fmt(start)}");
+                    return;
+                }
+                Vector3 previous = start;
+                for (int tick = 1; tick <= last; tick++)
+                {
+                    Vector3 next = start + direction * samples[tick].x + Vector3.up * samples[tick].y;
+                    Vector3 delta = next - previous;
+                    if (physics.CapsuleCast(previous + low, previous + high, radius, delta.normalized,
+                        out RaycastHit obstacle, delta.magnitude, solidMask, QueryTriggerInteraction.Ignore))
+                    {
+                        problem($"{label} blocked by {PathOf(obstacle.transform)} at {Fmt(obstacle.point)}");
+                        return;
+                    }
+                    previous = next;
+                }
+                if (!Supported(previous, target)) problem($"{label} has no clear landing at {Fmt(previous)}");
+                else report.AppendLine($"  {label} clear from {Fmt(start)} to {Fmt(previous)}");
+            }
+
+            BoxCollider Surface(Vector3 at, string owner)
+            {
+                if (physics.Raycast(at + Vector3.up * .08f, Vector3.down, out RaycastHit hit, .1f,
+                    solidMask, QueryTriggerInteraction.Ignore) && hit.collider is BoxCollider box &&
+                    PathOf(box.transform).Contains(owner)) return box;
+                problem($"Missing {owner} surface at {Fmt(at)}");
+                return null;
+            }
+
+            // Sweep the full corridor above sidewalk kerbs and sample the floor underneath.
+            void Corridor(string label, Vector3 from, Vector3 to, BoxCollider deck = null)
+            {
+                Vector3 delta = to - from;
+                Vector3 start = from + Vector3.up * (deck == null ? .16f : 0f);
+                if (!Clear(start) || physics.CapsuleCast(start + low, start + high, radius, delta.normalized,
+                    out _, delta.magnitude, solidMask, QueryTriggerInteraction.Ignore))
+                    problem($"{label} obstructed between {Fmt(from)} and {Fmt(to)}");
+                int count = Mathf.CeilToInt(delta.magnitude / .2f);
+                for (int i = 0; i <= count; i++)
+                {
+                    Vector3 at = Vector3.Lerp(from, to, (float)i / count);
+                    if (deck != null ? Supported(at, deck) :
+                        physics.Raycast(at + Vector3.up * .18f, Vector3.down, out RaycastHit floor, .24f,
+                            solidMask, QueryTriggerInteraction.Ignore) && floor.normal.y > .95f) continue;
+                    problem($"{label} missing floor at {Fmt(at)}");
+                    break;
+                }
+            }
+
+            Gun[] forms = pilot.GetComponent<Weapon>()?.loadout;
+            if (forms == null || forms.Length == 0) problem("Missing player movement profiles");
+            foreach (Gun form in forms ?? Array.Empty<Gun>())
+            {
+                if (form == null || form.moveSpeedMultiplier <= 0f)
+                {
+                    problem("Invalid player movement profile");
+                    continue;
+                }
+                const float dt = 1f / MovementRules.SimulationHz;
+                float sprint = pilot.SprintSpeed * form.moveSpeedMultiplier;
+                Vector2 velocity = Vector2.zero;
+                float distance = 0f;
+                for (int tick = 0; tick < 2 * MovementRules.SimulationHz && velocity.x < sprint; tick++)
+                {
+                    velocity = MovementRules.GroundStep(velocity, Vector2.right, sprint,
+                        pilot.WalkSpeed * form.moveSpeedMultiplier, tuning, dt);
+                    distance += velocity.x * dt;
+                }
+                if (velocity.x < sprint || distance > TestSiteRoutes.TakeoffZ - TestSiteRoutes.DeckBack)
+                    problem($"{form.gunName} needs more runway to sprint from rest ({distance:0.00} m)");
+            }
+
+            foreach (float x in new[] { TestSiteRoutes.DeckX, Layout.SizeX - TestSiteRoutes.DeckX })
+            foreach (int sign in new[] { 1, -1 })
+            {
+                Vector3 At(float z, float y = 0f, float dx = 0f) =>
+                    new Vector3(x + dx, y, sign > 0 ? z : Layout.SizeZ - z);
+                float entry = TestSiteRoutes.StairStart - .8f;
+                Corridor("Stair approach", At(entry - 1.5f), At(entry));
+                foreach (float dx in new[] { -1.75f, 1.75f })
+                {
+                    Corridor("Side approach", At(entry, 0f, dx), At(entry));
+                    Corridor("Ground bypass", At(entry, 0f, dx), At(TestSiteRoutes.DeckFront + .6f, 0f, dx));
+                }
+                for (int i = 0; i < 6; i++)
+                {
+                    Vector3 tread = At(TestSiteRoutes.StairStart + .2f + i * .4f, (i + 1) * .25f);
+                    if (Surface(tread, "Survey step") == null || body.stepOffset < .25f ||
+                        !Clear(tread + Vector3.up * body.stepOffset)) problem($"Unsafe stair at {Fmt(tread)}");
+                }
+                const float height = TestSiteRoutes.DeckHeight;
+                BoxCollider source = Surface(At(TestSiteRoutes.DeckZ, height), "Survey stand");
+                BoxCollider target = Surface(At(Layout.SizeZ - TestSiteRoutes.DeckZ, height), "Survey stand");
+                if (source == null || target == null) continue;
+                Vector3 line = At(TestSiteRoutes.TakeoffZ, height);
+                Corridor("Survey runway", At(TestSiteRoutes.DeckBack + .01f, height), line, source);
+                foreach (Gun form in forms ?? Array.Empty<Gun>())
+                    if (form != null && form.moveSpeedMultiplier > 0f)
+                        Crossing($"Survey dash {form.gunName}", line, Vector3.forward * sign, pilot.SprintSpeed,
+                            1, height, target, form.moveSpeedMultiplier, source);
+            }
+            BoxCollider balcony = Surface(new Vector3(110.5f, 4.5f, 47.05f), "Radio Workshop");
+            if (balcony != null)
+                foreach (Gun form in forms ?? Array.Empty<Gun>())
+                    if (form != null && form.moveSpeedMultiplier > 0f)
+                        Crossing($"Trailer to radio balcony {form.gunName}", new Vector3(116.9f, 2.6f, 47.05f),
+                            Vector3.left, pilot.WalkSpeed, -1, 4.5f, balcony, form.moveSpeedMultiplier);
+
             var arcs = new Dictionary<(float rise, int profile), Vector2[]>();
             bool TryJump(Top source, Top target)
             {
@@ -480,6 +611,7 @@ namespace TestSite07
             var temp = new List<UnityEngine.Object>();
             try
             {
+                TestSiteRoutes.Install(scene);
                 GameObject[] roots = scene.GetRootGameObjects();
                 var camObject = new GameObject("Capture Camera");
                 SceneManager.MoveGameObjectToScene(camObject, scene);

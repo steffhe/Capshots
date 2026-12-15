@@ -40,9 +40,17 @@ streets.
 - **Courtyard**: planter walls and low walls round the edge, a kiosk, blast walls and sandbags
   inside, and the test tower over point B (walk under it between the legs).
 
+## Survey routes
+
+- The four 1.75 m survey stands flank the courtyard. Approach from either street, take the six steps, sprint past the double arrows, jump at the yellow line and dash toward the opposite stand. The open gap is 12.5 m. Ground bypasses remain on either side. Two waist-high returns extend the blast walls near B.
+- The two outer trailers have a locker step with white climb chevrons. On the service alley side, jump from the trailer roof toward the marked gap in the radio balcony rail. Both original stairs remain. White marks identify the yard gates and courtyard approaches.
+- `TestSiteRoutes.Install` uses the map kit materials. The scene builder and build processor include the route group. The manager installs it on scene load if missing, before navigation. Validation and preview use the same geometry. Rebuild the map from the kit to replace a previously saved route group.
+
 ## Gameplay checks
 
 Run **Capshots > Test Site 07 > Validate** to write `Temp/TestSite07/validation.txt`. The report checks scene references, bounds, spawn clearance, matching floor heights, walking routes, lane rotations and sightlines at standing, intermediate and apex eye heights.
+
+The report checks front and side access, stair treads, both ground bypasses and acceleration from rest on each deck. For each equipped form at unaimed speed it sweeps both directions on the two crossings with a dash one tick after jumping, and the walking jump from the trailer to the radio balcony. Landings must touch the intended collider. Playtest with slower forms, at different approach speeds and with bots contesting B. Check sightlines from the balcony and the ground entrances to the workshop.
 
 Traversal reads the Player prefab and project gravity. At 40 Hz, takeoff at 10.4 m/s with gravity of −20 m/s² gives a peak rise of 2.575 m before controller step handling. Walking, sprinting and slide entries are sampled with and without a single directional burst. Each candidate needs a connected takeoff or a previously reached top, a clear standing capsule sweep and a supported landing. The report traces candidate routes above 3 m outside the allowed workshop area and flags exterior tops.
 
