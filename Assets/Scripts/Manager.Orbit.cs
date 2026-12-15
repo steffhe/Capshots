@@ -14,7 +14,9 @@ public partial class Manager
     private static readonly Vector2[] OrbitTeam0Spawns =
     {
         new Vector2(-24f, -6f), new Vector2(-8f, -8f), new Vector2(6f, -8f),
-        new Vector2(20f, -6f), new Vector2(-25f, 4f), new Vector2(-14f, 10f),
+        new Vector2(20f, -6f), new Vector2(-25f, 4f),
+        // Allow for base A moving north during its floor search, and mirror the margin at B.
+        new Vector2(-10.5f, 13.5f),
     };
     private static readonly Vector2 OrbitMiddle = new Vector2(8.65f, 25f);
     private static readonly Vector2[] OrbitPoints = { new Vector2(-4f, 6f), new Vector2(6f, 28f), new Vector2(21.3f, 44f) };
