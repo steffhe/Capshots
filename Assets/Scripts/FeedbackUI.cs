@@ -142,7 +142,9 @@ public class FeedbackUI : MonoBehaviour
     private AudioSource audioSource;
     private AudioClip assistClip, doubleClip, tripleClip, chainClip, pendingAward;
     private bool pendingAssist;
-    private AudioClip capClip, catchClip, denyClip, streakClip;
+    private AudioClip capClip, catchClip, denyClip, streakClip, stealClip, airDenyClip, longChainClip, pendingCap;
+    private int pendingCapRank;
+    private int pickupPoints, pickupXp, pickupHighlight;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
     // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
@@ -357,6 +359,13 @@ public class FeedbackUI : MonoBehaviour
         denyClip = MakeClip("Cap Deny", .24f, t => Chime(t, 0f, 660f, 24f) * .48f + Chime(t, .05f, 440f, 17f) * .55f);
         streakClip = MakeClip("Cap Chain", .3f, t => Chime(t, 0f, 990f, 17f) * .45f +
             Chime(t, .055f, 1244.51f, 14f) * .38f + Chime(t, .11f, 1480f, 17f) * .3f);
+        stealClip = MakeClip("Cap Steal", .28f, t => Chime(t, 0f, 1320f, 27f) * .4f +
+            Chime(t, .04f, 880f, 21f) * .48f + Chime(t, .1f, 1760f, 16f) * .34f);
+        airDenyClip = MakeClip("Air Denial", .27f, t => Chime(t, 0f, 1320f, 26f) * .38f +
+            Chime(t, .045f, 880f, 24f) * .44f + Chime(t, .09f, 660f, 16f) * .46f);
+        longChainClip = MakeClip("Cap Chain Four", .35f, t => Chime(t, 0f, 990f, 21f) * .44f +
+            Chime(t, .05f, 1244.51f, 18f) * .38f + Chime(t, .10f, 1480f, 17f) * .3f +
+            Chime(t, .15f, 1980f, 16f) * .27f);
         deathClip = MakeDeathClip();
         // A dull knock: a shot that hit a spawn shield and did nothing
         shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 420f) * 0.7f + Tone(t, 630f) * 0.3f) * Decay(t, 45f));
@@ -536,9 +545,11 @@ public class FeedbackUI : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (pendingCap != null) Play(pendingCap, .154f);
         if (pendingAward != null) Play(pendingAward, .115f);
-        else if (pendingAssist && !pendingHit && !pendingShield) Play(assistClip, .105f);
-        pendingAward = null;
+        else if (pendingCap == null && pendingAssist && !pendingHit && !pendingShield) Play(assistClip, .105f);
+        pendingCap = pendingAward = null;
+        pendingCapRank = 0;
         pendingAssist = false;
         if (!pendingHit && !pendingShield) return;
 
@@ -730,6 +741,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
+        ui.pickupPoints = ui.pickupXp = ui.pickupHighlight = 0;
         ui.objectiveTitle.text = title;
         ui.objectiveTitle.color = color;
         ui.objectiveAccent.color = color;
@@ -738,6 +750,7 @@ public class FeedbackUI : MonoBehaviour
         float width = Mathf.Max(ui.objectiveTitle.preferredWidth, ui.objectiveValue.preferredWidth, ui.objectiveDetail.preferredWidth) + 48f;
         bool hasIcon = icon != null;
         bool hasValue = !string.IsNullOrEmpty(value);
+        ui.objectiveIcon.rectTransform.localScale = Vector3.one;
         ui.objectiveIcon.sprite = icon;
         ui.objectiveIcon.color = color;
         ui.objectiveIcon.gameObject.SetActive(hasIcon);
@@ -782,6 +795,8 @@ public class FeedbackUI : MonoBehaviour
         ui.pendingHit = ui.pendingHead = ui.pendingKill = ui.pendingCapshotKill = ui.pendingShield = false;
         ui.pendingStrength = 0f;
         ui.pendingSnatch = ui.pendingAssist = false;
+        ui.pendingCap = null;
+        ui.pendingCapRank = 0;
         ui.pendingAward = null;
         ui.flashAlpha = 0f;
         ui.lowHealthAmount = ui.lowHealthShown = 0f;
@@ -823,11 +838,40 @@ public class FeedbackUI : MonoBehaviour
         Instance.Play(GameSfx.Award, 0.099f);
     }
 
-    internal static void CapPickupSound(bool denied, bool aerial, int run)
+    // Only consecutive scoring pickups share a card. Any other objective breaks the group.
+    internal static void CapScore(bool team, bool aerial, bool steal, int run, int xp)
     {
         FeedbackUI ui = Instance;
         if (ui == null || ui.combatSuppressed) return;
-        ui.Play(denied ? ui.denyClip : aerial ? ui.catchClip : run >= 2 ? ui.streakClip : ui.capClip, .154f);
+        bool group = run > 1 && ui.pickupPoints > 0 && ui.objectiveTime >= 0f && ui.objectiveTime < .45f;
+        int points = group ? ui.pickupPoints + 1 : 1;
+        int total = group ? ui.pickupXp + xp : xp;
+        // Keep a catch ahead of a ground steal and a steal ahead of a normal collection.
+        // Rank the actual events so a ground steal plus an air catch cannot invent an air steal.
+        int highlight = (aerial ? 2 : 0) + (steal ? 1 : 0);
+        if (group) highlight = Mathf.Max(highlight, ui.pickupHighlight);
+        string title = highlight == 3 ? "AIR STEAL" : highlight == 2 ? "AIR CATCH" :
+            highlight == 1 ? "CAP STOLEN" : "CAP COLLECTED";
+        string detail = (team ? "TEAM SCORE" : "SCORE") + (total > 0 ? $"  ·  +{total} XP" : "");
+        if (run >= 2) detail += $"  ·  {run} CAP STREAK";
+        Color tint = highlight >= 2 || run >= 2 ? UITheme.Capshot : UITheme.HudAccent;
+        Objective(title, $"+{points}", detail, tint, highlight >= 2 ? UITheme.Sparkle : UITheme.ObjectiveCapIcon);
+        ui.pickupHighlight = highlight;
+        ui.pickupPoints = points;
+        ui.pickupXp = total;
+        if (group) ui.objectiveGroup.alpha = 1f;
+    }
+
+    internal static void CapPickupSound(bool denied, bool aerial, int run, bool steal = false)
+    {
+        FeedbackUI ui = Instance;
+        if (ui == null || ui.combatSuppressed) return;
+        // Several pickups can arrive on one tick. Keep one melodic cue above the world pops.
+        int rank = aerial ? 6 : steal ? 5 : denied ? 4 : run >= 4 ? 3 : run >= 2 ? 2 : 1;
+        if (rank < ui.pendingCapRank) return;
+        ui.pendingCapRank = rank;
+        ui.pendingCap = denied ? (aerial ? ui.airDenyClip : ui.denyClip) : aerial ? ui.catchClip :
+            steal ? ui.stealClip : run >= 4 ? ui.longChainClip : run >= 2 ? ui.streakClip : ui.capClip;
     }
 
     // Local player picked up ammo
@@ -1432,7 +1476,7 @@ public class FeedbackUI : MonoBehaviour
     // The countdown's pop on each second and the objective card's fade in, hold and fade out
     private void UpdateAnnouncements()
     {
-        bool motion = HudFeedback.DecorativeMotion;
+        bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         if (countdownPop >= 0f)
         {
             countdownPop += Time.unscaledDeltaTime;
@@ -1448,7 +1492,9 @@ public class FeedbackUI : MonoBehaviour
             objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
             float k = Mathf.Clamp01(objectiveTime / 0.15f);
             objectiveCard.localScale = Vector3.one * (motion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
-            objectiveGroup.alpha = objectiveTime < ObjectiveHold ? k : 1f - (objectiveTime - ObjectiveHold) / 0.3f;
+            float pop = motion && pickupPoints > 0 ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(objectiveTime / .23f)) : 0f;
+            objectiveIcon.rectTransform.localScale = Vector3.one * (1f + .24f * pop);
+            objectiveGroup.alpha = objectiveTime < ObjectiveHold ? Mathf.Max(objectiveGroup.alpha, k) : 1f - (objectiveTime - ObjectiveHold) / 0.3f;
             if (objectiveTime >= ObjectiveHold + 0.3f)
             {
                 objectiveTime = -1f;

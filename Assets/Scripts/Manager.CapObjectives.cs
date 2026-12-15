@@ -506,7 +506,7 @@ public partial class Manager
         }
         if (action == TakenObjective)
         {
-            FeedbackUI.Pickup();
+            FeedbackUI.CapPickupSound(false, false, 0, steal: IsCapHeist);
             // The persistent possession card provides the acquisition animation itself.
             carrierAcquiredAt = Time.unscaledTime;
         }

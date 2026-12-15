@@ -89,6 +89,10 @@ public class CapPickup : MonoBehaviour
     private bool replayStationary;
     private float replayCollectAge = -1f;
     private Quaternion collectRotation;
+    private Vector3 collectScale;
+    private bool deniedPickup, caughtInFlight;
+    private readonly Vector3[] starHomes = new Vector3[4];
+    private static readonly Color StarGold = new Color(1f, .94f, .76f, .96f);
     private bool? lastVisible;
     private int pooledHat;
     private bool pooledObjective, reusable, inPool;
@@ -126,7 +130,7 @@ public class CapPickup : MonoBehaviour
             for (int i = 0; i < lit.Length; i++) { lit[i] = null; lightDistance[i] = float.PositiveInfinity; }
             foreach (CapPickup cap in active)
             {
-                if (cap == null || cap.glow == null || cap.flying && cap.collectedAt < 0f) continue;
+                if (cap == null || cap.glow == null || cap.flying) continue;
                 float distance = (cap.transform.position-eye).sqrMagnitude;
                 if (distance >= lightDistance[limit-1]) continue;
                 int at = limit-1;
@@ -198,6 +202,7 @@ public class CapPickup : MonoBehaviour
         foreach (Renderer renderer in renderers) if (renderer != null) renderer.enabled = true;
         if (flightTrail != null) { flightTrail.emitting = false; flightTrail.Clear(); }
         if (hatView != null) hatView.SetColor(tint);
+        RestoreStars();
         block.Clear();
         block.SetTexture("_BaseMap",Texture2D.whiteTexture);
         block.SetTexture("_MainTex",Texture2D.whiteTexture);
@@ -295,6 +300,7 @@ public class CapPickup : MonoBehaviour
         // Brand-shaped glints, not more point lights. They become visible on landing.
         float sparkleDiameter = objectiveCap || hat == Hats.GoldenCap ? SparkleWorldSize * ObjectiveCapSparkleSizeFactor : SparkleWorldSize;
         sparkles = CreateSparkles(transform, sparkleDiameter, 0.64f, FloatHeight + 0.34f, out sparkleScale);
+        for (int i = 0; i < sparkles.Length; i++) starHomes[i] = sparkles[i].transform.localPosition;
         if (golden)
         {
             var disk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -469,9 +475,13 @@ public class CapPickup : MonoBehaviour
         float s = Mathf.Clamp01((time - launchedAt) / FlightTime);
         Vector3 rest = transform.position + Vector3.up * FloatHeight;
         pivot.position = CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, s);
-        pivot.rotation = Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis);
-        // A bit smaller off the head, growing to the pickup's size
-        pivot.localScale = Vector3.one * Mathf.Lerp(0.6f, 0.7f, s);
+        pivot.rotation = HudFeedback.DecorativeMotion ? Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis) : Quaternion.identity;
+        // Keep the catch point on the shared simulation curve. Only the artwork pops.
+        float launch = HudFeedback.DecorativeMotion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(s / .22f)) : 0f;
+        pivot.localScale = Vector3.one * (Mathf.Lerp(.6f, .7f, s) + .16f * launch);
+        // Carry the gold stamp into the flight. The glints open when the catch window starts.
+        float catchGlow = Mathf.Clamp01((time - launchedAt - CatchDelay) / .34f);
+        ShowStars(Mathf.Sin(Mathf.PI * catchGlow), .23f + .42f * catchGlow, StarGold);
     }
 
     private LineRenderer MarkerLine(string label, Color tint, Texture texture)
@@ -499,27 +509,62 @@ public class CapPickup : MonoBehaviour
         return line;
     }
 
-    // Someone took it: it shoots up and shrinks away. denied: its owner got it back.
-    public void Collected(bool denied)
+    private void RestoreStars()
+    {
+        for (int i = 0; i < sparkles.Length; i++)
+        {
+            sparkles[i].transform.localPosition = starHomes[i];
+            sparkles[i].color = StarGold;
+        }
+    }
+
+    // Reuse the four pad glints. Position from sampled time so slow-motion replay follows live play.
+    private void ShowStars(float strength, float radius, Color tint)
+    {
+        bool visible = strength > .001f && HudFeedback.DecorativeMotion;
+        Camera camera = visible ? VisualCamera() : null;
+        for (int i = 0; i < sparkles.Length; i++)
+        {
+            SpriteRenderer star = sparkles[i];
+            if (star.enabled != visible) star.enabled = visible;
+            if (!visible) continue;
+            Vector3 offset = starHomes[i] - Vector3.up * (FloatHeight + .34f);
+            star.transform.localPosition = pivot.localPosition + Vector3.up * .24f + offset * (radius / .64f);
+            if (camera != null) star.transform.rotation = camera.transform.rotation;
+            star.transform.localScale = Vector3.one * (sparkleScale * strength);
+            star.color = tint;
+        }
+    }
+
+    public void Collected(bool denied) => Collected(denied, flying && Time.time < landsAt);
+
+    internal void Collected(bool denied, bool aerial)
     {
         if (collectedAt >= 0f) return;
-        BeginCollection(Time.time, denied, true);
+        BeginCollection(Time.time, denied, true, aerial);
         if (!reusable) Destroy(gameObject, CollectTime);
     }
 
-    private void BeginCollection(float time, bool denied, bool audio)
+    private void BeginCollection(float time, bool denied, bool audio, bool? aerial = null)
     {
         collectedAt = time;
+        deniedPickup = denied;
+        caughtInFlight = aerial ?? (flying && time < landsAt);
+        collectScale = pivot.localScale;
+        // A last-second catch can arrive during the invisible part of the expiry blink.
+        if (lastVisible == false)
+            foreach (Renderer r in renderers) if (r != null && r != flightTrail) r.enabled = true;
         if (flightTrail != null) flightTrail.emitting = false;
         collectFrom = pivot.localPosition;
         collectRotation = pivot.rotation;
         foreach (SpriteRenderer star in sparkles) star.enabled = false;
         if (goldenPedestal != null) goldenPedestal.enabled = false;
         if (beam != null) beam.SetVisible(false);
-        ring.enabled = markerSize > 0f;
+        ring.enabled = padTicks.enabled = pool.enabled = markerSize > 0f;
         DrawRing(1f);
         if (glow != null) glow.color = denied ? Color.white : color;
-        if (audio) GameSfx.PlayAt(GameSfx.CapCollected, pivot.position, 0.034f, 35f);
+        if (audio) GameSfx.PlayAt(GameSfx.CapCollected, pivot.position,
+            .034f, 35f, denied ? .82f : caughtInFlight ? 1.16f : 1f);
     }
 
     private void Update() => SampleVisual(Time.time, true, false);
@@ -533,10 +578,17 @@ public class CapPickup : MonoBehaviour
             float k = markerSize * (1f - t) * (1f - t);
             ring.transform.localScale = Vector3.one * k;
             pool.transform.localScale = new Vector3(RingRadius * 2.2f * k, RingRadius * 2.2f * k, 1f);
-            pivot.localPosition = collectFrom + Vector3.up * (t * 1.2f);
-            pivot.localScale = Vector3.one * (0.7f * (1f - t));
-            pivot.rotation = Quaternion.AngleAxis(720f * CollectTime * t, Vector3.up) * collectRotation;
-            if (glow != null) { glow.enabled = HasLightBudget(); glow.intensity = 3f * (1f - t); }
+            bool motion = HudFeedback.DecorativeMotion;
+            float ease = t * (2f - t);
+            float pop = motion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / .42f)) : 0f;
+            float lift = deniedPickup ? .38f : caughtInFlight ? .65f : 1.05f;
+            pivot.localPosition = collectFrom + Vector3.up * (motion ? lift * ease : 0f);
+            pivot.localScale = collectScale * (1f + .18f * pop) * (1f - t * t);
+            float turn = deniedPickup ? -100f : caughtInFlight ? 235f : 165f;
+            pivot.rotation = Quaternion.AngleAxis(motion ? turn * ease : 0f, Vector3.up) * collectRotation;
+            float radius = deniedPickup ? Mathf.Lerp(.76f, .06f, ease) : Mathf.Lerp(.16f, caughtInFlight ? .96f : .78f, ease);
+            ShowStars(Mathf.Sin(Mathf.PI * t), radius, deniedPickup ? UITheme.Shield : StarGold);
+            if (glow != null) { glow.enabled = !flying && HasLightBudget(); glow.intensity = (motion ? 3f : 1f) * (1f - t); }
             if (t >= 1f && reusable && !replay) Release();
             return;
         }
@@ -553,6 +605,7 @@ public class CapPickup : MonoBehaviour
             flying = false;
             if (flightTrail != null) flightTrail.emitting = false;
             Fly(landsAt);
+            RestoreStars();
             pivot.localRotation = Quaternion.identity;
             pivot.localScale = Vector3.one * 0.7f;
             ring.enabled = pool.enabled = true;
@@ -665,7 +718,7 @@ public class CapPickup : MonoBehaviour
             star.transform.localRotation = Quaternion.Euler(0f, 90f - angle * Mathf.Rad2Deg, 0f);
             var sprite = star.GetComponent<SpriteRenderer>();
             sprite.sprite = sparkle;
-            sprite.color = new Color(1f, 0.94f, 0.76f, 0.96f);
+            sprite.color = StarGold;
             sprite.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             sprite.receiveShadows = false;
             stars[i] = sprite;

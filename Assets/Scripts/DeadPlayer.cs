@@ -551,8 +551,12 @@ public class DeadPlayer : MonoBehaviour
         capBody.interpolation = RigidbodyInterpolation.Interpolate;
         capBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-        // Mostly straight up (about 3 m high), only partly following the bullet, so it's clearly a cap flying off
-        capBody.linearVelocity = headVelocity * 0.5f + push * (knockback * 0.3f) + Vector3.up * 8f + InsideUnitSphere(random) * 0.6f;
+        // Keep the cosmetic cap clear of the falling shell, even on a downward hit.
+        // Collectible caps follow CapFlight instead and never use this rigidbody.
+        Vector3 launch = headVelocity * .5f + push * (knockback * .3f) + Vector3.up * 8f + InsideUnitSphere(random) * .6f;
+        if (HudFeedback.DecorativeMotion) launch.y = Mathf.Max(launch.y, 8.8f);
+        capBody.linearVelocity = launch;
+        capBody.maxAngularVelocity = HudFeedback.DecorativeMotion ? 12f : 5f;
         // Spins mostly end over end along the bullet's path, plus some wobble
         capBody.angularVelocity = Vector3.Cross(Vector3.up, push) * 18f + InsideUnitSphere(random) * 8f;
     }
