@@ -202,7 +202,8 @@ public static class MovementRules
     }
 
     // How far a launch at horizontal speed goes before it comes down to drop (relative to the take-off),
-    // or -1 if its arc never rises that high
+    // or -1 if its arc never rises that high. The crossing is interpolated within its tick, so rounding
+    // can't add or drop a whole tick of travel.
     private static float PadFlight(float speed, float up, float drop, float gravity, float airDrag, float airSoftCap, float dt)
     {
         float vertical = up, height = 0f, distance = 0f;
@@ -212,7 +213,7 @@ public static class MovementRules
             vertical += gravity * dt;
             height += vertical * dt;
             distance += speed * dt;
-            if (vertical < 0f && height <= drop) return distance;
+            if (vertical < 0f && height <= drop) return distance - speed * (height - drop) / vertical;
         }
         return -1f;
     }

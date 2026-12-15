@@ -415,7 +415,7 @@ def _pad_flight(speed, up, drop, cap):
         height += vertical * TICK
         distance += speed * TICK
         if vertical < 0 and height <= drop:
-            return distance
+            return distance - speed * (height - drop) / vertical
     return -1.0
 
 

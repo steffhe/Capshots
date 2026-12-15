@@ -158,7 +158,11 @@ public class ContainmentMapTests
                     horizontal = MovementRules.AirStep(horizontal, Vector2.zero, 0f, air, dt);
                     vertical += gravity * dt;
                     feet += new Vector3(horizontal.x, vertical, horizontal.y) * dt;
-                    if (vertical < 0f && feet.y <= launchPad.landing.y) break;
+                    if (vertical < 0f && feet.y <= launchPad.landing.y)
+                    {
+                        feet -= new Vector3(horizontal.x, vertical, horizontal.y) * ((feet.y - launchPad.landing.y) / vertical);
+                        break;
+                    }
                     var body = new Bounds(feet + Vector3.up * 0.975f, new Vector3(0.9f, 1.85f, 0.9f));
                     Assert.IsFalse(Data.boxes.Exists(b => b.collider && b.Bounds.Intersects(body)), what + " hits something at " + feet);
                 }

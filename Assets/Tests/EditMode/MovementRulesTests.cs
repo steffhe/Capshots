@@ -245,7 +245,9 @@ public class MovementRulesTests
             horizontal = MovementRules.AirStep(horizontal, Vector2.zero, 0f, tuning, Dt);
             vertical += -20f * Dt;
             feet += new Vector3(horizontal.x, vertical, horizontal.y) * Dt;
-            if (vertical < 0f && feet.y <= landingHeight) return feet;
+            // Back to where, within the tick, it crossed the landing's height
+            if (vertical < 0f && feet.y <= landingHeight)
+                return feet - new Vector3(horizontal.x, vertical, horizontal.y) * ((feet.y - landingHeight) / vertical);
         }
         return feet;
     }
