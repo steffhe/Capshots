@@ -292,6 +292,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateTeamPings();
         UpdateModeTips();
         UpdateHeldPopups();
+        UpdateSkipVote();
 
         if (state == GameState.Ending) return;
 
@@ -326,7 +327,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 case nameof(State): stateChanged = true; break;
                 case nameof(MatchTime): timeChanged = true; break;
                 case nameof(GlassPanes): glassChanged = true; break;
-                case nameof(VoteCounts): RefreshVotes(); break;
+                case nameof(VoteCounts):
+                case nameof(VotingDecided): RefreshVotes(); break;
                 case nameof(TeamScores):
                 case nameof(HeistScores): RefreshScoreStrip(); break;
             }
@@ -735,6 +737,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             if (!InRange) TimerStep();
             UpdatePings();
             CheckIdle();
+            TickEndPacing();
         }
 
         SpawnWaitingPlayers();

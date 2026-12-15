@@ -256,6 +256,8 @@ public partial class Manager
             if (objective.Context != null) PublishObjectiveContext(objective.Context.Shortened(), false);
         }
 
+        // Very short matches go straight from the final moment to the awards
+        if (MatchPacingRules.IsShortMatch(ActiveMatchSeconds)) return;
         foreach (var candidate in highlightCandidates)
         {
             if (lastKillReplay != null && (candidate.Combat == lastKillReplay ||
@@ -391,7 +393,7 @@ public partial class Manager
         float easedDistance = -1f;
         try
         {
-            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            for (float elapsed = 0f; elapsed < duration && !SkipRequested; elapsed += Time.unscaledDeltaTime)
             {
                 float progress = Mathf.Clamp01(elapsed / duration);
                 float playFraction = best ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, duration - 1f)) :
