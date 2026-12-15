@@ -114,12 +114,14 @@ public partial class Player
         }
         else FlightRoll = 0f;
         float targetFov = baseFOV;
-        float fovSpeed = 8f;
+        // Release the magnified view at the same rate as the scope model,
+        // including a cancelled aim or form swap.
+        float fovSpeed = smoothedFov > 0f && smoothedFov < baseFOV * AimFovMultiplier ? 15f : 8f;
         Gun aimedGun = weapon.isAiming ? weapon.CurrentGun : null;
         if (weapon.isAiming && aimedGun != null && aimedGun.scopeFov > 0f)
         {
             // Scoped guns zoom to their own field of view
-            targetFov = aimedGun.scopeFov;
+            targetFov = GameSettings.ScopeFov;
             fovSpeed = 15f;
         }
         else if (weapon.isAiming) targetFov = baseFOV * AimFovMultiplier;

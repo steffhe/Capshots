@@ -13,25 +13,37 @@ public partial class Manager
 
     // Local, aggregate PvP balance record. No names, player IDs or network traffic.
     // Like the Outbreak pacing log, a migrated host starts a fresh segment.
+    private struct AccuracySample
+    {
+        private int shots, hits;
+        public void Add(bool hit) { shots++; if (hit) hits++; }
+        public override string ToString() => shots == 0 ? "n/a" : $"{hits}/{shots} ({100f * hits / shots:F1}%)";
+    }
+
     private sealed class WeaponBalanceEntry
     {
         public int shots, hits, damage, kills, contacts;
         public float distance;
-        public int capshots;
+        public int capshots, switches, timedKills, drops, scored, own, denied, rangedMisses;
+        public float equipped, active, killSeconds, missDistance;
+        public AccuracySample hip, raising, aimed, ground, air, dash;
+        public readonly int[] missesByRange = new int[3];
         public readonly int[] contactsByRange = new int[3], damageByRange = new int[3], killsByRange = new int[3];
     }
     private readonly Dictionary<(string gun, bool bot), WeaponBalanceEntry> weaponBalance =
         new Dictionary<(string, bool), WeaponBalanceEntry>();
 
+    private readonly Dictionary<int, WeaponBalanceEntry> balanceDrops = new Dictionary<int, WeaponBalanceEntry>();
+
     internal bool RecordsWeaponBalance => HasStateAuthority && Runner != null && Runner.IsForward &&
-        !IsCoop && !InRange && State == GameState.Playing;
+        !IsLobby && !IsCoop && !InRange && State == GameState.Playing;
 
     private static readonly Queue<string> balanceReports = new Queue<string>(3);
     internal static string RecentBalanceReports => balanceReports.Count == 0 ? "" : string.Join("\n", balanceReports);
 
     // One contact is one damaged target, even for a multi-pellet shot. A miss
     // has no known target range and belongs only in the overall trigger total.
-    internal void RecordFormContact(string gun, bool bot, float metres, int applied, bool killed, bool capshot)
+    internal void RecordFormContact(string gun, bool bot, float metres, int applied, bool killed, bool capshot, float killSeconds)
     {
         if (!RecordsWeaponBalance || applied <= 0) return;
         WeaponBalanceEntry entry = BalanceFor(gun, bot);
@@ -40,6 +52,11 @@ public partial class Manager
         entry.damageByRange[band] += applied;
         if (killed) entry.killsByRange[band]++;
         if (killed && capshot) entry.capshots++;
+        if (killed && killSeconds >= 0f)
+        {
+            entry.timedKills++;
+            entry.killSeconds += killSeconds;
+        }
     }
 
     private WeaponBalanceEntry BalanceFor(string gun, bool bot)
@@ -50,7 +67,29 @@ public partial class Manager
         return entry;
     }
 
-    internal void RecordWeaponBalance(string gun, bool bot, int damage, int kills, int contacts, float distance)
+    internal void TrackBalanceDrop(int id, string gun, PlayerRef shooter)
+    {
+        if (!RecordsWeaponBalance || !IsCapGrab || !shooter.IsRealPlayer ||
+            !weaponBalance.TryGetValue((gun, IsBotActor(shooter.PlayerId)), out var entry)) return;
+        balanceDrops[id] = entry;
+        entry.drops++;
+    }
+
+    internal void RecordFormTime(string gun, bool bot, bool active)
+    {
+        if (!RecordsWeaponBalance) return;
+        var entry = BalanceFor(gun, bot);
+        entry.equipped += Runner.DeltaTime;
+        if (active) entry.active += Runner.DeltaTime;
+    }
+
+    internal void RecordFormSwitch(string gun, bool bot)
+    {
+        if (RecordsWeaponBalance && !IsGunGame) BalanceFor(gun, bot).switches++;
+    }
+
+    internal void RecordWeaponBalance(string gun, bool bot, int damage, int kills, int contacts, float distance,
+        bool aiming, bool settled, Player candidate, float metres, bool candidateHit)
     {
         if (!RecordsWeaponBalance) return;
         WeaponBalanceEntry entry = BalanceFor(gun, bot);
@@ -60,7 +99,25 @@ public partial class Manager
         entry.kills += kills;
         entry.contacts += contacts;
         entry.distance += distance;
+        if (!aiming) entry.hip.Add(contacts > 0);
+        else if (!settled) entry.raising.Add(contacts > 0);
+        else entry.aimed.Add(contacts > 0);
+
+        if (candidate == null) return;
+        if (candidate.IsGrounded) entry.ground.Add(candidateHit);
+        else
+        {
+            entry.air.Add(candidateHit);
+            int age = Runner.Tick.Raw - candidate.AirDashTick;
+            if (candidate.AirDashTick != 0 && age >= 0 && age * Runner.DeltaTime < .2f) entry.dash.Add(candidateHit);
+        }
+        if (contacts != 0) return;
+        entry.rangedMisses++;
+        entry.missDistance += metres;
+        entry.missesByRange[metres < 8f ? 0 : metres < 25f ? 1 : 2]++;
     }
+
+    private static string BalanceRate(float total, float count) => count > 0f ? (total / count).ToString("F1") : "n/a";
 
     private void FinishWeaponBalanceRecord()
     {
@@ -70,14 +127,20 @@ public partial class Manager
         foreach (var pair in weaponBalance)
         {
             WeaponBalanceEntry e = pair.Value;
-            float accuracy = 100f * e.hits / Mathf.Max(1, e.shots);
-            float range = e.contacts > 0 ? e.distance / e.contacts : 0f;
-            report.AppendLine($"  {pair.Key.gun} ({(pair.Key.bot ? "bots" : "humans")}): {e.shots} shots, {e.hits} damaging shots, {accuracy:F1}% accuracy, {e.damage} damage, {e.kills} kills, {range:F1} m mean hit distance");
-            report.AppendLine($"    {e.capshots} lethal capshots, {e.damage / (float)Mathf.Max(1, e.shots):F1} effective damage per trigger");
+            string accuracy = e.shots > 0 ? $"{100f * e.hits / e.shots:F1}%" : "n/a";
+            string range = BalanceRate(e.distance, e.contacts);
+            report.AppendLine($"  {pair.Key.gun} ({(pair.Key.bot ? "bots" : "humans")}): {e.shots} shots, {e.hits} damaging shots, {accuracy} accuracy, {e.damage} damage, {e.kills} kills, {range} m mean hit distance");
+            report.AppendLine($"    {e.capshots} lethal capshots, {BalanceRate(e.damage, e.shots)} effective damage per trigger");
+            report.AppendLine($"    {e.equipped:F1}s equipped, {e.active:F1}s active, {BalanceRate(e.damage, e.active)} damage/active s, {e.switches} switches in ({BalanceRate(60f * e.switches, e.equipped)}/equipped min)");
+            report.AppendLine($"    Hip {e.hip}, raising ADS {e.raising}, full ADS {e.aimed} | clean TTK {BalanceRate(e.killSeconds * 1000f, e.timedKills)} ms (n={e.timedKills})");
+            report.AppendLine($"    Estimated target accuracy | grounded {e.ground}, airborne {e.air}, first 200 ms of dash {e.dash}");
+            report.AppendLine($"    Estimated miss distance {BalanceRate(e.missDistance, e.rangedMisses)} m (n={e.rangedMisses}), {e.shots - e.hits - e.rangedMisses} unknown");
+            if (IsCapGrab && e.capshots > 0)
+                report.AppendLine($"    {e.scored}/{e.capshots} lethal capshots scored ({e.own} by shooter), {e.denied} denied, {e.drops - e.scored - e.denied} unclaimed, {e.capshots - e.drops} without drop");
             for (int i = 0; i < 3; i++)
             {
                 string rangeName = i == 0 ? "<8m" : i == 1 ? "8–<25m" : "25m+";
-                report.AppendLine($"    {rangeName} | {e.contactsByRange[i]} contacts, {e.damageByRange[i]} effective damage, {e.killsByRange[i]} kills");
+                report.AppendLine($"    {rangeName} | {e.contactsByRange[i]} contacts, {e.damageByRange[i]} effective damage, {e.killsByRange[i]} kills, {e.missesByRange[i]} estimated misses");
             }
         }
         if (balanceReports.Count >= 3) balanceReports.Dequeue();
@@ -87,6 +150,7 @@ public partial class Manager
         try { System.IO.File.AppendAllText(System.IO.Path.Combine(Application.persistentDataPath, "weapon-balance.txt"), report.ToString() + "\n"); }
         catch (System.Exception e) { Debug.LogWarning("Couldn't save weapon balance: " + e.Message); }
 #endif
+        balanceDrops.Clear();
         weaponBalance.Clear();
     }
 

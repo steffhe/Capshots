@@ -265,6 +265,17 @@ public static class BotLogic
     // to a third by 30 m), so a bot takes the pistol until its sniper range
     public const float PistolRange = 18f;
 
+    // Keep the current form near the boundary. A rusher commits earlier than
+    // a balanced pilot, while a sniper still reserves it for emergencies.
+    public static float CloseFormRange(float preferred, bool held)
+        => held ? preferred : preferred * .8f;
+
+    // Additional settling time for a newly acquired close target. Retain skill
+    // differences while giving a pilot crossing the sights a moment to react.
+    public static float CloseSettle(float metres, float reactionMin)
+        => Mathf.Lerp(.045f, .11f, Mathf.InverseLerp(.35f, .85f, reactionMin)) *
+            Mathf.InverseLerp(10f, 3f, metres);
+
     // The loadout index of the form a bot wants at this distance to its target: shotgun up close,
     // the scoped form far away, the pistol (an ordinary form) in the middle distance, otherwise an
     // automatic one (or failing that the first ordinary form).

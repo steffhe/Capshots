@@ -32,9 +32,18 @@ Players have 1000 health. `burst`: 0 semi, 1 auto, 2 burst. The sniper rifle has
 
 The shotgun has bloom 62 (formerly 78), 3.5° vertical camera kick and 9°/s recoil recovery. Its airborne spread scale is 0.7, so the shared 2× penalty becomes 1.4×; other forms retain 2×. Seven of eight body pellets kill through 7 m, but six do not. At 10 m even all eight body pellets cannot one-shot a full-health drone.
 
+Sniper field of view is a local setting from 20° (default) to 32°. Larger values reduce magnification. Replay uses the viewer's setting. Leaving deep zoom uses the faster scope easing. ADS spread and timing remain unchanged.
+
 ## PvP balance telemetry
 
 The host aggregates trigger pulls, damaging trigger pulls, effective health damage, kills and mean damaging-contact distance by form, separately for human and bot shooters. Warmup, friendly fire, protected hits, range drills and Outbreak are excluded from damage statistics. Completed matches log a report and desktop builds append it to `weapon-balance.txt` under `Application.persistentDataPath`. No player identifiers or external upload. Host migration starts a new telemetry segment; incomplete matches are not guaranteed to be saved. Accuracy is per trigger pull, not per pellet.
+
+Read each row as an aggregate across living players in that group. Empty samples show n/a.
+
+- Equipped time includes transitions into a form. Active time excludes morphing, cell swaps and grenade cooking or throwing, but includes cooldowns and idle time. Damage per active second measures match usage. Switches count non-instant changes into the form per minute equipped, excluding forced Gun Game changes.
+- Hip, raising and full ADS split all triggers by sight state. Clean time to kill runs from first damage at full health through lethal damage from the same body and form, excluding intervening healing or other damage. One-shot kills count as zero milliseconds.
+- Estimated target samples use the closest angular opponent within roughly four degrees plus 0.45 m of body allowance before spread. A blocked centre or no candidate leaves range unknown. These are current host poses, so latency can skew results. Target accuracy requires damaging that candidate. Dash is the first 200 ms of a dash while airborne and overlaps airborne counts. Only triggers with no damage contribute to estimated miss ranges.
+- In Cap Grab, scored includes any non-denied pickup, even by a different player. Shooter pickups are a subset. Unclaimed includes expired and outstanding drops at match end.
 
 In **Settings → Video → Copy Weapon Balance Report**, the host can copy up to three completed reports from the current session, including in WebGL. Reports include version, map, mode, lethal capshots and effective damage per trigger. Each damaging target contributes one contact to a distance band (under 8 m, 8 to under 25 m, or 25 m and beyond). Misses count in overall accuracy only. Compare human samples from similar modes and maps. Contacts by range measure outcomes on hit and cannot establish accuracy by range.
 

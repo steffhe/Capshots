@@ -1727,7 +1727,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         PoseAttacker(aimBlend);
         Gun gun = attacker.Form;
-        float zoom = gun != null && gun.scopeFov > 0f ? gun.scopeFov : GameSettings.Fov * Player.AimFovMultiplier;
+        float zoom = gun != null && gun.scopeFov > 0f ? GameSettings.ScopeFov : GameSettings.Fov * Player.AimFovMultiplier;
         replayCamera.fieldOfView = chasing ? GameSettings.Fov : Mathf.Lerp(GameSettings.Fov, zoom, aimBlend);
         if (gunCamera != null)
         {
