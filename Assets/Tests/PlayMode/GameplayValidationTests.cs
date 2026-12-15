@@ -181,6 +181,9 @@ public partial class NetworkSmokeTests
         foreach (Transform spawn in SceneSpawns(map))
         {
             string label = $"{map} spawn {index++}";
+            // Every arena keeps its bases off the spawns (Manager.SpawnObjectivePenalty avoids 5 m)
+            for (int home = 0; home < 2; home++)
+                Assert.GreaterOrEqual(Vector3.Distance(spawn.position, homes[home]), 5.5f, label + " is on base " + home);
             Vector3 floor = CheckSpawn(spawn, label);
             Vector3 spawnFloor = Walkable(floor, label);
             Route(start, spawnFloor, label);
@@ -283,11 +286,15 @@ public partial class NetworkSmokeTests
         Vector3 start = Walkable(CheckSpawn(SceneSpawns(map)[0], map), map);
         var points = (IList)Field(Manager, "points");
         Assert.AreEqual(3, points.Count, map);
+        Transform[] spawns = SceneSpawns(map);
         foreach (object point in points)
         {
             var centre = (Vector3)Field(point, "position");
             float radius = (float)Field(point, "radius");
             Assert.Greater(radius, 0f);
+            // Spawns inside radius + 2 m are penalised; none should sit at the ring's edge
+            foreach (Transform spawn in spawns)
+                Assert.GreaterOrEqual(Vector3.Distance(spawn.position, centre), radius + 1.5f, $"{map} spawn {spawn.name} on point {centre}");
             Route(start, Walkable(centre, map, 1.5f), map + " control point centre");
             object[] args = { start, centre, radius, Vector2.right * (radius * 0.6f), new NavMeshPath(), Vector3.zero };
             Assert.IsTrue((bool)Navigation.GetMethod("TryCaptureGoal", Any).Invoke(null, args),
