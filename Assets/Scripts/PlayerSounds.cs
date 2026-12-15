@@ -407,7 +407,7 @@ public class PlayerSounds : MonoBehaviour
         morphSource.PlayOneShot(morphClip, reloadVolume * 1.05f);
     }
 
-    // The gun's parts locking into place at the end of a change of form (GunModel), on every client
+    // The gun's parts locking into place at the end of a change of form (GunMorph), on every client
     public void PlayLock()
     {
         if (morphSource == null || lockClip == null) return;

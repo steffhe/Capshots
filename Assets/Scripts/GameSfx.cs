@@ -26,6 +26,7 @@ public static class GameSfx
     private static int impactFrame = -1, impactsThisFrame;
     private static float lastWhizAt = -10f;
     private static AudioListener listener;
+    private static int listenerScanFrame = -1;
 
     #region Playing
 
@@ -85,7 +86,13 @@ public static class GameSfx
     public static void Impact(Vector3 point, ShotEffects.Surface surface)
     {
         if (impactFrame != Time.frameCount) { impactFrame = Time.frameCount; impactsThisFrame = 0; }
-        if (++impactsThisFrame > 2) return;
+        if (impactsThisFrame >= 2) return;
+        Vector3? ear = ListenerPosition();
+        if (!ear.HasValue) return;
+        // Leave one cue for a close hit even if distant pellets arrive first.
+        float distanceSq = (point - ear.Value).sqrMagnitude;
+        if (distanceSq >= 35f * 35f || (distanceSq > 15f * 15f && impactsThisFrame != 0)) return;
+        impactsThisFrame++;
         bool soft = surface == ShotEffects.Surface.Plaster || surface == ShotEffects.Surface.Dirt;
         PlayWorld(soft ? ImpactSoft : ImpactHard, point, soft ? 0.07f : 0.075f, 35f, Random.Range(0.9f, 1.12f), Debris);
     }
@@ -115,6 +122,8 @@ public static class GameSfx
     {
         if (listener == null || !listener.isActiveAndEnabled)
         {
+            if (listenerScanFrame == Time.frameCount) return null;
+            listenerScanFrame = Time.frameCount;
             listener = null;
             foreach (AudioListener l in Object.FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {

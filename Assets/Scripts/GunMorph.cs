@@ -30,6 +30,24 @@ public class GunMorph : MonoBehaviour
 
     private readonly List<Part> parts = new List<Part>();
     private GunModel newModel, oldModel;
+    private PlayerSounds sounds;
+    private bool sampled, locked;
+
+    // Sample the live or replay clock, never a fitting pass (ShowFinalShape) or a cancelled swap.
+    // The last sample can jump straight past the lock window on a slow frame.
+    private void SampleAudio(float progress)
+    {
+        if (newModel == null || locked) return;
+        if (!sampled)
+        {
+            sampled = true;
+            sounds = GetComponentInParent<PlayerSounds>();
+            if (sounds != null && progress < .35f) sounds.PlayMorph(newModel.Form);
+        }
+        if (progress < LockStart) return;
+        locked = true;
+        if (sounds != null) sounds.PlayLock();
+    }
 
     // The stages of a change of form for the machined parts (GunModel), as shares of it. The glow
     // follows the same stages (GunModel.MorphGlow):
@@ -49,6 +67,7 @@ public class GunMorph : MonoBehaviour
     {
         enabled = false;
         recordedProgress = progress < 0f ? 1f : progress;
+        SampleAudio(Progress);
         if (Progress >= 1f) Finish();
         else Apply(Progress);
     }
@@ -173,6 +192,7 @@ public class GunMorph : MonoBehaviour
     private void Update()
     {
         float t = duration > 0f ? (Time.time - startTime) / duration : 1f;
+        SampleAudio(t);
         if (t >= 1f)
         {
             Finish();
