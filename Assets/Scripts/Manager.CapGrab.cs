@@ -250,7 +250,7 @@ public partial class Manager
         }
         else if (counts && assist == me)
         {
-            AwardXp(CapAssistXp, "CAP ASSIST");
+            FeedbackUI.Assist("CAP ASSIST", AwardXp(CapAssistXp, "CAP ASSIST", showAwardPopup: false));
         }
         else if (ownerActor == me && !denied && counts)
         {

@@ -491,6 +491,9 @@ public class HudFeedback : MonoBehaviour
         stampDetails = details.GetComponent<CanvasGroup>();
         stampVictim = UITheme.NewAnnounceText("Victim", detailsRect, 22, UITheme.HudText, -UITheme.AnnounceBelowCrosshair, 600f);
         UITheme.SetFont(stampVictim, UITheme.FontRole.Interface);
+        stampVictim.resizeTextForBestFit = true;
+        stampVictim.resizeTextMinSize = 14;
+        stampVictim.resizeTextMaxSize = 22;
         stampXp = UITheme.NewAnnounceText("XP", detailsRect, 26, UITheme.Capshot, -UITheme.AnnounceBelowCrosshair - 32f, 400f, true);
         UITheme.SetFont(stampXp, UITheme.FontRole.Data);
 
@@ -654,7 +657,7 @@ public class HudFeedback : MonoBehaviour
         HudFeedback hud = Instance;
         if (hud.killRing != null && (headshot || hud.stampTime < 0f || hud.killRingTime < 0f))
         {
-            hud.killRing.color = headshot ? UITheme.Capshot : Color.white;
+            hud.killRing.color = headshot ? UITheme.Capshot : UITheme.HudAccent;
             hud.killRing.enabled = true;
             hud.killRing.canvasRenderer.SetAlpha(1f);
             hud.killRingTime = 0f;
@@ -714,14 +717,15 @@ public class HudFeedback : MonoBehaviour
             stampTime = Mathf.Min(stampTime, StampEnter);
             return;
         }
-        stampNames = "";
-        stampKills = stampXpTotal = stampCapshots = 0;
+        FeedbackUI.TakeEliminations(out stampNames, out stampKills, out stampXpTotal);
+        stampCapshots = 0;
         detailsTime = -1f;
         stampDetails.alpha = 0f;
         stampTime = 0f;
         stampGroup.alpha = 1f;
         stampHead.alpha = 0f;
         stamp.gameObject.SetActive(true);
+        if (stampKills > 0) RefreshStampDetails();
     }
 
     private void AddStampKill(string victimName, int xp)
@@ -732,6 +736,12 @@ public class HudFeedback : MonoBehaviour
         if (stampKills == 1) stampNames = name;
         else if (stampKills <= 3) stampNames += $"<color={muted}>  ·  </color>" + name;
         stampXpTotal += Mathf.Max(0, xp);
+        RefreshStampDetails();
+    }
+
+    private void RefreshStampDetails()
+    {
+        string muted = UITheme.Hex(UITheme.HudMuted);
         string more = stampKills > 3 ? $"<color={muted}>  +{stampKills - 3}</color>" : "";
         stampVictim.text = $"<color={muted}>ELIMINATED</color>  " + stampNames + more;
         stampXp.text = stampXpTotal > 0 ? $"+{stampXpTotal} XP" : "";
@@ -1080,11 +1090,19 @@ public class HudFeedback : MonoBehaviour
             gap = Mathf.Lerp(gap, targetGap, 1f - Mathf.Exp(-dt * 14f));
             float distance = (dynamicTicks ? gap + kick : MinGap) + 4f + extraGap;
             float alpha = live && showTicks ? tickAlpha : 0f;
+            // Thicken the reticle briefly without moving its aim point or changing spread.
+            float pulse = markTime >= 0f && markTime < .125f && markTier != HudRules.HitTier.Shield &&
+                DecorativeMotion && GameSettings.HudAnimations
+                ? (1f - markTime / .125f) * Mathf.Lerp(.2f, .5f, markStrength) : 0f;
+            Vector3 dotScale = Vector3.one * (1f + pulse * .5f);
+            if (dot != null && dot.rectTransform.localScale != dotScale) dot.rectTransform.localScale = dotScale;
             for (int i = 0; i < ticks.Length; i++)
             {
                 Vector2 direction = i == 0 ? Vector2.up : i == 1 ? Vector2.right : i == 2 ? Vector2.down : Vector2.left;
                 Vector2 position = direction * distance;
                 if (ticks[i].anchoredPosition != position) ticks[i].anchoredPosition = position;
+                Vector3 scale = i % 2 == 0 ? new Vector3(1f + pulse, 1f, 1f) : new Vector3(1f, 1f + pulse, 1f);
+                if (ticks[i].localScale != scale) ticks[i].localScale = scale;
                 tickGraphics[i].canvasRenderer.SetAlpha(alpha);
             }
         }
@@ -1097,7 +1115,7 @@ public class HudFeedback : MonoBehaviour
             killRingTime += dt;
             float k = Mathf.Clamp01(killRingTime / KillRingTime);
             float ease = 1f - (1f - k) * (1f - k);
-            float size = Mathf.Lerp(22f, 64f, ease);
+            float size = DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(22f, 64f, ease) : 48f;
             killRing.rectTransform.sizeDelta = new Vector2(size, size);
             killRing.canvasRenderer.SetAlpha(1f - k);
             if (k >= 1f)
@@ -1176,7 +1194,7 @@ public class HudFeedback : MonoBehaviour
             case HudRules.HitTier.Head:
                 return new MarkStyle { color = new Color(1f, 0.72f, 0.3f), length = 18f, width = 3f, distance = 11f, drift = 0f, pop = 0.06f, hold = Mathf.Lerp(0.15f, 0.26f, strength), fade = 0.15f };
             case HudRules.HitTier.Kill:
-                return new MarkStyle { color = Color.white, length = 13f, width = 3f, distance = 10f, drift = 7f, pop = 0.07f, hold = 0.3f, fade = 0.25f };
+                return new MarkStyle { color = UITheme.HudAccent, length = 14f, width = 3.5f, distance = 10f, drift = 7f, pop = 0.07f, hold = 0.3f, fade = 0.25f };
             case HudRules.HitTier.CapshotKill:
                 return new MarkStyle { color = UITheme.Capshot, length = 15f, width = 3.5f, distance = 11f, drift = 9f, pop = 0.08f, hold = 0.45f, fade = 0.3f };
             default:

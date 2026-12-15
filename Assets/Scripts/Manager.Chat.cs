@@ -65,7 +65,7 @@ public partial class Manager
                         : firstBlood ? "THE MATCH'S FIRST KILL"
                         : shutdown ? $"ENDED {victimName}'S STREAK OF {endedStreak}"
                         : $"GOT BACK AT {victimName}";
-                    FeedbackUI.Callout(callout, detail, streakName == null && multiName != null ? multiKill : 1);
+                    FeedbackUI.KillCallout(callout, detail, multiName != null ? multiKill : 1);
                 }
 
                 int bonus = KillStreaks.BonusXp(multiKill, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
