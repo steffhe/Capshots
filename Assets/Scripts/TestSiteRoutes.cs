@@ -8,7 +8,12 @@ public static class TestSiteRoutes
 {
     private const string Group = "Survey routes";
     public const float DeckHeight = 1.75f;
-    public const float DeckZ = 35.8f;
+    public const float DeckBack = 34f;
+    public const float DeckFront = 38.75f;
+    public const float DeckZ = (DeckBack + DeckFront) * .5f;
+    public const float Depth = DeckFront - DeckBack;
+    public const float TakeoffZ = DeckFront - .42f;
+    public const float StairStart = DeckBack - 6 * .4f;
     public const float DeckX = 36.5f;
 
     public static Transform Install(Scene scene)
@@ -29,6 +34,27 @@ public static class TestSiteRoutes
 
     private static void Build(Transform site)
     {
+        // Also align the checked-in scene until the next kit rebuild. Match only
+        // the original street props, leaving identical yard props alone.
+        foreach (string half in new[] { "South", "North" })
+        {
+            Transform street = site.Find(half);
+            if (street == null) continue;
+            bool south = half == "South";
+            foreach (Transform prop in street)
+            {
+                Vector3 at = prop.position;
+                float x = south ? at.x : 120f - at.x;
+                float z = south ? at.z : 90f - at.z;
+                if (prop.name.StartsWith("Jersey Barrier", System.StringComparison.Ordinal) &&
+                    Mathf.Abs(x - 85f) < .01f && Mathf.Abs(z - 30.6f) < .01f)
+                    prop.position = new Vector3(south ? 86.6f : 33.4f, at.y, south ? 27.8f : 62.2f);
+                if (prop.name.StartsWith("Car Turquoise", System.StringComparison.Ordinal) &&
+                    Mathf.Abs(x - 40.5f) < .01f && Mathf.Abs(z - 31f) < .01f)
+                    prop.position = new Vector3(south ? 42f : 78f, at.y, at.z);
+            }
+        }
+
         // The kit already ships these instanced materials. Reuse them even on WebGL.
         Transform ground = site.Find("Ground");
         var palette = new Dictionary<string, Material>();
@@ -50,7 +76,7 @@ public static class TestSiteRoutes
 
         // The first solid supplies Unity's unit mesh. All remaining pieces use the same
         // mesh, with colliders only on the actual steps, cover and landing surfaces.
-        void Box(string name, string finish, Vector3 centre, Vector3 size, bool solid = true, float yaw = 0f)
+        Transform Box(string name, string finish, Vector3 centre, Vector3 size, bool solid = true, float yaw = 0f)
         {
             GameObject part;
             if (cube == null)
@@ -74,6 +100,7 @@ public static class TestSiteRoutes
             MeshRenderer renderer = part.GetComponent<MeshRenderer>();
             if (palette.TryGetValue(finish, out Material material)) renderer.sharedMaterial = material;
             if (!solid) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return part.transform;
         }
 
         void Stripe(Vector3 centre, float width, float depth, float yaw = 0f)
@@ -86,6 +113,23 @@ public static class TestSiteRoutes
                     .56f, .12f, yaw + side * 32f);
         }
 
+        // Stencilled numerals face the opposite landing. No runtime fonts or canvases.
+        void Number(int id, Vector3 face, int sign)
+        {
+            int mask = id == 1 ? 6 : id == 2 ? 91 : id == 3 ? 79 : 102;
+            for (int bit = 0; bit < 7; bit++)
+            {
+                if ((mask & (1 << bit)) == 0) continue;
+                bool bar = bit == 0 || bit == 3 || bit == 6;
+                float dx = bar ? 0f : bit <= 2 ? -.13f : .13f;
+                float dy = bar ? (bit == 0 ? .26f : bit == 3 ? -.26f : 0f) :
+                    bit == 1 || bit == 5 ? .13f : -.13f;
+                Box("Station " + id, "Paint", face + new Vector3(sign * dx, dy, 0f),
+                    bar ? new Vector3(.22f, .05f, .012f) : new Vector3(.05f, .21f, .012f), false);
+            }
+        }
+
+        int station = 0;
         // Parallel crossings outside the courtyard. The 2 m decks leave 1.5 m on
         // either side of the 5 m pavement. The centre stays open for lateral traffic.
         foreach (float x in new[] { DeckX, 120f - DeckX })
@@ -93,20 +137,31 @@ public static class TestSiteRoutes
         {
             float z = sign > 0 ? DeckZ : 90f - DeckZ;
             float yaw = sign > 0 ? 0f : 180f;
-            Box("Survey stand", "Concrete", new Vector3(x, DeckHeight / 2f, z), new Vector3(2f, DeckHeight, 3.6f));
+            Box("Survey stand", "Concrete", new Vector3(x, DeckHeight / 2f, z), new Vector3(2f, DeckHeight, Depth));
             for (int i = 0; i < 6; i++)
             {
                 float top = .25f * (i + 1);
-                float stepZ = z - sign * (4f - i * .4f);
+                float stepZ = z - sign * (Depth * .5f + 2.2f - i * .4f);
                 Box("Survey step", "Sidewalk", new Vector3(x, top / 2f, stepZ), new Vector3(2f, top, .4f));
             }
-            // Dark recessed-looking belt and ochre end caps identify both landing faces.
-            Box("Survey belt", "Asphalt", new Vector3(x, 1.29f, z), new Vector3(2.024f, .46f, 3.624f), false);
-            Box("Survey lip", "Yellow", new Vector3(x, 1.62f, z), new Vector3(2.036f, .14f, 3.636f), false);
+            float face = z + sign * Depth * .5f;
+            Box("Survey belt", "Asphalt", new Vector3(x, 1.18f, z), new Vector3(2.024f, .74f, Depth + .024f), false);
+            Box("Survey lip", "Yellow", new Vector3(x, 1.65f, z), new Vector3(2.036f, .12f, Depth + .036f), false);
+            Number(++station, new Vector3(x, 1.18f, face + sign * .024f), sign);
             foreach (int side in new[] { -1, 1 })
-                Stripe(new Vector3(x + side * .84f, DeckHeight + .012f, z), .075f, 3.4f);
-            Arrow(new Vector3(x, DeckHeight + .012f, z + sign * .45f), yaw);
-            Arrow(new Vector3(x, DeckHeight + .012f, z + sign * 1.05f), yaw);
+            {
+                Box("Steel corner", "Sidewalk", new Vector3(x + side * .92f, .91f, face - sign * .06f),
+                    new Vector3(.22f, 1.32f, .18f), false);
+                Box("Access panel", "Asphalt", new Vector3(x + side * 1.01f, .49f, z),
+                    new Vector3(.026f, .5f, 1.38f), false);
+                Box("Latch", "Yellow", new Vector3(x + side * 1.031f, .5f, z + .47f),
+                    new Vector3(.022f, .18f, .075f), false);
+                Stripe(new Vector3(x + side * .84f, DeckHeight + .012f, z), .075f, Depth - .2f);
+            }
+            Arrow(new Vector3(x, DeckHeight + .012f, face - sign * 1.47f), yaw);
+            Arrow(new Vector3(x, DeckHeight + .012f, face - sign * .88f), yaw);
+            Box("Takeoff line", "Yellow", new Vector3(x, DeckHeight + .012f, face - sign * .42f),
+                new Vector3(1.54f, .012f, .13f), false);
         }
 
         // A short return on the outside of each blast wall shields the street entry
@@ -125,6 +180,19 @@ public static class TestSiteRoutes
             float end = sign > 0 ? 47.3f : 42.7f;
             Box("Trailer locker", "Asphalt", new Vector3(trailerX, .55f, end), new Vector3(1.9f, 1.1f, 1.6f));
             Box("Locker lid", "Yellow", new Vector3(trailerX, 1.07f, end), new Vector3(1.94f, .09f, 1.64f), false);
+            float front = end + sign * .82f;
+            Box("Locker door", "Concrete", new Vector3(trailerX, .54f, front), new Vector3(1.66f, .77f, .032f), false);
+            foreach (float side in new[] { -.64f, .64f })
+                Box("Locker catch", "Yellow", new Vector3(trailerX + side, .54f, front + sign * .03f),
+                    new Vector3(.085f, .26f, .036f), false);
+            // Face the approach from the alley, below the roof sightline.
+            for (int i = 0; i < 2; i++)
+            foreach (int side in new[] { -1, 1 })
+            {
+                Transform mark = Box("Climb mark", "Paint", new Vector3(trailerX + side * .17f, .4f + i * .24f, front + sign * .026f),
+                    new Vector3(.37f, .065f, .012f), false);
+                mark.rotation = Quaternion.Euler(0f, 0f, -side * 26f);
+            }
             Arrow(new Vector3(trailerX, 1.13f, end), sign > 0 ? 180f : 0f);
         }
 
