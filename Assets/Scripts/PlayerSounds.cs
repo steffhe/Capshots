@@ -49,10 +49,12 @@ public class PlayerSounds : MonoBehaviour
     private const float MinThrustSpeed = 5f;
 
     private Player player;
-    private AudioSource movementSource, hoverSource, reloadSource, morphSource, grabSource;
+    private AudioSource movementSource, dashSource, hoverSource, reloadSource, morphSource, grabSource;
 
     private Vector3 lastPosition;
-    private float verticalSpeed;
+    private bool enemy, centred;
+    private float movementGain = 1f, obstruction = 1f, nextMixCheck, quietUntil;
+    private static AudioClip hardLandingClip, morphClip;
     // The fastest fall (m/s, negative) since leaving the ground: how hard the landing is
     private float fallSpeed, airborneTime, airbornePeak;
     private bool wasGrounded = true;
@@ -91,7 +93,10 @@ public class PlayerSounds : MonoBehaviour
         if (player != null)
         {
             movementSource = MakeSource();
+            dashSource = MakeSource();
+            dashSource.priority = 58;
             hoverSource = MakeSource();
+            hoverSource.priority = 175;
             hoverSource.clip = hoverClip;
             hoverSource.loop = true;
             hoverSource.volume = 0f;
@@ -105,15 +110,19 @@ public class PlayerSounds : MonoBehaviour
         }
         shotSource = MakeSource();
         if (player == null) shotSource.spatialBlend = 0f;
-        // Shots keep a plain linear fade, but carry much further than the hover sound
-        shotSource.rolloffMode = AudioRolloffMode.Linear;
+        // Keep the long reach, but leave room for nearby movement in a busy arena.
+        shotSource.priority = player == null ? 68 : 96;
+        shotSource.rolloffMode = AudioRolloffMode.Custom;
         shotSource.minDistance = 2f;
         shotSource.maxDistance = 150f;
+        shotSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GameSfx.Rolloff(150f));
         // Mechanical sounds are quieter and fade out sooner, like the reload
         cycleSource = MakeSource();
         if (player == null) cycleSource.spatialBlend = 0f;
         rotorSource = MakeSource();
         if (player == null) rotorSource.spatialBlend = 0f;
+        cycleSource.priority = 155;
+        rotorSource.priority = 185;
         rotorSource.clip = rotorClip;
         rotorSource.loop = true;
         rotorSource.volume = 0f;
@@ -126,7 +135,7 @@ public class PlayerSounds : MonoBehaviour
     private void Start()
     {
         if (player != null && player.IsProtected && Time.timeSinceLevelLoad > 2f)
-            Play(movementSource, GameSfx.Respawn, respawnVolume, 0.98f, 1.02f);
+            movementSource.PlayOneShot(GameSfx.Respawn, respawnVolume);
     }
 
     // After Fusion has placed the body for this frame, so the measured movement is this frame's
@@ -134,32 +143,40 @@ public class PlayerSounds : MonoBehaviour
     {
         if (Time.deltaTime <= 0f) return;
         UpdateRotor();
-        if (player == null) return;
-        UpdateStateSounds();
+        if (player == null || player.Object == null || !player.Object.IsValid) return;
+        UpdateMix();
+        player.RenderedPropulsion(out Vector3 motion, out bool grounded, out bool sliding);
         // Render the replicated activation once, outside Fusion resimulation.
         int dash = player.AirDashTick;
-        if (dash != 0 && dash != lastDashTick)
-        {
-            lastDashTick = dash;
-            Play(movementSource, dashClip, thrustVolume * 1.1f, .98f, 1.02f);
-        }
-
         Vector3 position = transform.position;
         Vector3 delta = position - lastPosition;
         lastPosition = position;
 
         // Big jumps are respawns or network snaps, not movement
-        if (delta.sqrMagnitude > 25f)
+        if (delta.sqrMagnitude > 25f || player.IsDead || player.IsDowned)
         {
+            lastDashTick = dash;
+            wasSliding = sliding;
+            hoverSource.volume = hoverIntensity = smoothedSpeed = 0f;
             fallSpeed = airborneTime = 0f;
             airbornePeak = position.y;
             wasGrounded = true;
             return;
         }
 
-        verticalSpeed = delta.y / Time.deltaTime;
+        UpdateStateSounds(sliding);
+        if (dash != 0 && dash != lastDashTick)
+        {
+            lastDashTick = dash;
+            int age = player.Runner.Tick.Raw - dash;
+            if (age >= 0 && age * player.Runner.DeltaTime < .3f)
+            {
+                quietUntil = Time.time + .2f;
+                dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f * movementGain);
+            }
+        }
 
-        bool grounded = player.IsGrounded || IsGrounded();
+        float verticalSpeed = motion.y;
 
         if (!grounded)
         {
@@ -173,24 +190,26 @@ public class PlayerSounds : MonoBehaviour
         {
             // Harder landings are louder: a hop is soft, a drop off a roof thumps
             float hardness = Mathf.InverseLerp(MinLandingSpeed, HardLandingSpeed, -fallSpeed);
-            Play(movementSource, landingClip, landingVolume * Mathf.Lerp(0.7f, 1.3f, hardness), 1.05f - 0.1f * hardness, 1.1f - 0.1f * hardness);
+            quietUntil = Time.time + .14f;
+            movementSource.PlayOneShot(hardness >= .45f ? hardLandingClip : landingClip,
+                landingVolume * Mathf.Lerp(.74f, 1.35f, hardness) * movementGain);
         }
         if (!grounded && wasGrounded && verticalSpeed > MinThrustSpeed)
         {
             // Jumping: the hover thrusters push off, heard by everyone nearby
-            Play(movementSource, thrustClip, thrustVolume, 0.95f, 1.05f);
+            movementSource.PlayOneShot(thrustClip, thrustVolume * movementGain);
         }
         if (grounded) fallSpeed = airborneTime = 0f;
         wasGrounded = grounded;
 
-        UpdateHover(player.HorizontalSpeed);
+        UpdateHover(new Vector2(motion.x, motion.z).magnitude);
     }
 
     // Sliding (everyone); spawn protection ending and the sights going up or down (the local player)
-    private void UpdateStateSounds()
+    private void UpdateStateSounds(bool sliding)
     {
-        bool sliding = player.IsSliding;
-        if (sliding && !wasSliding) Play(movementSource, GameSfx.Slide, slideVolume, 0.95f, 1.05f);
+        if (sliding && !wasSliding && !player.IsDead && !player.IsDowned)
+            movementSource.PlayOneShot(GameSfx.Slide, slideVolume * movementGain);
         wasSliding = sliding;
 
         if (!player.IsLocal) return;
@@ -236,9 +255,10 @@ public class PlayerSounds : MonoBehaviour
             hoverLoudness = Mathf.Lerp(hoverLoudness, Mathf.Lerp(0.76f, 1.21f, fast), smooth);
         }
 
-        hoverSource.pitch = hoverPitch;
+        hoverSource.pitch = hoverPitch * (enemy ? 1.12f : 1f);
         // Curved, so the sound fades in and out softly instead of popping up at low speeds
-        hoverSource.volume = hoverVolume * hoverLoudness * hoverIntensity * Mathf.Sqrt(hoverIntensity);
+        hoverSource.volume = hoverVolume * hoverLoudness * hoverIntensity * Mathf.Sqrt(hoverIntensity)
+            * movementGain * (Time.time < quietUntil ? .55f : 1f);
     }
 
     private AudioSource MakeSource()
@@ -288,11 +308,47 @@ public class PlayerSounds : MonoBehaviour
         return foleyRolloff;
     }
 
-    private bool IsGrounded()
+    // Other drones remain point sources. Centre only the pilot's own sounds in first person.
+    // Sample cover at most eight times per second per nearby drone, staggered by actor.
+    private void UpdateMix()
     {
-        Transform origin = player.groundDetector != null ? player.groundDetector : transform;
-        // Any scenery, like the simulation (Player.OnGround), so landing on a crate sounds like landing on a floor
-        return Physics.Raycast(origin.position + Vector3.up * 0.1f, Vector3.down, 0.35f, player.ground | Player.WorldMask, QueryTriggerInteraction.Ignore);
+        bool localView = player.IsLocal && player.normalCam != null && player.normalCam.isActiveAndEnabled;
+        if (localView != centred)
+        {
+            centred = localView;
+            float blend = centred ? 0f : 1f;
+            movementSource.spatialBlend = dashSource.spatialBlend = hoverSource.spatialBlend = blend;
+            reloadSource.spatialBlend = morphSource.spatialBlend = grabSource.spatialBlend = blend;
+            shotSource.spatialBlend = cycleSource.spatialBlend = rotorSource.spatialBlend = blend;
+            nextMixCheck = 0f;
+        }
+        if (Time.time >= nextMixCheck)
+        {
+            nextMixCheck = Time.time + .125f + (player.ActorId & 3) * .009f;
+            Player local = Player.Local;
+            Manager manager = Manager.Instance;
+            bool compare = !player.IsLocal && local != null && local.Object != null && local.Object.IsValid &&
+                local.normalCam != null && local.normalCam.isActiveAndEnabled &&
+                manager != null && manager.Object != null && manager.Object.IsValid;
+            enemy = compare && !manager.IsCoop && manager.AreEnemies(local.ActorId, player.ActorId);
+            obstruction = 1f;
+            if (compare)
+            {
+                Vector3 ear = local.normalCam.transform.position;
+                Vector3 emitter = player.EyePosition;
+                if (!player.IsDead && !player.IsDowned && (emitter - ear).sqrMagnitude < FoleyMaxDistance * FoleyMaxDistance &&
+                    Physics.Linecast(ear, emitter, Player.WorldMask & ~(1 << Layers.Glass), QueryTriggerInteraction.Ignore))
+                    obstruction = .62f;
+            }
+            movementSource.priority = enemy ? 72 : centred ? 90 : 118;
+            dashSource.priority = enemy ? 48 : centred ? 58 : 92;
+            shotSource.priority = centred ? 66 : 96;
+            hoverSource.priority = enemy ? 142 : 175;
+            movementSource.pitch = enemy ? 1.08f : 1f;
+            dashSource.pitch = enemy ? 1.1f : 1f;
+        }
+        float level = centred ? .82f : enemy ? 1.22f : .9f;
+        movementGain = Mathf.Lerp(movementGain, level * obstruction, 1f - Mathf.Exp(-Time.deltaTime * 18f));
     }
 
     // Called on every client when this player starts reloading
@@ -341,10 +397,21 @@ public class PlayerSounds : MonoBehaviour
         else Play(grabSource, snatchClip, grabVolume * SnatchLevel, 0.97f, 1.03f);
     }
 
+    // Start only when the model actually begins moving. The form determines the register.
+    internal void PlayMorph(GunSatelliteLayout.Form form)
+    {
+        if (morphSource == null || morphClip == null) return;
+        morphSource.Stop();
+        morphSource.pitch = form == GunSatelliteLayout.Form.Fan ? .78f :
+            form == GunSatelliteLayout.Form.Orbit ? .94f : form == GunSatelliteLayout.Form.Rail ? 1.18f : 1.05f;
+        morphSource.PlayOneShot(morphClip, reloadVolume * 1.05f);
+    }
+
     // The gun's parts locking into place at the end of a change of form (GunModel), on every client
     public void PlayLock()
     {
         if (morphSource == null || lockClip == null) return;
+        morphSource.Stop();
         Play(morphSource, lockClip, reloadVolume * 1.1f, 0.95f, 1.05f);
     }
 
@@ -480,7 +547,7 @@ public class PlayerSounds : MonoBehaviour
     internal static System.Collections.Generic.IEnumerable<AudioClip> AllClips()
     {
         BuildClips();
-        foreach (AudioClip clip in new[] { hoverClip, thrustClip, dashClip, landingClip, magOutClip, magInClip, boltClip, lockClip,
+        foreach (AudioClip clip in new[] { hoverClip, thrustClip, dashClip, landingClip, hardLandingClip, morphClip, magOutClip, magInClip, boltClip, lockClip,
             pumpClip, rechargeClip, snapClip, rotorClip, swipeClip, shoveClip, snatchClip }) yield return clip;
         foreach (AudioClip[] shots in new[] { pistolShots, machineGunShots, sniperShots, shotgunShots })
             foreach (AudioClip clip in shots) yield return clip;
@@ -535,6 +602,15 @@ public class PlayerSounds : MonoBehaviour
 
         yield return null;
 
+        // A short midrange chassis knock stays audible on small speakers.
+        hardLandingClip = MakeClip("Landing Catch", .32f, t =>
+        {
+            float impact = Tone(t, 124f) * .52f * Decay(t, 17f) + Tone(t, 392f) * .27f * Decay(t, 48f);
+            float catchTime = Mathf.Max(0f, t - .032f);
+            return impact + (Tone(catchTime, 196f) * .32f + Tone(catchTime, 784f) * .14f) * Decay(catchTime, 26f);
+        });
+        yield return null;
+
         // Jumping: the thrusters kick, a short rush of air over a low tone that rises as the body lifts
         {
             System.Random rng = new System.Random(11);
@@ -553,8 +629,12 @@ public class PlayerSounds : MonoBehaviour
         yield return null;
 
         // Fast descending ion sweep, distinct from the rising jump.
-        dashClip = MakeSweep("Air Dash", .19f, 740f, 105f, .6f, .65f, 28f, 8f,
-            (t, x) => Mathf.Min(1f, t / .006f) * (1f - x) * (1f - x));
+        dashClip = MakeSweep("Air Dash", .21f, 1080f, 155f, .72f, .54f, 32f, 10f,
+            (t, x) => Mathf.Min(1f, t / .005f) * (1f - x) * (1f - .45f * x));
+        yield return null;
+
+        morphClip = MakeSweep("Form Unfold", .18f, 310f, 925f, 1.4f, .32f, 18f, 42f,
+            (t, x) => Mathf.Sin(x * Mathf.PI) * .74f);
         yield return null;
 
         // Reloading an energy weapon: the cell powers down, a new one charges up, then a ready chirp
