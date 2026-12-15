@@ -526,12 +526,12 @@ def movement(door_ids):
                 if at in reached and at not in walked:
                     problems.append("doors %s: %s (%s, %s) behind door %d can be jumped to" % (label, kind, f(x), f(z), d))
         # Dead ends: walking areas with no way back to the Landing Bay's
-        comp = {}
+        comp, count = {}, 0
         for n in reached:
             if n not in comp:
-                k = len(set(comp.values()))
                 for m in _reach(nodes, n):
-                    comp[m] = k
+                    comp[m] = count
+                count += 1
         leads = {}
         for source, at in edges:
             if source in comp and at in comp and comp[source] != comp[at]:
