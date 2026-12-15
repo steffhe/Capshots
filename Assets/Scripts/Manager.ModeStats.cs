@@ -157,6 +157,25 @@ public partial class Manager
                 report.AppendLine($"    {rangeName} | {e.contactsByRange[i]} contacts, {e.damageByRange[i]} effective damage, {e.killsByRange[i]} kills, {e.missesByRange[i]} estimated misses");
             }
         }
+        // Usage on this map and mode, and human and bot totals side by side
+        for (int bot = 0; bot < 2; bot++)
+        {
+            float equipped = 0f, combat = 0f;
+            int damage = 0, kills = 0, wins = 0, losses = 0;
+            foreach (var pair in weaponBalance)
+                if (pair.Key.bot == (bot == 1))
+                {
+                    WeaponBalanceEntry e = pair.Value;
+                    equipped += e.equipped; combat += e.combat; damage += e.damage; kills += e.kills;
+                    wins += e.cleanWins; losses += e.cleanLosses;
+                }
+            if (equipped <= 0f && damage == 0) continue;
+            var usage = new System.Text.StringBuilder();
+            foreach (var pair in weaponBalance)
+                if (pair.Key.bot == (bot == 1) && equipped > 0f)
+                    usage.Append($"{(usage.Length > 0 ? ", " : "")}{pair.Key.gun} {100f * pair.Value.equipped / equipped:F0}%");
+            report.AppendLine($"  {(bot == 1 ? "Bots" : "Humans")} summary: {damage} damage, {kills} kills, {BalanceRate(damage, combat)} damage/combat s, clean W/L {wins}/{losses} | usage on {CurrentMapName()} {mode}: {usage}");
+        }
         if (balanceReports.Count >= 3) balanceReports.Dequeue();
         balanceReports.Enqueue(report.ToString());
         Debug.Log(report.ToString());

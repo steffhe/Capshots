@@ -260,7 +260,16 @@ public class PlayerSounds : MonoBehaviour
         // Curved, so the sound fades in and out softly instead of popping up at low speeds
         hoverSource.volume = hoverVolume * hoverLoudness * hoverIntensity * Mathf.Sqrt(hoverIntensity)
             * movementGain * (Time.time < quietUntil ? .55f : 1f);
+        // A still or out-of-earshot drone's loop is paused rather than mixed at silence, freeing its voice
+        bool silent = !movementAudible || hoverSource.volume < .0005f;
+        if (silent != hoverPaused)
+        {
+            hoverPaused = silent;
+            if (silent) hoverSource.Pause();
+            else hoverSource.UnPause();
+        }
     }
+    private bool hoverPaused;
 
     private AudioSource MakeSource()
     {
