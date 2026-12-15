@@ -8,6 +8,8 @@ using UnityEngine;
 // Runs on every client: the hover sound for remote players is worked out from how they move on this machine,
 // so they need no network traffic. Reload and grab sounds are started by Weapon through an RPC (the
 // grabber's own swing straight away).
+// Movement voices are ranked by side, distance and cover (Core/AudioMixRules); near-silent one-shots are
+// skipped and silent hover loops paused. Replays play recorded dashes through PlayReplayDash.
 // All sounds are synthesized once on first use, so no audio files need to be imported.
 public class PlayerSounds : MonoBehaviour
 {
@@ -54,6 +56,8 @@ public class PlayerSounds : MonoBehaviour
     private Vector3 lastPosition;
     private bool enemy, centred;
     private float movementGain = 1f, obstruction = 1f, nextMixCheck, quietUntil;
+    // Metres to the local listener as of the last mix check (0 for your own drone or with no listener)
+    private float listenerDistance;
     private static AudioClip hardLandingClip, morphClip;
     // The fastest fall (m/s, negative) since leaving the ground: how hard the landing is
     private float fallSpeed, airborneTime, airbornePeak;
@@ -172,7 +176,7 @@ public class PlayerSounds : MonoBehaviour
             if (age >= 0 && age * player.Runner.DeltaTime < .3f)
             {
                 quietUntil = Time.time + .2f;
-                dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f * movementGain);
+                PlayMovement(dashSource, dashClip, thrustVolume * 1.55f * movementGain);
             }
         }
 
@@ -191,13 +195,13 @@ public class PlayerSounds : MonoBehaviour
             // Harder landings are louder: a hop is soft, a drop off a roof thumps
             float hardness = Mathf.InverseLerp(MinLandingSpeed, HardLandingSpeed, -fallSpeed);
             quietUntil = Time.time + .14f;
-            movementSource.PlayOneShot(hardness >= .45f ? hardLandingClip : landingClip,
+            PlayMovement(movementSource, hardness >= .45f ? hardLandingClip : landingClip,
                 landingVolume * Mathf.Lerp(.74f, 1.35f, hardness) * movementGain);
         }
         if (!grounded && wasGrounded && verticalSpeed > MinThrustSpeed)
         {
             // Jumping: the hover thrusters push off, heard by everyone nearby
-            movementSource.PlayOneShot(thrustClip, thrustVolume * movementGain);
+            PlayMovement(movementSource, thrustClip, thrustVolume * movementGain);
         }
         if (grounded) fallSpeed = airborneTime = 0f;
         wasGrounded = grounded;
@@ -209,7 +213,7 @@ public class PlayerSounds : MonoBehaviour
     private void UpdateStateSounds(bool sliding)
     {
         if (sliding && !wasSliding && !player.IsDead && !player.IsDowned)
-            movementSource.PlayOneShot(GameSfx.Slide, slideVolume * movementGain);
+            PlayMovement(movementSource, GameSfx.Slide, slideVolume * movementGain);
         wasSliding = sliding;
 
         if (!player.IsLocal) return;
@@ -259,6 +263,23 @@ public class PlayerSounds : MonoBehaviour
         // Curved, so the sound fades in and out softly instead of popping up at low speeds
         hoverSource.volume = hoverVolume * hoverLoudness * hoverIntensity * Mathf.Sqrt(hoverIntensity)
             * movementGain * (Time.time < quietUntil ? .55f : 1f);
+        // A still or out-of-earshot drone's loop is paused rather than mixed at silence, freeing its voice
+        bool silent = !AudioMixRules.Audible(hoverSource.volume, FoleyVolume(listenerDistance));
+        if (silent != hoverPaused)
+        {
+            hoverPaused = silent;
+            if (silent) hoverSource.Pause();
+            else hoverSource.UnPause();
+        }
+    }
+    private bool hoverPaused;
+
+    // Movement one-shots that would be effectively silent at the listener are not started, so distant
+    // drones don't take voices from the sounds that matter in a crowded fight
+    private void PlayMovement(AudioSource source, AudioClip clip, float volume)
+    {
+        if (!AudioMixRules.Audible(volume, FoleyVolume(listenerDistance))) return;
+        source.PlayOneShot(clip, volume);
     }
 
     private AudioSource MakeSource()
@@ -332,18 +353,22 @@ public class PlayerSounds : MonoBehaviour
                 manager != null && manager.Object != null && manager.Object.IsValid;
             enemy = compare && !manager.IsCoop && manager.AreEnemies(local.ActorId, player.ActorId);
             obstruction = 1f;
+            listenerDistance = 0f;
             if (compare)
             {
                 Vector3 ear = local.normalCam.transform.position;
                 Vector3 emitter = player.EyePosition;
-                if (!player.IsDead && !player.IsDowned && (emitter - ear).sqrMagnitude < FoleyMaxDistance * FoleyMaxDistance &&
+                listenerDistance = Vector3.Distance(emitter, ear);
+                if (!player.IsDead && !player.IsDowned && listenerDistance < FoleyMaxDistance &&
                     Physics.Linecast(ear, emitter, Player.WorldMask & ~(1 << Layers.Glass), QueryTriggerInteraction.Ignore))
                     obstruction = .62f;
             }
-            movementSource.priority = enemy ? 72 : centred ? 90 : 118;
-            dashSource.priority = enemy ? 48 : centred ? 58 : 92;
+            // Nearby enemies first, then your own feedback, nearby teammates, distant enemies, distant teammates
+            AudioMixRules.Tier tier = AudioMixRules.Classify(player.IsLocal, enemy, listenerDistance, obstruction < 1f);
+            movementSource.priority = AudioMixRules.Priority(tier, AudioMixRules.Voice.Movement);
+            dashSource.priority = AudioMixRules.Priority(tier, AudioMixRules.Voice.Dash);
             shotSource.priority = centred ? 66 : 96;
-            hoverSource.priority = enemy ? 142 : 175;
+            hoverSource.priority = AudioMixRules.Priority(tier, AudioMixRules.Voice.Hover);
             movementSource.pitch = enemy ? 1.08f : 1f;
             dashSource.pitch = enemy ? 1.1f : 1f;
         }
@@ -434,6 +459,21 @@ public class PlayerSounds : MonoBehaviour
         morphSource = MakeSource();
         grabSource = MakeSource();
         reloadSource.spatialBlend = morphSource.spatialBlend = grabSource.spatialBlend = 0f;
+    }
+
+    // Replays (KillReplayView): a recorded air dash, faded by its distance from the replay camera. Played
+    // flat, as the replay emitters are not placed at the drone; skipped when it would be inaudible.
+    internal void PlayReplayDash(float distance)
+    {
+        float volume = thrustVolume * 1.55f * (distance <= 0f ? .82f : 1f);
+        if (!AudioMixRules.Audible(volume, FoleyVolume(distance))) return;
+        if (dashSource == null)
+        {
+            dashSource = MakeSource();
+            dashSource.spatialBlend = 0f;
+            dashSource.priority = AudioMixRules.Priority(AudioMixRules.Tier.NearEnemy, AudioMixRules.Voice.Dash);
+        }
+        dashSource.PlayOneShot(dashClip, volume * FoleyVolume(distance));
     }
 
     // Called on every client for each shot this player fires

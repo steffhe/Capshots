@@ -454,12 +454,13 @@ public class CapPickup : MonoBehaviour
         }
     }
 
-    internal void ReplayCollect(float elapsed, bool denied, bool audio)
+    // aerial is the host's recorded classification, so killcams and Play of the Game match the live catch
+    internal void ReplayCollect(float elapsed, bool denied, bool audio, bool aerial)
     {
         if (replayCollectAge >= 0f) return;
         ReplaySample(elapsed, false);
         replayCollectAge = elapsed;
-        BeginCollection((replayStationary ? landsAt : launchedAt) + elapsed, denied, audio);
+        BeginCollection((replayStationary ? landsAt : launchedAt) + elapsed, denied, audio, aerial);
     }
 
     private void UpdateFlightRibbon(bool inFlight)

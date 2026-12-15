@@ -149,7 +149,10 @@ public partial class Manager
             }
             if (taker == null) continue;
             bool denied = taker.ActorId == cap.OwnerActor || SameTeam(taker.ActorId, cap.OwnerActor);
-            FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupCollected | (denied ? KillReplayClip.PickupDenied : 0));
+            // Record the host's own air/ground call: the replay's flight can start a tick off the live one,
+            // so a catch just before landing would otherwise replay as a ground pickup
+            FinishReplayPickup(id, Runner.Tick.Raw, KillReplayClip.PickupCollected | (denied ? KillReplayClip.PickupDenied : 0)
+                | (aerial ? KillReplayClip.PickupAerial : 0));
             bool counts = State == GameState.Playing && !InRange;
             int assist = -1, run = 0;
             if (counts && !denied)

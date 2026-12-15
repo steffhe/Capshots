@@ -101,13 +101,15 @@ public partial class Manager
                 UITheme.AddShadow(nearestCapLabel, .9f);
                 nearestCapLabel.raycastTarget = false;
             }
-            string action = recover ? "DENY" : focus.Landed ? "GRAB" : "CATCH";
+            // Follow what the cap allows right now: only the distance while it is still leaving the head
+            // (CatchDelay), then CATCH in the air, GRAB once landed, and DENY for a friendly cap to get back
+            string action = !focus.Catchable ? "" : recover ? "DENY" : focus.Landed ? "GRAB" : "CATCH";
             int metres = Mathf.CeilToInt(closest);
             int seconds = focus.Expiring ? Mathf.CeilToInt(focus.SecondsLeft) : 0;
             if (action != lastCapAction || metres != lastCapMetres || seconds != lastCapSeconds)
             {
-                nearestCapLabel.text = $"{action}  {metres} m" + (seconds > 0 ? $"  ·  {seconds}s" : "");
-                nearestCapLabel.color = seconds > 0 ? UITheme.Capshot : recover ? UITheme.HudText : UITheme.HudAccent;
+                nearestCapLabel.text = (action.Length > 0 ? $"{action}  " : "") + $"{metres} m" + (seconds > 0 ? $"  ·  {seconds}s" : "");
+                nearestCapLabel.color = seconds > 0 ? UITheme.Capshot : recover || action.Length == 0 ? UITheme.HudText : UITheme.HudAccent;
                 lastCapAction = action;
                 lastCapSeconds = seconds;
                 lastCapMetres = metres;

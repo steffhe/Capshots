@@ -310,15 +310,26 @@ public class HudFeedback : MonoBehaviour
     {
         if (dashPanel == null) return;
         Player local = Player.Local;
-        int next = local == null || local.IsGrounded || !local.DashEnabled ? 0 : local.AirDashTick == 0 ? 1 : 2;
+        // 1 ready now, 2 used, 3 charged but a shared Jump press would still jump (coyote time or a buffered landing)
+        int next = local == null || local.IsGrounded || !local.DashEnabled ? 0 : local.AirDashTick != 0 ? 2
+            : DashSharesJump() && local.JumpPreemptsDash ? 3 : 1;
         if (next == dashState) return;
         dashState = next;
         dashPanel.gameObject.SetActive(next != 0);
         if (next == 0) return;
-        dashLabel.text = next == 1 ? "DASH READY" : "DASH USED";
+        dashLabel.text = next == 1 ? "DASH READY" : next == 3 ? "DASH CHARGED" : "DASH USED";
         dashLabel.color = next == 1 ? UITheme.HudAccent : UITheme.HudMuted;
-        dashCharge.color = next == 1 ? UITheme.HudAccent : UITheme.HudTrack;
-        dashCharge.rectTransform.sizeDelta = new Vector2(next == 1 ? 106f : 22f, 3f);
+        dashCharge.color = next == 1 ? UITheme.HudAccent : next == 3 ? UITheme.HudMuted : UITheme.HudTrack;
+        dashCharge.rectTransform.sizeDelta = new Vector2(next == 2 ? 22f : 106f, 3f);
+    }
+
+    // Whether the device in use triggers the dash from the Jump press (the default binding, and touch)
+    private static bool DashSharesJump()
+    {
+        if (TouchControls.UsingTouch) return true;
+        bool pad = ControlsHint.UsingGamepad();
+        int index = pad ? GameInput.GamepadBindingIndex(GameInput.AirDash) : GameInput.KeyboardBindingIndex(GameInput.AirDash);
+        return GameInput.DashFollowsJump(index);
     }
 
     // Spawn protection: a compact shield card above the health panel

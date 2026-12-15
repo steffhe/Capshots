@@ -778,6 +778,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     // Warmup is over: everyone starts the match on 0 kills and 0 deaths (and no streaks)
                     ResetHighlights();
                     weaponBalance.Clear();
+                    engagements.Clear();
+                    lastCombat.Clear();
                     streaks.Clear();
                     ClearCapRewards();
                     if (IsCapGrab && !IsLobby)

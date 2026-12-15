@@ -22,13 +22,13 @@ internal sealed class KillReplayClip
     internal const int MaxPickupData = MaxPickupTracks * PickupStride;
     internal const int HighlightMaxPickupData = HighlightMaxPickupTracks * PickupStride;
     internal const int PickupStationary = 1, PickupCollected = 2, PickupDenied = 4,
-        PickupExpired = 8, PickupCarried = 16;
+        PickupExpired = 8, PickupCarried = 16, PickupAerial = 32;
     internal const int PickupStillPresent = 1000000;
     internal Vector3[] Pickups = System.Array.Empty<Vector3>();
     // Three vectors per event: kind/tick/actor, world position, event-specific values.
     internal const int FxStride = 3, MaxFxData = 64 * FxStride, HighlightMaxFxData = 160 * FxStride;
     internal const int FxGrenade = 1, FxBlast = 2, FxGrenadeGone = 3, FxGrab = 4,
-        FxSpawn = 5, FxGlass = 6, FxShield = 7, FxHeistBase = 8;
+        FxSpawn = 5, FxGlass = 6, FxShield = 7, FxHeistBase = 8, FxDash = 9;
     internal Vector3[] Effects = System.Array.Empty<Vector3>();
     internal static bool ValidFxData(Vector3[] data, bool extended) => data != null &&
         data.Length % FxStride == 0 && data.Length <= (extended ? HighlightMaxFxData : MaxFxData);

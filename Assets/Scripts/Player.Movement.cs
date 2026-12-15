@@ -16,6 +16,19 @@ public partial class Player
     internal bool DashEnabled => manager != null && (!manager.InRange || manager.FreeRange)
         && !manager.Deploying && !manager.Ending && !IsDowned && !IsDead;
 
+    // A charged dash that a Jump press would not trigger yet: still inside coyote time, or about to land
+    // within the jump buffer, where Move spends the shared press on the jump instead. Local HUD only.
+    internal bool JumpPreemptsDash
+    {
+        get
+        {
+            if (Object == null || !Object.IsValid || Runner == null || Grounded || DashTick != 0) return false;
+            if (MovementRules.WithinTicks(Runner.Tick.Raw, LastGroundedTick, SecondsToTicks(coyoteTime))) return true;
+            Vector3 velocity = Velocity;
+            return LandingWithinBuffer(new Vector2(velocity.x, velocity.z), velocity.y, Runner.DeltaTime);
+        }
+    }
+
     private void Move(PlayerInputData input, NetworkButtons pressed)
     {
         float dt = Runner.DeltaTime;
@@ -161,6 +174,9 @@ public partial class Player
                     horizontal = wish * Mathf.Max(dashSpeed, Vector2.Dot(horizontal, wish));
                     DashTick = tick;
                     JumpPressTick = 0;
+                    // Host only (RecordReplayFx checks): killcams and Play of the Game replay the burst and its direction
+                    if (manager != null) manager.RecordReplayFx(KillReplayClip.FxDash, ActorId, transform.position,
+                        new Vector3(horizontal.x, 0f, horizontal.y), tick);
                 }
             }
         }
@@ -210,6 +226,9 @@ public partial class Player
             LastGroundedTick = 0;
             Grounded = false;
             LaunchPadLatched = true;
+            // The grounded reset ran before this tick's move, so a dash spent on the way down onto the pad
+            // would otherwise stay spent for the whole launch. Predicted, so the owner's HUD sees it at once.
+            DashTick = 0;
         }
 
         Velocity = velocity;

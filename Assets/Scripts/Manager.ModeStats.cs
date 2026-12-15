@@ -26,6 +26,9 @@ public partial class Manager
         public float distance;
         public int capshots, switches, timedKills, drops, scored, own, denied, rangedMisses;
         public float equipped, active, killSeconds, missDistance;
+        // Combat only: seconds equipped while its holder was in an exchange, and engagements it settled
+        public float engaged, engagementDistance;
+        public int won, lost;
         public AccuracySample hip, raising, aimed, ground, air, dash;
         public readonly int[] missesByRange = new int[3];
         public readonly int[] contactsByRange = new int[3], damageByRange = new int[3], killsByRange = new int[3];
@@ -34,6 +37,14 @@ public partial class Manager
         new Dictionary<(string, bool), WeaponBalanceEntry>();
 
     private readonly Dictionary<int, WeaponBalanceEntry> balanceDrops = new Dictionary<int, WeaponBalanceEntry>();
+
+    // An engagement: two drones exchanging damage, with no gap longer than EngagementGap. It is won and
+    // lost when one kills the other; its distance is the mean of its damaging contacts.
+    private const float EngagementGap = 4f;
+    private sealed class Engagement { public float last, distance; public int contacts; }
+    private readonly Dictionary<(PlayerRef, PlayerRef), Engagement> engagements = new Dictionary<(PlayerRef, PlayerRef), Engagement>();
+    // When each drone last dealt or took PvP damage, so travel time doesn't dilute combat damage per second
+    private readonly Dictionary<PlayerRef, float> lastCombat = new Dictionary<PlayerRef, float>();
 
     internal bool RecordsWeaponBalance => HasStateAuthority && Runner != null && Runner.IsForward &&
         !IsLobby && !IsCoop && !InRange && State == GameState.Playing;
@@ -75,12 +86,40 @@ public partial class Manager
         entry.drops++;
     }
 
-    internal void RecordFormTime(string gun, bool bot, bool active)
+    internal void RecordFormTime(string gun, bool bot, bool active, PlayerRef holder)
     {
         if (!RecordsWeaponBalance) return;
         var entry = BalanceFor(gun, bot);
         entry.equipped += Runner.DeltaTime;
         if (active) entry.active += Runner.DeltaTime;
+        if (lastCombat.TryGetValue(holder, out float last) && Runner.SimulationTime - last <= EngagementGap)
+            entry.engaged += Runner.DeltaTime;
+    }
+
+    // Host, per damaging contact (alongside RecordFormContact): keeps the pair's engagement going, and on a
+    // kill credits the killer's form with a win and the victim's equipped form with a loss
+    internal void RecordEngagement(Player attacker, string gun, Player victim, float metres, bool killed)
+    {
+        if (!RecordsWeaponBalance || attacker == null || victim == null || attacker == victim) return;
+        float now = Runner.SimulationTime;
+        lastCombat[attacker.Owner] = lastCombat[victim.Owner] = now;
+        var key = attacker.Owner.RawEncoded < victim.Owner.RawEncoded ? (attacker.Owner, victim.Owner) : (victim.Owner, attacker.Owner);
+        if (!engagements.TryGetValue(key, out Engagement engagement) || now - engagement.last > EngagementGap)
+            engagements[key] = engagement = new Engagement();
+        engagement.last = now;
+        engagement.distance += metres;
+        engagement.contacts++;
+        if (!killed) return;
+        engagements.Remove(key);
+        float mean = engagement.distance / engagement.contacts;
+        WeaponBalanceEntry winner = BalanceFor(gun, attacker.IsBot);
+        winner.won++;
+        winner.engagementDistance += mean;
+        Gun lost = victim.OwnWeapon != null ? victim.OwnWeapon.CurrentGun : null;
+        if (lost == null) return;
+        WeaponBalanceEntry loser = BalanceFor(lost.gunName, victim.IsBot);
+        loser.lost++;
+        loser.engagementDistance += mean;
     }
 
     internal void RecordFormSwitch(string gun, bool bot)
@@ -133,6 +172,7 @@ public partial class Manager
             report.AppendLine($"    {e.capshots} lethal capshots, {BalanceRate(e.damage, e.shots)} effective damage per trigger");
             report.AppendLine($"    {e.equipped:F1}s equipped, {e.active:F1}s active, {BalanceRate(e.damage, e.active)} damage/active s, {e.switches} switches in ({BalanceRate(60f * e.switches, e.equipped)}/equipped min)");
             report.AppendLine($"    Hip {e.hip}, raising ADS {e.raising}, full ADS {e.aimed} | clean TTK {BalanceRate(e.killSeconds * 1000f, e.timedKills)} ms (n={e.timedKills})");
+            report.AppendLine($"    Combat {e.engaged:F1}s engaged, {BalanceRate(e.damage, e.engaged)} damage/engaged s | engagements {e.won} won, {e.lost} lost, {BalanceRate(e.engagementDistance, e.won + e.lost)} m mean engagement distance");
             report.AppendLine($"    Estimated target accuracy | grounded {e.ground}, airborne {e.air}, first 200 ms of dash {e.dash}");
             report.AppendLine($"    Estimated miss distance {BalanceRate(e.missDistance, e.rangedMisses)} m (n={e.rangedMisses}), {e.shots - e.hits - e.rangedMisses} unknown");
             if (IsCapGrab && e.capshots > 0)
@@ -143,6 +183,24 @@ public partial class Manager
                 report.AppendLine($"    {rangeName} | {e.contactsByRange[i]} contacts, {e.damageByRange[i]} effective damage, {e.killsByRange[i]} kills, {e.missesByRange[i]} estimated misses");
             }
         }
+        // Usage on this map and mode, and human and bot totals side by side
+        for (int bot = 0; bot < 2; bot++)
+        {
+            float equipped = 0f, engaged = 0f;
+            int damage = 0, kills = 0, won = 0, lost = 0;
+            foreach (var pair in weaponBalance)
+                if (pair.Key.bot == (bot == 1))
+                {
+                    WeaponBalanceEntry e = pair.Value;
+                    equipped += e.equipped; engaged += e.engaged; damage += e.damage; kills += e.kills; won += e.won; lost += e.lost;
+                }
+            if (equipped <= 0f && damage == 0) continue;
+            var usage = new System.Text.StringBuilder();
+            foreach (var pair in weaponBalance)
+                if (pair.Key.bot == (bot == 1) && equipped > 0f)
+                    usage.Append($"{(usage.Length > 0 ? ", " : "")}{pair.Key.gun} {100f * pair.Value.equipped / equipped:F0}%");
+            report.AppendLine($"  {(bot == 1 ? "Bots" : "Humans")} summary: {damage} damage, {kills} kills, {BalanceRate(damage, engaged)} damage/engaged s, engagements {won} won / {lost} lost | usage on {CurrentMapName()} {mode}: {usage}");
+        }
         if (balanceReports.Count >= 3) balanceReports.Dequeue();
         balanceReports.Enqueue(report.ToString());
         Debug.Log(report.ToString());
@@ -152,6 +210,8 @@ public partial class Manager
 #endif
         balanceDrops.Clear();
         weaponBalance.Clear();
+        engagements.Clear();
+        lastCombat.Clear();
     }
 
     // Host-only recent effective damage, cleared on death, full heal or departure.

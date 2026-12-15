@@ -61,7 +61,8 @@ public partial class Manager
             if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
             // Important discrete events outrank interpolated grenade samples.
             float priority = (int)e.Header.x == KillReplayClip.FxHeistBase ? -1f :
-                (int)e.Header.x == KillReplayClip.FxGrenade ? distance + 2500f : distance;
+                (int)e.Header.x == KillReplayClip.FxGrenade ? distance + 2500f :
+                (int)e.Header.x == KillReplayClip.FxDash ? distance + 400f : distance;
             selected.Add((e.Header, e.Position, e.Data, priority, order));
         }
         selected.Sort((a,b) => { int order = a.Priority.CompareTo(b.Priority); return order != 0 ? order : b.Header.y.CompareTo(a.Header.y); });

@@ -252,7 +252,7 @@ public class Weapon : NetworkBehaviour
         Manager session = Manager.Instance;
         if (HasStateAuthority && Runner.IsForward && Object != null && Object.IsValid && player != null &&
             session != null && session.RecordsWeaponBalance && !player.IsDead && !Unarmed && CurrentGun != null)
-            session.RecordFormTime(CurrentGun.gunName, player.IsBot, GunReady);
+            session.RecordFormTime(CurrentGun.gunName, player.IsBot, GunReady, player.Owner);
         if (HasStateAuthority && Runner.IsForward && player != null && Object != null && Object.IsValid
             && (Manager.Instance == null || !Manager.Instance.IsCoop))
             player.ReplayHistory.RecordActions(Runner.Tick.Raw, isAiming, CookProgress, ThrowProgress);
@@ -974,6 +974,7 @@ public class Weapon : NetworkBehaviour
                     float metres = Vector3.Distance(origin, h.point);
                     balanceDistance += metres;
                     balanceManager.RecordFormContact(gun.gunName, player.IsBot, metres, applied, killed, capshot, victim.CleanKillSeconds);
+                    balanceManager.RecordEngagement(player, gun.gunName, victim, metres, killed);
                 }
             }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
