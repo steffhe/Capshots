@@ -1,7 +1,7 @@
 // Test Site 07 only. Identical solid geometry for the editor build, preview and all peers
 // loading a scene saved before the route pass. Install before the host collects navigation.
-// Also the two tower jump pads up to the shot cab's deck, and invisible side-rail colliders on the
-// workshop's two kit stairs.
+// Also the two tower jump pads up to the shot cab's deck, a collider on the deck's top rail, and
+// invisible side-rail colliders on the workshop's two kit stairs.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -149,8 +149,8 @@ public static class TestSiteRoutes
         }
 
         // Tower jump pads: one in front of the test tower on each team's side of the courtyard,
-        // launching onto the edge of the shot cab's deck (10.95 m). The deck's rails are visual only,
-        // so you can drop or dash off anywhere. Bots get a link up the pad and one back down
+        // launching onto the edge of the shot cab's deck (10.95 m). Only the deck's top rail is solid
+        // (below), so you jump it to drop off. Bots get a link up the pad and one back down
         // (BotNavigation.Links). A Golden Cap carrier can't use them (Player.FindLaunchPad).
         // The courtyard is full of cover, so search a ring round the tower (nearest the south-north
         // axis first) for a spot that is clear on the south side and, turned half round the tower
@@ -187,6 +187,23 @@ public static class TestSiteRoutes
             box.size = new Vector3(3f, 1f, 3f);
             ConfigureTowerPad(trigger.AddComponent<OutbreakLaunchPad>());
         }
+        // The deck's top rail (TestSite07.Props: 8 m long, 1.4 m over the tower's 10.4 m legs, 3.95 m
+        // out) gets a collider so you can't walk off through it; the posts and the gap under the rail
+        // stay open to shots. Bots jump it on their way down (BotNavigation.Links).
+        // (the courtyard's own tower; another stands far off in the backdrop)
+        Transform tower = null;
+        foreach (Transform prop in site.GetComponentsInChildren<Transform>(true))
+            if (prop.name == "Test Tower" && (prop.position - TowerBase).sqrMagnitude < 4f) { tower = prop; break; }
+        if (tower != null)
+            for (int side = 0; side < 4; side++)
+            {
+                Quaternion q = Quaternion.Euler(0f, side * 90f, 0f);
+                var rail = new GameObject("Tower rail collider") { layer = layer };
+                rail.transform.SetParent(parent.transform, false);
+                rail.transform.SetPositionAndRotation(tower.TransformPoint(q * new Vector3(0f, 11.8f, 3.95f)), tower.rotation * q);
+                rail.AddComponent<BoxCollider>().size = new Vector3(8.1f, .12f, .12f);
+            }
+        else Debug.LogWarning("Test Site 07: no Test Tower found for its rail colliders");
         bool placed = false;
         foreach (float radius in new[] { 7.5f, 8.5f, 9.5f, 6.5f, 10.5f })
         {

@@ -209,7 +209,8 @@ public static partial class BotNavigation
             // Down onto whatever is under the edge (another deck, or the pad's floor)
             below.y = Physics.Raycast(new Vector3(below.x, end.y - .2f, below.z), Vector3.down, out RaycastHit floor, 40f, ~0, QueryTriggerInteraction.Ignore)
                 ? floor.point.y : start.y;
-            AddLink(new Link { start = edge, end = below, both = false, gap = false }, 1.2f);
+            // Jumped, to clear a deck rail (Test Site 07's tower)
+            AddLink(new Link { start = edge, end = below, both = false, gap = true }, 1.2f);
         }
     }
 
