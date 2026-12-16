@@ -4,77 +4,132 @@ using UnityEngine;
 // Orbit's central command structure (the StarterAssets Structure_Prefab in the Environment prefab):
 // a two-storey block whose deck is 7.38 m up, reached by the big stair on its north-east side, with a
 // roof block on top at 11.07 m. Two parts:
-// - The jump pad (gameplay, built with the maintenance routes in Manager.Awake on every peer, before
-//   navigation): one pad on the ground in the open pocket west of the structure, on team 0's
-//   (south-west) side, since the stair up is on team 1's side. It throws a pilot onto the roof block's
-//   west edge. The roof has no cover and you can drop off anywhere. Domination B and the middle Golden
-//   Cap site stand on the ground under the deck, so neither can be played from up there. Bots get a
-//   link up and one back down (BotNavigation.Links); a Golden Cap carrier can't use it (Player).
+// - The jump pads (gameplay, built with the maintenance routes in Manager.Awake on every peer, before
+//   navigation): one per team on the ground, west of the structure for team 0 (south-west) and north
+//   of it for team 1 (north-east), each found by a search for clear ground with a clear flight and
+//   throwing a pilot onto the roof block's edge facing it. The roof has no cover and you can drop off
+//   anywhere. Domination B and the middle Golden Cap site stand on the ground under the deck, so
+//   neither can be played from up there. Bots get a link up and one back down (BotNavigation.Links);
+//   a Golden Cap carrier can't use them (Player).
 // - The visual pass (cosmetic, from Dress in MapLook): panel seams, grooves, kick plates, copings and
 //   service hatches on the structure's walls, glowing trims along its floor edges and wall tops,
 //   ceiling lamps under the decks, deck plate seams, and a landing ring with beacons on the roof
 //   block. Read from the structure's own renderers, so it follows the scene. A few merged renderers.
 public partial class OrbitalPlatform
 {
-    // World point on the roof block, 1.6 m in from its west edge: room to stop, and the bots' drop
-    // link (2 m back toward the pad) goes off the edge
-    private static readonly Vector3 CentreLanding = new Vector3(7.6f, 11.07f, 17.6f);
+    // The roof block's middle (world x/z) and top. Each pad is found by a search round it, on its
+    // team's side, nearest the preferred bearing first: west for team 0 (south-west), north for
+    // team 1 (north-east). A spot must be clear ground, and the flight to its landing (1.6 m in from
+    // where its line meets the roof edge, so the bots' drop link 2 m back goes off the edge) must
+    // miss everything on the way up.
+    private static readonly Vector2 RoofMiddle = new Vector2(8.77f, 16.84f);
+    private const float RoofTop = 11.07f;
     private const float CentrePadSpeed = 23f;
 
     private void BuildCentrePad(int layer)
     {
         Physics.SyncTransforms();
-        Vector3 landing = CentreLanding;
-        if (!Physics.Raycast(landing + Vector3.up * 3f, Vector3.down, out RaycastHit roof, 4f, ~0, QueryTriggerInteraction.Ignore) ||
-            Mathf.Abs(roof.point.y - landing.y) > .5f)
+        bool Roof(Vector2 at, out float top)
         {
-            Debug.LogWarning("Orbit: no roof found for the centre jump pad");
-            return;
+            top = 0f;
+            if (!Physics.Raycast(new Vector3(at.x, RoofTop + 3f, at.y), Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore) ||
+                Mathf.Abs(hit.point.y - RoofTop) > .4f)
+                return false;
+            top = hit.point.y;
+            return true;
         }
-        landing.y = roof.point.y;
-        foreach (Vector2 c in new[] { new Vector2(-1.5f, 17.6f), new Vector2(-.5f, 17.6f), new Vector2(-2.5f, 17.6f), new Vector2(-1.5f, 16.4f), new Vector2(-1.5f, 18.8f) })
+        bool Search(float bearing, out Vector3 pad, out Vector3 landing)
         {
-            Vector3 at = new Vector3(c.x, 0f, c.y);
-            if (Physics.CheckBox(at + Vector3.up * 1.2f, new Vector3(1.6f, 1f, 1.6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) ||
-                !Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 4f, ~0, QueryTriggerInteraction.Ignore) ||
-                floor.point.y > .5f)
-                continue;
-            at.y = floor.point.y;
-            float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
-            Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
-            Matrix4x4 toLocal = transform.worldToLocalMatrix;
-            void Plate(Color tint, Vector3 offset, Vector3 size, float turn = 0f)
-                => serviceAssets.Add(PrimitiveType.Cube, tint, toLocal * Matrix4x4.TRS(at + facing * offset, Quaternion.Euler(0f, yaw + turn, 0f), size));
-
-            var glow = new List<Matrix4x4>();
-            void Glow(Vector3 offset, Vector3 size, float turn = 0f)
-                => glow.Add(Matrix4x4.TRS(at + facing * offset, Quaternion.Euler(0f, yaw + turn, 0f), size));
-
-            Plate(HullDark, new Vector3(0f, .015f, 0f), new Vector3(3.2f, .03f, 3.2f));
-            foreach (int edge in new[] { -1, 1 })
+            pad = landing = default;
+            foreach (float radius in new[] { 10.3f, 12f, 14f, 16f, 18f, 20f, 22f })
+            for (int k = 0; k <= 14; k++)
             {
-                Glow(new Vector3(edge * 1.5f, .035f, 0f), new Vector3(.14f, .012f, 3.1f));
-                Glow(new Vector3(0f, .036f, edge * 1.5f), new Vector3(2.86f, .012f, .14f));
+                float angle = (bearing + (k % 2 == 0 ? 1f : -1f) * ((k + 1) / 2) * 10f) * Mathf.Deg2Rad;
+                Vector2 toward = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
+                Vector2 spot = RoofMiddle + toward * radius;
+                Vector3 at = new Vector3(spot.x, 0f, spot.y);
+                if (Physics.CheckBox(at + Vector3.up * 1.2f, new Vector3(1.6f, 1f, 1.6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) ||
+                    !Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 4f, ~0, QueryTriggerInteraction.Ignore) ||
+                    floor.point.y > .5f)
+                    continue;
+                at.y = floor.point.y;
+                // Walk in from the spot toward the roof's middle to its edge
+                float edge = -1f;
+                for (float d = 0f; d < radius; d += .1f)
+                    if (Roof(spot - toward * d, out _)) { edge = d; break; }
+                if (edge < 0f) continue;
+                Vector2 land = spot - toward * (edge + 1.6f);
+                if (!Roof(land, out float top) || Roof(spot - toward * (edge - .6f), out _)) continue;
+                landing = new Vector3(land.x, top, land.y);
+                if (!FlightClear(at, landing)) continue;
+                pad = at;
+                return true;
             }
-            foreach (float v in new[] { -.55f, .35f })
-            foreach (int side in new[] { -1, 1 })
-                Plate(Amber, new Vector3(side * .3f, .038f, v), new Vector3(.16f, .012f, .9f), -side * 35f);
-
-            var trigger = new GameObject("Centre Launch Pad") { layer = layer };
-            trigger.transform.SetParent(transform, true);
-            trigger.transform.position = at;
-            BoxCollider box = trigger.AddComponent<BoxCollider>();
-            box.isTrigger = true;
-            box.center = Vector3.up * .5f;
-            box.size = new Vector3(3f, 1f, 3f);
-            OutbreakLaunchPad pad = trigger.AddComponent<OutbreakLaunchPad>();
-            pad.LaunchVelocity = Vector3.up * CentrePadSpeed;
-            pad.Landing = landing;
-            pad.BotLink = true;
-            Merged("Centre pad lights", PrimitiveType.Cube, glow, Cyan, true);
-            return;
+            return false;
         }
-        Debug.LogWarning("Orbit: no clear spot for the centre jump pad");
+        for (int team = 0; team < 2; team++)
+        {
+            if (Search(team == 0 ? 270f : 0f, out Vector3 pad, out Vector3 landing)) BuildLaunchPad(pad, landing, layer);
+            else Debug.LogWarning("Orbit: no clear spot for team " + team + "'s centre jump pad");
+        }
+    }
+
+    // A drone-sized sphere along the launch arc (no drag: PadLaunch only trims the horizontal speed)
+    // until just before it comes down on the landing
+    private static bool FlightClear(Vector3 pad, Vector3 landing)
+    {
+        float up = CentrePadSpeed, g = Physics.gravity.y;
+        float drop = landing.y - pad.y, square = up * up + 2f * g * drop;
+        if (square <= 0f || g >= 0f) return false;
+        float time = (up + Mathf.Sqrt(square)) / -g;
+        Vector3 across = new Vector3(landing.x - pad.x, 0f, landing.z - pad.z) / time;
+        Vector3 Point(float t) => pad + across * t + Vector3.up * (up * t + .5f * g * t * t + .6f);
+        const int steps = 40;
+        Vector3 from = Point(.05f);
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector3 to = Point(.05f + (time - .2f) * i / steps);
+            Vector3 step = to - from;
+            if (Physics.SphereCast(from, .45f, step.normalized, out _, step.magnitude, ~0, QueryTriggerInteraction.Ignore)) return false;
+            from = to;
+        }
+        return true;
+    }
+
+    private void BuildLaunchPad(Vector3 at, Vector3 landing, int layer)
+    {
+        float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
+        Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
+        Matrix4x4 toLocal = transform.worldToLocalMatrix;
+        void Plate(Color tint, Vector3 offset, Vector3 size, float turn = 0f)
+            => serviceAssets.Add(PrimitiveType.Cube, tint, toLocal * Matrix4x4.TRS(at + facing * offset, Quaternion.Euler(0f, yaw + turn, 0f), size));
+
+        var glow = new List<Matrix4x4>();
+        void Glow(Vector3 offset, Vector3 size)
+            => glow.Add(Matrix4x4.TRS(at + facing * offset, facing, size));
+
+        Plate(HullDark, new Vector3(0f, .015f, 0f), new Vector3(3.2f, .03f, 3.2f));
+        foreach (int edge in new[] { -1, 1 })
+        {
+            Glow(new Vector3(edge * 1.5f, .035f, 0f), new Vector3(.14f, .012f, 3.1f));
+            Glow(new Vector3(0f, .036f, edge * 1.5f), new Vector3(2.86f, .012f, .14f));
+        }
+        foreach (float v in new[] { -.55f, .35f })
+        foreach (int side in new[] { -1, 1 })
+            Plate(Amber, new Vector3(side * .3f, .038f, v), new Vector3(.16f, .012f, .9f), -side * 35f);
+
+        var trigger = new GameObject("Centre Launch Pad") { layer = layer };
+        trigger.transform.SetParent(transform, true);
+        trigger.transform.position = at;
+        BoxCollider box = trigger.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.center = Vector3.up * .5f;
+        box.size = new Vector3(3f, 1f, 3f);
+        OutbreakLaunchPad pad = trigger.AddComponent<OutbreakLaunchPad>();
+        pad.LaunchVelocity = Vector3.up * CentrePadSpeed;
+        pad.Landing = landing;
+        pad.BotLink = true;
+        Merged("Centre pad lights", PrimitiveType.Cube, glow, Cyan, true);
     }
 
     private static Transform FindNamed(Transform parent, string name)
@@ -199,13 +254,11 @@ public partial class OrbitalPlatform
         }
     }
 
-    // The top: a landing ring round the jump pad's landing (when it's on this block) and a red beacon
-    // blinking at each corner
+    // The top: a landing ring in the middle and a red beacon blinking at each corner
     private void RoofMarkings(Bounds b, List<Matrix4x4> trims)
     {
         float top = b.max.y + .008f;
-        Vector3 ring = new Vector3(CentreLanding.x, top, CentreLanding.z);
-        if (!b.Contains(new Vector3(ring.x, b.center.y, ring.z))) ring = new Vector3(b.center.x, top, b.center.z);
+        Vector3 ring = new Vector3(b.center.x, top, b.center.z);
         const int segments = 24;
         const float radius = 1.35f;
         for (int i = 0; i < segments; i++)
