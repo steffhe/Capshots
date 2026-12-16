@@ -36,7 +36,7 @@ streets.
   on all four sides, and a stair along the south wall. A 2 m landing (local x 19.7–21.7)
   gives room to turn north at the painted arrows. The route installer also fills the gap in older prefabs. Upstairs, the radio control room, glazed all
   round (shots go through the glass both ways, players don't), with a door to a balcony and an
-  outside stair down into the alley. So the high ground has two ways up and can always be shot back at.
+  outside stair down into the alley. So the high ground has two ways up and can always be shot back at. Both stairs have invisible 1 m side-rail colliders along their visual rails (added at load by `TestSiteRoutes`), so you can't step off the side.
 - **Garage / civil defence depot**: through-routes with a wide door, a back door and a side door.
 - **Courtyard**: planter walls and low walls round the edge, a kiosk, blast walls and sandbags
   inside, and the test tower over point B (walk under it between the legs). Two jump pads, one on each team's side of the courtyard, launch you onto the shot cab's deck (10.95 m), landing on the deck edge. The deck has no cover besides the cab and its rails are visual only, so you can drop or dash off anywhere. Point B can't be captured from the deck (Domination counts 4 m up at most), and a Golden Cap carrier can't use the pads. Bots use them (a nav link up each pad and one back down). Built at load by `TestSiteRoutes`.
@@ -68,7 +68,7 @@ These are sampled routes with assumed entry speed. Reproduce flagged routes in p
   the workshop) are `ObjectiveMarker` transforms (label and 4 m radius), the capture points of
   Domination (see [match-and-modes](../gameplay/match-and-modes.md)).
 - **Boundary:** four invisible walls shown as force fields (`BoundaryField`), like the other outdoor maps.
-- **Sectors:** each lane has a colour and number so a screenshot shows where it was taken: 1 Gardens (west, green), 2 Test Range (centre, amber), 3 Signals (east, violet). Numbered sector pylons at spawn exits, street crossings and courtyard corners, lane bands and painted numbers on the streets, spawn exit chevrons, and rooftop boards with number and name on the diner and workshop. Built at load by `MapArtPass.TestSite.cs` (cosmetic, no colliders, one batch; pylons nudge or skip when a prop is in the way), so **Build Everything** leaves it alone. Placement unverified in play.
+- **Sectors:** each lane has a colour and number so a screenshot shows where it was taken: 1 Gardens (west, green), 2 Test Range (centre, amber), 3 Signals (east, violet). Numbered sector pylons at spawn exits and courtyard corners (kept 3 m from the town's signs), lane bands and painted numbers on the streets, spawn exit chevrons, and rooftop boards with number and name on the diner and workshop. Built at load by `MapArtPass.TestSite.cs` (cosmetic, no colliders, one batch; pylons nudge or skip when a prop is in the way), so **Build Everything** leaves it alone. Placement unverified in play.
 - **Launch complex:** a rocket, gantry and pad on the eastern flats, built at load by `LaunchSite` (not by the kit, so **Build Everything** leaves it alone). See [map style](../gameplay/maps.md#map-style).
 - **Bots:** they build their navigation from the colliders when a match starts, as on every map.
 

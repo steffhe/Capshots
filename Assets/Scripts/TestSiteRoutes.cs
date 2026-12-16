@@ -1,6 +1,7 @@
 // Test Site 07 only. Identical solid geometry for the editor build, preview and all peers
 // loading a scene saved before the route pass. Install before the host collects navigation.
-// Also the two tower jump pads up to the shot cab's deck.
+// Also the two tower jump pads up to the shot cab's deck, and invisible side-rail colliders on the
+// workshop's two kit stairs.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -301,6 +302,23 @@ public static class TestSiteRoutes
                     building.TransformPoint(new Vector3((WorkshopLandingX + end) * .5f, 4.35f, 1.625f)),
                     new Vector3(end - WorkshopLandingX, .3f, 2.65f));
                 break;
+            }
+            // Stair side rails: the kit's rails are visual only, so add an invisible 1 m collider along
+            // each side of both workshop stairs (the same standard as Downtown's stairs), after the
+            // indoor flight has moved. Values match TestSite07.Props: rises 4.5 m over 8 m along local
+            // +z, 2.6 m wide, rails at x +/-1.25.
+            float slope = Mathf.Atan2(4.5f, 8f) * Mathf.Rad2Deg;
+            foreach (Transform stair in building)
+            {
+                if (!stair.name.StartsWith("Stair", System.StringComparison.Ordinal)) continue;
+                foreach (float x in new[] { -1.25f, 1.25f })
+                {
+                    var rail = new GameObject("Stair rail collider") { layer = layer };
+                    rail.transform.SetParent(parent.transform, false);
+                    rail.transform.SetPositionAndRotation(stair.TransformPoint(new Vector3(x, 2.8f, 4f)),
+                        stair.rotation * Quaternion.Euler(-slope, 0f, 0f));
+                    rail.AddComponent<BoxCollider>().size = new Vector3(.1f, 1f, Mathf.Sqrt(4.5f * 4.5f + 8f * 8f));
+                }
             }
             // Paint the turn on the flat landing, beyond the stair's side rails.
             Arrow(building.TransformPoint(new Vector3(20.7f, 4.512f, 1.65f)), 0f);
