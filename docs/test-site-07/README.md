@@ -33,7 +33,8 @@ streets.
   side doors to the courtyard and the alley, and windows on every side you can jump through (sill
   0.9 m, opening 2.4 m).
 - **Radio workshop** (two storeys): workshop floor with benches and racks, a storage room, doors
-  on all four sides, and a stair along the south wall, ending on a landing (x 20.4 - 21.7) before the east wall (in the generator; the scene has it once rebuilt with Build Everything). Upstairs, the radio control room, glazed all
+  on all four sides, and a stair along the south wall. A 2 m landing (local x 19.7–21.7)
+  gives room to turn north at the painted arrows. The route installer also fills the gap in older prefabs. Upstairs, the radio control room, glazed all
   round (shots go through the glass both ways, players don't), with a door to a balcony and an
   outside stair down into the alley. So the high ground has two ways up and can always be shot back at.
 - **Garage / civil defence depot**: through-routes with a wide door, a back door and a side door.

@@ -161,6 +161,8 @@ namespace TestSite07
                 places.Add(("east lane, utility yards", new Vector3(104f, 0.1f, 74f)));
                 places.Add(("diner kitchen", new Vector3(20f, 0.2f, 49f)));
                 places.Add(("workshop storage", new Vector3(92f, 0.2f, 42f)));
+                places.Add(("workshop indoor stair", new Vector3(86f + TestSiteRoutes.WorkshopStairX + 4f, 2.25f, 40.65f)));
+                places.Add(("workshop stair landing", new Vector3(106.7f, 4.5f, 40.65f)));
                 places.Add(("workshop control room", new Vector3(95f, 4.6f, 50f)));
                 places.Add(("workshop balcony", new Vector3(110f, 4.6f, 46f)));
                 places.Add(("CD depot", new Vector3(20f, 0.2f, 69f)));

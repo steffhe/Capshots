@@ -15,6 +15,10 @@ public static class TestSiteRoutes
     public const float TakeoffZ = DeckFront - .42f;
     public const float StairStart = DeckBack - 6 * .4f;
     public const float DeckX = 36.5f;
+    // Local to the workshop. Leave a full 2 m to turn north at the top of the indoor flight.
+    public const float WorkshopStairX = 11.7f;
+    public const float WorkshopLandingX = WorkshopStairX + 8f;
+    public const float WorkshopWallX = 21.7f;
 
     public static Transform Install(Scene scene)
     {
@@ -218,6 +222,28 @@ public static class TestSiteRoutes
         foreach (Transform building in landmarks)
         {
             if (!building.name.StartsWith("Radio Workshop", System.StringComparison.Ordinal)) continue;
+            // The shipped workshop predates the landing. Only move its original indoor flight.
+            // Rebuilt kits already carry the new flight position and their own floor mesh.
+            foreach (Transform stair in building)
+            {
+                if (!stair.name.StartsWith("Stair", System.StringComparison.Ordinal) ||
+                    (stair.localPosition - new Vector3(12.4f, 0f, 1.65f)).sqrMagnitude > .001f) continue;
+                stair.localPosition = new Vector3(WorkshopStairX, 0f, 1.65f);
+                float end = WorkshopWallX;
+                // Intermediate kit builds already filled the final 1.3 m.
+                Transform collision = building.Find("Collision");
+                if (collision != null)
+                    foreach (BoxCollider slab in collision.GetComponents<BoxCollider>())
+                        if ((slab.center - new Vector3(21.05f, 4.35f, 1.625f)).sqrMagnitude < .001f)
+                            end = slab.center.x - slab.size.x * .5f;
+                Box("Workshop stair landing", "Sidewalk",
+                    building.TransformPoint(new Vector3((WorkshopLandingX + end) * .5f, 4.35f, 1.625f)),
+                    new Vector3(end - WorkshopLandingX, .3f, 2.65f));
+                break;
+            }
+            // Paint the turn on the flat landing, beyond the stair's side rails.
+            Arrow(building.TransformPoint(new Vector3(20.7f, 4.512f, 1.65f)), 0f);
+            Arrow(building.TransformPoint(new Vector3(20.7f, 4.512f, 2.35f)), 0f);
             foreach (Transform rail in building)
             {
                 if (!rail.name.StartsWith("Railing 2m", System.StringComparison.Ordinal) ||
