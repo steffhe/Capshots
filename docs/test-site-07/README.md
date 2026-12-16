@@ -39,7 +39,7 @@ streets.
   outside stair down into the alley. So the high ground has two ways up and can always be shot back at.
 - **Garage / civil defence depot**: through-routes with a wide door, a back door and a side door.
 - **Courtyard**: planter walls and low walls round the edge, a kiosk, blast walls and sandbags
-  inside, and the test tower over point B (walk under it between the legs).
+  inside, and the test tower over point B (walk under it between the legs). Two jump pads, one on each team's side of the courtyard, launch you onto the shot cab's deck (10.95 m), landing on the deck edge. The deck has no cover besides the cab and its rails are visual only, so you can drop or dash off anywhere. Point B can't be captured from the deck (Domination counts 4 m up at most), and a Golden Cap carrier can't use the pads. Bots use them (a nav link up each pad and one back down). Built at load by `TestSiteRoutes`.
 
 ## Survey routes
 

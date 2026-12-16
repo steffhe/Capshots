@@ -251,6 +251,8 @@ public partial class Player
     private OutbreakLaunchPad FindLaunchPad()
     {
         if (OutbreakLaunchPad.Count == 0 || (manager != null && !manager.LaunchPadsPowered)) return null;
+        // The Golden Cap stays on the ground: its carrier can't take a pad up
+        if (manager != null && manager.IsGoldenCarrier(ActorId)) return null;
         Vector3 feet = transform.position + Vector3.up * bodyBottom;
         int count = Physics.OverlapSphereNonAlloc(feet + Vector3.up * 0.3f, 0.8f, launchPadOverlaps,
             WorldMask, QueryTriggerInteraction.Collide);
