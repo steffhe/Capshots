@@ -18,10 +18,10 @@ using UnityEngine;
 public partial class OrbitalPlatform
 {
     // The roof block's middle (world x/z) and top. Each pad is found by a search round it, on its
-    // team's side, nearest the preferred bearing first: west for team 0 (south-west), north for
-    // team 1 (north-east). A spot must be clear ground, and the flight to its landing (1.6 m in from
-    // where its line meets the roof edge, so the bots' drop link 2 m back goes off the edge) must
-    // miss everything on the way up.
+    // team's side, nearest the preferred bearing first and at most 40 degrees off it: west for team 0
+    // (south-west), north for team 1 (north-east), at least 12 m apart. A spot must be clear ground,
+    // and the flight to its landing (1.6 m in from where its line meets the roof edge, so the bots'
+    // drop link 2 m back goes off the edge) must miss everything on the way up.
     private static readonly Vector2 RoofMiddle = new Vector2(8.77f, 16.84f);
     private const float RoofTop = 11.07f;
     private const float CentrePadSpeed = 23f;
@@ -38,16 +38,19 @@ public partial class OrbitalPlatform
             top = hit.point.y;
             return true;
         }
+        // Pads already built: the other team's pad stays at least 12 m away
+        var placed = new List<Vector3>();
         bool Search(float bearing, out Vector3 pad, out Vector3 landing)
         {
             pad = landing = default;
-            foreach (float radius in new[] { 10.3f, 12f, 14f, 16f, 18f, 20f, 22f })
-            for (int k = 0; k <= 14; k++)
+            foreach (float radius in new[] { 10.3f, 12f, 14f, 16f, 18f, 20f, 22f, 24f })
+            for (int k = 0; k <= 8; k++)
             {
                 float angle = (bearing + (k % 2 == 0 ? 1f : -1f) * ((k + 1) / 2) * 10f) * Mathf.Deg2Rad;
                 Vector2 toward = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
                 Vector2 spot = RoofMiddle + toward * radius;
                 Vector3 at = new Vector3(spot.x, 0f, spot.y);
+                if (placed.Exists(other => (other - at).sqrMagnitude < 144f)) continue;
                 if (Physics.CheckBox(at + Vector3.up * 1.2f, new Vector3(1.6f, 1f, 1.6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) ||
                     !Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 4f, ~0, QueryTriggerInteraction.Ignore) ||
                     floor.point.y > .5f)
@@ -69,7 +72,11 @@ public partial class OrbitalPlatform
         }
         for (int team = 0; team < 2; team++)
         {
-            if (Search(team == 0 ? 270f : 0f, out Vector3 pad, out Vector3 landing)) BuildLaunchPad(pad, landing, layer);
+            if (Search(team == 0 ? 270f : 0f, out Vector3 pad, out Vector3 landing))
+            {
+                BuildLaunchPad(pad, landing, layer);
+                placed.Add(pad);
+            }
             else Debug.LogWarning("Orbit: no clear spot for team " + team + "'s centre jump pad");
         }
     }
