@@ -156,7 +156,7 @@ public static class TestSiteRoutes
                     continue;
                 at.y = floor.point.y;
                 float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
-                Box("Tower pad", "Concrete", at + Vector3.up * .02f, new Vector3(3f, .04f, 3f), true, yaw);
+                Box("Tower pad", "Asphalt", at + Vector3.up * .02f, new Vector3(3f, .04f, 3f), true, yaw);
                 foreach (int edge in new[] { -1, 1 })
                 {
                     Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(edge * 1.42f, .045f, 0f), .16f, 3f, yaw);
