@@ -113,6 +113,10 @@ A skywalk joins the market to the lower tower deck. Across the park, Moonlink La
 
 Interior floor patterns and ceiling trims distinguish each building. Decorative city detail is static and grouped by material. Domination points come from the `y` lines at the end of `Downtown.txt` (they replaced the markers `DowntownDistrict` used to build at (-1, -12), (-1, 39) and (-1, 62), where C sat 5 m from a spawn): A on the south street (-1, -6), B in the central plaza (-1, 28) and C on the north street (-1, 60), each 4 m and at least 7 m from the nearest spawn. The Cap Grab bases are A (-1, -12) and B (-6, 58), 10 m clear of the north spawn at (-1, 67) (`Manager.PreferredCapSites`).
 
+### Downtown – landmarks
+
+Each of the six buildings has a rooftop name board in its own colour, facing the boulevard, so a screenshot shows which block it was taken at: Metro Market rose, North Cafe ochre, Lunar Systems navy, City Services moss, Moonlink Labs teal, Transit Hub clay (on legs over the back of its roof terrace, high enough to walk under). The observation tower's beacon mast has a glowing halo. They are visual only (no colliders), in the "Landmark rooftop boards" block of `Downtown.txt`.
+
 ### Downtown – boulevard sightlines
 
 Seven 2.9 m street information boards stand staggered along the central boulevard (the "Boulevard street boards" block in `Downtown.txt`). Before them, six strips of the boulevard had an unbroken 100 m line at eye height from the south end to the north end. Afterwards the longest such line is 76 m (static box scan at 1.75 m, colliders only), each board leaves at least 1.1 m to its neighbours and is at least 5.6 m from a spawn. Bot navigation around the boards and how they read in play are not verified.
