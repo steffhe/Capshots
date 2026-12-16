@@ -5,8 +5,9 @@ using UnityEngine;
 // for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
 // ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
-// directional light and the room lamps) at an emergency level until then and brings them back up when
-// power returns, moves the kinetic prop groups
+// directional light and the area lamps) at an emergency level until then, with the infected glowing
+// brighter (InfectedLook.DarkGlowBoost), and brings them back area by area as a power wave spreads out
+// from the Reactor when power returns, moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
 // (GameSfx.Ambience, following the effects volume through the listener) and has the facility PA speak
 // once per Outbreak preparation phase. It only reads networked Manager state; nothing here is
@@ -38,21 +39,39 @@ public class ContainmentAtmosphere : MonoBehaviour
     private float preparingSince;
     private readonly List<Material> lamps = new List<Material>();
     private readonly List<Color> lampEmission = new List<Color>();
+    // When the power wave reaches each lamp, and each zone
+    private readonly List<float> lampDelay = new List<float>();
+    private readonly List<float> zoneDelay = new List<float>();
     private readonly List<Light> suns = new List<Light>();
     private readonly List<float> sunIntensity = new List<float>();
-    // 0 = emergency power, 1 = main lights fully on; below 0 until first applied
-    private float lightLevel = -1f;
+    // Seconds into the power wave: 0 = emergency power, LightsWaveSeconds = every main light on; below
+    // 0 until first applied
+    private float waveSeconds = -1f;
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
-    public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups, List<Material> lampMaterials)
+    public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups,
+        List<(Material material, string area)> lampMaterials)
     {
         fallbackManager = manager;
-        foreach (Material lamp in lampMaterials)
+        // The power wave starts at the Reactor (no Reactor area: everything comes on at once). Generic
+        // lamps are all over the facility, so they come on with the Hub.
+        Vector3? reactor = AreaCentre(mapZones, "reactor");
+        float Delay(string area)
+        {
+            Vector3? centre = AreaCentre(mapZones, area.Length > 0 ? area : "hub");
+            if (!reactor.HasValue || !centre.HasValue) return 0f;
+            Vector3 offset = centre.Value - reactor.Value;
+            offset.y = 0f;
+            return AtmosphereRules.PowerWaveDelay(offset.magnitude);
+        }
+        foreach ((Material lamp, string area) in lampMaterials)
         {
             if (lamp == null || !lamp.HasProperty(EmissionColorId)) continue;
             lamps.Add(lamp);
             lampEmission.Add(lamp.GetColor(EmissionColorId));
+            lampDelay.Add(Delay(area));
         }
+        foreach (OfficeMapData.Zone zone in mapZones) zoneDelay.Add(Delay(zone.name));
         foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
@@ -89,7 +108,20 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = baseGround;
         RenderSettings.fogColor = baseFog;
         RenderSettings.fogDensity = baseDensity;
-        ApplyMainLights(1f);
+        ApplyMainLights(AtmosphereRules.LightsWaveSeconds);
+    }
+
+    // The middle of all the zones that make up an area
+    private static Vector3? AreaCentre(List<OfficeMapData.Zone> mapZones, string area)
+    {
+        Bounds? bounds = null;
+        foreach (OfficeMapData.Zone zone in mapZones)
+        {
+            if (zone.name != area) continue;
+            if (bounds.HasValue) { Bounds b = bounds.Value; b.Encapsulate(zone.bounds); bounds = b; }
+            else bounds = zone.bounds;
+        }
+        return bounds.HasValue ? bounds.Value.center : (Vector3?)null;
     }
 
     private void Update()
@@ -121,12 +153,14 @@ public class ContainmentAtmosphere : MonoBehaviour
     private void Blend(int zone, bool powered, bool coop, int stage, bool blackout, bool evacuating, bool reactor)
     {
         Color sky, equator, ground, fog;
-        float density;
+        float density, delay = 0f;
         if (zone >= 0)
         {
             OfficeMapData.Zone z = zones[zone];
-            // In Outbreak every area is on emergency lighting until power is restored
-            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark || coop, powered, stage, out sky, out fog, out density);
+            // In Outbreak every area is on emergency lighting until the power wave reaches it
+            delay = coop ? zoneDelay[zone] : 0f;
+            bool lit = powered && (!coop || waveSeconds < 0f || waveSeconds >= delay);
+            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark || coop, lit, stage, out sky, out fog, out density);
             equator = sky * 0.75f;
             ground = sky * 0.45f;
         }
@@ -152,8 +186,8 @@ public class ContainmentAtmosphere : MonoBehaviour
             sky = Color.Lerp(sky, alarm, amount); equator = Color.Lerp(equator, alarm * 0.75f, amount);
             ground = Color.Lerp(ground, alarm * 0.45f, amount); fog = Color.Lerp(fog, alarm, amount * 0.6f);
         }
-        // A single, slow startup bloom rather than flickering or camera flashes.
-        float startup = powered ? AtmosphereRules.StartupGlow(Time.time - poweredAt) : 0f;
+        // A single, slow startup bloom rather than flickering or camera flashes, as the wave arrives.
+        float startup = powered ? AtmosphereRules.StartupGlow(Time.time - poweredAt - delay) : 0f;
         if (startup > 0f)
         {
             Color restored = new Color(0.58f, 0.76f, 0.83f);
@@ -173,29 +207,33 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
     }
 
-    // The main lights ease toward on or emergency; found already settled (joining, loading) they snap.
-    // Lights and materials are only written while the level is changing.
+    // The power wave runs forward when power returns and all the way back (every light down together,
+    // over LightsOffSeconds) when it's lost; found already settled (joining, loading) it snaps. Lights
+    // and materials are only written while it's moving.
     private void MainLights(bool on)
     {
-        float target = on ? 1f : 0f;
-        if (lightLevel == target) return;
-        lightLevel = lightLevel < 0f ? target
-            : Mathf.MoveTowards(lightLevel, target, Time.deltaTime / (on ? AtmosphereRules.LightsOnSeconds : AtmosphereRules.LightsOffSeconds));
-        ApplyMainLights(lightLevel);
+        const float full = AtmosphereRules.LightsWaveSeconds;
+        float target = on ? full : 0f;
+        if (waveSeconds == target) return;
+        waveSeconds = waveSeconds < 0f ? target
+            : Mathf.MoveTowards(waveSeconds, target, Time.deltaTime * (on ? 1f : full / AtmosphereRules.LightsOffSeconds));
+        ApplyMainLights(waveSeconds);
     }
 
-    private void ApplyMainLights(float level)
+    private void ApplyMainLights(float seconds)
     {
-        float sun = AtmosphereRules.MainLight(AtmosphereRules.EmergencySunLevel, level);
+        float overall = seconds / AtmosphereRules.LightsWaveSeconds;
+        float sun = AtmosphereRules.MainLight(AtmosphereRules.EmergencySunLevel, overall);
         for (int i = 0; i < suns.Count; i++)
         {
             if (suns[i] != null) suns[i].intensity = sunIntensity[i] * sun;
         }
-        float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, level);
         for (int i = 0; i < lamps.Count; i++)
         {
+            float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, AtmosphereRules.AreaLightLevel(seconds, lampDelay[i]));
             if (lamps[i] != null) lamps[i].SetColor(EmissionColorId, lampEmission[i] * lamp);
         }
+        InfectedLook.DarkGlowBoost = Mathf.Lerp(AtmosphereRules.EmergencyInfectedGlow, 1f, Mathf.SmoothStep(0f, 1f, overall));
     }
 
     private static bool Close(Color a, Color b) =>

@@ -946,7 +946,7 @@ def _reactor():
     kit.state_box(-1, "open", "pulse_mint", cx - 2.0, cx + 2.0, 9.4, 9.5, cz - 2.0, cz + 2.0)
     kit.state_box(-1, "closed", "glow_red", cx - 2.0, cx + 2.0, 9.4, 9.5, cz - 2.0, cz + 2.0)
     _label(30.56, 3.6, -2, 90, 0.3, WARM, "REACTOR POWER CONTROL", 4.6)
-    warning_panel(57.45, -8, 270, 2.8, "COOLANT PRESSURE LOW", "glow_warm", 4.0, colour=WARM)
+    warning_panel(57.45, -8, 270, 2.8, "COOLANT PRESSURE LOW", "pulse_warm", 4.0, colour=WARM)
     for x, z, bx0, bx1 in ((31.1, -15, 30.5, 31.5), (56.9, 0, 56.5, 57.5)):
         deco("frame", bx0, bx1, 6.45, 6.6, z - 0.3, z + 0.3)
         beacon(x, z, 6.6, "glow_warm", "faulty", 0.7)

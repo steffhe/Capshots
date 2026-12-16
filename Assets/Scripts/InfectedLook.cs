@@ -20,6 +20,8 @@ using UnityEngine;
 public class InfectedLook : MonoBehaviour
 {
     private const float GlowStrength = 2.6f;
+    // Set by ContainmentAtmosphere: brighter on emergency power so the infected stand out in the dark
+    public static float DarkGlowBoost = 1f;
     private const float SparkRange = 35f;
 
     private sealed class Meshes
@@ -386,7 +388,7 @@ public class InfectedLook : MonoBehaviour
         if (time < blackoutUntil) flicker = 0.12f;
         bool surge = telegraph || tell;
         Color color = surge ? Color.Lerp(accent, Color.white, 0.6f) : accent;
-        float strength = (dashing ? GlowStrength * 2.2f : surge ? GlowStrength * (1.3f + 0.6f * windUp) : GlowStrength) * flicker;
+        float strength = (dashing ? GlowStrength * 2.2f : surge ? GlowStrength * (1.3f + 0.6f * windUp) : GlowStrength) * flicker * DarkGlowBoost;
         block.SetColor(BaseColorId, color);
         block.SetColor(ColorId, color);
         block.SetColor(EmissionColorId, color * strength);

@@ -1,7 +1,7 @@
 // Containment 09's atmosphere as pure rules, shared by ContainmentAtmosphere (local and cosmetic, on
 // every client) and EditMode tests: how far the infection has spread by wave, how an area's ambient
 // light and fog look before and after Reactor power, how bright the main lights run on emergency
-// power and how they come back on, how kinetic prop groups (fans, robot arms,
+// power and how they come back on area by area from the Reactor, how kinetic prop groups (fans, robot arms,
 // specimens, the reactor's rings) move while unpowered, faulty or running, which atmosphere zone
 // holds a point, and which facility PA message plays in a preparation phase. Everything is a function
 // of networked state and local time, so clients agree on stage and message with no extra networking.
@@ -28,10 +28,16 @@ public static class AtmosphereRules
     public const float SpinUpSeconds = 3f;
     // How long after a preparation phase starts the facility PA speaks
     public const float PaDelaySeconds = 6f;
-    // Main lights (the scene's sun and the white and warm ceiling lamps) on emergency power: dimmed,
-    // never black, so rooms stay readable on phones; power brings them back over a few seconds
+    // Main lights (the scene's sun and the area and generic ceiling lamps) on emergency power: dimmed,
+    // never black, so rooms stay readable on phones. Power brings each area back over LightsOnSeconds,
+    // starting as the power wave reaches it (PowerWaveSpeed m/s out from the Reactor, at most
+    // PowerWaveMaxDelay s); a new run turns them all down over LightsOffSeconds.
     public const float EmergencySunLevel = 0.35f, EmergencyLampLevel = 0.18f;
     public const float LightsOnSeconds = 2.5f, LightsOffSeconds = 1f;
+    public const float PowerWaveSpeed = 25f, PowerWaveMaxDelay = 3f;
+    public const float LightsWaveSeconds = PowerWaveMaxDelay + LightsOnSeconds;
+    // The infected's glow on emergency power, so they still stand out in the dark
+    public const float EmergencyInfectedGlow = 1.6f;
 
     public static readonly Color EmergencyTint = new Color(0.62f, 0.2f, 0.18f);
     public static readonly Color CorruptionTint = new Color(0.6f, 0.2f, 0.48f);
@@ -77,6 +83,12 @@ public static class AtmosphereRules
     // eased so the facility visibly powers up rather than snapping on
     public static float MainLight(float emergencyLevel, float level) =>
         Mathf.Lerp(emergencyLevel, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)));
+
+    // Seconds after power returns before the power wave reaches a point this far from the Reactor
+    public static float PowerWaveDelay(float distance) => Mathf.Clamp(distance / PowerWaveSpeed, 0f, PowerWaveMaxDelay);
+
+    // An area's light level, seconds into the power wave, for an area the wave reaches after delay s
+    public static float AreaLightLevel(float waveSeconds, float delay) => Mathf.Clamp01((waveSeconds - delay) / LightsOnSeconds);
 
     public static string BossWarning(BossVariant variant) =>
         InfectedRules.BossName(variant) + " SIGNAL DETECTED. BRACE.";

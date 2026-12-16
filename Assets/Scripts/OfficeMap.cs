@@ -1134,12 +1134,19 @@ public class OfficeMap : MonoBehaviour
             renderer.sharedMaterial = Get(entry.Key.material);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
-        // The rooms' main lamps go dim on emergency power (status lights, signals and equipment glows stay)
-        var lamps = new List<Material>();
-        foreach (string lamp in new[] { "glow_white", "glow_warm" })
+        // The main lamps go dim on emergency power: each area's own lamp ("{zone}_glow") and the generic
+        // white and warm ones (status lights, signals, stations and equipment glows stay lit)
+        var lamps = new List<(Material material, string area)>();
+        for (int i = 0; i < data.materials.Count; i++)
         {
-            int index = data.materials.FindIndex(m => m.name == lamp);
-            if (index >= 0 && materials[index] != null) lamps.Add(materials[index]);
+            OfficeMapData.MaterialDef def = data.materials[i];
+            if (def.kind != OfficeMapData.MaterialKind.Glow || def.pulse || materials[i] == null) continue;
+            if (def.name == "glow_white" || def.name == "glow_warm") lamps.Add((materials[i], ""));
+            else if (def.name.EndsWith("_glow"))
+            {
+                string area = def.name.Substring(0, def.name.Length - "_glow".Length);
+                if (data.zones.Exists(z => z.name == area)) lamps.Add((materials[i], area));
+            }
         }
         root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups, lamps);
     }
