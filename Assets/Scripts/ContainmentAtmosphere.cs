@@ -201,11 +201,11 @@ public class ContainmentAtmosphere : MonoBehaviour
         // (The Blackout encounter on Containment already runs the main lights down to emergency power.)
         if (blackout && !emergency)
         {
-            Color emergency = new Color(0.34f, 0.18f, 0.16f);
-            sky = Color.Lerp(sky, emergency, 0.65f);
-            equator = Color.Lerp(equator, emergency * 0.8f, 0.65f);
-            ground = Color.Lerp(ground, emergency * 0.55f, 0.65f);
-            fog = Color.Lerp(fog, emergency, 0.4f);
+            Color blackoutTint = new Color(0.34f, 0.18f, 0.16f);
+            sky = Color.Lerp(sky, blackoutTint, 0.65f);
+            equator = Color.Lerp(equator, blackoutTint * 0.8f, 0.65f);
+            ground = Color.Lerp(ground, blackoutTint * 0.55f, 0.65f);
+            fog = Color.Lerp(fog, blackoutTint, 0.4f);
         }
         if (evacuating || reactor)
         {
