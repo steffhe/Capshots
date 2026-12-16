@@ -32,7 +32,10 @@ public static class AtmosphereRules
     // never black, so rooms stay readable on phones. Power brings each area back over LightsOnSeconds,
     // starting as the power wave reaches it (PowerWaveSpeed m/s out from the Reactor, at most
     // PowerWaveMaxDelay s); a new run turns them all down over LightsOffSeconds.
-    public const float EmergencySunLevel = 0.35f, EmergencyLampLevel = 0.18f;
+    public const float EmergencySunLevel = 0.2f, EmergencyLampLevel = 0.15f;
+    // Rooms are lit mostly by ambient light, so emergency power takes it down hard, tinted red, but
+    // never below EmergencyAmbientFloor (grey level) so a phone in daylight can still read the room
+    public const float EmergencyAmbientLevel = 0.32f, EmergencyAmbientFloor = 0.15f;
     public const float LightsOnSeconds = 2.5f, LightsOffSeconds = 1f;
     public const float PowerWaveSpeed = 25f, PowerWaveMaxDelay = 3f;
     public const float LightsWaveSeconds = PowerWaveMaxDelay + LightsOnSeconds;
@@ -83,6 +86,16 @@ public static class AtmosphereRules
     // eased so the facility visibly powers up rather than snapping on
     public static float MainLight(float emergencyLevel, float level) =>
         Mathf.Lerp(emergencyLevel, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)));
+
+    // An area's ambient light on emergency power
+    public static Color EmergencyAmbient(Color ambient)
+    {
+        Color dim = Color.Lerp(ambient, EmergencyTint * Mathf.Max(ambient.maxColorComponent, 0.01f), 0.3f) * EmergencyAmbientLevel;
+        float grey = dim.grayscale;
+        if (grey < EmergencyAmbientFloor) dim *= EmergencyAmbientFloor / Mathf.Max(grey, 0.001f);
+        dim.a = 1f;
+        return dim;
+    }
 
     // Seconds after power returns before the power wave reaches a point this far from the Reactor
     public static float PowerWaveDelay(float distance) => Mathf.Clamp(distance / PowerWaveSpeed, 0f, PowerWaveMaxDelay);
