@@ -6,7 +6,8 @@ using UnityEngine;
 // ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
 // directional light and the area lamps) at an emergency level until then, with the infected glowing
-// brighter (InfectedLook.DarkGlowBoost), and brings them back area by area as a power wave spreads out
+// brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
+// (HoverVisuals.DarkLightBoost), and brings them back area by area as a power wave spreads out
 // from the Reactor when power returns (each area with a relay clunk and lamp hum, GameSfx.AreaPowerOn);
 // the Blackout encounter turns them down the same way and runs the wave again when it ends. It moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
@@ -267,7 +268,9 @@ public class ContainmentAtmosphere : MonoBehaviour
             float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, AtmosphereRules.AreaLightLevel(seconds, lampDelay[i]));
             if (lamps[i] != null) lamps[i].SetColor(EmissionColorId, lampEmission[i] * lamp);
         }
-        InfectedLook.DarkGlowBoost = Mathf.Lerp(AtmosphereRules.EmergencyInfectedGlow, 1f, Mathf.SmoothStep(0f, 1f, overall));
+        float dark = 1f - Mathf.SmoothStep(0f, 1f, overall);
+        InfectedLook.DarkGlowBoost = Mathf.Lerp(1f, AtmosphereRules.EmergencyInfectedGlow, dark);
+        HoverVisuals.DarkLightBoost = dark;
     }
 
     private static bool Close(Color a, Color b) =>
