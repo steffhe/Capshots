@@ -211,7 +211,9 @@ public class CapshotBurst : MonoBehaviour
         source.minDistance = 2f;
         source.maxDistance = 80f;
         source.dopplerLevel = 0f;
-        source.PlayOneShot(PopClip(), PopVolume);
+        // A little different each time, so bursts in quick succession don't sound like one sample
+        source.pitch = Random.Range(0.96f, 1.04f);
+        source.PlayOneShot(PopClip(), PopVolume * Random.Range(0.9f, 1f));
     }
 
     private void Update() => Step(Time.deltaTime);

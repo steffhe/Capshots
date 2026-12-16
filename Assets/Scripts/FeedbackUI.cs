@@ -148,6 +148,12 @@ public class FeedbackUI : MonoBehaviour
     private AudioClip capClip, catchClip, denyClip, streakClip, stealClip, airDenyClip, longChainClip, pendingCap;
     private int pendingCapRank;
     private int pickupPoints, pickupXp, pickupHighlight;
+    // The Capshot confirmation on its own source, so each ring can vary a little in pitch without touching
+    // the other sounds; a second Capshot within CapshotStreakWindow rings the brighter streak variant
+    private AudioSource capshotSource;
+    private AudioClip capshotStreakClip;
+    private float lastCapshotAt = -100f;
+    private const float CapshotStreakWindow = 10f;
     private AudioClip hitClip, headshotClip, killClip, capshotKillClip, hurtClip, pickupClip, deathClip, shieldClip, calloutClip, levelUpClip;
 
     // Multi-kill and streak callouts, above the XP popup: a dark card with gold sparkles
@@ -368,6 +374,9 @@ public class FeedbackUI : MonoBehaviour
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 0f;
+        capshotSource = gameObject.AddComponent<AudioSource>();
+        capshotSource.playOnAwake = false;
+        capshotSource.spatialBlend = 0f;
 
         // Each note starts at its own zero crossing. Keep repeated hits short and
         // reserve the upper octave for a confirmed Capshot.
@@ -381,6 +390,13 @@ public class FeedbackUI : MonoBehaviour
             CapshotBurst.Bell(t - .1f, CapshotBurst.MotifNotes[0], 16f) * .22f +
             CapshotBurst.Bell(t - .145f, CapshotBurst.MotifNotes[1], 16f) * .24f +
             CapshotBurst.Bell(t - .19f, CapshotBurst.MotifNotes[2], 6f) * .3f);
+        // The streak variant: the same motif, quicker, climbing on to a high E with a sparkle over it
+        capshotStreakClip = MakeClip("Capshot Streak", .8f, t => Resolve(t) +
+            CapshotBurst.Bell(t - .09f, CapshotBurst.MotifNotes[0], 16f) * .2f +
+            CapshotBurst.Bell(t - .125f, CapshotBurst.MotifNotes[1], 16f) * .22f +
+            CapshotBurst.Bell(t - .16f, CapshotBurst.MotifNotes[2], 14f) * .24f +
+            CapshotBurst.Bell(t - .195f, 2637.02f, 5f) * .26f +
+            Tone(t, 5274f) * Mathf.Clamp01((t - .2f) * 40f) * Decay(Mathf.Max(0f, t - .2f), 7f) * (.6f + .4f * Tone(t, 13f)) * .05f);
         // Short harmonies leave the initial confirmation audible even on simultaneous kills.
         assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 660f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
         doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1108.73f));
@@ -629,7 +645,14 @@ public class FeedbackUI : MonoBehaviour
     private void PlayKillSound(bool capshot)
     {
         lastKillSoundAt = Time.unscaledTime;
-        if (capshot) Play(capshotKillClip, 0.218f);
+        if (capshot)
+        {
+            bool streak = Time.unscaledTime - lastCapshotAt < CapshotStreakWindow;
+            lastCapshotAt = Time.unscaledTime;
+            AudioClip clip = streak ? capshotStreakClip : capshotKillClip;
+            capshotSource.pitch = Random.Range(0.97f, 1.03f);
+            if (clip != null) capshotSource.PlayOneShot(clip, 0.218f * Random.Range(0.92f, 1f) * volume);
+        }
         else Play(killClip, 0.179f);
     }
 
