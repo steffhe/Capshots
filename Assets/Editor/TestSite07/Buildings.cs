@@ -178,6 +178,10 @@ namespace TestSite07
             p.BoxMM("OffWhite", V(13.5f, F - 0.34f, 2.95f), V(W - 0.3f, F - 0.31f, D - 0.3f), false);
             // Start slightly under the floor edge so the upper exit has room to turn before the wall.
             p.Nest(Kit.Prop("Stair"), V(12.4f, 0, 1.65f), 90f);
+            // Landing past the top of the stair (x 20.4 - 21.7): the stair used to end at the open
+            // stairwell, so stepping straight off it dropped back to the ground floor
+            p.BoxMM("Wood", V(12.4f + Props.StairRun, F - 0.3f, 0.3f), V(W - 0.3f, F, 2.95f));
+            p.BoxMM("OffWhite", V(12.4f + Props.StairRun, F - 0.34f, 0.3f), V(W - 0.3f, F - 0.31f, 2.95f), false);
             // Railings round the stairwell upstairs; the top of the stair opens north at x 18.5 - 21.7
             foreach (float x in new[] { 14.5f, 16.5f }) p.Nest(Kit.Prop("Railing 2m"), V(x, F, 3.0f));
             p.Nest(Kit.Prop("Railing 2m"), V(18f, F, 3.0f), 0f, new Vector3(0.5f, 1f, 1f));

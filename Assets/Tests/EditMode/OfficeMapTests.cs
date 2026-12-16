@@ -275,6 +275,23 @@ public class OfficeMapTests
             Assert.IsFalse(map.boxes.Any(b => b.collider && b.Bounds.Intersects(body)), "Blocked stair approach/turn: " + point);
             Assert.IsFalse(map.panes.Any(b => b.Bounds.Intersects(body)), "Glass blocks stair approach/turn: " + point);
         }
+        // Each exterior stair's top landing runs on past the stair, so a drone can carry its speed
+        // off the stair and turn in without stopping at an edge or a rail
+        foreach (var point in new[]
+        {
+            new Vector3(-27.5f, 4.8f, 7.4f), new Vector3(-11.5f, 4.8f, -7.4f),
+            new Vector3(9.5f, 4.8f, 48.3f), new Vector3(25.5f, 4.8f, 48.3f),
+            new Vector3(9.6f, 4.8f, 38.7f), new Vector3(25.4f, 4.8f, 27.7f),
+            // Moonlink west: the run-on opens onto the lab roof (no edge rail beside it)
+            new Vector3(11.05f, 4.8f, 38.5f)
+        })
+        {
+            var body = new Bounds(point, new Vector3(.85f, 1.75f, .85f));
+            Assert.IsFalse(map.boxes.Any(b => b.collider && b.Bounds.Intersects(body)), "Blocked stair landing: " + point);
+            Assert.IsTrue(map.boxes.Any(b => b.collider && Mathf.Abs(b.Bounds.max.y - 3.72f) < .02f &&
+                b.Bounds.min.x <= point.x && b.Bounds.max.x >= point.x &&
+                b.Bounds.min.z <= point.z && b.Bounds.max.z >= point.z), "No landing floor at " + point);
+        }
     }
 
     [Test]
