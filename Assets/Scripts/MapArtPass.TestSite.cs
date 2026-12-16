@@ -2,11 +2,12 @@ using UnityEngine;
 
 // Test Site 07 sector identity (runs on every peer at scene load, cosmetic only, no colliders):
 // each lane has its own colour and number, 1 Gardens (west, green), 2 Test Range (centre, amber),
-// 3 Signals (east, violet). Numbered sector pylons at spawn exits, street crossings and the courtyard, lane
-// bands and big painted numbers on the streets, spawn exit chevrons and a rooftop sector board (number
-// and name) on the diner and the radio workshop. Placed for the south half and turned 180 degrees about the
-// centre (60, 45) for the north, like the map. Ground spots are found by raycast and skipped or
-// nudged when a prop is in the way. One never-culled batch, so the sectors read from a distance.
+// 3 Signals (east, violet). Numbered sector pylons at spawn exits and the courtyard (kept 3 m from
+// the town's signs), lane bands and big painted numbers on the streets, spawn exit chevrons and a
+// rooftop sector board (number and name) on the diner and the radio workshop. Placed for the south
+// half and turned 180 degrees about the centre (60, 45) for the north, like the map. Ground spots
+// are found by raycast and skipped or nudged when a prop is in the way. One never-culled batch, so
+// the sectors read from a distance.
 public sealed partial class MapArtPass
 {
     private static readonly Color[] SectorColors =
@@ -17,6 +18,7 @@ public sealed partial class MapArtPass
     };
     private static readonly string[] SectorNames = { "GARDENS", "TEST RANGE", "SIGNALS" };
     private readonly StaticGeometry sectorIdentity = new();
+    private readonly System.Collections.Generic.List<Bounds> signs = new();
 
     private static int Sector(float x) => x < 36.5f ? 0 : x > 83.5f ? 2 : 1;
 
@@ -24,6 +26,18 @@ public sealed partial class MapArtPass
     {
         // TestSiteRoutes moves props in Manager.Awake; see them before testing for clearance
         Physics.SyncTransforms();
+        // Keep pylons out of the way of the town's own signs (diner, radio, welcome sign)
+        signs.Clear();
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(false))
+        {
+            if (!t.name.Contains("Sign") || t.name.StartsWith("District Sign", System.StringComparison.Ordinal)) continue;
+            Renderer[] parts = t.GetComponentsInChildren<Renderer>();
+            if (parts.Length == 0) continue;
+            Bounds b = parts[0].bounds;
+            foreach (Renderer r in parts) b.Encapsulate(r.bounds);
+            signs.Add(b);
+        }
         for (int half = 0; half < 2; half++)
         {
             bool turned = half == 1;
@@ -31,8 +45,10 @@ public sealed partial class MapArtPass
             float Yaw(float yaw) => turned ? yaw + 180f : yaw;
 
             // Pylons: spawn exits, street lane crossings, courtyard corners, the gardens corridor
-            foreach (var (x, z) in new[] { (34.6f, 4.5f), (85.4f, 4.5f), (52.2f, 23.4f), (34.6f, 25.2f),
-                         (85.4f, 25.2f), (40.5f, 36.5f), (79.5f, 36.5f), (31.2f, 22.5f) })
+            // (none at the street crossings: the diner and radio lane signs stand there, and the lane
+            // bands already mark the crossing)
+            foreach (var (x, z) in new[] { (34.6f, 4.5f), (85.4f, 4.5f), (52.2f, 23.4f),
+                         (40.5f, 36.5f), (79.5f, 36.5f), (31.2f, 22.5f) })
                 SectorPylon(P(x, z), Yaw(0f));
 
             // Lane bands across the street where the lanes meet
@@ -75,6 +91,18 @@ public sealed partial class MapArtPass
     private static bool Clear(Vector3 p) =>
         !Physics.CheckBox(new Vector3(p.x, 2.9f, p.z), new Vector3(.6f, 2.5f, .6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
 
+    // At least 3 m (flat) from any sign, so a pylon never stands in front of one
+    private bool AwayFromSigns(Vector3 p)
+    {
+        foreach (Bounds b in signs)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(p.x - b.center.x) - b.extents.x);
+            float dz = Mathf.Max(0f, Mathf.Abs(p.z - b.center.z) - b.extents.z);
+            if (dx * dx + dz * dz < 9f) return false;
+        }
+        return true;
+    }
+
     private void FloorPaint(Vector3 c, float yaw, Vector2 size, Color color)
     {
         if (!Ground(c, out float y)) return;
@@ -111,7 +139,7 @@ public sealed partial class MapArtPass
                      new Vector2(2f, 0f), new Vector2(-2f, 0f), new Vector2(0f, 2f), new Vector2(0f, -2f) })
         {
             spot = p + new Vector3(o.x, 0f, o.y);
-            if (Ground(spot, out _) && Clear(spot)) { found = true; break; }
+            if (Ground(spot, out _) && Clear(spot) && AwayFromSigns(spot)) { found = true; break; }
         }
         if (!found) return;
         Ground(spot, out float y); y -= .034f;
