@@ -4,17 +4,23 @@ using UnityEngine;
 
 // Player cards in a match (PlayerCardUI, opened from the PLAYERS list): every human sends the host its
 // shared profile facts (PlayerCardRules) after registering; the host cleans them, passes each one on to
-// everyone and sends a newcomer the cards it already has. Display only: no simulation or scoreboard
+// everyone and sends a newcomer the cards it already has; sent again if the friend tag arrives later. Display only: no simulation or scoreboard
 // state, nothing for bots, and after a host migration every peer registers and sends its card again.
 public partial class Manager
 {
     // Everyone: cards by actor. Host: the same, to hand to newcomers.
     private readonly Dictionary<int, string> playerCards = new Dictionary<int, string>();
 
+    // The card last sent, so a friends list refresh only re-sends it once the friend tag arrives
+    private string sentCard;
+
     private void SendCard()
     {
-        if (Runner == null || Runner.IsSinglePlayer || InRange) return;
-        RPC_SendCard(PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag)));
+        if (Runner == null || Runner.IsSinglePlayer || InRange || Object == null || !Object.IsValid) return;
+        string card = PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag));
+        if (card == sentCard) return;
+        sentCard = card;
+        RPC_SendCard(card);
     }
 
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]

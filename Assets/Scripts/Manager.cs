@@ -170,6 +170,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SendCard();
         NetworkSession.RememberRoom(Runner);
         GameSettings.HatChanged += SendHat;
+        Friends.Changed += SendCard;
         GameSettings.FaceChanged += SendFace;
         GameSettings.ColoursChanged += OnColoursChanged;
 
@@ -197,6 +198,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GamePrewarmer.CancelMapWarmup(this);
         StopReplay();
         GameSettings.HatChanged -= SendHat;
+        Friends.Changed -= SendCard;
         GameSettings.FaceChanged -= SendFace;
         GameSettings.ColoursChanged -= OnColoursChanged;
         ready = false;
