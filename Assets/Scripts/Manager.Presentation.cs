@@ -330,6 +330,10 @@ public partial class Manager
             engine.spatialBlend = 0f;
             engine.volume = 0f;
             engine.Play();
+            // Keep one-shots off the shared UI source so a skip can silence only this shot.
+            AudioSource cues = rescue.AddComponent<AudioSource>();
+            cues.playOnAwake = false;
+            cues.spatialBlend = 0f;
             // A delayed client joins the same beat instead of speeding through the opening.
             float slot = ExtractionFinalPlayTime + BannerTime;
             float end = Time.unscaledTime + duration;
@@ -355,17 +359,23 @@ public partial class Manager
                 if (!ignition && t >= .32f)
                 {
                     ignition = true;
-                    if (t < .41f) GameSfx.Play2D(GameSfx.ShuttleIgnition, .24f);
+                    if (t < .41f) cues.PlayOneShot(GameSfx.ShuttleIgnition, .24f);
                 }
                 if (!clear && t >= .68f)
                 {
                     clear = true;
-                    if (t < .8f) GameSfx.Play2D(GameSfx.TeamCapture, .09f, .85f);
+                    if (t < .8f)
+                    {
+                        cues.pitch = .85f;
+                        cues.PlayOneShot(GameSfx.TeamCapture, .09f);
+                    }
                 }
                 title.alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, .74f, t));
                 FrameEvacuation(camera, start, position, t, motion);
                 yield return null;
             }
+            engine.Stop();
+            cues.Stop();
             // Keep the last frame through the cut so the frozen first-person view never flashes back.
             if (cut != null) yield return FadeImage(cut, 0f, 1f, CutFadeTime);
         }

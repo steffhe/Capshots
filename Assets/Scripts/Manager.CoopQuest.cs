@@ -262,7 +262,9 @@ public partial class Manager
         foreach (Player body in Player.All)
         {
             if (body == null || body.Object == null || !body.Object.IsValid || body.IsDead) continue;
-            bool inside = QuestRules.AtExtraction(body.transform.position, target);
+            if (body.IsBot && IsOperation) continue;
+            Vector3 position = body.transform.position;
+            bool inside = QuestRules.AtExtraction(position, target) && ClearExtractionPath(position, target);
             if (body.IsBot)
             {
                 if (inside && !body.IsDowned) botInside = true;
@@ -284,6 +286,15 @@ public partial class Manager
     private void TickExtraction()
     {
         int gathered = ExtractionSquad(out int squad, out bool standingInside);
+        // Downed humans still count in squad. TickCoop already holds during migration and
+        // handles an empty field with the normal last stand. Bots alone cannot win the operation.
+        if (IsOperation && squad == 0 && LivingSurvivors() > 0)
+        {
+            foreach (PlayerRef pending in pendingSpawns.Keys)
+                if (!IsBot(pending)) return;
+            OutbreakPhase = CoopPhase.Defeat;
+            return;
+        }
         bool contested = ExtractionContested(ExtractionTarget);
         ExtractionTicks = ExtractionBoarding
             ? QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, standingInside, Runner.Tick.Raw)
@@ -306,10 +317,18 @@ public partial class Manager
         OutbreakPhase = CoopPhase.Victory;
     }
 
+    // Check above floor clutter, using the same world geometry for progress, contest and HUD.
+    private static bool ClearExtractionPath(Vector3 position, Vector3 zone)
+    {
+        Vector3 height = Vector3.up * 1.2f;
+        return !Physics.Linecast(position + height, zone + height, Player.WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
     private static bool ExtractionContested(Vector3 zone)
     {
         foreach (InfectedDrone enemy in InfectedDrone.All)
-            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, zone, QuestRules.ExtractionContestRadius)) return true;
+            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, zone, QuestRules.ExtractionContestRadius)
+                && ClearExtractionPath(enemy.transform.position, zone)) return true;
         return false;
     }
 
