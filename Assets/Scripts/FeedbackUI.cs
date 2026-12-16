@@ -1105,10 +1105,10 @@ public class FeedbackUI : MonoBehaviour
 
     // The kill feed's weapon icons, by the name the host sends: the gun forms' images, a ring for the
     // plasma grenade, a hand holding up a cap for a snatch, a punching hand for a shove, none for
-    // anything else (a fall). Looked up once and cached.
+    // anything else (a fall). Looked up once and cached. The menus' player cards use it for the main gun.
     private static Dictionary<string, Sprite> weaponIcons;
 
-    private static Sprite WeaponIcon(string weapon)
+    internal static Sprite WeaponIcon(string weapon)
     {
         if (string.IsNullOrEmpty(weapon)) return null;
         if (weaponIcons == null)

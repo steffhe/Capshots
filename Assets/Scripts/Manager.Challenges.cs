@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using Fusion;
 using UnityEngine;
 
 // Daily and weekly challenges and lifetime statistics (Core/Challenges.cs): the local player's own
 // kills, deaths, caps, captured points, finished matches and wins are counted into their saved
-// profile, and a completed challenge pays its XP at once. Local only (every player counts their own),
+// profile, and a completed challenge pays its XP at once. A finished match also adds its result to the
+// profile's recent form and counts it as played with each other human (Data.RecordPlayedWith). Local only (every player counts their own),
 // nothing networked; the shooting range doesn't count.
 public partial class Manager
 {
@@ -52,6 +54,10 @@ public partial class Manager
         SavePlayTime(false);
         TrackChallenge(ChallengeStat.MatchesPlayed, 1, false);
         if (won) TrackChallenge(ChallengeStat.Wins, 1, false);
+        Profile.stats.RecordResult(won, System.DateTime.UtcNow.Ticks);
+        foreach (KeyValuePair<PlayerRef, PlayerStats> entry in Stats)
+            if (!IsBot(entry.Key) && entry.Key.PlayerId != LocalActor) Data.RecordPlayedWith(entry.Value.Username.ToString());
+        PlayerPrefs.Save();
         Data.SaveProfile(Launcher.myProfile);
     }
 

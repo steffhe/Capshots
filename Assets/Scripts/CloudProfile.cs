@@ -27,6 +27,8 @@ public class CloudProfile : MonoBehaviour
     public static bool SignedIn => Status == State.Guest || Status == State.Account;
     public static string AccountName => PlayerPrefs.GetString(AccountNameKey, "");
     public static bool Busy => instance != null && instance.busy;
+    // Local changes not uploaded yet (the profile card's sync status)
+    public static bool Pending => dirty;
     // The last sync's outcome, for the settings' ACCOUNT tab
     public static string SyncNote { get; private set; } = "";
     // The status, the sync note or the profile changed

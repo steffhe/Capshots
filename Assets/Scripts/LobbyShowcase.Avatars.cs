@@ -23,8 +23,9 @@ public sealed partial class LobbyShowcase
         {
             if (member.actor != actor || !member.registered) continue;
             bool bot = LobbyRoom.IsBot(member);
-            // Player card: face and cap pictures with their names, then small MUTE / REMOVE actions.
-            // A fill bot's card has its looks only: it joins when the match starts.
+            // Player card: face and cap pictures with their names, the shared profile facts (XP, career,
+            // main gun, Outbreak record in co-op; Member.card), matches played together on this device,
+            // then small ADD FRIEND / MUTE / REMOVE actions. A fill bot's card has its looks only: it joins when the match starts.
             string state = (bot ? "FILL BOT  ·  " : member.host ? "HOST  ·  " : "") + "LEVEL " + member.level + (member.host || bot ? "" : member.ready ? "  ·  READY" : "  ·  WAITING") +
                            (member.team >= 0 && member.team <= 1 ? "  ·  " + Manager.TeamNames[member.team] : "");
             var modal = MenuDialog.Open(TextRules.Escape(member.name), state, "CLOSE", UITheme.ButtonStyle.Secondary, null, null, null, 560f);
@@ -33,11 +34,18 @@ public sealed partial class LobbyShowcase
             UITheme.Size(looks, 150f);
             CosmeticTile(looks, CosmeticIcons.Face(member.face), "FACE", Faces.Name(member.face));
             CosmeticTile(looks, CosmeticIcons.Hat(member.hat), "CAP", Hats.Name(member.hat));
-            if (member.actor != room.LocalActor && !bot)
+            PlayerCard card = bot ? null : PlayerCardRules.Decode(member.card);
+            bool other = member.actor != room.LocalActor && !bot;
+            if (card != null) CardFacts(modal.Content, card, member.level, room.Setup != null && room.Setup.coop);
+            int together = other ? Data.PlayedWith(member.name) : 0;
+            if (together > 0)
+                CardLine(modal.Content, "PLAYED TOGETHER  ·  " + together + (together == 1 ? " MATCH" : " MATCHES"), UITheme.MutedText, UITheme.MenuCaptionSize);
+            if (other)
             {
                 var actions = UITheme.NewRect("Actions", modal.Content);
                 UITheme.Columns(actions.gameObject, UITheme.Space2);
                 UITheme.Size(actions, 44f);
+                if (card != null && card.Tag.Length > 0 && Friends.Available) FriendButton(actions, card.Tag);
                 UITheme.NewButton(actions, room.IsMuted(member) ? "UNMUTE CHAT" : "MUTE CHAT", UITheme.ButtonStyle.Secondary, () =>
                 {
                     room.ToggleMute(member);
@@ -978,6 +986,72 @@ public sealed partial class LobbyShowcase
         rect.anchoredPosition = new Vector2(x, y);
         rect.sizeDelta = new Vector2(w, h);
     }
+    // XP towards the next level, the career strip, main gun, best streak and time played, and the
+    // Outbreak record when the lobby is co-op
+    private static void CardFacts(Transform parent, PlayerCard card, int level, bool coop)
+    {
+        int needed = ProfileData.XpToNextLevel(level);
+        CardLine(parent, $"LEVEL {level}  ·  {card.Xp:N0} / {needed:N0} XP", UITheme.AccentText, UITheme.MenuCaptionSize);
+        Image track = UITheme.NewImage("XP Bar", parent, UITheme.Track, 3f);
+        UITheme.Size(track, 6f);
+        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
+        UITheme.Stretch(fill.rectTransform);
+        fill.rectTransform.anchorMax = new Vector2(Mathf.Max(0.02f, MenuRules.XpProgress(card.Xp, level)), 1f);
+
+        LifetimeStats life = card.Stats;
+        Text strip = CardLine(parent, $"MATCHES {life.matches}    WIN RATE {life.WinRate}    K/D {life.KillDeathRatio}    CAPSHOTS {life.capshots}",
+            UITheme.TextColor, UITheme.MenuLabelSize, 30f);
+        strip.resizeTextForBestFit = true;
+        strip.resizeTextMinSize = 11;
+        strip.resizeTextMaxSize = UITheme.MenuLabelSize;
+        if (card.MainGun >= 0)
+            CardLine(parent, $"MAIN GUN  ·  {WeaponMastery.Name(card.MainGun).ToUpperInvariant()}  ·  {card.MainGunKills:N0} KILLS", UITheme.TextColor,
+                UITheme.MenuCaptionSize, 24f, FeedbackUI.WeaponIcon(WeaponMastery.Name(card.MainGun)));
+        CardLine(parent, $"BEST STREAK {life.bestStreak}  ·  PLAYED {life.TimePlayed}", UITheme.MutedText, UITheme.MenuCaptionSize);
+        if (coop)
+            CardLine(parent, card.Extractions == 0 ? "OUTBREAK  ·  NO EXTRACTIONS YET"
+                : $"OUTBREAK  ·  {card.Extractions} EXTRACTION{(card.Extractions == 1 ? "" : "S")}  ·  HARDEST {PlayerCardRules.DifficultyNames[Mathf.Max(0, card.Hardest)]}",
+                UITheme.Success, UITheme.MenuCaptionSize);
+    }
+
+    // A centred line of the player card, with an optional icon before the text
+    private static Text CardLine(Transform parent, string text, Color color, int size, float height = 20f, Sprite icon = null)
+    {
+        RectTransform row = UITheme.NewRect("Line", parent);
+        UITheme.Size(row, height);
+        Text label = UITheme.NewText("Text", row, size, color, TextAnchor.MiddleCenter);
+        label.supportRichText = false;
+        label.text = text;
+        if (icon != null)
+        {
+            Image picture = UITheme.NewImage("Icon", row, Color.white, 0f);
+            picture.sprite = icon;
+            picture.preserveAspect = true;
+            // Just left of the centred text
+            UITheme.Place(picture.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-label.preferredWidth * 0.5f - 22f, 0f), new Vector2(32f, height));
+        }
+        return label;
+    }
+
+    // ADD FRIEND for a member who shared their friend tag; FRIENDS or REQUEST SENT when that's done
+    private static void FriendButton(Transform parent, string tag)
+    {
+        bool friend = Friends.FriendList.Exists(e => string.Equals(e.Tag, tag, System.StringComparison.OrdinalIgnoreCase));
+        bool sent = Friends.Outgoing.Exists(e => string.Equals(e.Tag, tag, System.StringComparison.OrdinalIgnoreCase));
+        Button button = null;
+        button = UITheme.NewButton(parent, friend ? "FRIENDS" : sent ? "REQUEST SENT" : "ADD FRIEND", UITheme.ButtonStyle.Secondary, () =>
+        {
+            button.interactable = false;
+            Friends.Add(tag, problem =>
+            {
+                if (button == null) return;
+                UITheme.SetLabel(button, problem == null ? "REQUEST SENT" : "COULDN'T SEND");
+                button.interactable = problem != null;
+            });
+        }, 17, 44f);
+        button.interactable = !friend && !sent;
+    }
+
     private static void CosmeticTile(Transform parent, Sprite icon, string kind, string name)
     {
         Image tile = UITheme.NewImage(kind, parent, UITheme.Surface, UITheme.ControlRadius);

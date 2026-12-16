@@ -8,7 +8,8 @@ using UnityEngine.UI;
 //  - A top bar (the "Menu Chrome", kept inside the safe area): the wordmark and PLAY / CO-OP /
 //    CUSTOMIZE / SETTINGS / FRIENDS tabs (FRIENDS is a docked panel like CO-OP, Launcher.Friends, tagged with
 //    waiting requests or friends online), an amber IN DEVELOPMENT tag under CO-OP, and a gold NEW tag on Customize while there are hats unlocked since it was last
-//    opened; the player's profile (level badge, editable name, XP bar) and the next cosmetic unlock
+//    opened; the player's profile (tier-coloured level badge, editable name, XP bar, and below them
+//    Launcher.ProfileCard's look, friend tag, friends online, stats, recent form and sync) and the next cosmetic unlock
 //    on the right; input hints and the build's version along the bottom, and above them the update
 //    banner when a newer release is out (Launcher.UpdateCheck).
 //  - QUICK PLAY first, the only primary (cyan) card; for a new player (MenuRules.FirstSession) the
@@ -506,8 +507,8 @@ public partial class Launcher
     }
     #region Profile card
 
-    // The level badge, the name (with a pencil button to edit it), level and an XP bar, top right;
-    // under it the level the next hat or face unlocks at
+    // The level badge, the name (with a pencil button to edit it), level and an XP bar, top right, then
+    // the lower rows (Launcher.ProfileCard); under it the level the next hat or face unlocks at
     private void BuildProfileCard()
     {
         Transform profile = tabMain.transform.Find("Profile");
@@ -517,10 +518,10 @@ public partial class Launcher
         Image cardImage = UITheme.NewImage("Profile Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(cardImage, false);
         profileCard = cardImage.rectTransform;
-        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(400f, 92f));
+        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(400f, ProfileCardHeight));
 
         Image badge = UITheme.NewImage("Badge", profileCard, UITheme.Accent, UITheme.ControlRadius);
-        UITheme.Place(badge.rectTransform, new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(60f, 60f));
+        UITheme.Place(badge.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(60f, 60f));
         levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
         UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
         Button career = badge.gameObject.AddComponent<Button>();
@@ -532,7 +533,9 @@ public partial class Launcher
 
         RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
-        content.offsetMin = new Vector2(92f, 12f);
+        // The top 92 units, as before the lower rows were added
+        content.anchorMin = new Vector2(0f, 1f);
+        content.offsetMin = new Vector2(92f, -80f);
         content.offsetMax = new Vector2(-16f, -10f);
 
         // The name reads as a name, not a form field: no box until pointed at or typed in
@@ -591,10 +594,11 @@ public partial class Launcher
         Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
         xpFill = fill.rectTransform;
         UITheme.Stretch(xpFill);
+        BuildProfileExtras(profileCard, badge);
 
         // The next unlock: a gold star (unlocks are gold) and the level
         unlockChip = UITheme.NewImage("Next Unlock", chrome, UITheme.Panel, UITheme.ControlRadius);
-        UITheme.Place(unlockChip.rectTransform, new Vector2(1f, 1f), new Vector2(-32f, -124f), new Vector2(400f, 34f));
+        UITheme.Place(unlockChip.rectTransform, new Vector2(1f, 1f), new Vector2(-32f, -UnlockChipTop), new Vector2(400f, 34f));
         Image star = UITheme.NewImage("Star", unlockChip.transform, UITheme.Reward, 0f);
         star.sprite = UITheme.RewardStar;
         star.preserveAspect = true;
@@ -718,6 +722,7 @@ public partial class Launcher
             if (newCosmeticsTag.gameObject.activeSelf != fresh) newCosmeticsTag.gameObject.SetActive(fresh);
         }
         RefreshFriendsTag();
+        RefreshProfileExtras();
 
         UpdateCodePicker();
 
@@ -782,11 +787,11 @@ public partial class Launcher
         // Keep the profile, next unlock and challenges together on the right, below the tabs.
         float rightHeight = bodyHeight;
         if (updateBanner != null && updateBanner.gameObject.activeSelf) rightHeight -= 88f;
-        float stackHeight = 146f + (challengesCard != null ? challengesCard.rect.height : 0f);
+        float stackHeight = ChallengesTop - 24f + (challengesCard != null ? challengesCard.rect.height : 0f);
         float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(400f, stackHeight, columnWidth, rightHeight));
         PlaceHomeCard(profileCard, compact ? 110f : 24f, rightFit, compact);
-        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, compact ? 110f + 100f * rightFit : 124f, rightFit, compact);
-        PlaceHomeCard(challengesCard, compact ? 110f + 146f * rightFit : 170f, rightFit, compact);
+        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, compact ? 110f + (UnlockChipTop - 24f) * rightFit : UnlockChipTop, rightFit, compact);
+        PlaceHomeCard(challengesCard, compact ? 110f + (ChallengesTop - 24f) * rightFit : ChallengesTop, rightFit, compact);
     }
 
     private static void PlaceHomeCard(RectTransform card, float top, float fit, bool compact)

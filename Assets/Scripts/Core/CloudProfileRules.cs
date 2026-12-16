@@ -39,7 +39,13 @@ public static class ProfileMerge
         bool newPlayerFlow = into.newPlayerFlow && from.newPlayerFlow;
         MergeFields(into, from, false);
         into.newPlayerFlow = newPlayerFlow;
-        if (from.stats != null) MergeFields(into.stats ??= new LifetimeStats(), from.stats, true);
+        if (from.stats != null)
+        {
+            // Before the numbers: recentUtc would otherwise already be the higher of the two
+            into.stats ??= new LifetimeStats();
+            if (from.stats.recentUtc > into.stats.recentUtc) into.stats.recent = from.stats.recent;
+            MergeFields(into.stats, from.stats, true);
+        }
         if (from.mastery != null) MergeFields(into.Mastery, from.mastery, true);
         if (from.outbreak != null) MergeOutbreak(into.outbreak ??= new OutbreakRecords(), from.outbreak);
         if (from.challenges != null) MergeChallenges(into.challenges ??= new ChallengeProgress(), from.challenges);

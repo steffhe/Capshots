@@ -8,7 +8,8 @@ using UnityEngine.SceneManagement;
 
 // Standalone social room. The Fusion runner stays alive when the host deploys the squad.
 // Reliable messages carry only lobby data; the host derives every actor from the connection.
-// No gameplay NetworkBehaviour, physics, AI, match statistics or progression are created here.
+// No gameplay NetworkBehaviour, physics, AI, match statistics or progression are created here; members
+// share a read-only summary of their profile for the player card (Member.card, PlayerCardRules).
 public sealed partial class LobbyRoom : MonoBehaviour
 {
     public const string ScenePath = "Assets/Scenes/Menu.unity";
@@ -34,6 +35,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
+        // The player card's shared profile facts (PlayerCardRules), cleaned by the host; empty for bots
+        public string card = "";
     }
 
     [Serializable]
@@ -95,6 +98,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     private float clientRegistrationUntil, nextHostRegistrationLog;
     private const float RegistrationTimeout = 45f, RegistrationInterval = .75f;
     private bool profileDirty;
+    private string localCard = "";
     private bool wasSettingsPending;
     private float settingsDeadline, noticeUntil;
     private string settingsNotice = "";
@@ -211,6 +215,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (IsHost) hostSetup = roster.settings.Copy();
         GameSettings.HatChanged += ProfileChanged;
         GameSettings.FaceChanged += ProfileChanged;
+        localCard = PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag));
+        Friends.Changed += FriendsChanged;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         if (IsHost)
@@ -253,10 +259,20 @@ public sealed partial class LobbyRoom : MonoBehaviour
             hat = GameSettings.Hat,
             face = GameSettings.Face,
             teamPreference = NetworkSession.LobbyPreference(runner),
+            card = localCard,
         };
     }
 
     private void ProfileChanged() { profileDirty = true; nextRegister = 0f; }
+
+    // The friend tag can arrive after joining: share the card again when it changes
+    private void FriendsChanged()
+    {
+        string card = PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag));
+        if (card == localCard) return;
+        localCard = card;
+        ProfileChanged();
+    }
 
     // Fusion's host-local player is authoritative in this process. It can become available
     // after scene initialization, and must not depend on a remote connection commit callback.
@@ -270,7 +286,17 @@ public sealed partial class LobbyRoom : MonoBehaviour
         var registration = new Registration { profile = profile, key = Manager.PlayerKey };
         profileDirty = false;
         if (IsHost) RegisterMember(runner.LocalPlayer, registration);
-        else SendToHost(Register, Encoding.UTF8.GetBytes(JsonUtility.ToJson(registration)));
+        else
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(registration));
+            // A long non-Latin name and a full card can pass the request limit: joining matters more
+            if (bytes.Length > MaxRequestBytes)
+            {
+                profile.card = localCard = "";
+                bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(registration));
+            }
+            SendToHost(Register, bytes);
+        }
     }
 
     private void Update()
@@ -471,9 +497,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         // retries can update only cosmetics; unchanged profiles cause no broadcast.
         int hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
         int face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
-        if (!joining && member.hat == hat && member.face == face) return;
+        string card = PlayerCardRules.Clean(request.card);
+        if (!joining && member.hat == hat && member.face == face && member.card == card) return;
         member.hat = hat;
         member.face = face;
+        member.card = card;
         member.registered = true;
         if (joining && member.host) member.ready = true; // initial host readiness only; later edits still reset it
         if (joining)
@@ -488,7 +516,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         foreach (Member member in roster.members)
             if (member.actor == LocalActor)
-                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face;
+                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face && member.card == localCard;
         return false;
     }
 
@@ -961,6 +989,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         LogTraffic();
         GameSettings.HatChanged -= ProfileChanged;
         GameSettings.FaceChanged -= ProfileChanged;
+        Friends.Changed -= FriendsChanged;
         if (Current == this) Current = null;
     }
 }
