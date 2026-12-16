@@ -232,6 +232,7 @@ public static class GameSfx
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy, eliteRegenerate, epicOffer;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
+    private static readonly float[] ChimeTimes = { 0.2f, 1.4f, 3.5f }, ChimeNotes = { 1046.5f, 1318.5f, 1568f };
     private static readonly float[] Bubbles = { 0.3f, 0.45f, 1.1f, 1.9f, 2.05f, 2.8f, 3.4f, 3.55f };
 
     // Match flow
@@ -553,16 +554,21 @@ public static class GameSfx
                     return f.Low4(0, n, 0.01f) * 6f + drip + insects;
                 });
                 break;
-            // A cold, empty bay: low air and a thin steady whistle
+            // A cold, empty bay: low air, a crate settling and distant metal knocks
             case "cargo":
                 clip = MakeLoop("Ambience Cargo", L, 88, (t, n, f) =>
-                    f.Low4(0, n, 0.008f) * 7f + Tone(t, 880f) * 0.012f + Tone(t, 55f) * 0.06f);
+                    f.Low4(0, n, 0.008f) * 7f + Thump(t, 0.9f, 0.35f) + Clank(t, 2.4f, 420f) + Clank(t, 3.3f, 610f) * 0.6f);
                 break;
-            // A clean, still pad under the dome
+            // A quiet dome: low air, a few soft chimes from the instruments and the telescope's motor turning
             case "observatory":
                 clip = MakeLoop("Ambience Observatory", L, 89, (t, n, f) =>
-                    (Tone(t, 261.75f) * 0.8f + Tone(t, 523.25f) * 0.5f + Tone(t, 659.25f) * 0.35f + Tone(t, 783.75f) * 0.3f) * 0.08f
-                    + f.Low4(0, n, 0.008f) * 4f);
+                {
+                    float chimes = 0f;
+                    for (int i = 0; i < ChimeTimes.Length; i++)
+                        chimes += t >= ChimeTimes[i] ? Tone(t - ChimeTimes[i], ChimeNotes[i]) * Mathf.Min(1f, (t - ChimeTimes[i]) / 0.004f) * Decay(t - ChimeTimes[i], 3f) * 0.05f : 0f;
+                    float motor = Tone(t, 180f + 40f * Mathf.Clamp01(t - 2f)) * 0.04f * Mathf.Clamp01((t - 2f) / 0.1f) * Mathf.Clamp01((3.2f - t) / 0.1f);
+                    return f.Low4(0, n, 0.008f) * 6f + chimes + motor;
+                });
                 break;
             // A sour, beating drone with a slow heartbeat
             case "vault":
@@ -727,6 +733,14 @@ public static class GameSfx
         if (t < at) return 0f;
         float c = t - at;
         return (Tone(c, frequency) + Tone(c, frequency * 1.47f) * 0.5f) * Mathf.Clamp01(c / 0.001f) * Decay(c, 90f) * 0.12f;
+    }
+
+    // A distant metal knock from 'at': a short ringing tone with an inharmonic overtone
+    private static float Clank(float t, float at, float frequency)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, frequency) + Tone(c, frequency * 2.4f) * 0.5f) * Mathf.Min(1f, c / 0.002f) * Decay(c, 14f) * 0.12f;
     }
 
     // A soft sine blip from 'at' for 'length' seconds
