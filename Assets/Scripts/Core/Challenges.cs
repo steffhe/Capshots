@@ -189,6 +189,18 @@ public class LifetimeStats
     public int bestStreak;
     public int secondsPlayed;
     public int challengesCompleted;
+    // The last few results, oldest first: W won, L didn't (RecordResult). recentUtc stamps the newest,
+    // so the newer device's list wins in a merge (ProfileMerge)
+    public string recent = "";
+    public long recentUtc;
+    public const int RecentCount = 5;
+
+    public void RecordResult(bool won, long utcTicks)
+    {
+        string list = (recent ?? "") + (won ? "W" : "L");
+        recent = list.Length > RecentCount ? list.Substring(list.Length - RecentCount) : list;
+        recentUtc = utcTicks;
+    }
 
     public string KillDeathRatio => (deaths == 0 ? kills : (float)kills / deaths).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     public string WinRate => matches == 0 ? "0%" : $"{Math.Round(100.0 * wins / matches)}%";

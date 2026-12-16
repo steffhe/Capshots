@@ -259,6 +259,15 @@ jobs:
           key: Library-Tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
             Library-Tests-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode }}-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-
+      - name: Log in to Docker Hub
+        # Authenticated pulls of the Unity image avoid Docker Hub's anonymous rate limit; skipped without the secrets
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
       - name: Run Unity tests
         id: tests
         uses: game-ci/unity-test-runner@v4
@@ -347,6 +356,15 @@ jobs:
         run: |
           if [ -n "$GOOGLE_DESKTOP_CLIENT_SECRET" ]; then
             printf '%s' "$GOOGLE_DESKTOP_CLIENT_SECRET" > Assets/Resources/GoogleDesktopClient.txt
+          fi
+      - name: Log in to Docker Hub
+        # Authenticated pulls of the Unity image avoid Docker Hub's anonymous rate limit; skipped without the secrets
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
           fi
       - name: Build with Unity
         id: unity
@@ -455,6 +473,15 @@ jobs:
           fi
       - name: Start build timer
         run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Log in to Docker Hub
+        # Authenticated pulls of the Unity image avoid Docker Hub's anonymous rate limit; skipped without the secrets
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          fi
       - name: Build Android with Unity
         id: unity
         uses: game-ci/unity-builder@v5

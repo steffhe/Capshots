@@ -118,6 +118,24 @@ public class WeaponMastery
     public int[] kills = new int[4];
     public int[] capshots = new int[4];
 
+    public static string Name(int slot) => slot >= 0 && slot < Forms.Length ? Forms[slot] : "";
+
+    // The gun form with the most kills, or -1 before the first
+    public int MainGun()
+    {
+        Ensure();
+        int best = -1;
+        for (int i = 0; i < Forms.Length; i++)
+            if (kills[i] > 0 && (best < 0 || kills[i] > kills[best])) best = i;
+        return best;
+    }
+
+    public int Kills(int slot)
+    {
+        Ensure();
+        return slot >= 0 && slot < Forms.Length ? System.Math.Max(0, kills[slot]) : 0;
+    }
+
     public static int Slot(string weapon)
     {
         for (int i = 0; i < Forms.Length; i++)

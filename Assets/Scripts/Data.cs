@@ -5,6 +5,7 @@ using UnityEngine;
 // Desktop builds use a JSON file. Browser (WebGL) builds keep files only in memory until the
 // page syncs them, so there the same JSON goes into PlayerPrefs, which the browser stores reliably.
 // This local copy is the cache CloudProfile syncs with Cloud Save: every save marks it for upload.
+// Also counts the matches finished with each other player, by name, on this device only (PlayerPrefs).
 public class Data : MonoBehaviour
 {
     private static string ProfilePath => Path.Combine(Application.persistentDataPath, "profile.json");
@@ -71,6 +72,19 @@ public class Data : MonoBehaviour
 
         return Loaded(new ProfileData());
     }
+
+    private const string TogetherPrefix = "together.";
+
+    // A match finished with this player (Manager); counted on this device only, never synced
+    public static void RecordPlayedWith(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        string key = TogetherPrefix + name.Trim().ToUpperInvariant();
+        PlayerPrefs.SetInt(key, PlayerPrefs.GetInt(key, 0) + 1);
+    }
+
+    public static int PlayedWith(string name) =>
+        string.IsNullOrWhiteSpace(name) ? 0 : PlayerPrefs.GetInt(TogetherPrefix + name.Trim().ToUpperInvariant(), 0);
 
     // A merged profile (CloudProfile): saved as it is, its picks keeping the time they were made
     public static void SaveMerged(ProfileData profile)

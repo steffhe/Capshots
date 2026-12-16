@@ -110,6 +110,11 @@ public static class MenuRules
     }
 
     // How far through the level the player is, 0 to 1
+    // The profile badge's colour tier: blue below 10, bronze from 10, silver from 25, gold from 40, and
+    // golden cap gold from the level the Golden Cap unlocks at
+    public static int BadgeTier(int level) =>
+        level >= Hats.UnlockLevel(Hats.GoldenCap) ? 4 : level >= 40 ? 3 : level >= 25 ? 2 : level >= 10 ? 1 : 0;
+
     public static float XpProgress(int xp, int level)
     {
         int needed = ProfileData.XpToNextLevel(level);

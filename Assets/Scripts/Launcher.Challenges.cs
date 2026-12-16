@@ -32,7 +32,7 @@ public partial class Launcher
         Image card = UITheme.NewImage("Challenges Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card, false);
         challengesCard = card.rectTransform;
-        UITheme.Place(challengesCard, new Vector2(1f, 1f), new Vector2(-32f, -170f), new Vector2(400f, height));
+        UITheme.Place(challengesCard, new Vector2(1f, 1f), new Vector2(-32f, -ChallengesTop), new Vector2(400f, height));
 
         // An accent stripe down the left edge, so the card stands out from the menu
         Image stripe = UITheme.NewImage("Accent Stripe", challengesCard, UITheme.Accent, 2f);

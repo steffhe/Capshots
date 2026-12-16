@@ -9,7 +9,8 @@ using UnityEngine.UI;
 // second later (with the idle kicks, Manager.Idle.cs) and a bot takes their place as for anyone who
 // leaves. Removal is by player key (Manager.Rejoin.cs), so the same install can't rejoin the room;
 // every peer keeps the key's hash, so a host migration doesn't forget it. The list belongs to one
-// room and is dropped when another is joined. Opened from the pause menu's PLAYERS button.
+// room and is dropped when another is joined. Opened from the pause menu's PLAYERS button, where CARD
+// opens a player's card (Manager.PlayerCards).
 public partial class Manager
 {
     // Every peer: hashes of the player keys removed from this room, and the room they belong to
@@ -124,6 +125,14 @@ public partial class Manager
                 dialog.Close();
                 ShowMessage((IsChatMuted(player.PlayerId, name) ? "MUTED " : "UNMUTED ") + shown, PopupQueue.Kind.Info);
             }, UITheme.MenuBodySize, 48f);
+            if (!bot)
+            {
+                UITheme.NewButton(row, "CARD", UITheme.ButtonStyle.Secondary, () =>
+                {
+                    dialog.Close();
+                    OpenPlayerCard(player);
+                }, UITheme.MenuBodySize, 48f);
+            }
             if (host && !bot)
             {
                 UITheme.NewButton(row, "REMOVE", UITheme.ButtonStyle.Ghost, () =>
