@@ -6,7 +6,8 @@ using UnityEngine;
 // ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
 // directional light and the area lamps) at an emergency level until then, with the infected glowing
-// brighter (InfectedLook.DarkGlowBoost), and brings them back area by area as a power wave spreads out
+// brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
+// (HoverVisuals.DarkLightBoost), and brings them back area by area as a power wave spreads out
 // from the Reactor when power returns (each area with a relay clunk and lamp hum, GameSfx.AreaPowerOn);
 // the Blackout encounter turns them down the same way and runs the wave again when it ends. It moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
@@ -50,6 +51,7 @@ public class ContainmentAtmosphere : MonoBehaviour
     // Seconds into the power wave: 0 = emergency power, LightsWaveSeconds = every main light on; below
     // 0 until first applied
     private float waveSeconds = -1f;
+    private bool started;
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups,
@@ -80,12 +82,6 @@ public class ContainmentAtmosphere : MonoBehaviour
             if (mapZones.FindIndex(z => z.name == zone.name) == zoneDelay.Count - 1)
                 areas.Add((AreaCentre(mapZones, zone.name).Value, zoneDelay[zoneDelay.Count - 1]));
         }
-        foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
-        {
-            if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
-            suns.Add(light);
-            sunIntensity.Add(light.intensity);
-        }
         foreach (OfficeMapData.Zone zone in mapZones)
         {
             zones.Add(zone);
@@ -93,11 +89,6 @@ public class ContainmentAtmosphere : MonoBehaviour
             zoneSounds.Add(GameSfx.Ambience(zone.sound));
         }
         groups.AddRange(kineticGroups);
-        baseSky = RenderSettings.ambientSkyColor;
-        baseEquator = RenderSettings.ambientEquatorColor;
-        baseGround = RenderSettings.ambientGroundColor;
-        baseFog = RenderSettings.fogColor;
-        baseDensity = RenderSettings.fogDensity;
         for (int i = 0; i < ambience.Length; i++)
         {
             AudioSource source = gameObject.AddComponent<AudioSource>();
@@ -109,8 +100,27 @@ public class ContainmentAtmosphere : MonoBehaviour
         }
     }
 
+    // The map's sun and base ambient, once MapLook has set them (it runs when the scene has loaded,
+    // after Init but before Start)
+    private void Start()
+    {
+        baseSky = RenderSettings.ambientSkyColor;
+        baseEquator = RenderSettings.ambientEquatorColor;
+        baseGround = RenderSettings.ambientGroundColor;
+        baseFog = RenderSettings.fogColor;
+        baseDensity = RenderSettings.fogDensity;
+        foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
+            suns.Add(light);
+            sunIntensity.Add(light.intensity);
+        }
+        started = true;
+    }
+
     private void OnDestroy()
     {
+        if (!started) return;
         RenderSettings.ambientSkyColor = baseSky;
         RenderSettings.ambientEquatorColor = baseEquator;
         RenderSettings.ambientGroundColor = baseGround;
@@ -162,30 +172,40 @@ public class ContainmentAtmosphere : MonoBehaviour
     {
         Color sky, equator, ground, fog;
         float density, delay = 0f;
+        bool emergency;
         if (zone >= 0)
         {
             OfficeMapData.Zone z = zones[zone];
             // In Outbreak every area is on emergency lighting until the power wave reaches it
             delay = coop ? zoneDelay[zone] : 0f;
-            bool lit = powered && (!coop || waveSeconds < 0f || waveSeconds >= delay);
-            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark || coop, lit, stage, out sky, out fog, out density);
+            emergency = coop && !(powered && (waveSeconds < 0f || waveSeconds >= delay));
+            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark, !emergency, stage, out sky, out fog, out density);
+            if (emergency) sky = AtmosphereRules.EmergencyAmbient(sky);
             equator = sky * 0.75f;
             ground = sky * 0.45f;
         }
         else
         {
-            AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, coop, powered, stage, out sky, out fog, out density);
+            emergency = coop && !(powered && (waveSeconds < 0f || waveSeconds >= AtmosphereRules.LightsWaveSeconds));
+            AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, false, true, stage, out sky, out fog, out density);
             equator = baseEquator;
             ground = baseGround;
+            if (emergency)
+            {
+                sky = AtmosphereRules.EmergencyAmbient(sky);
+                equator = AtmosphereRules.EmergencyAmbient(equator);
+                ground = AtmosphereRules.EmergencyAmbient(ground);
+            }
         }
         // Cosmetic only, with a readable emergency-light floor and no flickering. Machines remain powered.
-        if (blackout)
+        // (The Blackout encounter on Containment already runs the main lights down to emergency power.)
+        if (blackout && !emergency)
         {
-            Color emergency = new Color(0.34f, 0.18f, 0.16f);
-            sky = Color.Lerp(sky, emergency, 0.65f);
-            equator = Color.Lerp(equator, emergency * 0.8f, 0.65f);
-            ground = Color.Lerp(ground, emergency * 0.55f, 0.65f);
-            fog = Color.Lerp(fog, emergency, 0.4f);
+            Color blackoutTint = new Color(0.34f, 0.18f, 0.16f);
+            sky = Color.Lerp(sky, blackoutTint, 0.65f);
+            equator = Color.Lerp(equator, blackoutTint * 0.8f, 0.65f);
+            ground = Color.Lerp(ground, blackoutTint * 0.55f, 0.65f);
+            fog = Color.Lerp(fog, blackoutTint, 0.4f);
         }
         if (evacuating || reactor)
         {
@@ -248,7 +268,9 @@ public class ContainmentAtmosphere : MonoBehaviour
             float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, AtmosphereRules.AreaLightLevel(seconds, lampDelay[i]));
             if (lamps[i] != null) lamps[i].SetColor(EmissionColorId, lampEmission[i] * lamp);
         }
-        InfectedLook.DarkGlowBoost = Mathf.Lerp(AtmosphereRules.EmergencyInfectedGlow, 1f, Mathf.SmoothStep(0f, 1f, overall));
+        float dark = 1f - Mathf.SmoothStep(0f, 1f, overall);
+        InfectedLook.DarkGlowBoost = Mathf.Lerp(1f, AtmosphereRules.EmergencyInfectedGlow, dark);
+        HoverVisuals.DarkLightBoost = dark;
     }
 
     private static bool Close(Color a, Color b) =>
