@@ -1013,7 +1013,7 @@ namespace TestSite07
         }
 
         // The courtyard landmark: a steel test tower over a 6 m square of legs, the shot cab on top.
-        // Walk under it; everything above the legs is out of reach.
+        // Walk under it. The deck is reached only by the two jump pads TestSiteRoutes adds at load.
         private static Proto TestTower()
         {
             var p = new Proto("Test Tower") { structure = true };

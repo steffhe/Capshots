@@ -14,6 +14,7 @@ using UnityEngine.AI;
 // Links use the built-in Jump area. Only BotBrain's own paths may use them (FindPath with jumps);
 // objective, spawn and Outbreak placement, and the infected, still ask for walking routes only.
 // BotBrain jumps when it reaches a link start whose end is higher or across a gap (LinkNeedsJump).
+// Launch pads marked BotLink (Test Site 07's tower pads) also get a link up and one back down.
 public static partial class BotNavigation
 {
     // Built-in navigation area 2 ("Jump")
@@ -31,7 +32,7 @@ public static partial class BotNavigation
     private struct Link
     {
         public Vector3 start, end;
-        public bool both, gap;
+        public bool both, gap, pad;
     }
 
     private static readonly List<Link> links = new List<Link>();
@@ -65,6 +66,7 @@ public static partial class BotNavigation
         linkClock.Restart();
         if (linkStage == 0)
         {
+            AddPadLinks();
             triangulation = NavMesh.CalculateTriangulation();
             Vector3[] vertices = triangulation.vertices;
             // Tiles repeat their border vertices: merge copies so tile seams aren't taken for edges
@@ -191,6 +193,24 @@ public static partial class BotNavigation
             radius, Vector3.up, height, Player.WorldMask, QueryTriggerInteraction.Ignore);
     }
 
+    // Launch pads marked for bots: a link from the pad to its landing (walked onto, the pad does the
+    // rest) and one from just inside the landing's edge back down to the floor in front of it
+    private static void AddPadLinks()
+    {
+        foreach (OutbreakLaunchPad pad in Object.FindObjectsByType<OutbreakLaunchPad>(FindObjectsSortMode.None))
+        {
+            if (!pad.BotLink) continue;
+            Vector3 start = pad.transform.position, end = pad.Landing;
+            Vector3 back = new Vector3(start.x - end.x, 0f, start.z - end.z);
+            if (back.sqrMagnitude < .01f) continue;
+            back.Normalize();
+            AddLink(new Link { start = start, end = end, both = false, gap = false, pad = true }, 1.5f);
+            Vector3 edge = end + back * .3f, below = end + back * 2f;
+            below.y = start.y;
+            AddLink(new Link { start = edge, end = below, both = false, gap = false }, 1.2f);
+        }
+    }
+
     private static void AddLink(Link link, float cost)
     {
         foreach (Link other in links)
@@ -218,7 +238,8 @@ public static partial class BotNavigation
         {
             bool forward = (link.start - from).sqrMagnitude < 0.36f && (link.end - to).sqrMagnitude < 0.36f;
             bool back = link.both && (link.end - from).sqrMagnitude < 0.36f && (link.start - to).sqrMagnitude < 0.36f;
-            if (forward || back) return link.gap || to.y > from.y + AgentClimb;
+            // A pad launches the bot by itself: walk onto it, don't jump
+            if (forward || back) return !link.pad && (link.gap || to.y > from.y + AgentClimb);
         }
         return false;
     }
