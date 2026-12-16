@@ -563,9 +563,14 @@ public static class GameSfx
             case "observatory":
                 clip = MakeLoop("Ambience Observatory", L, 89, (t, n, f) =>
                 {
+                    // Each chime's age wraps round the loop, so the last one rings on into the start instead
+                    // of being cut off (a click) when the loop restarts
                     float chimes = 0f;
                     for (int i = 0; i < ChimeTimes.Length; i++)
-                        chimes += t >= ChimeTimes[i] ? Tone(t - ChimeTimes[i], ChimeNotes[i]) * Mathf.Min(1f, (t - ChimeTimes[i]) / 0.004f) * Decay(t - ChimeTimes[i], 3f) * 0.05f : 0f;
+                    {
+                        float age = Mathf.Repeat(t - ChimeTimes[i], L);
+                        chimes += Tone(age, ChimeNotes[i]) * Mathf.Min(1f, age / 0.004f) * Decay(age, 3f) * 0.05f;
+                    }
                     float motor = Tone(t, 180f + 40f * Mathf.Clamp01(t - 2f)) * 0.04f * Mathf.Clamp01((t - 2f) / 0.1f) * Mathf.Clamp01((3.2f - t) / 0.1f);
                     return f.Low4(0, n, 0.008f) * 6f + chimes + motor;
                 });
