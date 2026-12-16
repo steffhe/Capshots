@@ -844,9 +844,11 @@ public partial class BotBrain : MonoBehaviour
         }
 
         // At the start of a jump link (a ledge up or a gap): jump towards its end
+        // (or anywhere short of a ledge it's heading up, after a jump that fell short)
         if (cornerIndex > 0 && player.IsGrounded && !jumpNextTick &&
-            FlatDistance(feet, corners[cornerIndex - 1]) < LinkTakeoff &&
             Mathf.Abs(feet.y - corners[cornerIndex - 1].y) < 1f &&
+            (FlatDistance(feet, corners[cornerIndex - 1]) < LinkTakeoff ||
+             (corners[cornerIndex].y > feet.y + 0.5f && FlatDistance(feet, corners[cornerIndex]) < 4.5f)) &&
             BotNavigation.LinkNeedsJump(corners[cornerIndex - 1], corners[cornerIndex]))
             jumpNextTick = true;
 
