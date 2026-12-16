@@ -1,6 +1,7 @@
-// Pure Outbreak pacing rules (standard and Endless runs, each map's run length, the intensity curve
-// inside a wave: build-up, a lull, then a final surge, and when the last few infected are marked for
-// the squad), shared by the host's wave director, the HUD, the menu and EditMode tests.
+// Pure Outbreak pacing rules (standard and Endless runs, each map's run length, which waves have an
+// intensity curve and where its final surge starts (the relax before it is DirectorRules'), and when the
+// last few infected are marked for the squad), shared by the host's wave director, the HUD, the menu and
+// EditMode tests.
 using System;
 
 public static class WaveRules
@@ -49,31 +50,17 @@ public static class WaveRules
     public static bool IsStragglerPhase(int toSpawn, int alive) => toSpawn == 0 && alive > 0 && alive <= StragglerCount;
 
     // The intensity curve of an ordinary wave from wave 3 with at least PacedWaveMinimum infected: it
-    // builds up, pauses spawning once half have come in (the lull, until the squad has thinned the field
-    // to its own size, LullMinSeconds to LullMaxSeconds), then the last quarter comes in as a surge:
-    // quicker spawns and one more per burst
+    // builds up, the AI Director (DirectorRules) relaxes it after the squad's peak, and the last quarter
+    // comes in as a surge: quicker spawns and one more per burst
     public const int PacedWaveMinimum = 12;
     public const int PacedFirstWave = 3;
-    public const float LullAt = 0.5f, SurgeAt = 0.75f;
-    public const float LullMinSeconds = 4f, LullMaxSeconds = 10f;
+    public const float SurgeAt = 0.75f;
     public const float SurgeIntervalScale = 0.6f;
     public const int SurgeExtraBurst = 1;
 
-    // Networked stage of the wave's curve (Manager.WaveStage): append only
+    // Networked stage of the wave's curve (Manager.WaveStage; StageLull is the Director's relax): append only
     public const byte StageBuildUp = 0, StageLull = 1, StageAfterLull = 2, StageSurge = 3;
 
     public static bool IsPaced(int wave, int total, bool bossOrQuest) => !bossOrQuest && wave >= PacedFirstWave && total >= PacedWaveMinimum;
-    public static int LullIndex(int total) => (int)Math.Ceiling(total * LullAt);
     public static int SurgeIndex(int total) => (int)Math.Ceiling(total * SurgeAt);
-    public static bool LullOver(float seconds, int alive, int squad) =>
-        seconds >= LullMaxSeconds || (seconds >= LullMinSeconds && alive <= Math.Max(1, squad));
-
-    // The stage after this spawn index (the lull itself ends by LullOver)
-    public static byte NextStage(byte stage, bool paced, int spawnIndex, int total)
-    {
-        if (!paced) return stage;
-        if (stage == StageBuildUp && spawnIndex >= LullIndex(total)) return StageLull;
-        if (stage == StageAfterLull && spawnIndex >= SurgeIndex(total)) return StageSurge;
-        return stage;
-    }
 }

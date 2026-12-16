@@ -230,7 +230,8 @@ public partial class Manager
     {
         if (infected == null || infected.IsDead || infected.Object == null) return;
         InfectedKind kind = infected.Kind;
-        if (kind != InfectedKind.Brute && kind != InfectedKind.Sentinel && kind != InfectedKind.Overloader && kind != InfectedKind.Corruptor) return;
+        if (kind != InfectedKind.Brute && kind != InfectedKind.Sentinel && kind != InfectedKind.Overloader && kind != InfectedKind.Corruptor
+            && kind != InfectedKind.Spitter && kind != InfectedKind.Bloater) return;
         foreach (Ping ping in pings)
             if (ping.enemy && ping.target == infected.Object.Id) return;
         BotPing(bot, infected.transform.position, infected.Object.Id, PingCategory.Enemy);

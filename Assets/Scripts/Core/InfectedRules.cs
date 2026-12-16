@@ -3,8 +3,9 @@
 // its energy nodes, the Overloader and Corruptor, tougher waves after Containment 09's containment
 // failure (Reactor power restored), Endless scaling past the standard final wave, the four difficulties
 // (one table, DifficultyFor), wave modifiers (WaveModifierFor: worked out from the wave number on
-// every machine, so they need no networked state and survive host migration) and late-wave elites
-// (ApplyElites: seeded affixes that replace some of a wave's Standards).
+// every machine, so they need no networked state and survive host migration), late-wave elites
+// (ApplyElites: seeded affixes that replace some of a wave's Standards) and the AI Director's specials'
+// acid and bile (DirectorRules sends them).
 using System;
 using System.Collections.Generic;
 
@@ -61,7 +62,11 @@ public enum InfectedKind : byte
     // A stationary pylon shielding the quest's Patient Zero in its Overload phase; never in a wave roll
     EnergyNode,
     // Leaps onto a survivor's back and drains them until a squadmate hits it off (or they shove it off)
-    Latcher
+    Latcher,
+    // Director specials (DirectorRules), never in a wave roll: lobs acid that pools on the floor
+    Spitter,
+    // Bursts in a bile splash (also when killed) that marks survivors for the horde
+    Bloater
 }
 
 // Containment minibosses use the same network prefab as Patient Zero; the role is derived from the wave.
@@ -77,7 +82,11 @@ public enum InfectedAttack : byte
     Ranged,
     Explode,
     Support,
-    Latch
+    Latch,
+    // The Spitter's lob: an acid pool where it lands (Manager.CoopDirector.cs)
+    Spit,
+    // The Bloater's burst: bile on survivors close by
+    Bile
 }
 
 // An infected's glitch dash (InfectedRules.TryDash), networked for its cosmetics: append only
@@ -184,7 +193,39 @@ public static class InfectedRules
             Speed = 5.6f, AttackRange = 2.4f, TelegraphSeconds = 0.6f,
             RecoverySeconds = 1f, Attack = InfectedAttack.Latch,
         },
+        // Spitter: Damage is per acid pulse (AcidPulseSeconds) on survivors in its pool (BlastRadius)
+        new InfectedDefinition
+        {
+            Health = 480, Damage = 45, ThreatCost = 3, UnlockWave = DirectorRules.SpecialFirstWave,
+            Speed = 3.4f, AttackRange = 20f, MinimumRange = 9f,
+            TelegraphSeconds = 1.1f, RecoverySeconds = 4f,
+            BlastRadius = 2.6f, Attack = InfectedAttack.Spit,
+        },
+        // Bloater: waddles in and bursts; killed, it still bursts. Damage and bile reach BlastRadius.
+        new InfectedDefinition
+        {
+            Health = 320, Damage = 60, ThreatCost = 2, UnlockWave = DirectorRules.SpecialFirstWave,
+            Speed = 2.7f, AttackRange = 2.6f, TelegraphSeconds = 0.9f,
+            RecoverySeconds = 0f, BlastRadius = 4f, Attack = InfectedAttack.Bile,
+        },
     };
+
+    // A Spitter's acid pool burns survivors standing in it every AcidPulseSeconds for AcidSeconds; a
+    // Spitter leaves a smaller, shorter one where it dies
+    public const float AcidSeconds = 6f;
+    public const float AcidPulseSeconds = 0.5f;
+    public const float AcidDeathRadius = 1.6f;
+    public const float AcidDeathSeconds = 3f;
+    // Bile marks a survivor for BileSeconds: every infected goes for them first
+    public const float BileSeconds = 12f;
+    // ...and is that much nearer to every infected choosing whom to chase
+    public const float BilePursuitScale = 0.15f;
+
+    // Attacks that keep their distance and land on a marked spot
+    public static bool IsRangedAttack(InfectedAttack attack) => attack == InfectedAttack.Ranged || attack == InfectedAttack.Spit;
+
+    // Attacks that end the attacker: it bursts where it stands
+    public static bool IsBurstAttack(InfectedAttack attack) => attack == InfectedAttack.Explode || attack == InfectedAttack.Bile;
 
     // A clinging Latcher drains its victim every LatchPulseSeconds. The victim's own shots can't reach it:
     // a squadmate's hit knocks it off, or the victim shoves it off LatchShakes times. Knocked off, it

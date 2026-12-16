@@ -86,6 +86,8 @@ public class InfectedLook : MonoBehaviour
             case InfectedKind.PatientZero: return new Gait { bob = 0.05f, bobRate = 1.1f, wobble = 0.5f, leanPerSpeed = 1f, stare = 0.5f, twitch = 0.8f, strikeForward = 0.3f, strikeSlam = 0.25f, stomp = true };
             case InfectedKind.Overloader: return new Gait { bob = 0.025f, bobRate = 3f, wobble = 1.4f, leanPerSpeed = 3f, stare = 0.25f, twitch = 1.2f };
             case InfectedKind.Corruptor: return new Gait { bob = 0.04f, bobRate = 0.8f, wobble = 0.8f, leanPerSpeed = 1f, lift = 0.08f, stare = 0.45f, twitch = 0.9f };
+            case InfectedKind.Spitter: return new Gait { bob = 0.045f, bobRate = 1.4f, wobble = 0.7f, leanPerSpeed = 1.2f, lift = 0.06f, stare = 0.6f, twitch = 1.1f, strikeForward = -0.3f };
+            case InfectedKind.Bloater: return new Gait { bob = 0.08f, bobRate = 1.1f, wobble = 1.3f, leanPerSpeed = 0.8f, lift = -0.04f, stare = 0.3f, twitch = 0.6f, stomp = true };
             default: return new Gait { bob = 0.035f, bobRate = 2.1f, wobble = 1f, leanPerSpeed = 2.2f, stare = 0.4f, twitch = 1f, strikeForward = 0.45f };
         }
     }
@@ -429,6 +431,8 @@ public class InfectedLook : MonoBehaviour
             case InfectedKind.Overloader: return 1.4f;
             case InfectedKind.Corruptor: return 0.9f;
             case InfectedKind.PatientZero: return 0.6f;
+            case InfectedKind.Spitter: return 1.5f;
+            case InfectedKind.Bloater: return 0.55f;
             default: return 1f;
         }
     }
@@ -644,6 +648,33 @@ public class InfectedLook : MonoBehaviour
                         at += dir * length;
                         dir = Quaternion.Euler(R(-35f, 35f), 0f, R(-35f, 35f)) * dir;
                     }
+                }
+                break;
+            case InfectedKind.Spitter:
+            {
+                // A swollen acid sac on its back feeding a nozzle over its shoulder
+                Vector3 sac = Surface(Mathf.PI, side * 0.3f) + Vector3.back * 0.06f * s;
+                glow.Add(GunDesign.Shape.Cylinder, sac, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.2f, 0.2f, 0.26f) * s);
+                metal.Add(GunDesign.Shape.Ring, sac + Vector3.up * 0.1f * s, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.22f, 0.22f, 0.03f) * s);
+                Quaternion nozzle = Quaternion.Euler(-40f, 0f, 0f);
+                Vector3 neck = new Vector3(0.12f * s, hy * 0.9f, -rz * 0.3f);
+                metal.Add(GunDesign.Shape.Cylinder, neck, nozzle, new Vector3(0.05f, 0.05f, 0.24f) * s);
+                glow.Box(neck + nozzle * new Vector3(0f, 0f, 0.13f * s), nozzle, Vector3.one * 0.04f * s);
+                sparks.Add(neck);
+                break;
+            }
+            case InfectedKind.Bloater:
+                // Bile sacs bulging out of its swollen shell all round
+                for (int i = 0; i < 5; i++)
+                {
+                    float angle = Mathf.Deg2Rad * (72f * i + R(-20f, 20f));
+                    Vector3 p = Surface(angle, R(-side * 0.6f, side * 0.6f));
+                    Vector3 n = Normal(angle);
+                    Quaternion q = Quaternion.LookRotation(n);
+                    float size = R(0.12f, 0.18f) * s;
+                    glow.Add(GunDesign.Shape.Cylinder, p + n * 0.03f * s, q, new Vector3(size, size, size * 0.7f));
+                    metal.Add(GunDesign.Shape.Ring, p + n * 0.02f * s, q, new Vector3(size * 1.15f, size * 1.15f, 0.025f * s));
+                    sparks.Add(p + n * 0.05f);
                 }
                 break;
         }

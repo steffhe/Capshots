@@ -3,15 +3,16 @@
 // a bolt's target, and the spinning sigils of Corruptor shields, elites and a Latcher's pin; InfectedDrone
 // owns those, one or two per infected. The one-off strikes are pooled here: a shock ring rolling out of a
 // slam, a Sentinel or boss bolt streaking to its target and splashing, a claw swipe for melee and lunges,
-// and a streak along a Phasing elite's blink. Strikes are driven by InfectedDrone's unreliable cosmetic
-// RPC (or its own Render), never by the simulation, and capped at MaxActive so a crowd can't pile them up.
+// a streak along a Phasing elite's blink, and a Spitter's acid pool for as long as it burns. Strikes are
+// driven by InfectedDrone's unreliable cosmetic RPC (or its own Render), never by the simulation, and
+// capped at MaxActive so a crowd can't pile them up (acid pools are always drawn: they hurt).
 using System.Collections.Generic;
 using UnityEngine;
 
 public class InfectedFx : MonoBehaviour
 {
     public const float Danger = 0f, Target = 1f, Shock = 2f, Sigil = 3f;
-    private enum Strike { Shock, Bolt, Swipe, Streak }
+    private enum Strike { Shock, Bolt, Swipe, Streak, Pool }
 
     private const int MaxActive = 10, MaxIdle = 8, SwipePoints = 7;
     private static Material material;
@@ -137,9 +138,17 @@ public class InfectedFx : MonoBehaviour
         fx.Begin(Strike.Streak, start, end, color, 0f, 0.5f, 0.3f, 0f);
     }
 
-    private static InfectedFx Take()
+    // A Spitter's acid pool: spreads out, bubbles for seconds, then dries up
+    internal static void Pool(Vector3 center, float radius, Color color, float seconds)
     {
-        if (active >= MaxActive || SharedMaterial() == null) return null;
+        InfectedFx fx = Take(true);
+        if (fx == null) return;
+        fx.Begin(Strike.Pool, center, center, color, radius, 0f, seconds, 0f);
+    }
+
+    private static InfectedFx Take(bool always = false)
+    {
+        if ((!always && active >= MaxActive) || SharedMaterial() == null) return null;
         InfectedFx fx = null;
         while (fx == null && idle.Count > 0) fx = idle.Pop();
         if (fx == null)
@@ -173,7 +182,7 @@ public class InfectedFx : MonoBehaviour
         age = 0f;
         side = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(end - start, Vector3.up).normalized);
         if (ring != null) ring.enabled = false;
-        line.enabled = kind != Strike.Shock;
+        line.enabled = kind != Strike.Shock && kind != Strike.Pool;
         line.positionCount = kind == Strike.Swipe ? SwipePoints : 2;
         line.widthCurve = kind == Strike.Swipe ? Taper : Even;
         Tick();
@@ -241,6 +250,13 @@ public class InfectedFx : MonoBehaviour
                 line.widthMultiplier = width;
                 line.startColor = new Color(color.r, color.g, color.b, 0f);
                 line.endColor = new Color(hot.r, hot.g, hot.b, fade);
+                break;
+            }
+            case Strike.Pool:
+            {
+                float spread = Mathf.Clamp01(age / 0.35f), dry = Mathf.Clamp01((duration - age) / 0.8f);
+                float bubble = 0.8f + 0.12f * Mathf.Sin(age * 5f * Motion);
+                Place(ring, from + Vector3.up * 0.05f, radius * Mathf.Lerp(0.4f, 1f, spread), color * 1.6f, Danger, bubble, 0.85f * dry, 3f);
                 break;
             }
             case Strike.Streak:

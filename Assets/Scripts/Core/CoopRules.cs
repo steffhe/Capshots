@@ -66,7 +66,9 @@ public static class SquadCombatRules
     {
         if (kind == InfectedKind.EnergyNode) return 0.42f;
         if (kind == InfectedKind.Overloader && distance < 7f) return telegraphing ? 0.38f : 0.65f;
-        if (kind == InfectedKind.Corruptor) return 0.55f;
+        if (kind == InfectedKind.Corruptor || kind == InfectedKind.Spitter) return 0.55f;
+        // Pop a Bloater from range; up close, back off rather than burst it on the squad
+        if (kind == InfectedKind.Bloater) return distance > 6f ? 0.6f : 1.6f;
         // Do not keep wasting shots on an invulnerable overload boss while a node is visible.
         if (kind == InfectedKind.PatientZero && shielded) return 4f;
         return shielded ? 1.2f : 1f;
@@ -440,7 +442,8 @@ public static class CoopRules
         return Math.Max(0, Math.Max(0, healthBefore) / DamageScrapHealth - Math.Max(0, healthAfter) / DamageScrapHealth);
     }
 
-    public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel || kind == InfectedKind.Corruptor;
+    public static bool IsElite(InfectedKind kind) => kind == InfectedKind.Brute || kind == InfectedKind.Sentinel || kind == InfectedKind.Corruptor
+        || kind == InfectedKind.Spitter;
 
     // Scrap for one elimination: the base for how it was done (elite and boss kills pay their own),
     // the Capshot Chain multiplier on capshots, the multi-kill bonus, then Scavenger
