@@ -25,6 +25,7 @@ public partial class Manager
     // Each match map's own quiet ambience bed (Containment 09 has its per-area loops instead)
     private AudioSource mapAmbience;
     private bool mapAmbienceChecked;
+    private float mapAmbienceLevel = 1f;
 
     private static string AmbienceFor(string scene) =>
         scene.Contains("Office") ? "office" : scene.Contains("Test Site") ? "testsite" : scene.Contains("Downtown") ? "downtown" :
@@ -40,6 +41,8 @@ public partial class Manager
             if (scene.Contains("Containment") || FindAnyObjectByType<ContainmentAtmosphere>() != null) return;
             AudioClip clip = GameSfx.Ambience(AmbienceFor(scene));
             if (clip == null) return;
+            // Test Site 07's open-air wind reads louder than the indoor beds at the same peak
+            mapAmbienceLevel = scene.Contains("Test Site") ? 0.3f : 1f;
             mapAmbience = gameObject.AddComponent<AudioSource>();
             mapAmbience.clip = clip;
             mapAmbience.loop = true;
@@ -49,7 +52,7 @@ public partial class Manager
         }
         if (mapAmbience == null) return;
         // Under the fight in PvP; a little more present in Outbreak's quieter stretches (unmeasured, set by ear)
-        float target = matchEnded || LoadingScreen.Visible ? 0f : IsCoop ? 0.12f : 0.08f;
+        float target = matchEnded || LoadingScreen.Visible ? 0f : (IsCoop ? 0.1f : 0.06f) * mapAmbienceLevel;
         mapAmbience.volume = Mathf.MoveTowards(mapAmbience.volume, target, Time.unscaledDeltaTime * 0.1f);
     }
 
