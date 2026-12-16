@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 // Orbit's central command structure (the StarterAssets Structure_Prefab in the Environment prefab):
@@ -11,10 +12,12 @@ using UnityEngine;
 //   anywhere. Domination B and the middle Golden Cap site stand on the ground under the deck, so
 //   neither can be played from up there. Bots get a link up and one back down (BotNavigation.Links);
 //   a Golden Cap carrier can't use them (Player).
-// - The visual pass (cosmetic, from Dress in MapLook): panel seams, grooves, kick plates, copings and
-//   service hatches on the structure's walls, glowing trims along its floor edges and wall tops,
-//   ceiling lamps under the decks, deck plate seams, and a landing ring with beacons on the roof
-//   block. Read from the structure's own renderers, so it follows the scene. A few merged renderers.
+// - The visual pass (cosmetic, from Dress in MapLook): two-tone paint (white walls, dark steel floors
+//   and roof block), panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
+//   bars and trims on the tall walls and floor edges over amber hazard bands, ceiling lamps under the
+//   decks, deck plate seams, "ORBITAL COMMAND" lettering on the south and east faces, a comms mast,
+//   and a landing ring with beacons on the roof block. Read from the structure's own renderers, so
+//   it follows the scene. A few merged renderers and two text labels.
 public partial class OrbitalPlatform
 {
     // The roof block's middle (world x/z) and top. Each pad is found by a search round it, on its
@@ -143,35 +146,119 @@ public partial class OrbitalPlatform
         return null;
     }
 
+    private static readonly Color CommandSlab = new Color(0.27f, 0.33f, 0.41f);
+    private static readonly Color CommandRoof = new Color(0.16f, 0.20f, 0.26f);
+
     private void BuildCentreDetail()
     {
         Transform structure = null;
         foreach (GameObject root in gameObject.scene.GetRootGameObjects())
             if ((structure = FindNamed(root.transform, "Structure_Prefab")) != null) break;
-        if (structure == null) return;
+        if (structure == null)
+        {
+            Debug.LogWarning("OrbitalPlatform: no Structure_Prefab found; the command structure keeps its plain look");
+            return;
+        }
 
         var trims = new List<Matrix4x4>();
         var lamps = new List<Matrix4x4>();
-        bool haveRoof = false;
-        Bounds roof = default;
+        var walls = new List<Bounds>();
+        bool haveRoof = false, any = false;
+        Bounds roof = default, all = default;
         foreach (MeshRenderer r in structure.GetComponentsInChildren<MeshRenderer>())
         {
             if (r.transform == structure || !r.enabled) continue;
             Bounds b = r.bounds;
+            if (!any) all = b;
+            else all.Encapsulate(b);
+            any = true;
             float thin = Mathf.Min(b.size.x, b.size.z);
-            if (thin < .7f) WallDetail(b, trims);
-            else if (b.size.y <= 2.5f) SlabDetail(b, trims, lamps);
+            if (thin < .7f)
+            {
+                WallDetail(b, trims);
+                walls.Add(b);
+            }
+            else if (b.size.y <= 2.5f)
+            {
+                // Two-tone: the floors in dark steel against the white hull walls
+                Retint(r, CommandSlab, .45f, .5f, "command slab");
+                SlabDetail(b, trims, lamps);
+            }
             else
             {
+                Retint(r, CommandRoof, .5f, .5f, "command roof");
                 BlockDetail(b, trims);
                 if (!haveRoof || b.max.y > roof.max.y) roof = b;
                 haveRoof = true;
             }
         }
+        if (!any) return;
         if (haveRoof) RoofMarkings(roof, trims);
+        CommandSigns(all, walls);
+        CommandMast(all);
         serviceAssets.Flush(this, "Command structure");
         if (trims.Count > 0) Merged("Command structure trims", PrimitiveType.Cube, trims, Cyan, true);
         if (lamps.Count > 0) Merged("Command structure lamps", PrimitiveType.Cube, lamps, WorkLight, true);
+    }
+
+    private void Retint(MeshRenderer r, Color color, float metallic, float smoothness, string variant)
+    {
+        Material[] materials = r.sharedMaterials;
+        for (int i = 0; i < materials.Length; i++)
+            if (materials[i] != null) materials[i] = Copy(materials[i], color, metallic, smoothness, variant);
+        r.sharedMaterials = materials;
+    }
+
+    // "ORBITAL COMMAND" along the structure's south and east faces, facing out, high up so it reads
+    // from the spawns: over the tall walls on that face, below the lowest of their tops, so it never
+    // hangs in front of a gap
+    private void CommandSigns(Bounds all, List<Bounds> walls)
+    {
+        void Face(bool alongX, float plane, bool outwardPositive, Quaternion facing)
+        {
+            bool any = false;
+            float from = 0f, to = 0f, lowestTop = float.MaxValue, highestBottom = float.MinValue;
+            foreach (Bounds w in walls)
+            {
+                bool runs = alongX ? w.size.x > w.size.z : w.size.z > w.size.x;
+                float outer = alongX ? (outwardPositive ? w.max.z : w.min.z) : (outwardPositive ? w.max.x : w.min.x);
+                if (!runs || w.size.y < 4f || Mathf.Abs(outer - plane) > .1f) continue;
+                float min = alongX ? w.min.x : w.min.z, max = alongX ? w.max.x : w.max.z;
+                from = any ? Mathf.Min(from, min) : min;
+                to = any ? Mathf.Max(to, max) : max;
+                lowestTop = Mathf.Min(lowestTop, w.max.y);
+                highestBottom = Mathf.Max(highestBottom, w.min.y);
+                any = true;
+            }
+            float y = lowestTop - 1.2f;
+            if (!any || to - from < 4f || y - .9f < highestBottom) return;
+            float mid = (from + to) * .5f, offset = outwardPositive ? .03f : -.03f;
+            Vector3 at = alongX ? new Vector3(mid, y, plane + offset) : new Vector3(plane + offset, y, mid);
+            TextMeshPro text = DowntownDistrict.WorldLabel(transform, "ORBITAL COMMAND", at, facing, Mathf.Min(to - from - 1f, 12f), 1.6f);
+            text.color = Cyan;
+            text.characterSpacing = 8f;
+        }
+        Face(true, all.min.z, false, Quaternion.identity);
+        Face(false, all.max.x, true, Quaternion.Euler(0f, -90f, 0f));
+    }
+
+    // A comms mast on the structure's highest south-east corner: lattice legs, cross-arms, a dish and
+    // a blinking red beacon on top, out of reach above the roof
+    private void CommandMast(Bounds all)
+    {
+        Vector3 foot = new Vector3(all.max.x - .25f, all.max.y, all.min.z + .25f);
+        const float height = 5.5f;
+        Detail(Frame, foot + Vector3.up * .1f, new Vector3(.7f, .2f, .7f));
+        foreach (int sx in new[] { -1, 1 })
+        foreach (int sz in new[] { -1, 1 })
+            Detail(Frame, foot + new Vector3(sx * .2f, height / 2f, sz * .2f), new Vector3(.07f, height, .07f));
+        for (float y = 1f; y < height; y += 1.1f)
+            Detail(HullDark, foot + Vector3.up * y, new Vector3(.48f, .06f, .48f));
+        Detail(Frame, foot + Vector3.up * (height - 1.2f), new Vector3(2.4f, .08f, .08f));
+        Detail(Frame, foot + Vector3.up * (height - .6f), new Vector3(.08f, .08f, 1.8f));
+        serviceAssets.Add(PrimitiveType.Sphere, Hull, Matrix4x4.TRS(foot + new Vector3(-.6f, height - 2.4f, .6f),
+            Quaternion.Euler(0f, -45f, 0f) * Quaternion.Euler(35f, 0f, 0f), new Vector3(1.6f, 1.6f, .35f)));
+        Blink(Box("Mast beacon", foot + Vector3.up * (height + .15f), new Vector3(.26f, .26f, .26f), Red, lit: true), Red, 1.6f, 0f);
     }
 
     private void Detail(Color tint, Vector3 at, Vector3 size)
@@ -208,7 +295,11 @@ public partial class OrbitalPlatform
                         Detail(Amber, P(l + .22f, 1.9f, face), Size(.16f, .06f, .024f));
                     }
             }
-            if (b.max.y > 6f) trims.Add(Matrix4x4.TRS(P(0f, b.max.y - .14f, face + side * .006f), Quaternion.identity, Size(length - .02f, .05f, .02f)));
+            if (b.max.y > 6f) trims.Add(Matrix4x4.TRS(P(0f, b.max.y - .2f, face + side * .01f), Quaternion.identity, Size(length - .02f, .14f, .03f)));
+            // Light bars up both ends of the taller walls
+            if (b.size.y > 3f && length > 1.5f)
+                foreach (int end in new[] { -1, 1 })
+                    trims.Add(Matrix4x4.TRS(P(end * (length * .5f - .2f), b.center.y, face + side * .01f), Quaternion.identity, Size(.12f, b.size.y - .3f, .03f)));
         }
     }
 
@@ -217,11 +308,19 @@ public partial class OrbitalPlatform
     private void SlabDetail(Bounds b, List<Matrix4x4> trims, List<Matrix4x4> lamps)
     {
         Vector3 c = b.center, s = b.size;
-        float trimY = b.max.y - .16f;
+        float trimY = b.max.y - .14f;
+        // Hazard band below the trim: amber blocks every 1.2 m along each edge, the slab's dark steel between
+        float bandTop = b.max.y - .26f, bandHeight = Mathf.Min(.5f, s.y - .4f);
         foreach (int side in new[] { -1, 1 })
         {
-            trims.Add(Matrix4x4.TRS(new Vector3(c.x, trimY, c.z + side * (s.z * .5f + .012f)), Quaternion.identity, new Vector3(s.x, .06f, .02f)));
-            trims.Add(Matrix4x4.TRS(new Vector3(c.x + side * (s.x * .5f + .012f), trimY, c.z), Quaternion.identity, new Vector3(.02f, .06f, s.z)));
+            trims.Add(Matrix4x4.TRS(new Vector3(c.x, trimY, c.z + side * (s.z * .5f + .015f)), Quaternion.identity, new Vector3(s.x + .04f, .14f, .03f)));
+            trims.Add(Matrix4x4.TRS(new Vector3(c.x + side * (s.x * .5f + .015f), trimY, c.z), Quaternion.identity, new Vector3(.03f, .14f, s.z + .04f)));
+            if (bandHeight < .15f) continue;
+            float bandY = bandTop - bandHeight * .5f;
+            for (float x = b.min.x + .3f; x + .6f <= b.max.x; x += 1.2f)
+                Detail(Amber, new Vector3(x + .3f, bandY, c.z + side * (s.z * .5f + .012f)), new Vector3(.6f, bandHeight, .02f));
+            for (float z = b.min.z + .3f; z + .6f <= b.max.z; z += 1.2f)
+                Detail(Amber, new Vector3(c.x + side * (s.x * .5f + .012f), bandY, z + .3f), new Vector3(.02f, bandHeight, .6f));
         }
         for (float x = b.min.x + 2.4f; x < b.max.x - .5f; x += 2.4f)
             Detail(HullDark, new Vector3(x, b.max.y + .006f, c.z), new Vector3(.05f, .012f, s.z - .1f));
@@ -249,8 +348,8 @@ public partial class OrbitalPlatform
                 Detail(HullDark, new Vector3(c.x, y, zFace), new Vector3(s.x - .04f, .05f, .014f));
                 Detail(HullDark, new Vector3(xFace, y, c.z), new Vector3(.014f, .05f, s.z - .04f));
             }
-            trims.Add(Matrix4x4.TRS(new Vector3(c.x, b.max.y - .12f, zFace + side * .006f), Quaternion.identity, new Vector3(s.x, .06f, .02f)));
-            trims.Add(Matrix4x4.TRS(new Vector3(xFace + side * .006f, b.max.y - .12f, c.z), Quaternion.identity, new Vector3(.02f, .06f, s.z)));
+            trims.Add(Matrix4x4.TRS(new Vector3(c.x, b.max.y - .16f, zFace + side * .01f), Quaternion.identity, new Vector3(s.x + .03f, .16f, .03f)));
+            trims.Add(Matrix4x4.TRS(new Vector3(xFace + side * .01f, b.max.y - .16f, c.z), Quaternion.identity, new Vector3(.03f, .16f, s.z + .03f)));
         }
     }
 
