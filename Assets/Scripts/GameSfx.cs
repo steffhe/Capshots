@@ -501,11 +501,12 @@ public static class GameSfx
         const float L = 4f, M = 6f;
         switch (kind)
         {
-            // Wind moaning through an empty hangar, a hull creak now and then
+            // An empty hangar: low air and a hull creak now and then
             case "hangar":
+                // A steady, dark rumble (four-pole low-passed, no hiss) over a low hull tone, and the creak
                 clip = MakeLoop("Ambience Hangar", L, 81, (t, n, f) =>
-                    f.Band(n, 0.012f, 0.002f) * 7f * (0.6f + 0.4f * Tone(t, 0.25f))
-                    + Buzz(t, 73.5f, 0.3f) * 0.12f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
+                    f.Low4(0, n, 0.008f) * 8f + (Tone(t, 49f) + Tone(t, 49.25f) * 0.7f + Tone(t, 98f) * 0.3f) * 0.1f
+                    + Tone(t, 73.5f + 4f * Tone(t, 1.5f)) * 0.08f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
                 break;
             // A humming workshop with a press clanking every second
             case "machinery":
