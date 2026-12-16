@@ -405,7 +405,7 @@ public partial class Manager
             return;
         }
         // The operation director above owns the Vault and shuttle. Only survival waves reach here.
-        StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
+        StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn + DirectorHordePending, InfectedAlive) ? StragglerTicks + 1 : 0;
         if (InfectedToSpawn == 0 && InfectedAlive == 0 && !DirectorHordeComing)
         {
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
@@ -991,7 +991,7 @@ public partial class Manager
     {
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
-            : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
+            : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn + DirectorHordePending} INFECTED REMAIN"
                 + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
                 + (StragglersMarked ? "  ·  STRAGGLERS MARKED" : WaveStage == WaveRules.StageSurge ? "  ·  FINAL SURGE" : WaveStage == WaveRules.StageLull ? "  ·  LULL" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
