@@ -2,9 +2,9 @@ using UnityEngine;
 
 // Test Site 07 sector identity (runs on every peer at scene load, cosmetic only, no colliders):
 // each lane has its own colour and number, 1 Gardens (west, green), 2 Test Range (centre, amber),
-// 3 Signals (east, violet). Sector pylons at spawn exits, street crossings and the courtyard, lane
-// bands and big painted numbers on the streets, spawn exit chevrons and a rooftop sector board on
-// the diner and the radio workshop. Placed for the south half and turned 180 degrees about the
+// 3 Signals (east, violet). Numbered sector pylons at spawn exits, street crossings and the courtyard, lane
+// bands and big painted numbers on the streets, spawn exit chevrons and a rooftop sector board (number
+// and name) on the diner and the radio workshop. Placed for the south half and turned 180 degrees about the
 // centre (60, 45) for the north, like the map. Ground spots are found by raycast and skipped or
 // nudged when a prop is in the way. One never-culled batch, so the sectors read from a distance.
 public sealed partial class MapArtPass
@@ -45,7 +45,7 @@ public sealed partial class MapArtPass
                 }
 
             // Painted sector numbers on the street and the garage apron
-            foreach (var (x, z) in new[] { (22f, 27.8f), (61.5f, 27.8f), (100f, 31f) })
+            foreach (var (x, z) in new[] { (22f, 29.5f), (61.5f, 29.5f), (100f, 31f) })
                 FloorNumber(P(x, z), Yaw(0f));
 
             // Spawn exit chevrons pointing to each lane
@@ -129,7 +129,6 @@ public sealed partial class MapArtPass
             Quaternion r = q * Quaternion.Euler(0f, face * 180f, 0f);
             Vector3 front = head + r * new Vector3(0f, 0f, -.085f);
             DowntownDistrict.WorldLabel(transform, (sector + 1).ToString(), front + Vector3.up * .17f, r, 1.1f, .8f).color = color;
-            DowntownDistrict.WorldLabel(transform, SectorNames[sector], front - Vector3.up * .5f, r, 1.4f, .2f);
         }
     }
 
