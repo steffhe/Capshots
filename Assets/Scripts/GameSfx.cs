@@ -232,6 +232,8 @@ public static class GameSfx
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy, eliteRegenerate, epicOffer;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
+    private static readonly float[] ChimeTimes = { 0.2f, 1.4f, 3.5f }, ChimeNotes = { 1046.5f, 1318.5f, 1568f };
+    private static readonly float[] Bubbles = { 0.3f, 0.45f, 1.1f, 1.9f, 2.05f, 2.8f, 3.4f, 3.55f };
 
     // Match flow
     public static AudioClip HighlightReveal => highlightReveal ??= Make("Highlight Reveal", 1.6f, t =>
@@ -501,40 +503,45 @@ public static class GameSfx
         const float L = 4f, M = 6f;
         switch (kind)
         {
-            // Wind moaning through an empty hangar, a hull creak now and then
+            // An empty hangar: low air and a hull creak now and then
             case "hangar":
+                // A steady, dark rumble (four-pole low-passed, no hiss) over a low hull tone, and the creak
                 clip = MakeLoop("Ambience Hangar", L, 81, (t, n, f) =>
-                    f.Band(n, 0.012f, 0.002f) * 7f * (0.6f + 0.4f * Tone(t, 0.25f))
-                    + Buzz(t, 73.5f, 0.3f) * 0.12f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
+                    f.Low4(0, n, 0.008f) * 8f + (Tone(t, 49f) + Tone(t, 49.25f) * 0.7f + Tone(t, 98f) * 0.3f) * 0.1f
+                    + Tone(t, 73.5f + 4f * Tone(t, 1.5f)) * 0.08f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
                 break;
-            // A humming workshop with a press clanking every second
+            // Containment 09's other areas follow the same rules as the hangar: noise only as four-pole
+            // low-passed rumble, no slow swells. A humming workshop with a press clanking every second
             case "machinery":
                 clip = MakeLoop("Ambience Machinery", L, 82, (t, n, f) =>
-                    Buzz(t, 50f, 0.5f) * 0.25f + f.Band(n, 0.08f, 0.01f) * 1.5f + Thump(t % 1f, 0f, 0.55f)
-                    + Tone(t % 1f, 1760f) * Decay(t % 1f, 40f) * 0.12f);
+                    Buzz(t, 50f, 0.3f) * 0.2f + f.Low4(0, n, 0.012f) * 6f + Thump(t % 1f, 0f, 0.5f)
+                    + Tone(t % 1f, 1760f) * Decay(t % 1f, 40f) * 0.06f);
                 break;
             // Quiet ventilation and a faint mains hum
             case "quarters":
                 clip = MakeLoop("Ambience Quarters", L, 83, (t, n, f) =>
-                    f.Low(n, 0.03f) * 2.2f * (0.85f + 0.15f * Tone(t, 0.5f)) + Tone(t, 60f) * 0.08f);
+                    f.Low4(0, n, 0.012f) * 7f + Tone(t, 60f) * 0.05f + Tone(t, 120f) * 0.02f);
                 break;
             // Air handlers and a terminal chirping
             case "hub":
                 clip = MakeLoop("Ambience Hub", L, 84, (t, n, f) =>
-                    f.Band(n, 0.05f, 0.006f) * 2f + Tone(t, 120f) * 0.1f
-                    + Beep(t, 1.2f, 0.06f, 1320f) * 0.25f + Beep(t, 1.32f, 0.06f, 1760f) * 0.2f);
+                    f.Low4(0, n, 0.012f) * 6f + Tone(t, 120f) * 0.06f
+                    + Blip(t, 1.2f, 0.06f, 1320f) * 0.05f + Blip(t, 1.32f, 0.06f, 1760f) * 0.04f);
                 break;
-            // Bubbling tanks under an uneasy, beating high tone
+            // Tanks bubbling under an uneasy, beating tone
             case "labs":
                 clip = MakeLoop("Ambience Labs", L, 85, (t, n, f) =>
-                    f.Band(n, 0.2f, 0.05f) * 2.5f * Mathf.Max(0f, Tone(t, 3f)) * Mathf.Max(0f, Tone(t, 0.75f))
-                    + (Tone(t, 440f) + Tone(t, 443.25f)) * 0.07f + Tone(t, 110f) * 0.12f);
+                {
+                    float bubbles = 0f;
+                    foreach (float at in Bubbles)
+                        bubbles += t >= at ? Tone(t - at, 300f + 900f * (t - at)) * Mathf.Min(1f, (t - at) / 0.003f) * Decay(t - at, 40f) * 0.06f : 0f;
+                    return f.Low4(0, n, 0.01f) * 5f + bubbles + (Tone(t, 440f) + Tone(t, 443.25f)) * 0.025f + Tone(t, 110f) * 0.1f;
+                });
                 break;
             // The core's deep, throbbing hum
             case "reactor":
                 clip = MakeLoop("Ambience Reactor", L, 86, (t, n, f) =>
-                    Buzz(t, 55f, 0.6f) * 0.45f * (0.65f + 0.35f * Tone(t, 1f)) + Tone(t, 110f) * 0.15f
-                    + f.Band(n, 0.02f, 0.003f) * 5f);
+                    Buzz(t, 55f, 0.4f) * 0.35f * (0.75f + 0.25f * Tone(t, 1f)) + Tone(t, 110f) * 0.12f + f.Low4(0, n, 0.008f) * 6f);
                 break;
             // Damp air, dripping and insects in the infected plants
             case "biodome":
@@ -542,61 +549,70 @@ public static class GameSfx
                 {
                     float drip = 0f;
                     foreach (float at in Drips)
-                        drip += t >= at ? Tone(t - at, 1400f + 600f * Decay(t - at, 30f)) * Decay(t - at, 35f) * 0.3f : 0f;
-                    float insects = Tone(t, 4200f) * 0.04f * Mathf.Max(0f, Tone(t, 12f)) * (0.5f + 0.5f * Tone(t, 0.5f));
-                    return f.Low(n, 0.02f) * 2f + drip + insects;
+                        drip += t >= at ? Tone(t - at, 1400f + 600f * Decay(t - at, 30f)) * Decay(t - at, 35f) * 0.12f : 0f;
+                    float insects = Tone(t, 4200f) * 0.008f * Mathf.Max(0f, Tone(t, 12f));
+                    return f.Low4(0, n, 0.01f) * 6f + drip + insects;
                 });
                 break;
-            // Cold lunar wind with a thin whistle
+            // A cold, empty bay: low air, a crate settling and distant metal knocks
             case "cargo":
                 clip = MakeLoop("Ambience Cargo", L, 88, (t, n, f) =>
-                    f.Band(n, 0.04f, 0.004f) * 4f * (0.55f + 0.45f * Tone(t, 0.25f))
-                    + Tone(t, 880f) * 0.04f * (0.5f + 0.5f * Tone(t, 0.5f)));
+                    f.Low4(0, n, 0.008f) * 7f + Thump(t, 0.9f, 0.35f) + Clank(t, 2.4f, 420f) + Clank(t, 3.3f, 610f) * 0.6f);
                 break;
-            // A clean, shimmering pad under the dome
+            // A quiet dome: low air, a few soft chimes from the instruments and the telescope's motor turning
             case "observatory":
                 clip = MakeLoop("Ambience Observatory", L, 89, (t, n, f) =>
-                    (Tone(t, 523.25f) * (0.5f + 0.5f * Tone(t, 0.25f)) + Tone(t, 659.25f) * (0.5f - 0.5f * Tone(t, 0.25f))
-                    + Tone(t, 783.75f) * 0.6f + Tone(t, 261.75f) * 0.8f) * 0.15f + f.Low(n, 0.01f) * 0.5f);
+                {
+                    float chimes = 0f;
+                    for (int i = 0; i < ChimeTimes.Length; i++)
+                        chimes += t >= ChimeTimes[i] ? Tone(t - ChimeTimes[i], ChimeNotes[i]) * Mathf.Min(1f, (t - ChimeTimes[i]) / 0.004f) * Decay(t - ChimeTimes[i], 3f) * 0.05f : 0f;
+                    float motor = Tone(t, 180f + 40f * Mathf.Clamp01(t - 2f)) * 0.04f * Mathf.Clamp01((t - 2f) / 0.1f) * Mathf.Clamp01((3.2f - t) / 0.1f);
+                    return f.Low4(0, n, 0.008f) * 6f + chimes + motor;
+                });
                 break;
             // A sour, beating drone with a slow heartbeat
             case "vault":
                 clip = MakeLoop("Ambience Vault", L, 90, (t, n, f) =>
-                    (Buzz(t, 41.25f, 0.5f) + Buzz(t, 43.5f, 0.5f)) * 0.3f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
-                    + f.Band(n, 0.015f, 0.003f) * 4f);
+                    (Buzz(t, 41.25f, 0.4f) + Buzz(t, 43.5f, 0.4f)) * 0.25f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
+                    + f.Low4(0, n, 0.008f) * 6f);
                 break;
             // The match maps' own beds (Manager.Cues), a little longer so their events don't repeat as often.
-            // Proving Ground in orbit: the platform's life support humming, air moving, telemetry chirps and
-            // the hull ticking as it warms in the sun
+            // Mostly tones; any noise goes through four-pole low-passes or a resonant band so it reads as
+            // rumble or wind rather than hiss. Proving Ground in orbit: the platform's life-support drone
+            // beating slowly, a low rush of air, soft telemetry blips and the hull ticking in the sun
             case "orbit":
                 clip = MakeLoop("Ambience Orbit", M, 91, (t, n, f) =>
-                    Buzz(t, 55f, 0.2f) * 0.16f * (0.8f + 0.2f * Tone(t, 1f / 3f)) + f.Band(n, 0.03f, 0.004f) * 2.5f
-                    + Beep(t, 1.1f, 0.04f, 2093f) * 0.12f + Beep(t, 1.18f, 0.04f, 2637f) * 0.1f + Beep(t, 4.3f, 0.05f, 1568f) * 0.1f
-                    + HullTick(t, 2.7f, 3200f) + HullTick(t, 5.2f, 2600f) * 0.7f);
+                    (Tone(t, 55f) + Tone(t, 55.25f) * 0.8f + Tone(t, 110f) * 0.5f + Tone(t, 82.5f) * 0.35f * (0.6f + 0.4f * Tone(t, 1f / 6f))) * 0.12f
+                    + f.Low4(0, n, 0.01f) * 6f
+                    + Blip(t, 1.1f, 0.05f, 2093f) * 0.05f + Blip(t, 1.2f, 0.05f, 2637f) * 0.04f + Blip(t, 4.3f, 0.07f, 1568f) * 0.04f
+                    + HullTick(t, 2.7f, 3200f) * 0.6f + HullTick(t, 5.2f, 2600f) * 0.4f);
                 break;
-            // Downtown: the city's low traffic rumble, a breeze between the towers, a bird now and then
+            // Downtown: the city's steady low traffic rumble and birds now and then
             case "downtown":
                 clip = MakeLoop("Ambience Downtown", M, 92, (t, n, f) =>
-                    f.Low(n, 0.008f) * 9f * (0.75f + 0.25f * Tone(t, 1f / 6f)) + f.Band(n, 0.06f, 0.01f) * 0.8f * (0.5f + 0.5f * Tone(t, 0.5f))
-                    + Chirp(t, 0.8f) + Chirp(t, 0.95f) * 0.7f + Chirp(t, 3.9f) * 0.8f);
+                    f.Low4(0, n, 0.008f) * 9f
+                    + Chirp(t, 0.8f) + Chirp(t, 0.95f) * 0.7f + Chirp(t, 3.9f) * 0.8f + Chirp(t, 5.4f) * 0.6f);
                 break;
-            // Lunar Outpost: inside the habitat, the air recycler breathing in slow pulses over a mains hum
+            // Lunar Outpost: inside the habitat, a steady mains hum over a low rumble and a soft data blip
             case "lunar":
                 clip = MakeLoop("Ambience Lunar", M, 93, (t, n, f) =>
-                    f.Band(n, 0.05f, 0.008f) * 3f * (0.55f + 0.45f * Mathf.Max(0f, Tone(t, 1f / 3f))) + Tone(t, 60f) * 0.08f + Tone(t, 180f) * 0.03f
-                    + Beep(t, 2.2f, 0.12f, 880f) * 0.06f);
+                    (Tone(t, 60f) * 0.5f + Tone(t, 120f) * 0.25f + Tone(t, 180f) * 0.1f) * 0.15f + f.Low4(0, n, 0.01f) * 3f
+                    + Blip(t, 2.2f, 0.12f, 880f) * 0.03f);
                 break;
-            // The Office: air conditioning and the buzz of strip lights
+            // The Office: the low roar of air conditioning and a faint strip-light hum
             case "office":
                 clip = MakeLoop("Ambience Office", M, 94, (t, n, f) =>
-                    f.Low(n, 0.04f) * 2f * (0.9f + 0.1f * Tone(t, 0.5f)) + Buzz(t, 120f, 0.8f) * 0.05f + Tone(t, 2880f) * 0.006f);
+                    f.Low4(0, n, 0.012f) * 7f * (0.92f + 0.08f * Tone(t, 0.5f)) + (Tone(t, 120f) + Tone(t, 240f) * 0.4f) * 0.02f);
                 break;
-            // Test Site 07: desert wind gusting, a thin whistle in the wires and a distant metal creak
+            // Test Site 07: desert wind gusting (noise through a resonant band that rises with each gust) over a
+            // low rumble, and a distant metal creak
             case "testsite":
                 clip = MakeLoop("Ambience Test Site", M, 95, (t, n, f) =>
-                    f.Band(n, 0.02f, 0.002f) * 6f * (0.5f + 0.5f * Mathf.Max(0f, Tone(t, 1f / 6f) + 0.4f * Tone(t, 0.5f)))
-                    + Tone(t, 1046.5f) * 0.03f * Mathf.Max(0f, Tone(t, 1f / 6f))
-                    + Buzz(t, 98f + 6f * Tone(t, 1.5f), 0.4f) * 0.1f * Mathf.Clamp01(1f - Mathf.Abs(t - 4.2f) / 0.45f));
+                {
+                    float gust = 0.6f + 0.4f * Mathf.Max(0f, Tone(t, 1f / 6f));
+                    return f.Resonant(n, 240f + 120f * gust, 0.5f) * 0.12f * gust + f.Low4(0, n, 0.006f) * 7f * (0.7f + 0.3f * gust)
+                        + Tone(t, 98f + 6f * Tone(t, 1.5f)) * 0.06f * Mathf.Max(0f, 1f - Mathf.Abs(t - 4.2f) / 0.45f);
+                });
                 break;
             default:
                 return null;
@@ -612,7 +628,27 @@ public static class GameSfx
     // Filter state for one clip being made, plus the integrated phase for sweeps
     private class Filters
     {
-        private float low1, low2, band1, band2, phase;
+        private float low1, low2, band1, band2, phase, svfLow, svfBand;
+        private readonly float[] lows = new float[16];
+        // Four one-pole low-passes in a row (24 dB an octave), slot 0-3, so noise becomes a rumble with no hiss
+        public float Low4(int slot, float x, float k)
+        {
+            for (int i = slot * 4; i < slot * 4 + 4; i++)
+            {
+                lows[i] += (x - lows[i]) * k;
+                x = lows[i];
+            }
+            return x;
+        }
+        // A resonant band-pass (state-variable filter) round frequency; lower damping rings more
+        public float Resonant(float x, float frequency, float damping)
+        {
+            float g = 2f * Mathf.Sin(Mathf.PI * frequency / Rate);
+            float high = x - svfLow - damping * svfBand;
+            svfBand += g * high;
+            svfLow += g * svfBand;
+            return svfBand;
+        }
         public float Low(float x, float k) { low1 += (x - low1) * k; return low1; }
         // The difference of two low-passes: noise in a band between them
         public float Band(float x, float fast, float slow)
@@ -697,6 +733,22 @@ public static class GameSfx
         if (t < at) return 0f;
         float c = t - at;
         return (Tone(c, frequency) + Tone(c, frequency * 1.47f) * 0.5f) * Mathf.Clamp01(c / 0.001f) * Decay(c, 90f) * 0.12f;
+    }
+
+    // A distant metal knock from 'at': a short ringing tone with an inharmonic overtone
+    private static float Clank(float t, float at, float frequency)
+    {
+        if (t < at) return 0f;
+        float c = t - at;
+        return (Tone(c, frequency) + Tone(c, frequency * 2.4f) * 0.5f) * Mathf.Min(1f, c / 0.002f) * Decay(c, 14f) * 0.12f;
+    }
+
+    // A soft sine blip from 'at' for 'length' seconds
+    private static float Blip(float t, float at, float length, float frequency)
+    {
+        if (t < at || t > at + length) return 0f;
+        float c = t - at;
+        return Tone(c, frequency) * Mathf.Min(1f, c / 0.005f) * Mathf.Min(1f, (length - c) / 0.02f);
     }
 
     // A distant bird: two quick falling whistles from 'at'

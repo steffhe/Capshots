@@ -10,6 +10,7 @@ Computer players that fill a room to the host's chosen count. They exist **on th
 | `BotBrain.cs` | Per-tick decision making on the host; outputs a `PlayerInputData` via `InputForTick` |
 | `BotBrain.Outbreak.cs` | The Outbreak squadmate routine (`ThinkCoop`), used instead of the competitive one when `Manager.IsCoop` |
 | `BotNavigation.cs` | Builds a NavMesh at runtime from the map's colliders (AI Navigation package) when a match with bots starts; no baked NavMesh in scenes. Until ready, bots head straight for their goal. The agent climbs at most 0.3 m, the player capsule's step, so paths never use a ledge a body can't walk up |
+| `BotNavigation.Links.cs` | Once the NavMesh is built, scans its outer edges a little each host tick (0.5 ms budget) and adds off-mesh links in the built-in Jump area where a standing body has room: drops off ledges up to 8 m (one way; both ways up to 1.8 m, which bots jump), and gaps up to 4 m to floor at the same height. At most 400 links per map. Only `BotBrain` paths use them (`FindPath(..., jumps: true)`). Objective and spawn validation, Outbreak placement, the infected and the PlayMode route tests use walking routes only, so every objective still needs an ordinary walking route. `BotBrain.FollowPath` jumps within 1 m of a link start whose end is higher or across a gap. Link placement and bots' success at the jumps are not verified in play. |
 | `Core/BotLogic.cs` | Pure, tested rules: desired bot count, form choice by distance, aim/steer maths, skills and personalities |
 
 ## Behaviour

@@ -6,7 +6,9 @@ using UnityEngine.AI;
 // colliders when a match with bots starts (on the host only, the only machine running bots), so no
 // map scene needs a baked navigation mesh. The build runs in the background over a few frames;
 // until it's ready, bots just head straight for their goal.
-public static class BotNavigation
+// Once built, jump links are added over ledges and gaps (BotNavigation.Links.cs). Walking-only
+// queries (the default) leave them out.
+public static partial class BotNavigation
 {
     // The map's agent. The builder rounds the radius up to whole voxels and also rounds walls out to
     // the voxels they touch, so a radius the size of the player's capsule (0.5 m) took 0.6 m off each
@@ -95,6 +97,7 @@ public static class BotNavigation
     // Only the tiles whose sources changed are rebuilt, so it's quick.
     public static void Tick()
     {
+        GenerateLinksStep();
         if (removed.Count == 0 || !instance.valid || data == null) return;
         if ((building != null && !building.isDone) || (updating != null && !updating.isDone)) return;
         builtSources.RemoveAll(s => s.component != null && removed.Contains(s.component));
@@ -125,6 +128,7 @@ public static class BotNavigation
 
     public static void Clear()
     {
+        ClearLinks();
         if (instance.valid) instance.Remove();
         if (data != null)
         {
@@ -245,23 +249,24 @@ public static class BotNavigation
 
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
     // False if there's no navigation mesh yet or no way there. complete is false when there's no way
-    // all the way there and the path only leads as close as the walkable area gets.
-    public static bool FindPath(Vector3 from, Vector3 to, NavMeshPath path, out bool complete)
+    // all the way there and the path only leads as close as the walkable area gets. With jumps, the
+    // path may also take the jump links (BotNavigation.Links.cs): only for a bot that jumps them.
+    public static bool FindPath(Vector3 from, Vector3 to, NavMeshPath path, out bool complete, bool jumps = false)
     {
         complete = false;
-        if (!Calculate(from, to, path) || path.GetCornersNonAlloc(queryCorners) == 0) return false;
+        if (!Calculate(from, to, path, jumps ? NavMesh.AllAreas : WalkMask) || path.GetCornersNonAlloc(queryCorners) == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
 
-    private static bool Calculate(Vector3 from, Vector3 to, NavMeshPath path)
+    private static bool Calculate(Vector3 from, Vector3 to, NavMeshPath path, int areaMask = WalkMask)
     {
         using var sample = PathMarker.Auto();
         if (!Ready) return false;
         if (!Snap(from, 3f, out Vector3 start)) return false;
         if (!Snap(to, 4f, out Vector3 end)) return false;
 
-        NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
+        NavMeshQueryFilter filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = areaMask };
         return NavMesh.CalculatePath(start, end, filter, path) && path.status != NavMeshPathStatus.PathInvalid;
     }
 
@@ -269,7 +274,7 @@ public static class BotNavigation
     public static bool ConnectedOnMesh(Vector3 a, Vector3 b, NavMeshPath path)
     {
         if (!Ready) return false;
-        var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = NavMesh.AllAreas };
+        var filter = new NavMeshQueryFilter { agentTypeID = agentTypeId, areaMask = WalkMask };
         if (!NavMesh.CalculatePath(a, b, filter, path) || path.status != NavMeshPathStatus.PathComplete) return false;
         int count = ReadCorners(path, ref queryCorners);
         return count > 0 && (queryCorners[count - 1] - b).sqrMagnitude < 0.36f;
