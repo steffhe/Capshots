@@ -288,52 +288,86 @@ public partial class Manager
         }
     }
 
-    // Cosmetic rescue shuttle, separate from the crashed map prop. Reuses the existing final-play slot.
-    private IEnumerator PlayEvacuationShot(float duration)
+    // Render on the map camera in the host's existing finish slot. No camera takeover during combat.
+    private IEnumerator PlayEvacuationShot(float duration, CanvasGroup title, Image cut)
     {
-        if (mapcam == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
-        Camera camera = mapcam.GetComponentInChildren<Camera>(true);
-        if (camera == null) { yield return new WaitForSecondsRealtime(duration); yield break; }
-        MapCamera director = camera.GetComponent<MapCamera>();
-        if (director == null) director = mapcam.GetComponent<MapCamera>();
-        bool wasDirected = director != null && director.enabled;
-        if (director != null) director.enabled = false;
+        Camera camera = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
+        if (camera == null)
+        {
+            title.alpha = 1f;
+            yield return WaitCinematic(duration);
+            if (cut != null) yield return FadeImage(cut, 0f, 1f, CutFadeTime);
+            yield break;
+        }
+        MapCamera director = mapcam.GetComponent<MapCamera>();
+        bool directed = director != null && director.enabled;
+        GameObject local = Player.Local != null ? Player.Local.cameraParent : null;
+        bool localOn = local != null && local.activeSelf;
         Vector3 oldPosition = camera.transform.position;
         Quaternion oldRotation = camera.transform.rotation;
         float oldFov = camera.fieldOfView;
-        DeathCam.End();
-        if (Player.Local != null && Player.Local.cameraParent != null) Player.Local.cameraParent.SetActive(false);
-        mapcam.SetActive(true);
-        // The boarding zone is indoors; the cinematic starts above the existing roof breach
-        // (x -6..6, z -55.5..-46.5 in facility.py), not by moving the craft through the hangar roof.
-        Vector3 start = new Vector3(0f, 9.5f, -51f);
-        Vector3 finish = start + new Vector3(0f, 23f, -25f);
-        var rescue = BuildRescueShuttle(start);
-        bool motion = HudFeedback.DecorativeMotion;
-        GameSfx.Play2D(GameSfx.ReactorStartup, 0.32f);
-        bool launched = false;
-        camera.fieldOfView = 54f;
+        AudioListener listener = null;
+        GameObject rescue = null;
+        // Manager.Update otherwise disables the map camera every frame for living players.
+        objectiveReplayActive = true;
         try
         {
-            for (float t = 0f; t < duration && !SkipRequested; t += Time.unscaledDeltaTime)
+            if (director != null) director.enabled = false;
+            DeathCam.End();
+            if (local != null) local.SetActive(false);
+            mapcam.SetActive(true);
+            listener = MenuAudio.EnsureListener(mapcam);
+            // Above the Landing Bay breach in facility.py. Its roof is at 7 m.
+            Vector3 start = new Vector3(0f, 9.5f, -51f);
+            bool motion = HudFeedback.DecorativeMotion;
+            var skids = new Transform[2];
+            var trails = new TrailRenderer[2];
+            rescue = BuildRescueShuttle(start, skids, trails);
+            AudioSource engine = rescue.AddComponent<AudioSource>();
+            engine.playOnAwake = false;
+            engine.clip = GameSfx.ShuttleEngine;
+            engine.loop = true;
+            engine.spatialBlend = 0f;
+            engine.volume = 0f;
+            engine.Play();
+            // A delayed client joins the same beat instead of speeding through the opening.
+            float slot = ExtractionFinalPlayTime + BannerTime;
+            float end = Time.unscaledTime + duration;
+            bool ignition = false, clear = false;
+            while (Time.unscaledTime < end && !SkipRequested)
             {
-                float normalized = Mathf.Clamp01(t / Mathf.Max(0.1f, duration));
-                float lift = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normalized - 0.25f) / 0.75f));
-                rescue.transform.position = Vector3.Lerp(start, finish, lift);
-                rescue.transform.rotation = Quaternion.Euler(8f * lift, 180f, motion ? -4f * Mathf.Sin(lift * Mathf.PI) : 0f);
-                if (!launched && normalized >= 0.25f)
+                float t = Mathf.Clamp01(1f - (end - Time.unscaledTime) / slot);
+                float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.1f, .55f, t));
+                float flight = Mathf.InverseLerp(.32f, 1f, t);
+                float thrust = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, .42f, t));
+                float bank = Mathf.Sin(flight * Mathf.PI);
+                Vector3 position = start + Vector3.up * (lift * 4f)
+                    + new Vector3(9f * flight, 17f, -45f) * (flight * flight);
+                rescue.transform.SetPositionAndRotation(position,
+                    Quaternion.Euler(-20f * thrust, 180f - 17f * flight, motion ? -16f * bank : 0f));
+                for (int i = 0; i < 2; i++)
                 {
-                    launched = true;
-                    GameSfx.Play2D(GameSfx.Go, 0.21f);
+                    skids[i].localPosition = new Vector3(i == 0 ? -.8f : .8f, -.78f + .52f * lift, 0f);
+                    if (trails[i] != null) trails[i].emitting = flight > .04f;
                 }
-                // All camera points stay above the roof; reduced motion keeps a fixed wide shot.
-                Vector3 wide = start + new Vector3(15f, 10f, 15f);
-                Vector3 tracking = rescue.transform.position + new Vector3(12f, 7f, 16f);
-                camera.transform.position = motion ? Vector3.Lerp(wide, tracking, lift * 0.85f) : start + new Vector3(25f, 19f, 29f);
-                Vector3 target = motion ? rescue.transform.position + Vector3.up * 0.4f : Vector3.Lerp(start, finish, 0.45f);
-                camera.transform.rotation = Quaternion.LookRotation(target - camera.transform.position);
+                engine.pitch = .65f + .45f * lift + .36f * thrust - .5f * flight;
+                engine.volume = (.085f + .18f * thrust) * (1f - Mathf.SmoothStep(0f, 1f, flight));
+                if (!ignition && t >= .32f)
+                {
+                    ignition = true;
+                    if (t < .41f) GameSfx.Play2D(GameSfx.ShuttleIgnition, .24f);
+                }
+                if (!clear && t >= .68f)
+                {
+                    clear = true;
+                    if (t < .8f) GameSfx.Play2D(GameSfx.TeamCapture, .09f, .85f);
+                }
+                title.alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, .74f, t));
+                FrameEvacuation(camera, start, position, t, motion);
                 yield return null;
             }
+            // Keep the last frame through the cut so the frozen first-person view never flashes back.
+            if (cut != null) yield return FadeImage(cut, 0f, 1f, CutFadeTime);
         }
         finally
         {
@@ -343,13 +377,52 @@ public partial class Manager
                 camera.transform.SetPositionAndRotation(oldPosition, oldRotation);
                 camera.fieldOfView = oldFov;
             }
-            if (director != null) { director.Follow = null; director.enabled = wasDirected; }
+            if (director != null) { director.Follow = null; director.enabled = directed; }
+            if (listener != null) listener.enabled = false;
+            if (local != null && cut == null) local.SetActive(localOn);
+            objectiveReplayActive = false;
         }
+    }
+
+    private static void FrameEvacuation(Camera camera, Vector3 start, Vector3 craft, float t, bool motion)
+    {
+        Vector3 eye, aim = craft;
+        float fov;
+        if (!motion)
+        {
+            eye = start + new Vector3(39f, 24f, 32f);
+            aim = start + new Vector3(4f, 8f, -17f);
+            fov = 55f;
+        }
+        else if (t < .32f)
+        {
+            // Front quarter, rising just over the rim of the breach.
+            float u = t / .32f;
+            eye = start + Vector3.Lerp(new Vector3(6f, -.8f, -7f), new Vector3(7f, 2f, -3f), u);
+            fov = 49f;
+        }
+        else if (t < .65f)
+        {
+            // Track the banking turn from beside the engines.
+            float u = (t - .32f) / .33f;
+            eye = craft + Vector3.Lerp(new Vector3(7f, 2.4f, 4f), new Vector3(5f, 1f, 9f), u);
+            aim += Vector3.forward * -.8f;
+            fov = 47f + u * 7f;
+        }
+        else
+        {
+            // Leave the camera over the roof and let the shuttle accelerate away.
+            eye = start + new Vector3(10f, 6f, 5f);
+            aim -= Vector3.up * Mathf.Lerp(1f, 6f, (t - .65f) / .35f);
+            fov = 42f;
+        }
+        camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
+        camera.fieldOfView = fov;
     }
 
     // A local-only low-poly rescue craft using the game's existing shared materials. Parts are
     // decorative and have no collision or network identity.
-    private GameObject BuildRescueShuttle(Vector3 position)
+    private GameObject BuildRescueShuttle(Vector3 position, Transform[] skids, TrailRenderer[] trails)
     {
         var shuttle = new GameObject("Rescue shuttle cinematic");
         shuttle.transform.SetParent(transform, true);
@@ -357,7 +430,7 @@ public partial class Manager
         Material hull = GunParts.MaterialOf(GunDesign.Finish.Graphite);
         Material armor = GunParts.MaterialOf(GunDesign.Finish.Gunmetal);
         Material light = DroneBody.GlowMaterial;
-        void Part(string name, Vector3 offset, Vector3 scale, Material material, Vector3 rotation = default)
+        Transform Part(string name, Vector3 offset, Vector3 scale, Material material, Vector3 rotation = default)
         {
             var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
             part.name = name;
@@ -367,6 +440,7 @@ public partial class Manager
             part.transform.localRotation = Quaternion.Euler(rotation);
             part.GetComponent<Collider>().enabled = false;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return part.transform;
         }
         Part("Main hull", Vector3.zero, new Vector3(2.2f, 0.95f, 4.8f), hull);
         Part("Lower keel", new Vector3(0f, -0.52f, -0.2f), new Vector3(1.55f, 0.28f, 3.5f), armor);
@@ -385,7 +459,16 @@ public partial class Manager
             Part("Engine nozzle", new Vector3(side * 1.55f, 0.03f, -2.35f), new Vector3(0.53f, 0.53f, 0.2f), light);
             Part("Intake", new Vector3(side * 1.55f, 0.03f, 0.12f), new Vector3(0.48f, 0.5f, 0.12f), armor);
             Part("Tail fin", new Vector3(side * 1.55f, 0.74f, -1.95f), new Vector3(0.18f, 0.76f, 0.85f), armor, new Vector3(0f, 0f, side * -16f));
-            Part("Landing skid", new Vector3(side * 0.8f, -0.78f, 0f), new Vector3(0.19f, 0.16f, 2.95f), armor);
+            int index = side < 0 ? 0 : 1;
+            if (HudFeedback.DecorativeMotion)
+            {
+                TrailRenderer trail = HoverVisuals.ReplayMovementTrail(shuttle.transform, new Color(.26f, .85f, 1f), side);
+                trail.transform.localPosition = new Vector3(side * 1.55f, .03f, -2.46f);
+                trail.time = .46f;
+                trail.widthMultiplier = .44f;
+                trails[index] = trail;
+            }
+            skids[index] = Part("Landing skid", new Vector3(side * 0.8f, -0.78f, 0f), new Vector3(0.19f, 0.16f, 2.95f), armor);
             Part("Wing navigation strip", new Vector3(side * 2.26f, 0.09f, -0.45f), new Vector3(0.23f, 0.045f, 0.8f), light);
             for (int i = 0; i < 3; i++)
                 Part("Cooling vent", new Vector3(side * 1.92f, 0.18f, -0.75f - i * 0.34f), new Vector3(0.05f, 0.22f, 0.14f), armor);
@@ -414,7 +497,7 @@ public partial class Manager
         // Keep the final score visible, then give everyone the same replay slot.
         StopReplay();
         FeedbackUI.ClearCombat();
-        // Announce the actual result immediately, before any cinematic playback.
+        // The extraction shot brings up its own result band as the shuttle clears the facility.
         DescribeResult(timeUp, out string kicker, out string title, out Color titleColor, out string subtitle);
         MenuAudio.MatchFinished(localOutcome);
         string winningTitle = ResultWinner(SortPlayers(playerInfo));
@@ -440,7 +523,7 @@ public partial class Manager
         }
         introduction.interactable = introduction.blocksRaycasts = false;
         introduction.alpha = 0f;
-        StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f,BannerRevealTime)));
+
         pendingDeathReplay = null;
         showingFinishView = showingFinalPlay = true;
         KillReplayClip clip = HasFinalReplay && FinalReplayFrameCount >= KillReplayClip.DataLength ? ReadFinalReplay() : null;
@@ -449,9 +532,22 @@ public partial class Manager
         float bestIntro = BestPlayIntroDuration;
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength, 0f, FinalPlayDuration + BannerTime);
-        if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest)
-            yield return PlayEvacuationShot(hold);
-        else if (hold > 0f) yield return WaitCinematic(hold);
+        Image black = null;
+        if (IsCoop && CoopExtracted && hold > 0.3f && HasQuest && !SkipRequested)
+        {
+            if (HighlightDuration + replayLength + bestIntro + bestLength <= 0f)
+            {
+                black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
+                UITheme.Stretch(black.rectTransform);
+                black.raycastTarget = false;
+            }
+            yield return PlayEvacuationShot(hold, introduction, black);
+        }
+        else if (hold > 0f)
+        {
+            StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f, BannerRevealTime)));
+            yield return WaitCinematic(hold);
+        }
         Destroy(announcement.gameObject);
         if (endVolume != null) endVolume.weight = 0f;
 
@@ -499,10 +595,13 @@ public partial class Manager
         if (remaining > 0f) yield return WaitCinematic(remaining);
 
         // 2. Fade to black and cut to the map camera
-        Image black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
-        UITheme.Stretch(black.rectTransform);
+        if (black == null)
+        {
+            black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
+            UITheme.Stretch(black.rectTransform);
+            yield return FadeImage(black, 0f, 1f, CutFadeTime);
+        }
         black.raycastTarget = true;
-        yield return FadeImage(black, 0f, 1f, CutFadeTime);
 
         showingFinishView = false;
         if (endVolume != null) endVolume.weight = 0f;

@@ -205,6 +205,7 @@ public static class GameSfx
             () => SpitterVoice, () => BloaterVoice, () => LatcherVoice,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
             () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy, () => EliteRegenerate, () => EpicOffer,
+            () => ShuttleEngine, () => ShuttleIgnition,
             () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
         };
         foreach (System.Func<AudioClip> make in all)
@@ -415,6 +416,16 @@ public static class GameSfx
     }
     public static AudioClip BossAlarm => bossAlarm ??= Make("Boss alarm", 1.6f, t =>
         BuzzNote(t, 0f, 110f, 2f) * 0.7f + BuzzNote(t, 0.36f, 82.5f, 2f) * 0.6f + Note(t, 0.8f, 220f, 4f));
+    // The launch camera controls the fan pitch and level. Whole cycles keep the motor loop seamless.
+    private static AudioClip shuttleEngine, shuttleIgnition;
+    internal static AudioClip ShuttleEngine => shuttleEngine ??= Make("Shuttle turbines", 1f, t =>
+        (Tone(t, 61f) + .5f * Tone(t, 123f) + .24f * Tone(t, 247f) + .1f * Tone(t, 734f))
+        * (.75f + .15f * Tone(t, 17f)), false);
+
+    internal static AudioClip ShuttleIgnition => shuttleIgnition ??= MakeNoisy("Shuttle ignition", 1.8f, 301, (t, n, f) =>
+        Thump(t, 0f, 1f) + f.Band(n, .15f, .014f) * 3f * Mathf.Clamp01(t * 14f) * Decay(t, 2.5f)
+        + Note(t, .12f, 146.83f, 2.3f) + Note(t, .37f, 220f, 2.7f) + Note(t, .58f, 293.66f, 3f));
+
     public static AudioClip ReactorStartup => reactorStartup ??= Make("Reactor startup", 2.8f, t =>
         (Buzz(t, 55f + 55f * Mathf.Clamp01(t / 2f), 0.35f) * 0.5f + Tone(t, 110f) * 0.2f)
         * Mathf.Clamp01(t / 0.7f) * Mathf.Clamp01((2.8f - t) / 0.5f) + Note(t, 1.4f, 440f, 4f) + Note(t, 1.8f, 660f, 4f));

@@ -87,7 +87,7 @@ Entrance warning begins before an infected is spawned: 0.9 seconds warning, cove
 
 The turret operates for 20 seconds at 90 raw damage per pulse; discharge is a shorter five-second burst at 140 damage, and crusher eight seconds at 120 damage. Both area effects cap at three targets per pulse. Team repair restores up to 40% of maximum health per nearby, visible living squadmate without reviving. Purchasers receive ordinary damage/kill credit for utility damage while their actor remains valid; ownership is cleared during host migration to avoid misattribution. Personal damage multipliers do not scale facility weapons. These values are provisional.
 
-Successful Containment 09 extraction receives a five-second synchronized shuttle reveal, hover and departure with a revised procedural model and tracked camera. Match result/departure deadlines account for the longer cinematic. Physical boarding avatars and a fully animated in-world shuttle are not implemented. All changes require actual Unity testing.
+During Containment 09 boarding, three rising tones follow the final three seconds of actual progress. The player keeps control until the squad extracts. The synchronized finish slot (5 s plus the 1.6 s banner) opens over the Landing Bay breach, tracks the shuttle as it banks, then holds over the roof as it accelerates away. Reduced Motion uses one fixed wide shot without banking or trails. The launch uses the existing skip vote and fades into the results sequence. The rescue craft is cosmetic and separate from the crashed shuttle.
 
 ### Outbreak: Combat & Squad Intelligence
 

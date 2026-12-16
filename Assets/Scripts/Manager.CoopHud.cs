@@ -1578,6 +1578,14 @@ public partial class Manager
                 title = ExtractionLabel;
                 progress = ExtractionFraction;
                 accent = ExtractionContested(ExtractionTarget) ? UITheme.Danger : UITheme.HudAccent;
+                if (IsOperation && ExtractionBoarding)
+                {
+                    // Follow replicated progress so a contest stretches the beats and a reset rearms them.
+                    int left = Mathf.CeilToInt(Mathf.Max(0, ExtractionGoal - ExtractionTicks) * Runner.DeltaTime);
+                    if (left > 0 && left <= 3 && left < lastCountdownSecond)
+                        GameSfx.Play2D(GameSfx.TickFinal, .07f, 1.2f - .15f * left);
+                    lastCountdownSecond = left;
+                }
             }
         }
         else
