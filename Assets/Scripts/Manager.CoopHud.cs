@@ -1102,7 +1102,8 @@ public partial class Manager
         Camera cam = CoopViewCamera();
         float pulse = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0.5f + 0.5f * Mathf.Sin(Time.time * 6f) : 0f;
         int used = 0;
-        if (cam != null)
+        // PlaceMarker reserves screen space. Give the most urgent allies first choice.
+        for (int priority = 0; cam != null && priority < 3 && used < downedMarkers.Length; priority++)
         {
             foreach (Player body in Player.All)
             {
@@ -1110,15 +1111,17 @@ public partial class Manager
                 if (body == null || body == me || body.Object == null || !body.Object.IsValid || body.IsDead) continue;
                 bool latched = latchedAllies.Contains(body.Owner);
                 float bile = BileTimeLeft(body.Owner);
-                if (!body.IsDowned && !latched && bile <= 0f) continue;
+                bool down = body.IsDowned;
+                int state = down ? 0 : latched ? 1 : 2;
+                if (state != priority || (state == 2 && bile <= 0f)) continue;
                 DownedMarker marker = downedMarkers[used++];
                 ObjectiveHudMarker card = marker.card;
+                if (marker.owner != body.Owner) card.Positioned = false;
                 if (!card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(true);
                 Vector3 at = body.transform.position + Vector3.up * DownedMarkerHeight;
                 float distance = Vector3.Distance(cam.transform.position, body.transform.position);
                 PrepareMarker(card, cam, at, distance);
 
-                bool down = body.IsDowned;
                 float revive = down ? body.ReviveFraction : 0f;
                 float left = down ? body.DownedTimeLeft : latched ? 0f : bile;
                 float urgent = revive > 0f ? 0f : left < 6f ? pulse : pulse * 0.4f;
@@ -1130,7 +1133,6 @@ public partial class Manager
                 int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
                 int percent = Mathf.RoundToInt(revive * 100f);
                 int seconds = Mathf.CeilToInt(left);
-                int state = down ? 0 : latched ? 1 : 2;
                 int key = revive > 0f ? -2 - (percent * 2 + (card.Compact ? 1 : 0))
                     : ((metres * 1024 + seconds) * 3 + state) * 2 + (card.Compact ? 1 : 0);
                 if (marker.owner != body.Owner || marker.shownKey != key)

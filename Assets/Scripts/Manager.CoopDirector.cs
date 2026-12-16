@@ -64,7 +64,11 @@ public partial class Manager
         directorSquadStress = 0f;
         acidPools.Clear();
         nextAcidTick.Clear();
-        biledUntilTick.Clear();
+        if (biledUntilTick.Count > 0)
+        {
+            biledUntilTick.Clear();
+            RPC_ClearBile();
+        }
     }
 
     // Host, every tick of an active wave or encounter with a survivor up
@@ -304,6 +308,16 @@ public partial class Manager
             DirectorHordeIndex++;
             DirectorHordePending--;
         }
+    }
+
+    // Ordered with RPC_Biled even if clients skip the preparation phase between snapshots.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ClearBile()
+    {
+        biledShownUntil.Clear();
+        foreach (Renderer mark in bileMarks.Values)
+            if (mark != null) mark.enabled = false;
+        nextCoopSummaryRefresh = 0f;
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
