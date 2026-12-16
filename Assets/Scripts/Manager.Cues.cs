@@ -42,7 +42,7 @@ public partial class Manager
             AudioClip clip = GameSfx.Ambience(AmbienceFor(scene));
             if (clip == null) return;
             // Test Site 07's open-air wind reads louder than the indoor beds at the same peak
-            mapAmbienceLevel = scene.Contains("Test Site") ? 0.55f : 1f;
+            mapAmbienceLevel = scene.Contains("Test Site") ? 0.3f : 1f;
             mapAmbience = gameObject.AddComponent<AudioSource>();
             mapAmbience.clip = clip;
             mapAmbience.loop = true;
@@ -52,7 +52,7 @@ public partial class Manager
         }
         if (mapAmbience == null) return;
         // Under the fight in PvP; a little more present in Outbreak's quieter stretches (unmeasured, set by ear)
-        float target = matchEnded || LoadingScreen.Visible ? 0f : (IsCoop ? 0.12f : 0.08f) * mapAmbienceLevel;
+        float target = matchEnded || LoadingScreen.Visible ? 0f : (IsCoop ? 0.1f : 0.06f) * mapAmbienceLevel;
         mapAmbience.volume = Mathf.MoveTowards(mapAmbience.volume, target, Time.unscaledDeltaTime * 0.1f);
     }
 
