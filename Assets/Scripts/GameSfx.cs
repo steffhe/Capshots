@@ -416,16 +416,19 @@ public static class GameSfx
     }
     public static AudioClip BossAlarm => bossAlarm ??= Make("Boss alarm", 1.6f, t =>
         BuzzNote(t, 0f, 110f, 2f) * 0.7f + BuzzNote(t, 0.36f, 82.5f, 2f) * 0.6f + Note(t, 0.8f, 220f, 4f));
-    // One clustered ignition for the lobby formation, fading before the three-second handoff.
+    // One clustered ignition for the lobby formation, fading before the three-second handoff: an ignition
+    // crack and boom with a falling sub, then a deep rocket roar (four-pole low-passed, darkening as the
+    // drones climb away) under a rising whoosh. No bare noise, so no hiss.
     private static AudioClip lobbyBlastOff;
-    internal static AudioClip LobbyBlastOff => lobbyBlastOff ??= MakeNoisy("Lobby blast off", .96f, 307, (t, n, f) =>
+    internal static AudioClip LobbyBlastOff => lobbyBlastOff ??= MakeNoisy("Lobby blast off", 1.05f, 307, (t, n, f) =>
     {
-        float boost = Mathf.SmoothStep(0f, 1f, t / .63f);
-        float jet = f.Band(n, .38f, .018f) * (1.8f - boost);
-        float phase = f.Phase(Mathf.Lerp(92f, 440f, boost));
-        float motor = Mathf.Sin(phase) * .42f + Mathf.Sin(phase * 2f) * .18f;
-        float envelope = Mathf.Clamp01(t / .035f) * (1f - Mathf.SmoothStep(0f, 1f, (t - .32f) / .64f));
-        return Thump(t, 0f, 1f) + Thump(t, .12f, .55f) + (jet + motor) * envelope;
+        float rise = Mathf.SmoothStep(0f, 1f, t / .18f);
+        float fade = 1f - Mathf.SmoothStep(0f, 1f, (t - .45f) / .6f);
+        float roar = f.Low4(0, n, .07f - .04f * Mathf.SmoothStep(0f, 1f, (t - .3f) / .75f)) * 14f * rise * fade;
+        float crack = f.Low4(1, n, .25f) * 3f * Decay(t, 30f);
+        float whoosh = f.Resonant(n, 300f + 900f * Mathf.SmoothStep(0f, 1f, (t - .05f) / .85f), .6f) * .5f * rise * fade;
+        float sub = Mathf.Sin(f.Phase(45f + 25f * Decay(t, 8f))) * .5f * Mathf.Clamp01(t / .01f) * Decay(t, 3.5f);
+        return roar + crack + whoosh + sub + Thump(t, 0f, .8f);
     });
 
     // The launch camera controls the fan pitch and level. Whole cycles keep the motor loop seamless.
