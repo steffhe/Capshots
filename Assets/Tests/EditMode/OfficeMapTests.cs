@@ -281,7 +281,9 @@ public class OfficeMapTests
         {
             new Vector3(-27.75f, 4.8f, 8.3f), new Vector3(-11.25f, 4.8f, -8.3f),
             new Vector3(9.5f, 4.8f, 48.3f), new Vector3(25.5f, 4.8f, 48.3f),
-            new Vector3(9.6f, 4.8f, 38.7f), new Vector3(25.4f, 4.8f, 27.7f)
+            new Vector3(9.6f, 4.8f, 38.7f), new Vector3(25.4f, 4.8f, 27.7f),
+            // Moonlink west: the run-on opens onto the lab roof (no edge rail beside it)
+            new Vector3(11.05f, 4.8f, 38.5f)
         })
         {
             var body = new Bounds(point, new Vector3(.85f, 1.75f, .85f));
