@@ -202,6 +202,7 @@ public static class GameSfx
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
             () => TeamCapture, () => PointLost, () => PointAttack, () => CaptureLoop, () => ContestedLoop, () => Chat, () => Join,
             () => Leave, () => ReadyOn, () => ReadyOff, () => Award, () => HighlightReveal, () => StationInstall, () => ArcZap,
+            () => SpitterVoice, () => BloaterVoice, () => LatcherVoice,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
             () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy, () => EliteRegenerate, () => EpicOffer,
             () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
@@ -228,6 +229,7 @@ public static class GameSfx
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop, highlightReveal;
     private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
+    private static AudioClip spitterVoice, bloaterVoice, latcherVoice;
     private static AudioClip infectedChatter, infectedScreech, infectedBlink;
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy, eliteRegenerate, epicOffer;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
@@ -452,6 +454,34 @@ public static class GameSfx
         float hiss = f.Band(n, 0.4f, 0.1f) * 1.6f * (1f - gate);
         return (crush * gate + hiss) * Mathf.Clamp01(t / 0.01f) * Mathf.Clamp01((0.62f - t) / 0.08f);
     });
+    public static AudioClip SpecialVoice(InfectedKind kind) =>
+        kind == InfectedKind.Spitter ? SpitterVoice : kind == InfectedKind.Bloater ? BloaterVoice
+        : kind == InfectedKind.Latcher ? LatcherVoice : InfectedScreech;
+
+    // Three rising bubbles under an escaping hiss.
+    private static AudioClip SpitterVoice => spitterVoice ??= MakeNoisy("Spitter", 0.72f, 281, (t, n, f) =>
+    {
+        float bubble = t % 0.24f;
+        return (Tone(bubble, 340f + 1800f * bubble) * Decay(bubble, 16f)
+            + f.Band(n, 0.6f, 0.18f) * 0.75f) * Mathf.Sin(Mathf.PI * t / 0.72f);
+    });
+
+    // A sagging motor with a rattling upper harmonic for small speakers.
+    private static AudioClip BloaterVoice => bloaterVoice ??= Make("Bloater", 1.05f, t =>
+    {
+        float phase = t * (115f - 24f * t) + 0.15f * Tone(t, 6f);
+        return (Tone(phase, 1f) + 0.45f * Tone(phase, 3f) + 0.2f * Tone(phase, 5f))
+            * Mathf.Sin(Mathf.PI * t / 1.05f);
+    });
+
+    // Two bursts of three short metallic clicks.
+    private static AudioClip LatcherVoice => latcherVoice ??= MakeNoisy("Latcher", 0.64f, 283, (t, n, f) =>
+    {
+        float burst = t % 0.32f;
+        float click = burst % 0.075f;
+        return burst >= 0.225f ? 0f : (Tone(click, 1630f) + 0.6f * Tone(click, 2740f) + n) * Decay(click, 85f);
+    });
+
     // Winding up an attack: a distorted howl bending down, with grit under it
     public static AudioClip InfectedScreech => infectedScreech ??= MakeNoisy("Infected Screech", 0.7f, 83, (t, n, f) =>
     {

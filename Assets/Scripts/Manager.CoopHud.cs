@@ -3,12 +3,12 @@
 // quest boss's phase) and the facility PA card, which callouts and popups hang below (CoopTopClearance); the
 // main quest's tracker (Manager.CoopQuest.cs) and the teammates panel on the left with each squadmate's
 // health, DOWNED countdown or OUT until the next wave; HUD markers on the golden cap's marker card
-// (Manager.CapObjectives.cs) for each downed squadmate (a red cross with their name, distance and bleed-out
+// (Manager.CapObjectives.cs) for latched, biled and downed squadmates (a red cross with their name, distance and bleed-out
 // running down, pulsing as it runs low), the main objective and the optional contract, held at the screen's
 // edge with an arrow when out of view (placed by Manager.CoopPings.cs's PlaceMarker), short-range markers
 // for the doors, Workshops, stations, consoles and energy refill nearby, and the revive hum, rising in pitch, at a drone being revived. It sits beside the clock, not in the Hud, so it
 // stays up while the local drone is down, eliminated or spectating, and goes away for kill cams and
-// the end of the match. Reads networked state only (Manager.Stats, Player, InfectedDrone).
+// the end of the match. Reads replicated state and cosmetic bile notifications.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -372,6 +372,10 @@ public partial class Manager
         {
             nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
             UpdateBossBar();
+            latchedAllies.Clear();
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+                if (enemy != null && enemy.Object != null && enemy.Object.IsValid && enemy.Latched && !enemy.IsDead)
+                    latchedAllies.Add(enemy.LatchedTo);
             UpdateTeammates();
             UpdateActiveEffects();
         }
@@ -1069,7 +1073,13 @@ public partial class Manager
 
     #endregion
 
-    #region Downed squadmates
+    #region Squad rescues
+
+    private readonly HashSet<PlayerRef> latchedAllies = new HashSet<PlayerRef>();
+
+    private float BileTimeLeft(PlayerRef owner) =>
+        OutbreakPhase == CoopPhase.WaveActive && biledShownUntil.TryGetValue(owner, out float until)
+            ? Mathf.Max(0f, until - Time.time) : 0f;
 
     private const float DownedMarkerHeight = 1.2f;
 
@@ -1077,13 +1087,14 @@ public partial class Manager
     {
         public ObjectiveHudMarker card;
         public int shownKey = -1;
+        public PlayerRef owner;
     }
 
     private DownedMarker[] downedMarkers;
     private AudioSource reviveHum;
     private const float ReviveHumVolume = 0.05f;
 
-    // Everyone with a drone up: where each downed squadmate is, so they can be found and revived
+    // One card per ally. Reviving takes priority over removing a Latcher, then covering bile.
     private void UpdateDownedMarkers()
     {
         if (downedMarkers == null) BuildDownedMarkers();
@@ -1096,7 +1107,10 @@ public partial class Manager
             foreach (Player body in Player.All)
             {
                 if (used >= downedMarkers.Length) break;
-                if (body == null || body == me || !body.IsDowned) continue;
+                if (body == null || body == me || body.Object == null || !body.Object.IsValid || body.IsDead) continue;
+                bool latched = latchedAllies.Contains(body.Owner);
+                float bile = BileTimeLeft(body.Owner);
+                if (!body.IsDowned && !latched && bile <= 0f) continue;
                 DownedMarker marker = downedMarkers[used++];
                 ObjectiveHudMarker card = marker.card;
                 if (!card.Root.gameObject.activeSelf) card.Root.gameObject.SetActive(true);
@@ -1104,23 +1118,30 @@ public partial class Manager
                 float distance = Vector3.Distance(cam.transform.position, body.transform.position);
                 PrepareMarker(card, cam, at, distance);
 
-                // Brighter and bigger as the bleed-out runs low; steady and accented while being revived
-                float revive = body.ReviveFraction;
-                float left = body.DownedTimeLeft;
+                bool down = body.IsDowned;
+                float revive = down ? body.ReviveFraction : 0f;
+                float left = down ? body.DownedTimeLeft : latched ? 0f : bile;
                 float urgent = revive > 0f ? 0f : left < 6f ? pulse : pulse * 0.4f;
-                Color color = revive > 0f ? UITheme.HudAccent : UITheme.Danger;
+                Color color = revive > 0f ? UITheme.HudAccent : !down && !latched ? UITheme.Warning : UITheme.Danger;
                 card.Accent.color = card.Arrow.color = card.Fill.color = color;
                 card.Icon.color = Color.Lerp(color, Color.white, urgent * 0.5f);
-                card.Fill.fillAmount = revive > 0f ? revive : Mathf.Clamp01(left / Mathf.Max(1f, body.BleedOutSecondsNow));
+                card.Fill.fillAmount = revive > 0f ? revive : down ? Mathf.Clamp01(left / Mathf.Max(1f, body.BleedOutSecondsNow))
+                    : latched ? 1f : Mathf.Clamp01(bile / InfectedRules.BileSeconds);
                 int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
                 int percent = Mathf.RoundToInt(revive * 100f);
                 int seconds = Mathf.CeilToInt(left);
-                int key = revive > 0f ? -1 - (percent * 2 + (card.Compact ? 1 : 0)) : ((metres * 1024 + seconds) * 2 + (card.Compact ? 1 : 0));
-                if (marker.shownKey != key)
+                int state = down ? 0 : latched ? 1 : 2;
+                int key = revive > 0f ? -2 - (percent * 2 + (card.Compact ? 1 : 0))
+                    : ((metres * 1024 + seconds) * 3 + state) * 2 + (card.Compact ? 1 : 0);
+                if (marker.owner != body.Owner || marker.shownKey != key)
                 {
+                    marker.owner = body.Owner;
                     marker.shownKey = key;
+                    card.Icon.sprite = UITheme.OutbreakMarkerIcon(down ? UITheme.MarkerIcon.Revive
+                        : latched ? UITheme.MarkerIcon.Enemy : UITheme.MarkerIcon.Regroup);
                     string detail = revive > 0f ? (card.Compact ? percent + "%" : "REVIVING " + percent + "%")
-                        : card.Compact ? metres + "m" : $"DOWNED \u00B7 {seconds}s \u00B7 {metres}m";
+                        : card.Compact ? metres + "m" : down ? $"DOWNED · {seconds}s · {metres}m"
+                        : latched ? $"SHOOT LATCHER · {metres}m" : $"COVER · {seconds}s · {metres}m";
                     SetMarkerText(card, CoopName(body.Owner), detail);
                 }
                 PlaceMarker(coopHudLayer, card, cam, at);
@@ -1652,11 +1673,24 @@ public partial class Manager
             else
             {
                 fraction = Mathf.Clamp01((float)body.currentHealth / Mathf.Max(1, body.MaxHealthNow));
-                Weapon weapon = body.OwnWeapon;
-                string form = weapon != null && weapon.CurrentGun != null ? weapon.CurrentGun.gunName : "";
-                string shortForm = form == "Machine Gun" ? "MG" : form == "Sniper Rifle" ? "SR" : form == "Shotgun" ? "SG" : form == "Pistol" ? "PI" : "";
-                status = $"{body.currentHealth} HP  ·  {stats.Scrap} S" + (shortForm.Length > 0 ? " · " + shortForm : "");
-                color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
+                if (latchedAllies.Contains(player))
+                {
+                    status = "SHOOT LATCHER";
+                    color = UITheme.Danger;
+                }
+                else if (BileTimeLeft(player) > 0f)
+                {
+                    status = $"COVER · BILED {Mathf.CeilToInt(BileTimeLeft(player))}s";
+                    color = UITheme.Warning;
+                }
+                else
+                {
+                    Weapon weapon = body.OwnWeapon;
+                    string form = weapon != null && weapon.CurrentGun != null ? weapon.CurrentGun.gunName : "";
+                    string shortForm = form == "Machine Gun" ? "MG" : form == "Sniper Rifle" ? "SR" : form == "Shotgun" ? "SG" : form == "Pistol" ? "PI" : "";
+                    status = $"{body.currentHealth} HP  ·  {stats.Scrap} S" + (shortForm.Length > 0 ? " · " + shortForm : "");
+                    color = fraction < 0.35f ? UITheme.Warning : UITheme.HudAccent;
+                }
             }
             if (!Mathf.Approximately(row.fill.anchorMax.x, fraction)) row.fill.anchorMax = new Vector2(fraction, 1f);
             if (row.fillImage.color != color) row.fillImage.color = color;

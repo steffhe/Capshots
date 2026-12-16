@@ -58,6 +58,10 @@ public static class DirectorRules
         return sinceHurt >= DecayDelay ? Clamp(stress - DecayPerSecond * dt) : stress;
     }
 
+    // Temporary pressure only. Recharging removes the energy penalty without waiting for stress decay.
+    public static float ResourcePressure(float health, float energy, int grenades) =>
+        0.12f * Clamp(1f - health * 2f) + 0.15f * Clamp(1f - energy * 4f) + (grenades <= 0 ? 0.05f : 0f);
+
     public static float SpawnIntervalScale(float squadStress) =>
         CalmIntervalScale + (TenseIntervalScale - CalmIntervalScale) * Clamp(squadStress);
 

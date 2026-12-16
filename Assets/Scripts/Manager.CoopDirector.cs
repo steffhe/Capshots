@@ -41,6 +41,7 @@ public partial class Manager
     // Host
     private readonly Dictionary<PlayerRef, SurvivorStress> directorStress = new Dictionary<PlayerRef, SurvivorStress>();
     private float directorSquadStress;
+    private readonly Dictionary<PlayerRef, int> nextAcidTick = new Dictionary<PlayerRef, int>();
     private readonly List<AcidPool> acidPools = new List<AcidPool>();
     private readonly Dictionary<PlayerRef, int> biledUntilTick = new Dictionary<PlayerRef, int>();
     // Every machine, cosmetic
@@ -62,6 +63,7 @@ public partial class Manager
         directorStress.Clear();
         directorSquadStress = 0f;
         acidPools.Clear();
+        nextAcidTick.Clear();
         biledUntilTick.Clear();
     }
 
@@ -105,11 +107,15 @@ public partial class Manager
                     && ++nearby >= DirectorRules.NearbyCap) break;
             entry.stress = DirectorRules.Step(entry.stress, nearby, entry.sinceHurt, dt);
             directorStress[survivor.Owner] = entry;
-            squad = Mathf.Max(squad, entry.stress);
+            Weapon weapon = survivor.OwnWeapon;
+            float pressure = downed || weapon == null || weapon.Object == null || !weapon.Object.IsValid ? 0f
+                : DirectorRules.ResourcePressure((float)survivor.Health / Mathf.Max(1, survivor.MaxHealthNow),
+                    weapon.EnergyFraction, weapon.GrenadeCount);
+            squad = Mathf.Max(squad, Mathf.Clamp01(entry.stress + pressure));
         }
         directorSquadStress = squad;
         if (squad >= DirectorRules.PeakAt) DirectorPeakTicks++;
-        else if (squad < DirectorRules.RelaxBelow) DirectorPeakTicks = 0;
+        else DirectorPeakTicks = 0;
     }
 
     // Host, from SpawnCoopWave: the paced wave's stage (the relax and the surge) and its build-up spawn
@@ -206,6 +212,9 @@ public partial class Manager
             foreach (Player survivor in Player.All.ToArray())
             {
                 if (!InAcid(survivor, pool)) continue;
+                // Staggered pools also share one damage interval per survivor.
+                if (nextAcidTick.TryGetValue(survivor.Owner, out int next) && tick < next) continue;
+                nextAcidTick[survivor.Owner] = tick + pulse;
                 survivor.TakeDamage(pool.damage, PlayerRef.None, "SPITTER ACID", false, Vector3.up, Vector3.up * 0.3f, pool.center);
             }
         }
@@ -341,16 +350,18 @@ public partial class Manager
 
     #endregion
 
-    // Every machine, as a Spitter or Bloater appears: its cry where it is, and the first of each kind in a
+    // Every machine, as a special appears: its cry where it is, and the first of each kind in a
     // run says what it does
     internal void NoteSpecialSeen(InfectedKind kind, Vector3 position)
     {
         if (!IsCoop || Object == null || !Object.IsValid) return;
-        GameSfx.PlayAt(GameSfx.InfectedScreech, position + Vector3.up, 0.5f, 70f, kind == InfectedKind.Bloater ? 0.5f : 1.6f);
+        GameSfx.PlayAt(GameSfx.SpecialVoice(kind), position + Vector3.up, 0.5f, 70f, 1f);
         int bit = 1 << (int)kind;
         if ((seenSpecials & bit) != 0) return;
         seenSpecials |= bit;
-        ShowMessage(kind == InfectedKind.Spitter ? "SPITTER  /  LOBS ACID: GET OUT OF THE GREEN" : "BLOATER  /  BURSTS IN BILE THAT DRAWS THE HORDE: POP IT FROM RANGE",
+        ShowMessage(kind == InfectedKind.Spitter ? "SPITTER  /  LOBS ACID: GET OUT OF THE GREEN"
+            : kind == InfectedKind.Latcher ? "LATCHER  /  SHOOT IT OFF THEIR BACK"
+            : "BLOATER  /  BURSTS IN BILE THAT DRAWS THE HORDE: POP IT FROM RANGE",
             PopupQueue.Kind.Urgent);
     }
 
