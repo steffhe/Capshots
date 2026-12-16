@@ -13,8 +13,9 @@ using UnityEngine.SceneManagement;
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
 // renderers are moved onto satellite versions of their own materials (so textures and lightmaps
 // stay), per scene, because the materials are shared with other maps. MapLook builds scenery only.
-// Manager installs the separate solid maintenance routes on every peer before navigation. The Moon and
-// the distant ring station in the sky are in OrbitalPlatform.Views.cs.
+// Manager installs the separate solid maintenance routes (and the centre jump pad) on every peer before
+// navigation. The Moon and the distant ring station in the sky are in OrbitalPlatform.Views.cs; the
+// central command structure's jump pad and visual pass are in OrbitalPlatform.Centre.cs.
 public partial class OrbitalPlatform : SetDressing
 {
     // How far the deck reaches past the boundary walls
@@ -122,6 +123,7 @@ public partial class OrbitalPlatform : SetDressing
         Cabinet(-2f, 13f, true, 1.25f);
         Cabinet(10f, 39f, true, 1.25f);
         Cabinet(34f, 26f, false, 1.55f);
+        BuildCentrePad(ground);
         serviceAssets.Flush(this, "Maintenance hardware");
     }
 
@@ -338,6 +340,7 @@ public partial class OrbitalPlatform : SetDressing
         BuildDeckServices();
         BuildDish();
         BuildSpaceViews();
+        BuildCentreDetail();
     }
 
     // Purpose-built service equipment on the non-playable outer deck, not in firing lanes.
