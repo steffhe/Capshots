@@ -21,11 +21,13 @@ public static class TestSiteRoutes
     public const float WorkshopStairX = 11.7f;
     public const float WorkshopLandingX = WorkshopStairX + 8f;
     public const float WorkshopWallX = 21.7f;
-    // The shot cab's deck top (world) and how far in from the deck edge (4 m from the tower's
-    // middle) the pads land; 22.5 m/s up peaks about 1.5 m over the deck
+    // The shot cab's deck top (world) and where on it the pads land: 3.1 m out from the tower's
+    // middle (square distance), mid-way between the cab (2.1 m) and the deck edge (4 m), on the side
+    // facing the pad; 22.5 m/s up peaks about 1.5 m over the deck
     public const float TowerDeckTop = 10.95f;
-    public const float TowerLandingInset = 3.4f;
+    public const float TowerLandingReach = 3.1f;
     public const float TowerPadSpeed = 22.5f;
+    private static readonly Vector3 TowerBase = new Vector3(60f, 0f, 45f);
 
     public static Transform Install(Scene scene)
     {
@@ -48,13 +50,20 @@ public static class TestSiteRoutes
         return null;
     }
 
-    // Where a tower pad on the south (sign 1) or north (sign -1) side lands
-    private static Vector3 TowerLanding(int sign) => new Vector3(60f, TowerDeckTop, 45f - sign * TowerLandingInset);
+    // Where a pad at this spot lands: the point of the deck's ring facing it
+    private static Vector3 TowerLanding(Vector3 pad)
+    {
+        Vector3 reach = new Vector3(pad.x - TowerBase.x, 0f, pad.z - TowerBase.z);
+        float square = Mathf.Max(Mathf.Abs(reach.x), Mathf.Abs(reach.z));
+        if (square < .01f) reach = Vector3.back;
+        else reach *= TowerLandingReach / square;
+        return new Vector3(TowerBase.x + reach.x, TowerDeckTop, TowerBase.z + reach.z);
+    }
 
     private static void ConfigureTowerPad(OutbreakLaunchPad pad)
     {
         pad.LaunchVelocity = Vector3.up * TowerPadSpeed;
-        pad.Landing = TowerLanding(pad.transform.position.z < 45f ? 1 : -1);
+        pad.Landing = TowerLanding(pad.transform.position);
         pad.BotLink = true;
     }
 
@@ -143,41 +152,59 @@ public static class TestSiteRoutes
         // launching onto the edge of the shot cab's deck (10.95 m). The deck's rails are visual only,
         // so you can drop or dash off anywhere. Bots get a link up the pad and one back down
         // (BotNavigation.Links). A Golden Cap carrier can't use them (Player.FindLaunchPad).
+        // The courtyard is full of cover, so search a ring round the tower (nearest the south-north
+        // axis first) for a spot that is clear on the south side and, turned half round the tower
+        // like the rest of the map, on the north side too.
         Physics.SyncTransforms();
-        foreach (int sign in new[] { 1, -1 })
+        bool Clear(Vector3 spot, out float floorY)
         {
-            Vector3 tower = new Vector3(60f, 0f, 45f);
-            Vector3 landing = TowerLanding(sign);
-            bool placed = false;
-            foreach (Vector2 c in new[] { new Vector2(0f, 7.8f), new Vector2(0f, 6.8f), new Vector2(-3.5f, 7.5f), new Vector2(3.5f, 7.5f) })
-            {
-                Vector3 at = tower + new Vector3(c.x * sign, 0f, -c.y * sign);
-                if (Physics.CheckBox(at + Vector3.up * 1.2f, new Vector3(1.6f, 1f, 1.6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) ||
-                    !Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 4f, ~0, QueryTriggerInteraction.Ignore))
-                    continue;
-                at.y = floor.point.y;
-                float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
-                Box("Tower pad", "Asphalt", at + Vector3.up * .02f, new Vector3(3f, .04f, 3f), true, yaw);
-                foreach (int edge in new[] { -1, 1 })
-                {
-                    Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(edge * 1.42f, .045f, 0f), .16f, 3f, yaw);
-                    Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .046f, edge * 1.42f), 2.68f, .16f, yaw);
-                }
-                Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, -.4f), yaw);
-                Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, .4f), yaw);
-                var trigger = new GameObject("Tower Launch Pad") { layer = layer };
-                trigger.transform.SetParent(parent.transform, false);
-                trigger.transform.position = at;
-                BoxCollider box = trigger.AddComponent<BoxCollider>();
-                box.isTrigger = true;
-                box.center = Vector3.up * .5f;
-                box.size = new Vector3(3f, 1f, 3f);
-                ConfigureTowerPad(trigger.AddComponent<OutbreakLaunchPad>());
-                placed = true;
-                break;
-            }
-            if (!placed) Debug.LogWarning("Test Site 07: no clear spot for a tower jump pad");
+            floorY = 0f;
+            if (Physics.CheckBox(spot + Vector3.up * 1.2f, new Vector3(1.6f, 1f, 1.6f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore) ||
+                !Physics.Raycast(spot + Vector3.up * 3f, Vector3.down, out RaycastHit floor, 4f, ~0, QueryTriggerInteraction.Ignore) ||
+                floor.point.y > .6f)
+                return false;
+            floorY = floor.point.y;
+            return true;
         }
+        void Pad(Vector3 at)
+        {
+            Vector3 landing = TowerLanding(at);
+            float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
+            Box("Tower pad", "Asphalt", at + Vector3.up * .02f, new Vector3(3f, .04f, 3f), true, yaw);
+            foreach (int edge in new[] { -1, 1 })
+            {
+                Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(edge * 1.42f, .045f, 0f), .16f, 3f, yaw);
+                Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .046f, edge * 1.42f), 2.68f, .16f, yaw);
+            }
+            Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, -.4f), yaw);
+            Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, .4f), yaw);
+            var trigger = new GameObject("Tower Launch Pad") { layer = layer };
+            trigger.transform.SetParent(parent.transform, false);
+            trigger.transform.position = at;
+            BoxCollider box = trigger.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.center = Vector3.up * .5f;
+            box.size = new Vector3(3f, 1f, 3f);
+            ConfigureTowerPad(trigger.AddComponent<OutbreakLaunchPad>());
+        }
+        bool placed = false;
+        foreach (float radius in new[] { 7.5f, 8.5f, 9.5f, 6.5f, 10.5f })
+        {
+            for (int k = 0; k <= 12 && !placed; k++)
+            {
+                float angle = (k % 2 == 0 ? 1f : -1f) * ((k + 1) / 2) * 12f * Mathf.Deg2Rad;
+                Vector3 offset = new Vector3(Mathf.Sin(angle), 0f, -Mathf.Cos(angle)) * radius;
+                Vector3 south = TowerBase + offset, north = TowerBase - offset;
+                if (!Clear(south, out float southY) || !Clear(north, out float northY)) continue;
+                south.y = southY;
+                north.y = northY;
+                Pad(south);
+                Pad(north);
+                placed = true;
+            }
+            if (placed) break;
+        }
+        if (!placed) Debug.LogWarning("Test Site 07: no clear spot for the tower jump pads");
 
         // Stencilled numerals face the opposite landing. No runtime fonts or canvases.
         void Number(int id, Vector3 face, int sign)
