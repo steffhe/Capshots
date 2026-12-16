@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 // The home page profile card's lower rows, under the badge, name and XP bar (Launcher.Home builds the
 // card): the worn cap and face (a shortcut to Customize), the friend tag (click to copy) and friends
-// online (opens Friends), then the main gun, win rate and K/D, the last five results and the cloud
+// online (opens Friends), reached with a controller down from the badge and pencil, then the main gun, win rate and K/D, the last five results and the cloud
 // sync status. Also tints the level badge by tier (MenuRules.BadgeTier). Main menu only, local display;
 // refreshed from Update when what it shows changes.
 public partial class Launcher
@@ -21,7 +21,7 @@ public partial class Launcher
     };
 
     private Image badgeImage, badgeStar, lookHat, lookFace, mainGunIcon, syncDot;
-    private Button tagButton, friendsOnlineButton;
+    private Button lookButton, tagButton, friendsOnlineButton;
     private Text tagText, friendsOnlineText, statsLine, syncText;
     private readonly Image[] formDots = new Image[LifetimeStats.RecentCount];
     private int shownHat = -1, shownFace = -1, shownOnline = -2, shownSync = -1, shownTier = -1;
@@ -58,7 +58,7 @@ public partial class Launcher
         lookFace = UITheme.NewImage("Face", look.transform, Color.white, 0f);
         lookFace.preserveAspect = true;
         UITheme.Place(lookFace.rectTransform, new Vector2(1f, 0.5f), new Vector2(-4f, 0f), new Vector2(26f, 18f));
-        Button lookButton = MiniButton(look, () => OnTopNav(CustomizeTab));
+        lookButton = MiniButton(look, () => OnTopNav(CustomizeTab));
         lookButton.targetGraphic = look;
 
         tagText = UITheme.NewText("Tag", first, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft);
@@ -105,7 +105,7 @@ public partial class Launcher
         UITheme.Place(syncText.rectTransform, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(64f, 18f));
     }
 
-    // Mouse and touch only, like the next unlock chip: the card's controller route is badge, then pencil
+    // Wired into the controller route by WireProfileCardNavigation
     private static Button MiniButton(Graphic graphic, UnityEngine.Events.UnityAction onClick)
     {
         Button button = graphic.gameObject.AddComponent<Button>();
@@ -113,6 +113,32 @@ public partial class Launcher
         button.onClick.AddListener(onClick);
         button.gameObject.AddComponent<MenuSoundHook>();
         return button;
+    }
+
+    // Badge and pencil on top; down to the row of look, tag (once there is one) and friends online (when
+    // available); down again to Quick Play, left to the top bar. Rewired when the row's buttons change.
+    private void WireProfileCardNavigation()
+    {
+        if (lookButton == null || careerButton == null || editNameButton == null) return;
+        var row = new System.Collections.Generic.List<Selectable> { lookButton };
+        if (tagButton.interactable) row.Add(tagButton);
+        if (friendsOnlineButton.gameObject.activeSelf) row.Add(friendsOnlineButton);
+        Selectable leftmost = topNav != null && topNav.Buttons.Count > 0 ? topNav.Buttons[topNav.Buttons.Count - 1] : null;
+        for (int i = 0; i < row.Count; i++)
+            row[i].navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = i == 0 ? careerButton : editNameButton,
+                selectOnDown = quickPlayButton,
+                selectOnLeft = i > 0 ? row[i - 1] : leftmost,
+                selectOnRight = i < row.Count - 1 ? row[i + 1] : null,
+            };
+        Navigation badge = careerButton.navigation;
+        badge.selectOnDown = lookButton;
+        careerButton.navigation = badge;
+        Navigation pencil = editNameButton.navigation;
+        pencil.selectOnDown = row[row.Count - 1];
+        editNameButton.navigation = pencil;
     }
 
     private void OpenFriendsFromCard()
@@ -160,7 +186,11 @@ public partial class Launcher
             shownTag = tag;
             tagCopiedShown = copied;
             bool hasTag = !string.IsNullOrEmpty(tag);
-            tagButton.interactable = hasTag;
+            if (tagButton.interactable != hasTag)
+            {
+                tagButton.interactable = hasTag;
+                WireProfileCardNavigation();
+            }
             tagText.text = !hasTag ? "CAP / " + Hats.Name(GameSettings.Hat).ToUpperInvariant()
                 : TextRules.Escape(tag) + "  <color=" + UITheme.Hex(copied ? UITheme.Success : UITheme.AccentText) + ">" + (copied ? "COPIED" : "COPY") + "</color>";
         }
@@ -169,7 +199,11 @@ public partial class Launcher
         if (online != shownOnline)
         {
             shownOnline = online;
-            friendsOnlineButton.gameObject.SetActive(online >= 0);
+            if (friendsOnlineButton.gameObject.activeSelf != online >= 0)
+            {
+                friendsOnlineButton.gameObject.SetActive(online >= 0);
+                WireProfileCardNavigation();
+            }
             friendsOnlineText.text = online > 0 ? online + " ONLINE" : "FRIENDS";
             friendsOnlineText.color = online > 0 ? UITheme.Success : UITheme.MutedText;
         }

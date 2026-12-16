@@ -167,6 +167,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // Tell the host our name and level for the scoreboard, and the hat everyone sees us in. After
         // a host migration, also who we were before, so the new host can give us our score back.
         RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, migrated != null ? migrated.localActor : -1, PlayerKey);
+        SendCard();
         NetworkSession.RememberRoom(Runner);
         GameSettings.HatChanged += SendHat;
         GameSettings.FaceChanged += SendFace;

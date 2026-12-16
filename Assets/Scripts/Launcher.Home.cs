@@ -250,6 +250,7 @@ public partial class Launcher
             careerButton.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = topNav.Buttons[topNav.Buttons.Count - 1], selectOnRight = editNameButton, selectOnDown = quickPlayButton };
         }
         WireHomeNavigation(tabMain.transform.Find("Anchor"));
+        WireProfileCardNavigation();
 
         menuHints = MenuInputHints.Add(chrome);
         UITheme.Place(menuHints.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(-28f, 40f), new Vector2(1000f, 24f));
@@ -377,6 +378,8 @@ public partial class Launcher
                 nav.selectOnDown = entry;
                 editNameButton.navigation = nav;
             }
+            // On the home page the pencil leads down into the profile card's lower row instead
+            if (home) WireProfileCardNavigation();
             Selectable current = MenuNavigation.Current;
             if (screen >= 3 && entry != null && (current == null || !MenuNavigation.Usable(current.gameObject) || current.transform.IsChildOf(menuChrome))) MenuNavigation.Focus(entry);
         }

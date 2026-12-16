@@ -14,7 +14,8 @@ using UnityEngine.Scripting;
 // simulation; nothing here touches match state. Once signed in it sets the account's Unity player
 // name from the game name (Unity adds "#1234": that is the friend tag others add), loads the friends
 // list and keeps the player's presence up to date: what they are doing (menu, squad lobby, match,
-// offline practice) with the room code, region and build of their room, so friends can join it
+// offline practice) with the room code, region and build of their room, so friends can join it, and
+// their player card facts and looks (FriendsMenu's CARD)
 // (FriendsMenu, Launcher.JoinFriend). Presence is republished when it changes and as a heartbeat, and
 // the list is refetched now and then in case live notifications (experimental in the browser build)
 // don't arrive; a new incoming request plays a soft blip. Without a Unity Cloud project with Friends enabled, or offline, Available stays false.
@@ -32,10 +33,12 @@ public class Friends : MonoBehaviour
         public string map;  // map name
         public int n, x;    // players, max players
         public bool o;      // open to joins
+        public string p;    // player card facts (PlayerCardRules)
+        public int l, h, f; // level, worn cap and face, for the player card
 
         [Preserve] public Activity() { }
 
-        public bool SameAs(Activity a) => a != null && s == a.s && c == a.c && r == a.r && v == a.v && m == a.m && map == a.map && n == a.n && x == a.x && o == a.o;
+        public bool SameAs(Activity a) => a != null && s == a.s && c == a.c && r == a.r && v == a.v && m == a.m && map == a.map && n == a.n && x == a.x && o == a.o && p == a.p && l == a.l && h == a.h && f == a.f;
     }
 
     // A friend as the menu shows them
@@ -201,7 +204,13 @@ public class Friends : MonoBehaviour
     // What this player is doing now
     private static Activity Current()
     {
-        Activity a = new Activity { v = Application.version, s = FriendRules.StatusMenu };
+        Activity a = new Activity { v = Application.version, s = FriendRules.StatusMenu, h = GameSettings.Hat, f = GameSettings.Face };
+        ProfileData profile = Launcher.myProfile;
+        if (profile != null)
+        {
+            a.l = profile.level;
+            a.p = PlayerCardRules.Clean(PlayerCardRules.FromProfile(profile, MyTag));
+        }
         NetworkRunner r = NetworkSession.Runner;
         if (NetworkSession.IsPractice(r))
         {

@@ -5,7 +5,8 @@ using UnityEngine.UI;
 
 // The friends list, the page of the main menu's FRIENDS tab (built into its docked panel by
 // Launcher.Friends): the player's own friend tag (with a copy button), adding a friend by tag,
-// incoming requests (accept / decline), friends with their presence (JOIN when their lobby or match
+// incoming requests (accept / decline), friends with their presence (CARD opens their player card,
+// PlayerCardUI; JOIN when their lobby or match
 // can be joined, remove) and sent requests (cancel), then BACK. Rows rebuild whenever Friends
 // changes, and a controller's way round the page is wired by hand on each rebuild (row by row, left
 // and right along a row, up from the top to the top bar), keeping the selected button's row. Local
@@ -203,6 +204,7 @@ public class FriendsMenu : MonoBehaviour
             {
                 Friends.Entry entry = e;
                 RectTransform row = FriendRow("friend" + entry.Id, entry.Name, entry.Status, entry.Online ? UITheme.Success : UITheme.MutedText);
+                Action(row, "CARD", UITheme.ButtonStyle.Secondary, () => OpenCard(entry));
                 if (entry.CanJoin)
                     Action(row, "JOIN", UITheme.ButtonStyle.Secondary, () => Join(entry));
                 Action(row, "REMOVE", UITheme.ButtonStyle.Danger, () => ConfirmRemove(entry));
@@ -277,6 +279,18 @@ public class FriendsMenu : MonoBehaviour
         string code = entry.Activity.c, region = entry.Activity.r;
         if (!launcher.JoinFriend(code, region))
             MenuDialog.Open("Can't join right now", "Wait for the current connection to finish, then try again.", "CLOSE", UITheme.ButtonStyle.Primary, null, null);
+    }
+
+    // The friend's player card from their last published presence (looks and facts; empty before
+    // they've played this version)
+    private static void OpenCard(Friends.Entry entry)
+    {
+        Friends.Activity a = entry.Activity ?? new Friends.Activity();
+        int hat = Hats.IsValid(a.h) ? a.h : Hats.Cap;
+        int face = Faces.IsValid(a.f) ? a.f : 0;
+        int level = Mathf.Clamp(a.l, 0, 100000);
+        PlayerCardUI.Open(entry.Name, (level > 0 ? "LEVEL " + level + "  ·  " : "") + entry.Status, hat, face, level,
+            PlayerCardRules.Decode(a.p), false, true);
     }
 
     private void ConfirmRemove(Friends.Entry entry)
