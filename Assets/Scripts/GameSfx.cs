@@ -4,7 +4,7 @@ using UnityEngine;
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
 // FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
 // blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's revives, map doors,
-// restored power, modification stations and electrical arcs, the loading screen's loop, Containment
+// restored power (and each Containment area's lights coming on), modification stations and electrical arcs, the loading screen's loop, Containment
 // 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere), and each match map's
 // own ambience bed (played by Manager.Cues).
 // Local presentation only, on every client; nothing here is networked. Play2D is for interface cues;
@@ -206,7 +206,7 @@ public static class GameSfx
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
             () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy, () => EliteRegenerate, () => EpicOffer,
             () => LobbyBlastOff, () => ShuttleEngine, () => ShuttleIgnition,
-            () => DoorOpen, () => PowerRestored, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
+            () => DoorOpen, () => PowerRestored, () => AreaPowerOn, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
         };
         foreach (System.Func<AudioClip> make in all)
         {
@@ -229,7 +229,7 @@ public static class GameSfx
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
     private static AudioClip pointCaptured, teamCapture, pointLost, pointAttack, captureLoop, contestedLoop;
     private static AudioClip chat, join, leave, readyOn, readyOff, award, loadingLoop, highlightReveal;
-    private static AudioClip doorOpen, powerRestored, stationInstall, arcZap, paChime;
+    private static AudioClip doorOpen, powerRestored, areaPowerOn, stationInstall, arcZap, paChime;
     private static AudioClip spitterVoice, bloaterVoice, latcherVoice;
     private static AudioClip infectedChatter, infectedScreech, infectedBlink;
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy, eliteRegenerate, epicOffer;
@@ -451,6 +451,13 @@ public static class GameSfx
         float rise = Mathf.Clamp01(t / 0.7f);
         float hum = (Buzz(t, 50f + 70f * rise * rise, 0.4f) * 0.5f + Tone(t, 2f * (50f + 70f * rise * rise)) * 0.2f) * rise * Mathf.Clamp01((1.4f - t) / 0.5f);
         return hum + Note(t, 0.72f, 880f, 7f) + Note(t, 0.86f, 1318.5f, 5f);
+    });
+    // An area's lights coming on as the power wave reaches it: a heavy relay clunk, then the lamps' hum swelling in
+    public static AudioClip AreaPowerOn => areaPowerOn ??= MakeNoisy("Area Power On", 1.2f, 331, (t, n, f) =>
+    {
+        float clunk = Thump(t, 0f, 1f) + Thump(t, 0.06f, 0.45f) + f.Band(n, 0.3f, 0.05f) * 1.5f * Decay(t, 40f);
+        float swell = Mathf.Clamp01((t - 0.08f) / 0.5f) * Mathf.Clamp01((1.2f - t) / 0.45f);
+        return clunk + (Buzz(t, 100f, 0.3f) * 0.3f + Tone(t, 200f) * 0.12f) * swell;
     });
     // An Outbreak station installing a modification: a charging hum under a rising four-note arpeggio
     // (played pitched per station)

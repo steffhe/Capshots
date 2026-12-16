@@ -14,7 +14,8 @@ using UnityEngine.Rendering;
 // be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
 // materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
 // here, and only on maps that have them. Containment 09's atmosphere zones and kinetic prop groups go
-// to a ContainmentAtmosphere (local, cosmetic) that animates them and each area's light and sound.
+// to a ContainmentAtmosphere (local, cosmetic) that animates them, each area's light and sound, and
+// dims the main lights (sun and room lamps) until Outbreak power is restored.
 //
 // Boxes with the same material are merged into one mesh per 32 m square (or the layout's own size, "g"), with UVs from world
 // position so floor and wall patterns line up and keep their scale. Colliders are plain box
@@ -1133,7 +1134,21 @@ public class OfficeMap : MonoBehaviour
             renderer.sharedMaterial = Get(entry.Key.material);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
-        root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups);
+        // The main lamps go dim on emergency power: each area's own lamp ("{zone}_glow") and the generic
+        // white and warm ones (status lights, signals, stations and equipment glows stay lit)
+        var lamps = new List<(Material material, string area)>();
+        for (int i = 0; i < data.materials.Count; i++)
+        {
+            OfficeMapData.MaterialDef def = data.materials[i];
+            if (def.kind != OfficeMapData.MaterialKind.Glow || def.pulse || materials[i] == null) continue;
+            if (def.name == "glow_white" || def.name == "glow_warm") lamps.Add((materials[i], ""));
+            else if (def.name.EndsWith("_glow"))
+            {
+                string area = def.name.Substring(0, def.name.Length - "_glow".Length);
+                if (data.zones.Exists(z => z.name == area)) lamps.Add((materials[i], area));
+            }
+        }
+        root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups, lamps);
     }
 
     private GameObject CreateTrapVisual(Transform parent, string name, Material material)
