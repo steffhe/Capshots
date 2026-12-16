@@ -711,7 +711,8 @@ public partial class Manager
         if (FacilityBalanceEnabled) { ReconcileContainmentRewards(true); return; }
         bool victory = OutbreakPhase == CoopPhase.Victory;
         bool infectedFace = Profile.outbreak.InfectedFaceEarned;
-        if (victory) RecordCoopWave(ContainmentClearedWave);
+        // The last survival wave is already clear even if the squad falls during evacuation.
+        if (victory || ExtractionStarted) RecordCoopWave(ContainmentClearedWave);
         Profile.outbreak.FinishRun(victory, LocalScrap);
 
         Data.SaveProfile(Launcher.myProfile);

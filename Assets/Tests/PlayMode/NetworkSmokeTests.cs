@@ -221,10 +221,32 @@ public partial class NetworkSmokeTests
                 Assert.IsTrue((bool)CallDirector("OperationObjective", location), encounter.ToString());
                 if (encounter == OperationEncounter.Extraction)
                 {
-                    SetDirector("ExtractionStarted", (NetworkBool)true);
-                    ((Component)FindPlayer(Runner.LocalPlayer)).transform.position = (Vector3)location[1];
-                    SetDirector("ExtractionTicks", Mathf.CeilToInt(QuestRules.ExtractionSeconds / Runner.DeltaTime) - 1);
-                    CallDirector("TickCoopQuest");
+                    Transform survivor = ((Component)FindPlayer(Runner.LocalPlayer)).transform;
+                    Assert.IsTrue((bool)(NetworkBool)Get(Manager, "ExtractionStarted"));
+                    Assert.IsFalse((bool)(NetworkBool)Get(Manager, "ExtractionBoarding"));
+                    Assert.AreEqual(Get(Manager, "ExtractionRelay"), location[1]);
+                    survivor.position = (Vector3)location[1];
+                    float relaySeconds = QuestRules.ExtractionSeconds - QuestRules.OperationBoardSeconds;
+                    SetDirector("ExtractionTicks", Mathf.CeilToInt(relaySeconds / Runner.DeltaTime) - 1);
+                    CallDirector("TickExtraction");
+                    Assert.AreEqual("WaveActive", Get(Manager, "OutbreakPhase").ToString());
+                    Assert.AreEqual(12, Get(Manager, "OutbreakWave"));
+                    Assert.IsTrue((bool)(NetworkBool)Get(Manager, "ExtractionBoarding"));
+                    Assert.AreEqual(0, Get(Manager, "ExtractionTicks"));
+
+                    Assert.IsTrue((bool)CallDirector("OperationObjective", location));
+                    Assert.AreEqual(Get(Manager, "ExtractionExit"), location[1]);
+                    Vector3 shuttle = (Vector3)location[1];
+                    int boardingTicks = Mathf.CeilToInt(QuestRules.OperationBoardSeconds / Runner.DeltaTime);
+                    survivor.position = shuttle + Vector3.right * (QuestRules.ExtractionRadius + 1f);
+                    SetDirector("ExtractionTicks", boardingTicks - 1);
+                    CallDirector("TickExtraction");
+                    Assert.AreEqual(0, Get(Manager, "ExtractionTicks"));
+                    Assert.AreEqual("WaveActive", Get(Manager, "OutbreakPhase").ToString());
+
+                    survivor.position = shuttle;
+                    SetDirector("ExtractionTicks", boardingTicks - 1);
+                    CallDirector("TickExtraction");
                     Assert.AreEqual("Victory", Get(Manager, "OutbreakPhase").ToString());
                     Assert.AreEqual(13, Get(Manager, "OutbreakWave"));
                     yield break;

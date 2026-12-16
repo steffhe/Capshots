@@ -4,7 +4,7 @@
 // hold), the Labs' containment device (one of its three stages), the Observatory receiver (the decode
 // hold, once the Overseer's cipher is in), the Vault (when every living survivor is inside it: the
 // quest's four-phase Patient Zero, InfectedDrone) or the Landing Bay shuttle (extraction, once Patient
-// Zero is down: the squad holds it together to win). During a device stage a survivor restarts a
+// Zero is down: charge a relay and return together). During a device stage a survivor restarts a
 // tripped conduit. Destroying Patient Zero completes the operation: the other infected collapse and
 // everyone in the run unlocks the Patient Zero Crown.
 // Host: validates interactions (queued from RPCs and handled in TickCoopPower, like doors), holds
@@ -42,7 +42,10 @@ public partial class Manager
     [Networked] private NetworkBool CoopQuestWave { get; set; }
     // Ticks this preparation may still be held while part of the squad waits in the Vault
     [Networked] private int VaultGatherTicks { get; set; }
-    // Extraction: called at the shuttle; counts while the whole squad is gathered there
+    // Both finales share a relay and boarding zone chosen once on the host.
+    [Networked] private Vector3 ExtractionRelay { get; set; }
+    [Networked] private Vector3 ExtractionExit { get; set; }
+    [Networked] private NetworkBool ExtractionBoarding { get; set; }
     [Networked] private NetworkBool ExtractionStarted { get; set; }
     [Networked] private int ExtractionTicks { get; set; }
     [Networked] private NetworkBool CoopExtracted { get; set; }
@@ -178,8 +181,7 @@ public partial class Manager
         ApplyCoopDoors();
     }
 
-    // Host tick: the Vault encounter starts once the squad is inside it during a preparation, and
-    // extraction counts while everyone is at the shuttle
+    // Host tick: the Vault encounter starts once the squad is inside it during a preparation.
     private void TickCoopQuest()
     {
         if (!HasStateAuthority || !Runner.IsForward || !HasQuest || State != GameState.Playing || CoopMigrationPaused) return;
@@ -200,17 +202,111 @@ public partial class Manager
                 CoopDeadline = TickTimer.CreateFromSeconds(Runner, QuestRules.VaultGatherHoldSeconds);
             }
         }
+    }
 
-        if (!ExtractionStarted) return;
-        Vector3 shuttle = questPoints[questExtractionPoint].position;
-        int gathered = SquadCount(position => QuestRules.AtExtraction(position, shuttle), out int squad);
-        if (OutbreakPhase != CoopPhase.WaveActive) return;
-        bool contested = ExtractionContested(shuttle);
-        bool humanUp = false;
+    // Finite survival starts the hold beside a survivor. The operation keeps its authored shuttle.
+    private Vector3 SurvivalRelay()
+    {
+        Vector3 anchor = default;
         foreach (Player body in Player.All)
-            if (body != null && !body.IsBot && !body.IsDead && !body.IsDowned) { humanUp = true; break; }
-        ExtractionTicks = QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, humanUp, Runner.Tick.Raw);
-        if (ExtractionTicks < TicksFor(QuestRules.ExtractionSeconds)) return;
+        {
+            if (body == null || body.Object == null || !body.Object.IsValid || body.IsDead) continue;
+            anchor = body.transform.position;
+            if (!body.IsBot && !body.IsDowned) break;
+        }
+        return BotNavigation.SnapOnDeck(anchor, 3f, 2f, out Vector3 floor) ? floor : anchor;
+    }
+
+    // One bounded search at the transition. Check both travel directions and keep a local
+    // hold on tiny or disconnected maps rather than pointing the squad at an unreachable exit.
+    private void StartExtractionRoute(Vector3 anchor)
+    {
+        Vector3 remote = anchor;
+        var path = coopSpawnPath ??= new UnityEngine.AI.NavMeshPath();
+        for (int i = 0; i < 24; i++)
+        {
+            float angle = (OutbreakRunSeed % 360 + 30 * (i % 12)) * Mathf.Deg2Rad;
+            float distance = i < 12 ? QuestRules.RelayDistance : 17f;
+            Vector3 probe = anchor + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+            if (!BotNavigation.SnapOnDeck(probe, 4f, 2f, out Vector3 point)
+                || Vector3.Distance(anchor, point) < QuestRules.ExtractionRadius * 2f + 1f
+                || !BotNavigation.PathDistance(anchor, point, path, out float outward) || outward > QuestRules.MaxRelayPath
+                || !BotNavigation.PathDistance(point, anchor, path, out float back) || back > QuestRules.MaxRelayPath) continue;
+            remote = point;
+            break;
+        }
+        ExtractionStarted = true;
+        ExtractionRelay = IsOperation ? remote : anchor;
+        ExtractionExit = IsOperation ? anchor : remote;
+        ExtractionBoarding = false;
+        ExtractionTicks = 0;
+        extractionSpawnTimer = TickTimer.None;
+    }
+
+    private Vector3 ExtractionTarget => ExtractionBoarding ? ExtractionExit : ExtractionRelay;
+    private string ExtractionLabel => !ExtractionBoarding ? "CHARGE RELAY" : IsOperation ? "BOARD SHUTTLE" : "REACH EVAC";
+    private int ExtractionGoal => TicksFor(IsOperation
+        ? ExtractionBoarding ? QuestRules.OperationBoardSeconds : QuestRules.ExtractionSeconds - QuestRules.OperationBoardSeconds
+        : ExtractionBoarding ? QuestRules.SurvivalBoardSeconds : QuestRules.SurvivalRelaySeconds);
+    private float ExtractionFraction => Mathf.Clamp01((float)ExtractionTicks / Mathf.Max(1, ExtractionGoal));
+
+    // Bots cover the objective without blocking human boarding. In survival a remaining
+    // bot can finish a run, just as it could clear the last wave before the finale.
+    private int ExtractionSquad(out int squad, out bool standingInside)
+    {
+        squad = 0;
+        standingInside = false;
+        int gathered = 0;
+        bool botInside = false;
+        Vector3 target = ExtractionTarget;
+        foreach (Player body in Player.All)
+        {
+            if (body == null || body.Object == null || !body.Object.IsValid || body.IsDead) continue;
+            if (body.IsBot && IsOperation) continue;
+            Vector3 position = body.transform.position;
+            bool inside = QuestRules.AtExtraction(position, target) && ClearExtractionPath(position, target);
+            if (body.IsBot)
+            {
+                if (inside && !body.IsDowned) botInside = true;
+                continue;
+            }
+            squad++;
+            if (!inside) continue;
+            gathered++;
+            if (!body.IsDowned) standingInside = true;
+        }
+        if (squad == 0 && !IsOperation && botInside)
+        {
+            standingInside = true;
+            squad = gathered = 1;
+        }
+        return gathered;
+    }
+
+    private void TickExtraction()
+    {
+        int gathered = ExtractionSquad(out int squad, out bool standingInside);
+        // Downed humans still count in squad. TickCoop already holds during migration and
+        // handles an empty field with the normal last stand. Bots alone cannot win the operation.
+        if (IsOperation && squad == 0 && LivingSurvivors() > 0)
+        {
+            foreach (PlayerRef pending in pendingSpawns.Keys)
+                if (!IsBot(pending)) return;
+            OutbreakPhase = CoopPhase.Defeat;
+            return;
+        }
+        bool contested = ExtractionContested(ExtractionTarget);
+        ExtractionTicks = ExtractionBoarding
+            ? QuestRules.NextExtractionTicks(ExtractionTicks, gathered, squad, contested, standingInside, Runner.Tick.Raw)
+            : QuestRules.NextRelayTicks(ExtractionTicks, standingInside, contested, Runner.Tick.Raw);
+        if (ExtractionTicks < ExtractionGoal) return;
+        if (!ExtractionBoarding)
+        {
+            ExtractionBoarding = true;
+            ExtractionTicks = 0;
+            extractionSpawnTimer = TickTimer.None;
+            return;
+        }
         if (IsOperation)
         {
             OperationProgress = OperationRules.Complete(OperationProgress, OperationEncounter.Extraction);
@@ -221,10 +317,18 @@ public partial class Manager
         OutbreakPhase = CoopPhase.Victory;
     }
 
-    private static bool ExtractionContested(Vector3 shuttle)
+    // Check above floor clutter, using the same world geometry for progress, contest and HUD.
+    private static bool ClearExtractionPath(Vector3 position, Vector3 zone)
+    {
+        Vector3 height = Vector3.up * 1.2f;
+        return !Physics.Linecast(position + height, zone + height, Player.WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private static bool ExtractionContested(Vector3 zone)
     {
         foreach (InfectedDrone enemy in InfectedDrone.All)
-            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, shuttle, QuestRules.ExtractionContestRadius)) return true;
+            if (enemy != null && !enemy.IsDead && NearObjective(enemy.transform.position, zone, QuestRules.ExtractionContestRadius)
+                && ClearExtractionPath(enemy.transform.position, zone)) return true;
         return false;
     }
 
@@ -302,6 +406,9 @@ public partial class Manager
         saved.vaultGatherTicks = VaultGatherTicks;
         saved.extractionStarted = ExtractionStarted;
         saved.extractionTicks = ExtractionTicks;
+        saved.extractionRelay = ExtractionRelay;
+        saved.extractionExit = ExtractionExit;
+        saved.extractionBoarding = ExtractionBoarding;
     }
 
     private void RestoreCoopQuest(MigrationCarry saved)
@@ -313,6 +420,9 @@ public partial class Manager
         VaultGatherTicks = saved.vaultGatherTicks;
         ExtractionStarted = saved.extractionStarted;
         ExtractionTicks = saved.extractionTicks;
+        ExtractionRelay = saved.extractionRelay;
+        ExtractionExit = saved.extractionExit;
+        ExtractionBoarding = saved.extractionBoarding;
     }
 
     #endregion
@@ -332,7 +442,7 @@ public partial class Manager
                 break;
             case QuestEvent.ExtractionCalled:
                 GameSfx.Play2D(GameSfx.Alert, 0.045f);
-                ShowMessage($"{who} CALLED EXTRACTION  /  DEFEND THE SHUTTLE AND REGROUP", PopupQueue.Kind.Urgent);
+                ShowMessage($"{who} CALLED EXTRACTION  /  CHARGE THE RELAY THEN RETURN", PopupQueue.Kind.Urgent);
                 break;
         }
     }
@@ -444,12 +554,13 @@ public partial class Manager
 
     private string ExtractionStatus()
     {
-        Vector3 shuttle = questPoints[questExtractionPoint].position;
-        int gathered = SquadCount(p => QuestRules.AtExtraction(p, shuttle), out int alive);
-        int seconds = Mathf.CeilToInt(Mathf.Max(0, TicksFor(QuestRules.ExtractionSeconds) - ExtractionTicks) * Runner.DeltaTime);
-        if (OutbreakPhase == CoopPhase.Preparing) return "EXTRACTION  ·  INCOMING BREACH";
-        if (gathered != alive || alive == 0) return $"EXTRACTION  ·  SQUAD AT THE SHUTTLE {gathered}/{alive}";
-        return ExtractionContested(shuttle) ? $"EXTRACTION CONTESTED  ·  HALF SPEED  ·  {seconds}s" : $"DEFEND SHUTTLE  ·  {seconds}s CLEAR";
+        if (OutbreakPhase == CoopPhase.Preparing) return "RELAY FIRST  /  RETURN TO THE SHUTTLE";
+        int gathered = ExtractionSquad(out int alive, out bool standingInside);
+        int seconds = Mathf.CeilToInt(Mathf.Max(0, ExtractionGoal - ExtractionTicks) * Runner.DeltaTime);
+        if (ExtractionBoarding && gathered != alive) return $"REGROUP  ·  {gathered}/{alive} IN ZONE  ·  {seconds}s";
+        if (!standingInside) return ExtractionBoarding ? "WAITING FOR A SURVIVOR" : $"GET TO RELAY  ·  {seconds}s LEFT";
+        if (ExtractionContested(ExtractionTarget)) return $"CONTESTED  ·  HALF SPEED  ·  {seconds}s";
+        return ExtractionBoarding ? $"STAY TOGETHER  ·  {seconds}s" : $"HOLD RELAY  ·  {seconds}s";
     }
 
     private string LocalQuestActionLabel

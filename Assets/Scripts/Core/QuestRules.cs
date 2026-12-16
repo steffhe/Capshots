@@ -46,7 +46,13 @@ public static class QuestRules
     public const float VaultGatherBudgetSeconds = 30f;
     public static bool HoldsPreparation(int inside, int alive, float remainingSeconds, int budgetTicks) =>
         inside > 0 && inside < alive && budgetTicks > 0 && remainingSeconds < VaultGatherHoldSeconds;
-    // Extraction: the squad gathers this close to the shuttle for this long
+
+    // Operation keeps its total hold time. Survival gets a shorter epilogue after the last wave.
+    public const float SurvivalRelaySeconds = 12f;
+    public const float SurvivalBoardSeconds = 4f;
+    public const float OperationBoardSeconds = 8f;
+    public const float RelayDistance = 26f;
+    public const float MaxRelayPath = 65f;
     public const float ExtractionRadius = 7f;
     public const float ExtractionSeconds = OperationRules.ExtractionSeconds;
     public const float ExtractionContestRadius = 5f;
@@ -65,12 +71,15 @@ public static class QuestRules
 
     public static bool AllLogs(int logs) => (logs & AllThree) == AllThree;
 
+    // Charge is banked if everyone leaves to make a rescue.
+    public static int NextRelayTicks(int ticks, bool standingInside, bool contested, int tick) =>
+        !standingInside || (contested && (tick & 1) != 0) ? ticks : ticks + 1;
+
     // Boarding requires the whole squad in the zone; enemy pressure halves its pace (every other tick)
     public static int NextExtractionTicks(int ticks, int gathered, int squad, bool contested, bool humanUp, int tick)
     {
         if (squad <= 0 || gathered != squad) return 0;
-        if (!humanUp || (contested && (tick & 1) != 0)) return ticks;
-        return ticks + 1;
+        return NextRelayTicks(ticks, humanUp, contested, tick);
     }
 
     public static bool InVault(Vector3 position, Vector3 arena)

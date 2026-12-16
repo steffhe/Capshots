@@ -196,7 +196,7 @@ public static class InfectedRules
         // Spitter: Damage is per acid pulse (AcidPulseSeconds) on survivors in its pool (BlastRadius)
         new InfectedDefinition
         {
-            Health = 480, Damage = 45, ThreatCost = 3, UnlockWave = DirectorRules.SpecialFirstWave,
+            Health = 480, Damage = 28, ThreatCost = 3, UnlockWave = DirectorRules.SpecialFirstWave,
             Speed = 3.4f, AttackRange = 20f, MinimumRange = 9f,
             TelegraphSeconds = 1.1f, RecoverySeconds = 4f,
             BlastRadius = 2.6f, Attack = InfectedAttack.Spit,
@@ -212,12 +212,12 @@ public static class InfectedRules
 
     // A Spitter's acid pool burns survivors standing in it every AcidPulseSeconds for AcidSeconds; a
     // Spitter leaves a smaller, shorter one where it dies
-    public const float AcidSeconds = 6f;
+    public const float AcidSeconds = 4.5f;
     public const float AcidPulseSeconds = 0.5f;
     public const float AcidDeathRadius = 1.6f;
     public const float AcidDeathSeconds = 3f;
     // Bile marks a survivor for BileSeconds: every infected goes for them first
-    public const float BileSeconds = 12f;
+    public const float BileSeconds = 7f;
     // ...and is that much nearer to every infected choosing whom to chase
     public const float BilePursuitScale = 0.15f;
 

@@ -180,7 +180,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         BuildDangerMarkings();
         WarpFlash.Spawn(transform.position, accent, true);
         if (Elite != EliteAffix.None && Manager.Instance != null) Manager.Instance.NoteEliteSeen(Elite);
-        if ((Kind == InfectedKind.Spitter || Kind == InfectedKind.Bloater) && Manager.Instance != null) Manager.Instance.NoteSpecialSeen(Kind, transform.position);
+        if (DirectorRules.IsSpecial(Kind) && Manager.Instance != null) Manager.Instance.NoteSpecialSeen(Kind, transform.position);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
@@ -248,7 +248,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             : IsBoss ? 0.55f : Kind == InfectedKind.Overloader ? 1.45f : 1f;
         bool telegraph = Telegraphing;
         if (telegraph && !heardTelegraph && near)
-            GameSfx.PlayAt(GameSfx.InfectedScreech, transform.position + Vector3.up, IsBoss ? 0.5f : 0.3f, 35f, pitch * Random.Range(0.93f, 1.07f));
+            GameSfx.PlayAt(GameSfx.SpecialVoice(Kind), transform.position + Vector3.up, IsBoss ? 0.5f : 0.3f, 35f, pitch * Random.Range(0.93f, 1.07f));
         heardTelegraph = telegraph;
         InfectedMove move = Move;
         if (move == shownMove) return;
@@ -1016,7 +1016,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_Latch(NetworkBool on, PlayerRef victim)
     {
-        GameSfx.PlayAt(on ? GameSfx.InfectedScreech : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.45f, 35f, on ? 1.35f : 0.9f);
+        GameSfx.PlayAt(on ? GameSfx.SpecialVoice(Kind) : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.45f, 35f, on ? 1.35f : 0.9f);
         Player pinned = on ? Player.FindPlayer(victim) : null;
         InfectedFx.ShockRing(pinned != null ? pinned.transform.position : transform.position, on ? 2.2f : 1.4f, AccentColor(InfectedKind.Latcher), on ? 0.45f : 0.35f);
         KillSpark.SpawnSmall(transform.position + Vector3.up * 0.5f, Vector3.up * 2f, AccentColor(InfectedKind.Latcher), on ? 6 : 4);
