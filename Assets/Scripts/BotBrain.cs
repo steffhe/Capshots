@@ -10,7 +10,8 @@ using UnityEngine.AI;
 // tracks), sidesteps, keeps a sensible distance for its gun form and fires when its aim (error
 // included, so it can miss) is on the target, with the odd
 // plasma grenade at mid range, and grabs at enemies within reach (a cap from behind). It briefly
-// ducks during fights and slides along clear approaches. Stuck against something mid-fight, it jumps,
+// ducks during fights and slides along clear approaches. Its paths may drop off ledges and jump up
+// low ones or over short gaps (BotNavigation.Links.cs). Stuck against something mid-fight, it jumps,
 // then breaks off along a walkable path for a moment (CheckBlocked).
 // On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt,
 // and gets clear of a plasma grenade about to go off nearby. With the scoped form it holds its ground.
@@ -617,6 +618,8 @@ public partial class BotBrain : MonoBehaviour
 
     // How close a bot gets to a corner of its path before heading for the next one
     private const float CornerReach = 0.5f;
+    // How close to a jump link's start a bot takes off
+    private const float LinkTakeoff = 1f;
     // How far ahead a sidestep or backing off is checked for walls and ledges
     private const float StepCheck = 1.5f;
 
@@ -805,7 +808,7 @@ public partial class BotBrain : MonoBehaviour
     private void PlanPath(Vector3 feet, Vector3 to)
     {
         cornerIndex = 0;
-        if (BotNavigation.FindPath(feet, to, path, out bool complete))
+        if (BotNavigation.FindPath(feet, to, path, out bool complete, true))
         {
             cornerCount = BotNavigation.ReadCorners(path, ref corners);
             pathIncomplete = !complete || cornerCount == 0 ||
@@ -839,6 +842,13 @@ public partial class BotBrain : MonoBehaviour
         {
             cornerIndex++;
         }
+
+        // At the start of a jump link (a ledge up or a gap): jump towards its end
+        if (cornerIndex > 0 && player.IsGrounded && !jumpNextTick &&
+            FlatDistance(feet, corners[cornerIndex - 1]) < LinkTakeoff &&
+            Mathf.Abs(feet.y - corners[cornerIndex - 1].y) < 1f &&
+            BotNavigation.LinkNeedsJump(corners[cornerIndex - 1], corners[cornerIndex]))
+            jumpNextTick = true;
 
         Vector3 toCorner = corners[cornerIndex] - feet;
         toCorner.y = 0f;
