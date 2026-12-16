@@ -43,7 +43,7 @@ public sealed partial class MapArtPass
             StaticGeometry batch = Batch(face);
             Color color = WingColors[wing];
             Panel(batch, color, face, q, 0f, 1.05f - b.center.y, .006f, width - .02f, .12f, .012f);
-            Panel(batch, color, face, q, 0f, 2.95f - b.center.y, .006f, width - .02f, .08f, .012f);
+            Panel(batch, color, face, q, 0f, 3.1f - b.center.y, .006f, width - .02f, .08f, .012f);
         }
     }
 }
