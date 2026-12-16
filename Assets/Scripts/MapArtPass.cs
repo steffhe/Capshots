@@ -4,7 +4,8 @@ using UnityEngine.SceneManagement;
 
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
-// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs.
+// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, Office's wing colours in
+// MapArtPass.Office.cs.
 public sealed partial class MapArtPass : SetDressing
 {
     private static readonly Color Ink = new Color(.118f, .157f, .208f);
@@ -360,7 +361,7 @@ public sealed partial class MapArtPass : SetDressing
             if (b.material < 0 || b.glass || b.far || b.pitch != 0) continue;
             string name = data.materials[b.material].name;
             if (office && name == "screen" && b.size.y > .2f && b.size.y < .8f && Mathf.Min(b.size.x, b.size.z) < .02f)art.Monitor(b);
-            else if (office) art.OfficeFurniture(b, name);
+            else if (office) { art.OfficeFurniture(b, name); art.OfficeWingTrim(b, name); }
             else if (downtown) art.DowntownFurnishing(b, name);
             else if (infected) art.InfectionSurface(b, name);
         }
