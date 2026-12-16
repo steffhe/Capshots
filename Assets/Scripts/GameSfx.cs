@@ -232,6 +232,7 @@ public static class GameSfx
     private static AudioClip squadmateDown, reviveLoop, revived, ping, pingEnemy, eliteRegenerate, epicOffer;
     private static readonly Dictionary<string, AudioClip> ambience = new Dictionary<string, AudioClip>();
     private static readonly float[] Drips = { 0.4f, 1.7f, 2.3f, 3.5f };
+    private static readonly float[] Bubbles = { 0.3f, 0.45f, 1.1f, 1.9f, 2.05f, 2.8f, 3.4f, 3.55f };
 
     // Match flow
     public static AudioClip HighlightReveal => highlightReveal ??= Make("Highlight Reveal", 1.6f, t =>
@@ -508,34 +509,38 @@ public static class GameSfx
                     f.Low4(0, n, 0.008f) * 8f + (Tone(t, 49f) + Tone(t, 49.25f) * 0.7f + Tone(t, 98f) * 0.3f) * 0.1f
                     + Tone(t, 73.5f + 4f * Tone(t, 1.5f)) * 0.08f * Mathf.Clamp01(1f - Mathf.Abs(t - 2.6f) / 0.5f));
                 break;
-            // A humming workshop with a press clanking every second
+            // Containment 09's other areas follow the same rules as the hangar: noise only as four-pole
+            // low-passed rumble, no slow swells. A humming workshop with a press clanking every second
             case "machinery":
                 clip = MakeLoop("Ambience Machinery", L, 82, (t, n, f) =>
-                    Buzz(t, 50f, 0.5f) * 0.25f + f.Band(n, 0.08f, 0.01f) * 1.5f + Thump(t % 1f, 0f, 0.55f)
-                    + Tone(t % 1f, 1760f) * Decay(t % 1f, 40f) * 0.12f);
+                    Buzz(t, 50f, 0.3f) * 0.2f + f.Low4(0, n, 0.012f) * 6f + Thump(t % 1f, 0f, 0.5f)
+                    + Tone(t % 1f, 1760f) * Decay(t % 1f, 40f) * 0.06f);
                 break;
             // Quiet ventilation and a faint mains hum
             case "quarters":
                 clip = MakeLoop("Ambience Quarters", L, 83, (t, n, f) =>
-                    f.Low(n, 0.03f) * 2.2f * (0.85f + 0.15f * Tone(t, 0.5f)) + Tone(t, 60f) * 0.08f);
+                    f.Low4(0, n, 0.012f) * 7f + Tone(t, 60f) * 0.05f + Tone(t, 120f) * 0.02f);
                 break;
             // Air handlers and a terminal chirping
             case "hub":
                 clip = MakeLoop("Ambience Hub", L, 84, (t, n, f) =>
-                    f.Band(n, 0.05f, 0.006f) * 2f + Tone(t, 120f) * 0.1f
-                    + Beep(t, 1.2f, 0.06f, 1320f) * 0.25f + Beep(t, 1.32f, 0.06f, 1760f) * 0.2f);
+                    f.Low4(0, n, 0.012f) * 6f + Tone(t, 120f) * 0.06f
+                    + Blip(t, 1.2f, 0.06f, 1320f) * 0.05f + Blip(t, 1.32f, 0.06f, 1760f) * 0.04f);
                 break;
-            // Bubbling tanks under an uneasy, beating high tone
+            // Tanks bubbling under an uneasy, beating tone
             case "labs":
                 clip = MakeLoop("Ambience Labs", L, 85, (t, n, f) =>
-                    f.Band(n, 0.2f, 0.05f) * 2.5f * Mathf.Max(0f, Tone(t, 3f)) * Mathf.Max(0f, Tone(t, 0.75f))
-                    + (Tone(t, 440f) + Tone(t, 443.25f)) * 0.07f + Tone(t, 110f) * 0.12f);
+                {
+                    float bubbles = 0f;
+                    foreach (float at in Bubbles)
+                        bubbles += t >= at ? Tone(t - at, 300f + 900f * (t - at)) * Mathf.Min(1f, (t - at) / 0.003f) * Decay(t - at, 40f) * 0.06f : 0f;
+                    return f.Low4(0, n, 0.01f) * 5f + bubbles + (Tone(t, 440f) + Tone(t, 443.25f)) * 0.025f + Tone(t, 110f) * 0.1f;
+                });
                 break;
             // The core's deep, throbbing hum
             case "reactor":
                 clip = MakeLoop("Ambience Reactor", L, 86, (t, n, f) =>
-                    Buzz(t, 55f, 0.6f) * 0.45f * (0.65f + 0.35f * Tone(t, 1f)) + Tone(t, 110f) * 0.15f
-                    + f.Band(n, 0.02f, 0.003f) * 5f);
+                    Buzz(t, 55f, 0.4f) * 0.35f * (0.75f + 0.25f * Tone(t, 1f)) + Tone(t, 110f) * 0.12f + f.Low4(0, n, 0.008f) * 6f);
                 break;
             // Damp air, dripping and insects in the infected plants
             case "biodome":
@@ -543,28 +548,27 @@ public static class GameSfx
                 {
                     float drip = 0f;
                     foreach (float at in Drips)
-                        drip += t >= at ? Tone(t - at, 1400f + 600f * Decay(t - at, 30f)) * Decay(t - at, 35f) * 0.3f : 0f;
-                    float insects = Tone(t, 4200f) * 0.04f * Mathf.Max(0f, Tone(t, 12f)) * (0.5f + 0.5f * Tone(t, 0.5f));
-                    return f.Low(n, 0.02f) * 2f + drip + insects;
+                        drip += t >= at ? Tone(t - at, 1400f + 600f * Decay(t - at, 30f)) * Decay(t - at, 35f) * 0.12f : 0f;
+                    float insects = Tone(t, 4200f) * 0.008f * Mathf.Max(0f, Tone(t, 12f));
+                    return f.Low4(0, n, 0.01f) * 6f + drip + insects;
                 });
                 break;
-            // Cold lunar wind with a thin whistle
+            // A cold, empty bay: low air and a thin steady whistle
             case "cargo":
                 clip = MakeLoop("Ambience Cargo", L, 88, (t, n, f) =>
-                    f.Band(n, 0.04f, 0.004f) * 4f * (0.55f + 0.45f * Tone(t, 0.25f))
-                    + Tone(t, 880f) * 0.04f * (0.5f + 0.5f * Tone(t, 0.5f)));
+                    f.Low4(0, n, 0.008f) * 7f + Tone(t, 880f) * 0.012f + Tone(t, 55f) * 0.06f);
                 break;
-            // A clean, shimmering pad under the dome
+            // A clean, still pad under the dome
             case "observatory":
                 clip = MakeLoop("Ambience Observatory", L, 89, (t, n, f) =>
-                    (Tone(t, 523.25f) * (0.5f + 0.5f * Tone(t, 0.25f)) + Tone(t, 659.25f) * (0.5f - 0.5f * Tone(t, 0.25f))
-                    + Tone(t, 783.75f) * 0.6f + Tone(t, 261.75f) * 0.8f) * 0.15f + f.Low(n, 0.01f) * 0.5f);
+                    (Tone(t, 261.75f) * 0.8f + Tone(t, 523.25f) * 0.5f + Tone(t, 659.25f) * 0.35f + Tone(t, 783.75f) * 0.3f) * 0.08f
+                    + f.Low4(0, n, 0.008f) * 4f);
                 break;
             // A sour, beating drone with a slow heartbeat
             case "vault":
                 clip = MakeLoop("Ambience Vault", L, 90, (t, n, f) =>
-                    (Buzz(t, 41.25f, 0.5f) + Buzz(t, 43.5f, 0.5f)) * 0.3f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
-                    + f.Band(n, 0.015f, 0.003f) * 4f);
+                    (Buzz(t, 41.25f, 0.4f) + Buzz(t, 43.5f, 0.4f)) * 0.25f + Thump(t % 2f, 0f, 0.6f) + Thump(t % 2f, 0.28f, 0.4f)
+                    + f.Low4(0, n, 0.008f) * 6f);
                 break;
             // The match maps' own beds (Manager.Cues), a little longer so their events don't repeat as often.
             // Mostly tones; any noise goes through four-pole low-passes or a resonant band so it reads as
