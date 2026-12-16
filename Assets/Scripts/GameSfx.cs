@@ -598,8 +598,8 @@ public static class GameSfx
             case "testsite":
                 clip = MakeLoop("Ambience Test Site", M, 95, (t, n, f) =>
                 {
-                    float gust = 0.45f + 0.55f * Mathf.Max(0f, Tone(t, 1f / 6f) + 0.35f * Tone(t, 0.5f));
-                    return f.Resonant(n, 260f + 200f * gust, 0.35f) * 0.35f * gust + f.Low4(0, n, 0.006f) * 7f * gust
+                    float gust = 0.6f + 0.4f * Mathf.Max(0f, Tone(t, 1f / 6f));
+                    return f.Resonant(n, 240f + 120f * gust, 0.5f) * 0.12f * gust + f.Low4(0, n, 0.006f) * 7f * (0.7f + 0.3f * gust)
                         + Tone(t, 98f + 6f * Tone(t, 1.5f)) * 0.06f * Mathf.Max(0f, 1f - Mathf.Abs(t - 4.2f) / 0.45f);
                 });
                 break;
