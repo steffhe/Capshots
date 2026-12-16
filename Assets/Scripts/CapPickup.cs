@@ -8,7 +8,8 @@ using UnityEngine;
 // client makes its own copy when the host says a cap dropped; the host decides who takes it.
 // On a cap shot it doesn't just appear: it's knocked off the head, flies up tumbling and drifts
 // down to where it rests (the same path on every machine, Core/CapFlight). It can be taken in the
-// air too, by flying into it, a moment after it leaves the head.
+// air too, by flying into it, a moment after it leaves the head. Under a low ceiling (Office) the
+// arc is cut down so the cap, and the death camera watching it, stay in the room.
 public class CapPickup : MonoBehaviour
 {
     private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
@@ -30,6 +31,8 @@ public class CapPickup : MonoBehaviour
     // ring and column of light take to come up once it lands
     public const float FlightTime = 1.35f;
     private const float FlightHeight = 2.2f;
+    // How far below a ceiling the top of the arc stays (the tumbling hat, scaled up as it pops off)
+    private const float CeilingGap = 0.45f;
     // How long after leaving the head it can be caught in the air (so the knock-off is seen first)
     public const float CatchDelay = 0.15f;
     private const float AppearTime = 0.3f;
@@ -51,7 +54,7 @@ public class CapPickup : MonoBehaviour
     public Vector3 PickupPoint => Landed || pivot == null ? BasePosition : pivot.position;
     internal float VisualFlightElapsed => Time.time - launchedAt;
     internal Vector3 PickupPointAt(float elapsed) => elapsed >= FlightTime ? BasePosition :
-        CapFlight.Position(flightFrom, BasePosition + Vector3.up * FloatHeight, tumbleAxis, FlightHeight, elapsed / FlightTime);
+        CapFlight.Position(flightFrom, BasePosition + Vector3.up * FloatHeight, tumbleAxis, flightHeight, elapsed / FlightTime);
 
     private Transform pivot;
     private Renderer[] renderers;
@@ -82,6 +85,7 @@ public class CapPickup : MonoBehaviour
     // A flight off a head: where from, when it lands, and which way it tumbles
     private bool flying;
     private Vector3 flightFrom;
+    private float flightHeight = FlightHeight;
     private float launchedAt, landsAt = -1f;
     private Vector3 tumbleAxis = Vector3.right;
     private float glowIntensity;
@@ -396,6 +400,7 @@ public class CapPickup : MonoBehaviour
         this.lifetime = lifetime;
         flying = true;
         flightFrom = from;
+        flightHeight = ClearFlightHeight(from, BasePosition + Vector3.up * FloatHeight);
         launchedAt = Time.time;
         landsAt = launchedAt + FlightTime;
         expiresAt = landsAt + lifetime;
@@ -413,6 +418,25 @@ public class CapPickup : MonoBehaviour
         glow.intensity = 0f;
         Fly(launchedAt);
         flightTrail = HoverVisuals.CapFlightTrail(pivot, flightTint);
+    }
+
+    // FlightHeight, or less where a ceiling over the path is closer. Static map geometry only, so
+    // every machine (and the host's pickup checks, PickupPointAt) gets the same arc.
+    private static float ClearFlightHeight(Vector3 from, Vector3 rest)
+    {
+        float top = Mathf.Max(from.y, rest.y);
+        float height = FlightHeight;
+        int world = Physics.DefaultRaycastLayers & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
+        for (int i = 0; i <= 4; i++)
+        {
+            Vector3 at = Vector3.Lerp(from, rest, i / 4f);
+            at.y = top;
+            if (Physics.Raycast(at, Vector3.up, out RaycastHit hit, FlightHeight + CeilingGap, world, QueryTriggerInteraction.Ignore))
+            {
+                height = Mathf.Min(height, hit.distance - CeilingGap);
+            }
+        }
+        return Mathf.Max(0f, height);
     }
 
     // The cap tumbles along the shot direction and settles upright.
@@ -450,7 +474,7 @@ public class CapPickup : MonoBehaviour
         for (int i = 0; i <= steps; i++)
         {
             float age = Mathf.Lerp(start, end, i / (float)steps);
-            flightTrail.AddPosition(CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, age / FlightTime));
+            flightTrail.AddPosition(CapFlight.Position(flightFrom, rest, tumbleAxis, flightHeight, age / FlightTime));
         }
     }
 
@@ -474,7 +498,7 @@ public class CapPickup : MonoBehaviour
     {
         float s = Mathf.Clamp01((time - launchedAt) / FlightTime);
         Vector3 rest = transform.position + Vector3.up * FloatHeight;
-        pivot.position = CapFlight.Position(flightFrom, rest, tumbleAxis, FlightHeight, s);
+        pivot.position = CapFlight.Position(flightFrom, rest, tumbleAxis, flightHeight, s);
         pivot.rotation = HudFeedback.DecorativeMotion ? Quaternion.AngleAxis(CapFlight.Tumble(s), tumbleAxis) : Quaternion.identity;
         // Keep the catch point on the shared simulation curve. Only the artwork pops.
         float launch = HudFeedback.DecorativeMotion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(s / .22f)) : 0f;

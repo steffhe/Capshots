@@ -179,11 +179,13 @@ HALL_FURNITURE = [
     ("counter", (932, 890, 940, 924), {"coffee": True}),
     ("booth", (1043, 932, 1061, 982), {}),
     ("booth", (1061, 932, 1078, 982), {}),
-    # Felt screens and storage: cover that breaks the long sight lines down the south corridor
-    ("screen", (232, 986, 234, 1012), {}),
-    ("screen", (592, 990, 594, 1012), {}),
-    ("lockers", (468, 1002, 493, 1012), {}),
-    ("screen", (793, 998, 795, 1012), {}),
+    # Felt screens and storage: cover that breaks the long sight lines down the south corridor.
+    # The screens stand on the corridor's open north side and stop 1.4 m short of the south wall,
+    # so the lane past the office doors stays clear; the lockers sit between the doors of 53 and 52.
+    ("screen", (232, 970, 234, 996), {}),
+    ("screen", (592, 968, 594, 996), {}),
+    ("lockers", (476, 1002, 501, 1012), {}),
+    ("screen", (793, 972, 795, 996), {}),
 ]
 
 # The courtyard garden, at the same level as the floor and walled in glass that breaks. A gravel
