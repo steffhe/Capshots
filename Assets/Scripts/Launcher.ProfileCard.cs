@@ -25,7 +25,8 @@ public partial class Launcher
     private Text tagText, friendsOnlineText, statsLine, syncText;
     private readonly Image[] formDots = new Image[LifetimeStats.RecentCount];
     private int shownHat = -1, shownFace = -1, shownOnline = -2, shownSync = -1, shownTier = -1;
-    private string shownTag, shownStats, shownForm;
+    private string shownTag, shownForm;
+    private int shownMatches = -1, shownWins = -1, shownKills = -1, shownDeaths = -1;
     private float tagCopiedUntil;
     private bool tagCopiedShown;
 
@@ -173,19 +174,22 @@ public partial class Launcher
             friendsOnlineText.color = online > 0 ? UITheme.Success : UITheme.MutedText;
         }
 
-        LifetimeStats life = myProfile.stats ?? new LifetimeStats();
-        string stats = life.matches == 0 ? "NO MATCHES YET" : life.WinRate + " WIN  ·  " + life.KillDeathRatio + " K/D";
-        if (stats != shownStats)
+        LifetimeStats life = myProfile.stats;
+        // Compared as numbers: building the line every frame would allocate
+        if (life != null && (life.matches != shownMatches || life.wins != shownWins || life.kills != shownKills || life.deaths != shownDeaths))
         {
-            shownStats = stats;
-            statsLine.text = stats;
+            shownMatches = life.matches;
+            shownWins = life.wins;
+            shownKills = life.kills;
+            shownDeaths = life.deaths;
+            statsLine.text = life.matches == 0 ? "NO MATCHES YET" : life.WinRate + " WIN  ·  " + life.KillDeathRatio + " K/D";
             int gun = myProfile.Mastery.MainGun();
             mainGunIcon.sprite = gun >= 0 ? FeedbackUI.WeaponIcon(WeaponMastery.Name(gun)) : null;
             mainGunIcon.enabled = mainGunIcon.sprite != null;
             statsLine.rectTransform.offsetMin = new Vector2(mainGunIcon.enabled ? 34f : 0f, 0f);
         }
 
-        string form = life.recent ?? "";
+        string form = life?.recent ?? "";
         if (form != shownForm)
         {
             shownForm = form;
