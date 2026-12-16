@@ -7,7 +7,8 @@ using UnityEngine;
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
 // directional light and the area lamps) at an emergency level until then, with the infected glowing
 // brighter (InfectedLook.DarkGlowBoost), and brings them back area by area as a power wave spreads out
-// from the Reactor when power returns, moves the kinetic prop groups
+// from the Reactor when power returns (each area with a relay clunk and lamp hum, GameSfx.AreaPowerOn);
+// the Blackout encounter turns them down the same way and runs the wave again when it ends. It moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
 // (GameSfx.Ambience, following the effects volume through the listener) and has the facility PA speak
 // once per Outbreak preparation phase. It only reads networked Manager state; nothing here is
@@ -42,6 +43,8 @@ public class ContainmentAtmosphere : MonoBehaviour
     // When the power wave reaches each lamp, and each zone
     private readonly List<float> lampDelay = new List<float>();
     private readonly List<float> zoneDelay = new List<float>();
+    // Each area once, where and when the power wave reaches it (for its power-on sound)
+    private readonly List<(Vector3 centre, float delay)> areas = new List<(Vector3, float)>();
     private readonly List<Light> suns = new List<Light>();
     private readonly List<float> sunIntensity = new List<float>();
     // Seconds into the power wave: 0 = emergency power, LightsWaveSeconds = every main light on; below
@@ -71,7 +74,12 @@ public class ContainmentAtmosphere : MonoBehaviour
             lampEmission.Add(lamp.GetColor(EmissionColorId));
             lampDelay.Add(Delay(area));
         }
-        foreach (OfficeMapData.Zone zone in mapZones) zoneDelay.Add(Delay(zone.name));
+        foreach (OfficeMapData.Zone zone in mapZones)
+        {
+            zoneDelay.Add(Delay(zone.name));
+            if (mapZones.FindIndex(z => z.name == zone.name) == zoneDelay.Count - 1)
+                areas.Add((AreaCentre(mapZones, zone.name).Value, zoneDelay[zoneDelay.Count - 1]));
+        }
         foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
@@ -144,7 +152,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
         Blend(zone, powered, coop, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
         // (Held while no Manager is live, e.g. during host migration, so the lights don't flash on)
-        if (live) MainLights(!coop || powered);
+        if (live) MainLights((!coop || powered) && !blackout);
         Animate(powered);
         PlayAmbience(zone, powered, stage, blackout, coop && manager.FacilityEvacuating);
         if (coop) Announce(manager, powered);
@@ -215,9 +223,16 @@ public class ContainmentAtmosphere : MonoBehaviour
         const float full = AtmosphereRules.LightsWaveSeconds;
         float target = on ? full : 0f;
         if (waveSeconds == target) return;
+        float previous = waveSeconds;
         waveSeconds = waveSeconds < 0f ? target
             : Mathf.MoveTowards(waveSeconds, target, Time.deltaTime * (on ? 1f : full / AtmosphereRules.LightsOffSeconds));
         ApplyMainLights(waveSeconds);
+        // Each area clunks on as the wave reaches it (not when found already lit)
+        if (!on || previous < 0f) return;
+        foreach ((Vector3 centre, float delay) in areas)
+        {
+            if (previous <= delay && delay < waveSeconds) GameSfx.PlayAt(GameSfx.AreaPowerOn, centre, 0.7f, 60f);
+        }
     }
 
     private void ApplyMainLights(float seconds)
