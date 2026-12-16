@@ -1,6 +1,7 @@
 // Containment 09's atmosphere as pure rules, shared by ContainmentAtmosphere (local and cosmetic, on
 // every client) and EditMode tests: how far the infection has spread by wave, how an area's ambient
-// light and fog look before and after Reactor power, how kinetic prop groups (fans, robot arms,
+// light and fog look before and after Reactor power, how bright the main lights run on emergency
+// power and how they come back on, how kinetic prop groups (fans, robot arms,
 // specimens, the reactor's rings) move while unpowered, faulty or running, which atmosphere zone
 // holds a point, and which facility PA message plays in a preparation phase. Everything is a function
 // of networked state and local time, so clients agree on stage and message with no extra networking.
@@ -27,6 +28,10 @@ public static class AtmosphereRules
     public const float SpinUpSeconds = 3f;
     // How long after a preparation phase starts the facility PA speaks
     public const float PaDelaySeconds = 6f;
+    // Main lights (the scene's sun and the white and warm ceiling lamps) on emergency power: dimmed,
+    // never black, so rooms stay readable on phones; power brings them back over a few seconds
+    public const float EmergencySunLevel = 0.35f, EmergencyLampLevel = 0.18f;
+    public const float LightsOnSeconds = 2.5f, LightsOffSeconds = 1f;
 
     public static readonly Color EmergencyTint = new Color(0.62f, 0.2f, 0.18f);
     public static readonly Color CorruptionTint = new Color(0.6f, 0.2f, 0.48f);
@@ -67,6 +72,11 @@ public static class AtmosphereRules
 
     public static float StartupGlow(float secondsSincePower) =>
         Mathf.Clamp01(secondsSincePower / 0.6f) * Mathf.Clamp01((4f - secondsSincePower) / 2.8f);
+
+    // How bright the main lights run (EmergencySunLevel / EmergencyLampLevel at level 0, full at 1),
+    // eased so the facility visibly powers up rather than snapping on
+    public static float MainLight(float emergencyLevel, float level) =>
+        Mathf.Lerp(emergencyLevel, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(level)));
 
     public static string BossWarning(BossVariant variant) =>
         InfectedRules.BossName(variant) + " SIGNAL DETECTED. BRACE.";

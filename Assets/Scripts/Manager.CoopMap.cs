@@ -204,6 +204,9 @@ public partial class Manager
         }
     }
 
+    // Whether the map has power to restore at all (the Reactor objective or an older power door)
+    public bool HasPowerObjective => HasReactorPowerSystem || coopDoors.Exists(door => door.effect == CoopMapDoor.PowerEffect);
+
     // Launch pads run on Reactor power where the map has it
     public bool LaunchPadsPowered => !HasReactorPowerSystem || PowerRestored;
 

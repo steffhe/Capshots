@@ -3,8 +3,10 @@ using UnityEngine;
 
 // Containment 09's visual identity at runtime, local and cosmetic on every client; OfficeMap adds it
 // for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
-// ambient light and fog toward the area the camera is in (dim and emergency-red in dark areas until
-// Reactor power is restored, more corrupted with each infection stage), moves the kinetic prop groups
+// ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
+// until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
+// directional light and the room lamps) at an emergency level until then and brings them back up when
+// power returns, moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
 // (GameSfx.Ambience, following the effects volume through the listener) and has the facility PA speak
 // once per Outbreak preparation phase. It only reads networked Manager state; nothing here is
@@ -34,10 +36,29 @@ public class ContainmentAtmosphere : MonoBehaviour
     private float poweredAt;
     private int preparingWave = -1, announcedWave = -1;
     private float preparingSince;
+    private readonly List<Material> lamps = new List<Material>();
+    private readonly List<Color> lampEmission = new List<Color>();
+    private readonly List<Light> suns = new List<Light>();
+    private readonly List<float> sunIntensity = new List<float>();
+    // 0 = emergency power, 1 = main lights fully on; below 0 until first applied
+    private float lightLevel = -1f;
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
-    public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups)
+    public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups, List<Material> lampMaterials)
     {
         fallbackManager = manager;
+        foreach (Material lamp in lampMaterials)
+        {
+            if (lamp == null || !lamp.HasProperty(EmissionColorId)) continue;
+            lamps.Add(lamp);
+            lampEmission.Add(lamp.GetColor(EmissionColorId));
+        }
+        foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+        {
+            if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
+            suns.Add(light);
+            sunIntensity.Add(light.intensity);
+        }
         foreach (OfficeMapData.Zone zone in mapZones)
         {
             zones.Add(zone);
@@ -68,6 +89,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = baseGround;
         RenderSettings.fogColor = baseFog;
         RenderSettings.fogDensity = baseDensity;
+        ApplyMainLights(1f);
     }
 
     private void Update()
@@ -75,8 +97,8 @@ public class ContainmentAtmosphere : MonoBehaviour
         Manager manager = Manager.Instance != null ? Manager.Instance : fallbackManager;
         bool live = manager != null && manager.Object != null && manager.Object.IsValid;
         bool coop = live && manager.IsCoop;
-        // Other modes have no power objective: the facility simply runs
-        bool powered = coop ? manager.PowerRestored : live;
+        // Other modes (and an Outbreak map with no power to restore) have no power objective: the facility simply runs
+        bool powered = coop ? !manager.HasPowerObjective || manager.PowerRestored : live;
         if (lastPowered != powered)
         {
             // Found already powered (joining late): machinery is up to speed
@@ -88,26 +110,29 @@ public class ContainmentAtmosphere : MonoBehaviour
         Camera view = Camera.main;
         int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
         bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
-        Blend(zone, powered, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
+        Blend(zone, powered, coop, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
+        // (Held while no Manager is live, e.g. during host migration, so the lights don't flash on)
+        if (live) MainLights(!coop || powered);
         Animate(powered);
         PlayAmbience(zone, powered, stage, blackout, coop && manager.FacilityEvacuating);
         if (coop) Announce(manager, powered);
     }
 
-    private void Blend(int zone, bool powered, int stage, bool blackout, bool evacuating, bool reactor)
+    private void Blend(int zone, bool powered, bool coop, int stage, bool blackout, bool evacuating, bool reactor)
     {
         Color sky, equator, ground, fog;
         float density;
         if (zone >= 0)
         {
             OfficeMapData.Zone z = zones[zone];
-            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark, powered, stage, out sky, out fog, out density);
+            // In Outbreak every area is on emergency lighting until power is restored
+            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark || coop, powered, stage, out sky, out fog, out density);
             equator = sky * 0.75f;
             ground = sky * 0.45f;
         }
         else
         {
-            AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, false, powered, stage, out sky, out fog, out density);
+            AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, coop, powered, stage, out sky, out fog, out density);
             equator = baseEquator;
             ground = baseGround;
         }
@@ -146,6 +171,31 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, ground, k);
         RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, fog, k);
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
+    }
+
+    // The main lights ease toward on or emergency; found already settled (joining, loading) they snap.
+    // Lights and materials are only written while the level is changing.
+    private void MainLights(bool on)
+    {
+        float target = on ? 1f : 0f;
+        if (lightLevel == target) return;
+        lightLevel = lightLevel < 0f ? target
+            : Mathf.MoveTowards(lightLevel, target, Time.deltaTime / (on ? AtmosphereRules.LightsOnSeconds : AtmosphereRules.LightsOffSeconds));
+        ApplyMainLights(lightLevel);
+    }
+
+    private void ApplyMainLights(float level)
+    {
+        float sun = AtmosphereRules.MainLight(AtmosphereRules.EmergencySunLevel, level);
+        for (int i = 0; i < suns.Count; i++)
+        {
+            if (suns[i] != null) suns[i].intensity = sunIntensity[i] * sun;
+        }
+        float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, level);
+        for (int i = 0; i < lamps.Count; i++)
+        {
+            if (lamps[i] != null) lamps[i].SetColor(EmissionColorId, lampEmission[i] * lamp);
+        }
     }
 
     private static bool Close(Color a, Color b) =>
