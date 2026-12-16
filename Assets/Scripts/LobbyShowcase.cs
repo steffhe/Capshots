@@ -201,7 +201,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private int launchCount = -1;
     private bool launchSoundPlayed, launchEnginePlayed;
     private int activeLaunchSerial = -1;
-    private AudioSource engineAudio;
+    private AudioSource engineAudio, blastAudio;
     private Transform distantCraft;
     private Transform dish;
     private Quaternion dishRest;
@@ -448,6 +448,11 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         engineAudio.spatialBlend = 0f;
         engineAudio.loop = false;
         engineAudio.volume = .035f;
+        blastAudio = rig.gameObject.AddComponent<AudioSource>();
+        blastAudio.playOnAwake = false;
+        blastAudio.spatialBlend = 0f;
+        blastAudio.clip = GameSfx.LobbyBlastOff;
+        blastAudio.volume = .19f;
         if (sharedScene)
         {
             distantCraft = new GameObject("Distant station shuttle").transform;
@@ -649,16 +654,21 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             visualDirty = true;
         }
         float launchAge = deploymentAt >= 0 ? now - deploymentAt : -1f;
-        if (launchAge >= 0f && launchAge < 1.95f && engineAudio != null && engineAudio.clip != null && !launchEnginePlayed && !launchSoundPlayed)
+        if (launchAge >= 0f && launchAge < LobbyPresentationRules.LaunchBoostAt && engineAudio != null && engineAudio.clip != null && !launchEnginePlayed && !launchSoundPlayed)
         {
             launchEnginePlayed = true;
             engineAudio.time = Mathf.Min(launchAge, Mathf.Max(0, engineAudio.clip.length - .05f));
             engineAudio.Play();
         }
-        if (launchAge >= 1.95f && !launchSoundPlayed)
+        if (launchAge >= LobbyPresentationRules.LaunchBoostAt && !launchSoundPlayed)
         {
             launchSoundPlayed = true;
-            if (engineAudio != null) engineAudio.PlayOneShot(GameSfx.Go, .9f);
+            float offset = launchAge - LobbyPresentationRules.LaunchBoostAt;
+            if (blastAudio != null && blastAudio.clip != null && offset < blastAudio.clip.length)
+            {
+                blastAudio.time = offset;
+                blastAudio.Play();
+            }
         }
         if (distantCraft != null)
         {
@@ -904,7 +914,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         if (slot.launchTrail != null)
         {
-            bool trail = active && age >= 1.95f && QualitySettings.GetQualityLevel() > 0;
+            bool trail = active && age >= LobbyPresentationRules.LaunchBoostAt && QualitySettings.GetQualityLevel() > 0;
             if (slot.launchTrail.emitting != trail)
             {
                 slot.launchTrail.Clear();
@@ -939,13 +949,13 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Paint(slot.ringInk, slot.lastRingColor, true);
             slot.launchLit = false;
         }
-        bool ring = age >= 1.95f && age <= 2.65f && active;
+        bool ring = age >= LobbyPresentationRules.LaunchBoostAt && age <= 2.65f && active;
         if (slot.shockwave != null)
         {
             slot.shockwave.enabled = ring;
             if (ring)
             {
-                float t = Mathf.Clamp01((age - 1.95f) / .7f);
+                float t = Mathf.Clamp01((age - LobbyPresentationRules.LaunchBoostAt) / .7f);
                 slot.shockwave.transform.localScale = Vector3.one * Mathf.Lerp(.24f, 1.65f, t);
                 Color color = Color.Lerp(slot.color, Color.white, .3f);
                 color.a = 1 - t;
@@ -1036,6 +1046,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         ClearDisplayTracers();
         ResetPoseInput();
         if (engineAudio != null) engineAudio.Stop();
+        if (blastAudio != null) blastAudio.Stop();
         foreach (var slot in slots) SetLaunchEffects(slot, 0f, 0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,
         // not when deferred destruction might race a newly-created lobby.

@@ -320,6 +320,7 @@ public sealed partial class LobbyShowcase
             launchSoundPlayed = false;
             launchEnginePlayed = false;
             if (engineAudio != null) engineAudio.Stop();
+            if (blastAudio != null) blastAudio.Stop();
             foreach (var slot in slots) SetLaunchEffects(slot, 0f, 0f);
             visualDirty = true;
         }
