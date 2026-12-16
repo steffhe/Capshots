@@ -302,6 +302,7 @@ public partial class Manager
         TickCoopPower();
         TickCoopTraps();
         TickCoopQuest();
+        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive) TickExtraction();
         if (OutbreakPhase == CoopPhase.Victory || OutbreakPhase == CoopPhase.Defeat)
         {
             EndMatch();
@@ -404,7 +405,12 @@ public partial class Manager
             { DedicatedReactor = false; BeginCoopPreparation(); }
             return;
         }
-        // The operation director above owns the Vault and shuttle. Only survival waves reach here.
+        if (ExtractionStarted)
+        {
+            TickExtractionSpawns();
+            return;
+        }
+        // Only survival waves reach here.
         StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn + DirectorHordePending, InfectedAlive) ? StragglerTicks + 1 : 0;
         if (InfectedToSpawn == 0 && InfectedAlive == 0 && !DirectorHordeComing)
         {
@@ -415,8 +421,9 @@ public partial class Manager
             GrantFacilityFund();
             if (WaveRules.IsFinalWave(OutbreakWave, OutbreakEndless, OutbreakFinalWave))
             {
-                OutbreakPhase = CoopPhase.Victory;
-                EndMatch();
+                StragglerTicks = 0;
+                WaveStage = WaveRules.StageBuildUp;
+                StartExtractionRoute(SurvivalRelay());
             }
             else BeginCoopPreparation();
             return;
@@ -424,21 +431,24 @@ public partial class Manager
         SpawnCoopWave(null, !InfectedRules.IsBossWave(OutbreakWave));
     }
 
-    // Host: extraction replenishes a small group at the shuttle, even if a surviving enemy is still
+    // Host: extraction replenishes a small group near the active zone, even if a surviving enemy is still
     // elsewhere. Extraction, Reactor and contracts all share the same active budget.
     private void TickExtractionSpawns()
     {
         if (ExtractionStarted && EncounterCanSpawn && extractionSpawnTimer.ExpiredOrNotRunning(Runner))
         {
             float interval = FacilityBalanceEnabled ? FacilityBalance.ExtractionInterval(CoopSquadSize, OutbreakDifficulty) : EncounterReliability.ExtractionReinforcementSeconds;
-            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, interval);
-            int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + 1, 2, 5));
+            // The run to the exit brings faster pursuit, easing off when the squad is at peak stress.
+            bool rush = ExtractionBoarding && directorSquadStress < DirectorRules.PeakAt;
+            extractionSpawnTimer = TickTimer.CreateFromSeconds(Runner, rush ? interval * 0.65f : interval);
+            int target = Mathf.Min(CoopActiveLimit, Mathf.Clamp(CoopSquadSize + (rush ? 3 : 1), 2, 7));
             int burst = FacilityBalanceEnabled ? FacilityBalance.ExtractionBurst(CoopSquadSize) : 2;
             int reinforcementCount = EncounterReliability.SpawnSlots(target, Mathf.Max(InfectedAlive, InfectedDrone.All.Count), burst);
             for (int i = 0; i < reinforcementCount; i++)
             {
-                if (!TryInfectedSpawn(out Vector3 reinforcement, questPoints[questExtractionPoint].position)) break;
-                InfectedKind kind = i % 2 == 0 ? InfectedKind.Standard : InfectedKind.Rusher;
+                if (!TryInfectedSpawn(out Vector3 reinforcement, ExtractionTarget)) break;
+                bool rusher = rush ? i % 2 == 0 : i % 2 != 0;
+                InfectedKind kind = rusher ? InfectedKind.Rusher : InfectedKind.Standard;
                 if (!SpawnInfected(kind, reinforcement, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave))) break;
             }
         }
@@ -974,6 +984,7 @@ public partial class Manager
         ReconcileContainmentRewards(false);
         UpdateWaveCues();
         UpdateBileMarks();
+        UpdateExtractionZone();
         if (Time.unscaledTime >= nextCoopScoreRefresh || announcedCoopPhase != OutbreakPhase || announcedCoopWave != FightKey)
         {
             nextCoopScoreRefresh = Time.unscaledTime + 0.1f;
@@ -1003,9 +1014,10 @@ public partial class Manager
             label += $"  ·  READY {ready}/{humans}";
         }
         if (DedicatedReactor) label = OutbreakPhase == CoopPhase.Preparing ? "REACTOR ASSAULT INCOMING" : ReactorAssaultActive ? "REACTOR ASSAULT / " + ReactorDefenseSecondsRemaining + "s DEFENSE" : "REACTOR ASSAULT / CLEAR REMAINING INFECTED";
+        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive) label = ExtractionLabel;
         if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
         if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
-        if (shownCoopLabel != label)
+        if (shownCoopLabel != label || ExtractionStarted)
         {
             shownCoopLabel = label;
             RefreshScoreStrip();

@@ -94,6 +94,7 @@ public partial class Manager
         WaveLullTicks = 0;
         StragglerTicks = 0;
         DirectorFightStarted();
+        if (encounter == OperationEncounter.Extraction) StartExtractionRoute(questPoints[questExtractionPoint].position);
         InfectedSpawnTimer = TickTimer.None;
         OutbreakPhase = CoopPhase.WaveActive;
         if (encounter == OperationEncounter.Warden || encounter == OperationEncounter.Overseer) OpenBossDoors();
@@ -114,7 +115,7 @@ public partial class Manager
         }
         if (encounter == OperationEncounter.Extraction)
         {
-            // TickCoopQuest counts the boarding and wins the run; the shuttle draws a steady trickle
+            // TickExtraction advances both stages and wins the run
             TickExtractionSpawns();
             return;
         }
@@ -349,7 +350,7 @@ public partial class Manager
                 position = coopArena.Value; return true;
             case OperationEncounter.Extraction:
                 if (questExtractionPoint < 0) return false;
-                position = questPoints[questExtractionPoint].position; return true;
+                position = ExtractionTarget; return true;
         }
         return false;
     }
@@ -482,7 +483,7 @@ public partial class Manager
             case OperationEncounter.Overseer: return "IT CARRIES THE CIPHER";
             case OperationEncounter.Decode: return $"HOLD THE RECEIVER  ·  {OperationRules.DecodeSeconds:0}s";
             case OperationEncounter.PatientZero: return "END IT";
-            case OperationEncounter.Extraction: return "THE WHOLE SQUAD AT THE SHUTTLE";
+            case OperationEncounter.Extraction: return "CHARGE THE RELAY THEN RETURN TO THE SHUTTLE";
             default: return "";
         }
     }

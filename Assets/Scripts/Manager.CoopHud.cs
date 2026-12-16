@@ -48,7 +48,7 @@ public partial class Manager
     private Image encounterStatusAccent, encounterStatusFillImage;
     private Text encounterStatusTitle, encounterStatusDetail;
     private const float EncounterStatusHeight = 78f;
-    private bool encounterPresentationSeen, presentedExtraction, presentedQuest;
+    private bool encounterPresentationSeen, presentedExtraction, presentedBoarding, presentedQuest;
     private CoopPhase presentedPhase;
     private int presentedOperationProgress;
     private int presentedWave, lastCountdownSecond = -1;
@@ -652,6 +652,12 @@ public partial class Manager
 
     private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
     {
+        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
+        {
+            target = ExtractionTarget;
+            label = ExtractionLabel;
+            return true;
+        }
         if (!TryFacilityObjective(from, out target, out label)) return false;
         int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
         int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
@@ -825,6 +831,22 @@ public partial class Manager
             + $"  ·  FUND {FacilityFund}  ·  SCRAP {LocalScrap}\n" + destination;
     }
 
+    private Renderer extractionZone;
+
+    private void UpdateExtractionZone()
+    {
+        if (!ExtractionStarted || !CoopCombatActive || CoopMigrationPaused)
+        {
+            if (extractionZone != null) extractionZone.enabled = false;
+            return;
+        }
+        if (extractionZone == null) extractionZone = InfectedFx.CreateMarking(transform, "Extraction zone");
+        if (extractionZone == null) return;
+        Color color = ExtractionBoarding ? UITheme.HudAccent : UITheme.Warning;
+        InfectedFx.Place(extractionZone, ExtractionTarget + Vector3.up * 0.06f, QuestRules.ExtractionRadius,
+            color * 1.6f, InfectedFx.Target, ExtractionFraction, 0.8f);
+    }
+
     private void UpdateFacilityNavigation()
     {
         if (facilityDialog != null && Time.unscaledTime >= facilityNextRefresh)
@@ -834,7 +856,7 @@ public partial class Manager
         }
         Camera cam = CoopViewCamera();
         Vector3 target = default; string label = "";
-        bool show = HasQuest && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
+        bool show = (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
         facilityWaypointShown = show;
         facilityWaypointTarget = target;
         if (!show)
@@ -853,6 +875,7 @@ public partial class Manager
         if (!facilityWaypoint.Root.gameObject.activeSelf) facilityWaypoint.Root.gameObject.SetActive(true);
         Vector3 at = target + Vector3.up;
         float distance = Vector3.Distance(cam.transform.position, target);
+        if (ExtractionStarted && facilityWaypointLabel != label) facilityWaypoint.Positioned = false;
         PrepareMarker(facilityWaypoint, cam, at, distance);
         int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
         int deck = CapObjectiveRules.DeckDirection(target.y - cam.transform.position.y + .6f);
@@ -1383,7 +1406,7 @@ public partial class Manager
     {
         bool quest = HasQuest;
         int progress = quest ? OperationProgress : 0;
-        bool extraction = quest && ExtractionStarted;
+        bool extraction = ExtractionStarted;
         CoopPhase phase = OutbreakPhase;
         int wave = OutbreakWave;
         bool initial = !encounterPresentationSeen;
@@ -1456,14 +1479,17 @@ public partial class Manager
                         ShowEncounterIntro("OUTBREAK / " + OutbreakDifficulty.ToString().ToUpperInvariant(), $"WAVE {wave}",
                             "INFECTED INBOUND  /  HOLD THE LINE", UITheme.HudText, 2.6f, 1, GameSfx.Go);
                 }
-                else if (phase == CoopPhase.WaveActive && extraction)
-                    ShowEncounterIntro("EXTRACTION / FINAL DEFENSE", "SECURE THE SHUTTLE",
-                        "KEEP THE SQUAD TOGETHER  /  CLEAR THE BOARDING ZONE", UITheme.Warning, 3.4f, 3);
             }
 
-            if (extraction && !presentedExtraction)
+            if (extraction && phase == CoopPhase.WaveActive && ExtractionBoarding && !presentedBoarding)
+                ShowEncounterIntro("RELAY ONLINE", ExtractionExit == ExtractionRelay ? "REGROUP HERE" : IsOperation ? "RUN TO THE SHUTTLE" : "RUN TO EVAC",
+                    "EVERY SURVIVOR INSIDE THE RING  /  KEEP IT CLEAR", UITheme.HudAccent, 2.6f, 3, GameSfx.Go);
+            else if (extraction && phase == CoopPhase.WaveActive && !ExtractionBoarding && (phaseChanged || !presentedExtraction))
+                ShowEncounterIntro("EXTRACTION / FINAL DEFENSE", "CHARGE THE RELAY",
+                    "KEEP ONE SURVIVOR IN THE RING  /  COVER YOUR SQUAD", UITheme.Warning, 3.4f, 3, GameSfx.Alert);
+            else if (extraction && phase == CoopPhase.Preparing && !presentedExtraction)
                 ShowEncounterIntro("OPERATION: PATIENT ZERO / EXTRACTION", "EXTRACTION REQUESTED",
-                    "REGROUP AT THE SHUTTLE AND HOLD THE BOARDING ZONE", UITheme.Warning, 3.8f, 3);
+                    "CHARGE THE RELAY THEN RETURN TO THE SHUTTLE", UITheme.Warning, 3.8f, 3);
             else if (quest && presentedQuest && progress != presentedOperationProgress)
                 PresentMissionMilestone(presentedOperationProgress, progress);
         }
@@ -1475,6 +1501,7 @@ public partial class Manager
         presentedPhase = phase; presentedWave = wave;
         presentedQuest = quest; presentedOperationProgress = progress;
         presentedExtraction = extraction;
+        presentedBoarding = ExtractionBoarding;
         presentedReactor = DedicatedReactor;
         if (paused) lastCountdownSecond = -1;
     }
@@ -1522,7 +1549,7 @@ public partial class Manager
     private void UpdateEncounterStatus()
     {
         bool preparing = OutbreakPhase == CoopPhase.Preparing;
-        bool extraction = HasQuest && ExtractionStarted && (preparing || OutbreakPhase == CoopPhase.WaveActive);
+        bool extraction = ExtractionStarted && (preparing || OutbreakPhase == CoopPhase.WaveActive);
         float remaining = preparing ? Mathf.Max(0f, CoopDeadline.RemainingTime(Runner) ?? 0f) : 0f;
         int seconds = Mathf.CeilToInt(remaining);
         bool countdown = preparing && CoopDeadline.IsRunning && seconds > 0;
@@ -1548,10 +1575,9 @@ public partial class Manager
             }
             else
             {
-                title = "SHUTTLE DEFENSE";
-                progress = (float)ExtractionTicks / Mathf.Max(1, TicksFor(QuestRules.ExtractionSeconds));
-                Vector3 shuttle = questPoints[questExtractionPoint].position;
-                accent = ExtractionContested(shuttle) ? UITheme.Danger : UITheme.HudAccent;
+                title = ExtractionLabel;
+                progress = ExtractionFraction;
+                accent = ExtractionContested(ExtractionTarget) ? UITheme.Danger : UITheme.HudAccent;
             }
         }
         else

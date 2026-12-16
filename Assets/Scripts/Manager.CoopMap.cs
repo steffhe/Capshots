@@ -515,12 +515,10 @@ public partial class Manager
     internal bool TryBotDefenseObjective(out Vector3 position, out float radius)
     {
         position = default; radius = 4f;
-        if (!CoopCombatActive || CoopMigrationPaused || !HasQuest) return false;
+        if (!CoopCombatActive || CoopMigrationPaused) return false;
+        if (ExtractionStarted) { position = ExtractionTarget; return true; }
+        if (!HasQuest) return false;
         if (TryOperationBotObjective(out position, out radius)) return true;
-        if (ExtractionStarted && questExtractionPoint >= 0)
-        {
-            position = questPoints[questExtractionPoint].position; radius = 4f; return true;
-        }
         if (ReactorSquadNearby() && coopPowerConsole.HasValue)
         {
             position = coopPowerConsole.Value; radius = 3f; return true;

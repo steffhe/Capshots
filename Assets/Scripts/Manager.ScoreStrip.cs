@@ -91,7 +91,9 @@ public partial class Manager
             if (IsOperation) FillSide(leftSide, "OPERATION", $"{OutbreakWave}/{OperationRules.ObjectiveCount}", UITheme.HudAccent, OutbreakWave, OperationRules.ObjectiveCount);
             else if (!OutbreakHasFinalWave) FillSide(leftSide, "ENDLESS WAVE", OutbreakWave.ToString(), UITheme.HudAccent, 0, 0);
             else FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{OutbreakFinalWave}", UITheme.HudAccent, OutbreakWave, OutbreakFinalWave);
-            FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn + DirectorHordePending).ToString(), UITheme.HudMuted, 0, 0);
+            if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
+                FillSide(rightSide, ExtractionBoarding ? "BOARDING" : "RELAY", Mathf.FloorToInt(ExtractionFraction * 100f) + "%", UITheme.HudAccent, ExtractionTicks, ExtractionGoal);
+            else FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn + DirectorHordePending).ToString(), UITheme.HudMuted, 0, 0);
             scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
             scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
             return;

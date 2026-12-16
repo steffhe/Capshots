@@ -73,7 +73,8 @@ public partial class Manager
         // Containment 09's main quest (Manager.CoopQuest.cs)
         public byte questLogs;
         public int extractionTicks;
-        public bool extractionStarted;
+        public bool extractionStarted, extractionBoarding;
+        public Vector3 extractionRelay, extractionExit;
         public bool questDecoded, questComplete, questWave;
         public int vaultGatherTicks;
         // Containment 09's operation (Manager.CoopOperation.cs)
