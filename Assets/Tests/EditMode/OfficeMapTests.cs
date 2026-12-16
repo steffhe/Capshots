@@ -279,7 +279,7 @@ public class OfficeMapTests
         // off the stair and turn in without stopping at an edge or a rail
         foreach (var point in new[]
         {
-            new Vector3(-27.75f, 4.8f, 8.3f), new Vector3(-11.25f, 4.8f, -8.3f),
+            new Vector3(-27.5f, 4.8f, 7.4f), new Vector3(-11.5f, 4.8f, -7.4f),
             new Vector3(9.5f, 4.8f, 48.3f), new Vector3(25.5f, 4.8f, 48.3f),
             new Vector3(9.6f, 4.8f, 38.7f), new Vector3(25.4f, 4.8f, 27.7f),
             // Moonlink west: the run-on opens onto the lab roof (no edge rail beside it)
