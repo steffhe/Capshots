@@ -5,7 +5,8 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 // Cosmetic identity of Lunar Outpost (the Prototype scene). The generated arena stays the
-// source of truth for all cover, collision, spawning and navigation. Dress its surfaces and
+// source of truth for all cover, collision, spawning and navigation. The side lanes have their own
+// colour and signs: west the research wing (teal), east the excavation lane (amber hazard slats). Dress its surfaces and
 // put the large station infrastructure outside the 41 m edge; nothing here has a collider.
 public sealed class LunarOutpost : SetDressing
 {
@@ -18,6 +19,9 @@ public sealed class LunarOutpost : SetDressing
     private static readonly Color Thermal = new Color(0.67f, 0.52f, 0.34f);
     private static readonly Color Lamp = new Color(0.78f, 0.86f, 0.92f);
     private static readonly Color PaintWhite = new Color(0.71f, 0.76f, 0.81f);
+    // Lane identity: the west side lane is the research wing, the east one the excavation lane
+    private static readonly Color Research = new Color(0.36f, 0.75f, 0.78f);
+    private static readonly Color Hazard = new Color(0.86f, 0.62f, 0.18f);
     private readonly Dictionary<(PrimitiveType, Color, bool, bool), List<Matrix4x4>> batches = new();
     private readonly List<Mesh> ownedMeshes = new();
     private readonly StaticGeometry serviceYard = new();
@@ -129,8 +133,23 @@ public sealed class LunarOutpost : SetDressing
                         if (panel % 2 == 0) ServicePanel(x, z + 0.75f, face);
                     }
                     Box(new Vector3(x + face * 0.03f, 3.3f, center + 1.32f), new Vector3(0.045f, 0.74f, 2.35f), Ink);
-                    Sign(center == 0f ? "LAB 02" : "SERVICE", new Vector3(x + face * 0.062f, 3.3f, center + 1.32f),
-                        face > 0 ? -90f : 90f, 2.16f, 0.62f, PaintWhite);
+                    bool sideLane = face == side;
+                    string label = sideLane ? (side < 0 ? "RESEARCH" : "EXCAVATION") : center == 0f ? "LAB 02" : "SERVICE";
+                    Sign(label, new Vector3(x + face * 0.062f, 3.3f, center + 1.32f),
+                        face > 0 ? -90f : 90f, 2.16f, 0.62f, sideLane ? (side < 0 ? Research : Hazard) : PaintWhite);
+                    if (sideLane && side < 0)
+                    {
+                        // Research wing: a lit teal strip along the wall, in front of the panel ribs
+                        Box(new Vector3(x + face * 0.045f, 2.85f, center), new Vector3(0.02f, 0.06f, 13.6f), Research, true);
+                    }
+                    else if (sideLane)
+                    {
+                        // Excavation lane: hazard slats over the base trim
+                        Box(new Vector3(x + face * 0.035f, 0.23f, center), new Vector3(0.03f, 0.36f, 13.8f), Ink);
+                        for (float dz = -6.6f; dz <= 6.61f; dz += 0.6f)
+                            Add(PrimitiveType.Cube, new Vector3(x + face * 0.056f, 0.23f, center + dz), new Vector3(0.012f, 0.38f, 0.12f), Hazard,
+                                Quaternion.Euler(45f, 0f, 0f));
+                    }
                     Box(new Vector3(x + face * 0.035f, 4.15f, center + 1.32f), new Vector3(0.035f, 0.08f, 1.8f), Lamp, true);
                 }
             }
@@ -161,6 +180,9 @@ public sealed class LunarOutpost : SetDressing
             Box(new Vector3(0f, 4.7f, zWall - side * 0.045f), new Vector3(11f, 1.0f, 0.08f), Ink);
             Sign(side < 0 ? "HABITAT 01" : "HABITAT 02", new Vector3(0f, 4.7f, zWall - side * 0.095f),
                 side > 0 ? 0f : 180f, 10f, 0.8f, PaintWhite);
+            // Dashed lane line down each side lane, in the lane's colour (clear of the apron marks)
+            for (float lz = -27f; lz <= 27f; lz += 3f)
+                Box(new Vector3(side * 15.6f, 0.012f, lz), new Vector3(0.25f, 0.012f, 2f), side < 0 ? Research : Hazard);
             // Base-side apron markings, away from the existing stairs and routes.
             for (int i = 0; i < 6; i++)
             {
