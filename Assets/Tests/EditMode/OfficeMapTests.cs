@@ -166,7 +166,7 @@ public class OfficeMapTests
     {
         var map = OfficeMapData.Parse(File.ReadAllText("Assets/Resources/Maps/Downtown.txt"));
         Assert.Greater(map.boxes.Count, 500);
-        Assert.AreEqual(12, map.signs.Count);
+        Assert.AreEqual(18, map.signs.Count);
         Assert.AreEqual(90, map.panes.Count);
         Assert.LessOrEqual(map.panes.Count, OfficeMapData.MaxPanes);
         Assert.IsTrue(map.panes.All(p => Mathf.Min(p.size.x, p.size.z) < 0.1f));
