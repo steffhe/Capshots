@@ -4,7 +4,8 @@ using UnityEngine.SceneManagement;
 
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
-public sealed class MapArtPass : SetDressing
+// Office's wing colours are in MapArtPass.Office.cs.
+public sealed partial class MapArtPass : SetDressing
 {
     private static readonly Color Ink = new Color(.118f, .157f, .208f);
     private static readonly Color Deep = new Color(.184f, .235f, .298f);
@@ -359,7 +360,7 @@ public sealed class MapArtPass : SetDressing
             if (b.material < 0 || b.glass || b.far || b.pitch != 0) continue;
             string name = data.materials[b.material].name;
             if (office && name == "screen" && b.size.y > .2f && b.size.y < .8f && Mathf.Min(b.size.x, b.size.z) < .02f)art.Monitor(b);
-            else if (office) art.OfficeFurniture(b, name);
+            else if (office) { art.OfficeFurniture(b, name); art.OfficeWingTrim(b, name); }
             else if (downtown) art.DowntownFurnishing(b, name);
             else if (infected) art.InfectionSurface(b, name);
         }
