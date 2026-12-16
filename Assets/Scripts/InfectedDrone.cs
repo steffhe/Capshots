@@ -2,7 +2,8 @@
 // Patient Zero's two-phase boss attacks and breakable armour, the main quest's four-phase Patient Zero
 // (Armored with summons, Overload behind its energy nodes, Exposed cap, Final breach that only a
 // capshot finishes) and its stationary energy nodes, Overloader blasts (chain reactions included),
-// Corruptor shields, the Latcher clinging to a survivor's back until a squadmate knocks it off, late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
+// Corruptor shields, the Latcher clinging to a survivor's back until a squadmate knocks it off, the AI Director's
+// specials (the Spitter's acid lobs and the Bloater's bile burst, Manager.CoopDirector.cs), late-wave elite affixes (Volatile, Splitter, Regenerating, Phasing), stragglers
 // hunting the squad once marked, and the attackers' upgrades. Clients interpolate its NetworkTransform and build the
 // familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
 // InfectedLook (cosmetic, per peer); its telegraphs, strikes and powers are drawn by InfectedFx (the landing
@@ -179,6 +180,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         BuildDangerMarkings();
         WarpFlash.Spawn(transform.position, accent, true);
         if (Elite != EliteAffix.None && Manager.Instance != null) Manager.Instance.NoteEliteSeen(Elite);
+        if ((Kind == InfectedKind.Spitter || Kind == InfectedKind.Bloater) && Manager.Instance != null) Manager.Instance.NoteSpecialSeen(Kind, transform.position);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
@@ -328,10 +330,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             // Cancel targeted attacks instead of silently changing their victim.
             if (Telegraphing && AttackTimer.ExpiredOrNotRunning(Runner))
             {
-                if (CurrentAttack == InfectedAttack.Explode) { SelfDestruct(); return; }
+                if (InfectedRules.IsBurstAttack(CurrentAttack)) { SelfDestruct(); return; }
                 Telegraphing = false;
                 AttackTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.RecoverySeconds(Kind, wave, difficulty) * BossTempo);
-                if (CurrentAttack == InfectedAttack.Shockwave || CurrentAttack == InfectedAttack.Ranged)
+                if (CurrentAttack == InfectedAttack.Shockwave || InfectedRules.IsRangedAttack(CurrentAttack))
                     ResolveAttack(definition, wave, difficulty);
             }
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
@@ -350,11 +352,11 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 ? InfectedRules.QuestBossAttack(BossPhase, distance, out bossChoice)
                 : InfectedRules.VariantBossAttack(Variant, (float)Health / Mathf.Max(1, CombatMaxHealth), distance, out bossChoice)
             : distance <= definition.AttackRange && distance >= definition.MinimumRange;
-        if (!IsBoss && definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support && Mathf.Abs(delta.y) > 2.5f) inRange = false;
+        if (!IsBoss && !InfectedRules.IsRangedAttack(definition.Attack) && definition.Attack != InfectedAttack.Support && Mathf.Abs(delta.y) > 2.5f) inRange = false;
         bool visible = inRange && HasLineOfSight(target);
         bool canAttack = inRange && visible;
         bool support = definition.Attack == InfectedAttack.Support;
-        bool isRanged = !IsBoss && (definition.Attack == InfectedAttack.Ranged || support);
+        bool isRanged = !IsBoss && (InfectedRules.IsRangedAttack(definition.Attack) || support);
         float speed = InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier);
         float tempo = BossTempo;
         if (IsBoss && !QuestBoss) speed *= InfectedRules.BossVariantSpeed(Variant);
@@ -373,7 +375,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
 
         if (Telegraphing)
         {
-            if (AttackTimer.Expired(Runner) && definition.Attack == InfectedAttack.Explode)
+            if (AttackTimer.Expired(Runner) && InfectedRules.IsBurstAttack(definition.Attack))
             {
                 SelfDestruct();
                 return;
@@ -714,13 +716,15 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 foreach (InfectedDrone other in All)
                     if (other != this && other != null && !other.IsDead && other.target == candidate && ++assigned >= 4) break;
             float next = SquadCombatRules.PursuitScore(offset.sqrMagnitude, offset.y, assigned, candidate == target, spreading);
-            if (Kind == InfectedKind.Overloader)
+            if (Kind == InfectedKind.Overloader || Kind == InfectedKind.Bloater)
             {
                 int clustered = 0;
                 foreach (Player ally in Player.All)
                     if (ally != candidate && IsLivingSurvivor(ally) && (ally.transform.position - candidate.transform.position).sqrMagnitude < 25f) clustered++;
                 next /= 1f + 0.25f * clustered;
             }
+            // Bile: every infected goes for the survivor it marked first
+            if (Manager.Instance != null && Manager.Instance.IsBiled(candidate.Owner)) next *= InfectedRules.BilePursuitScale;
             if (next >= distance) continue;
             distance = next; nearest = candidate;
         }
@@ -861,7 +865,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             Vector3 behind = Vector3.ProjectOnPlane(supportEscort.transform.position - destination, Vector3.up).normalized;
             return supportEscort.transform.position + behind * 4f;
         }
-        if (definition.Attack != InfectedAttack.Ranged && definition.Attack != InfectedAttack.Support) return destination;
+        if (!InfectedRules.IsRangedAttack(definition.Attack) && definition.Attack != InfectedAttack.Support) return destination;
         if (Kind == InfectedKind.Corruptor)
         {
             InfectedDrone escort = supportEscort != null && !supportEscort.IsDead ? supportEscort : null;
@@ -909,6 +913,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (attack == InfectedAttack.Latch)
         {
             TryLatch(definition);
+            return;
+        }
+        if (attack == InfectedAttack.Spit)
+        {
+            RPC_Strike((byte)attack, TelegraphTargetPosition);
+            Manager.Instance?.SpawnAcid(TelegraphTargetPosition, definition.BlastRadius, InfectedRules.AcidSeconds, damage);
             return;
         }
         if (attack == InfectedAttack.Shockwave)
@@ -1019,7 +1029,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         Health = 0;
         Telegraphing = false;
         RPC_Death(Vector3.up, Vector3.zero, false, false);
-        Detonate(PlayerRef.None, true);
+        if (Kind == InfectedKind.Bloater) BileBurst();
+        else Detonate(PlayerRef.None, true);
         if (Elite == EliteAffix.Splitter && Manager.Instance != null) Manager.Instance.SplitInfected(transform.position);
         Runner.Despawn(Object);
     }
@@ -1057,6 +1068,36 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         PlasmaBlast.Spawn(center, AccentColor(InfectedKind.Overloader));
         InfectedFx.ShockRing(center - Vector3.up, InfectedRules.Definition(InfectedKind.Overloader).BlastRadius, AccentColor(InfectedKind.Overloader), 0.45f);
+    }
+
+    // Host: the Bloater bursts (by itself or killed): survivors close by in sight take a little damage and
+    // are biled, which draws the infected and a horde onto them (Manager.BileSurvivors)
+    private void BileBurst()
+    {
+        float radius = InfectedRules.Definition(Kind).BlastRadius;
+        RPC_BileBurst(transform.position + Vector3.up);
+        int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave);
+        List<PlayerRef> biled = null;
+        foreach (Player survivor in Player.All.ToArray())
+        {
+            if (!IsLivingSurvivor(survivor)) continue;
+            Vector3 offset = survivor.transform.position - transform.position;
+            if (offset.sqrMagnitude > radius * radius || !HasLineOfSight(survivor)) continue;
+            (biled ??= new List<PlayerRef>()).Add(survivor.Owner);
+            DamageSurvivor(survivor, damage, "BLOATER BILE", offset);
+        }
+        if (biled != null) Manager.Instance?.BileSurvivors(biled, transform.position);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_BileBurst(Vector3 center)
+    {
+        Color bile = AccentColor(InfectedKind.Bloater);
+        float radius = InfectedRules.Definition(InfectedKind.Bloater).BlastRadius;
+        PlasmaBlast.Spawn(center, bile);
+        InfectedFx.ShockRing(center - Vector3.up, radius, bile, 0.55f);
+        KillSpark.SpawnSmall(center, Vector3.up * 4f, bile, 10);
+        GameSfx.PlayAt(GameSfx.InfectedScreech, center, 0.5f, 45f, 0.5f);
     }
 
     private static bool IsLivingSurvivor(Player survivor) =>
@@ -1105,6 +1146,14 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.8f, 0.7f, 1f));
                 head.localScale *= 0.85f;
                 break;
+            case InfectedKind.Spitter:
+                shell.localScale = Vector3.Scale(shell.localScale, new Vector3(0.85f, 1.15f, 0.85f));
+                head.localScale *= 1.1f;
+                break;
+            case InfectedKind.Bloater:
+                shell.localScale = Vector3.Scale(shell.localScale, new Vector3(1.55f, 1.3f, 1.55f));
+                head.localScale *= 0.9f;
+                break;
         }
     }
 
@@ -1120,6 +1169,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             case InfectedKind.Corruptor: return new Color(0.3f, 1f, 0.5f);
             case InfectedKind.EnergyNode: return new Color(0.45f, 0.92f, 1f);
             case InfectedKind.Latcher: return new Color(1f, 0.3f, 0.75f);
+            case InfectedKind.Spitter: return new Color(0.72f, 1f, 0.08f);
+            case InfectedKind.Bloater: return new Color(0.8f, 0.55f, 0.2f);
             default: return CorruptionColor;
         }
     }
@@ -1279,9 +1330,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // Everyone, cosmetic: the floor marking (and a Sentinel's or the boss's aim line) its area attacks charge on
     private void BuildDangerMarkings()
     {
-        if (Kind != InfectedKind.Brute && Kind != InfectedKind.Sentinel && Kind != InfectedKind.Overloader && !IsBoss) return;
+        if (Kind != InfectedKind.Brute && Kind != InfectedKind.Sentinel && Kind != InfectedKind.Overloader
+            && Kind != InfectedKind.Spitter && Kind != InfectedKind.Bloater && !IsBoss) return;
         dangerMark = InfectedFx.CreateMarking(transform, "Infected Danger Zone");
-        if (Kind != InfectedKind.Sentinel && !IsBoss) return;
+        if (Kind != InfectedKind.Sentinel && Kind != InfectedKind.Spitter && !IsBoss) return;
         aimLine = NewRibbon("Infected Aim Line", 2);
         aimLine.enabled = false;
     }
@@ -1306,8 +1358,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         switch (CurrentAttack)
         {
             case InfectedAttack.Shockwave: radius = AttackRadius; break;
-            case InfectedAttack.Explode: radius = definition.BlastRadius; break;
-            case InfectedAttack.Ranged: center = TelegraphTargetPosition; radius = definition.BlastRadius; break;
+            case InfectedAttack.Explode:
+            case InfectedAttack.Bile: radius = definition.BlastRadius; break;
+            case InfectedAttack.Ranged:
+            case InfectedAttack.Spit: center = TelegraphTargetPosition; radius = definition.BlastRadius; break;
             default: return false;
         }
         return radius > 0f;
@@ -1319,9 +1373,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void UpdateDanger(Color accent, float progress)
     {
         if (dangerMark == null) return;
-        bool visible = Telegraphing && (Kind == InfectedKind.Brute || Kind == InfectedKind.Sentinel || Kind == InfectedKind.Overloader || IsBoss);
+        bool visible = Telegraphing && (Kind == InfectedKind.Brute || Kind == InfectedKind.Sentinel || Kind == InfectedKind.Overloader
+            || Kind == InfectedKind.Spitter || Kind == InfectedKind.Bloater || IsBoss);
         InfectedAttack attack = CurrentAttack;
-        bool aiming = visible && aimLine != null && attack == InfectedAttack.Ranged;
+        bool aiming = visible && aimLine != null && InfectedRules.IsRangedAttack(attack);
         if (aimLine != null && aimLine.enabled != aiming) aimLine.enabled = aiming;
         if (!visible)
         {
@@ -1332,8 +1387,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         Vector3 center = transform.position;
         float radius = AttackRadius;
         float style = InfectedFx.Danger;
-        if (attack == InfectedAttack.Explode) radius = definition.BlastRadius;
-        else if (attack == InfectedAttack.Ranged)
+        if (InfectedRules.IsBurstAttack(attack)) radius = definition.BlastRadius;
+        else if (InfectedRules.IsRangedAttack(attack))
         {
             center = TelegraphTargetPosition;
             radius = definition.BlastRadius;
@@ -1377,7 +1432,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 break;
             }
             case InfectedAttack.Ranged:
-                InfectedFx.Bolt(BoltMuzzle, point + Vector3.up * 0.3f, InfectedRules.Definition(Kind).BlastRadius, accent, IsBoss ? 0.28f : 0.16f);
+            case InfectedAttack.Spit:
+                InfectedFx.Bolt(BoltMuzzle, point + Vector3.up * 0.3f, InfectedRules.Definition(Kind).BlastRadius, accent, IsBoss ? 0.28f : Kind == InfectedKind.Spitter ? 0.24f : 0.16f);
                 KillSpark.SpawnSmall(point + Vector3.up * 0.3f, Vector3.up * 2f, accent, 4);
                 break;
             default:
@@ -1516,6 +1572,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                 alpha = 0.7f + 0.3f * Mathf.Sin(Time.time * 10f * InfectedFx.Motion);
             }
         }
+        else if (Kind == InfectedKind.Bloater)
+        {
+            // Its bile's reach, always shown: pop it from outside
+            color = AccentColor(InfectedKind.Bloater) * 1.4f;
+            size = InfectedRules.Definition(InfectedKind.Bloater).BlastRadius;
+            alpha = 0.3f + 0.15f * Mathf.Sin(Time.time * 4f * InfectedFx.Motion);
+        }
         else if (Shielded)
         {
             color = AccentColor(InfectedKind.Corruptor) * 1.6f;
@@ -1632,6 +1695,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
         match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss, Elite != EliteAffix.None);
         if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
+        else if (Kind == InfectedKind.Bloater) BileBurst();
+        else if (Kind == InfectedKind.Spitter)
+            match.SpawnAcid(transform.position, InfectedRules.AcidDeathRadius, InfectedRules.AcidDeathSeconds,
+                InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave));
         if (Elite == EliteAffix.Volatile) VolatileBurst(attacker);
         else if (Elite == EliteAffix.Splitter) match.SplitInfected(transform.position);
         Runner.Despawn(Object);

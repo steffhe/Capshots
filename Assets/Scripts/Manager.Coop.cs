@@ -1,6 +1,6 @@
 // Outbreak phases, difficulty, standard (10-wave) or Endless runs, deterministic enemy composition
 // with Patient Zero every fifth wave and seeded elites late on, each wave's intensity curve (build-up,
-// lull, final surge) and the last few infected marked for the squad (stragglers), infected entrances chosen out of the survivors' sight at a
+// the AI Director's relax, final surge: Manager.CoopDirector.cs) and the last few infected marked for the squad (stragglers), infected entrances chosen out of the survivors' sight at a
 // middle distance where possible (CoopRules.InfectedSpawnScore), and survivor recovery. Run progression (scrap, upgrades) is in
 // Manager.CoopUpgrades.cs; sectioned maps' doors, section spawns, Workshop and boss arena in
 // Manager.CoopMap.cs; Containment 09's main quest (the Vault encounter wave, extraction) in Manager.CoopQuest.cs. Enemies have their own network prefab and never consume player or bot slots.
@@ -368,6 +368,7 @@ public partial class Manager
             WaveStage = WaveRules.StageBuildUp;
             WaveLullTicks = 0;
             StragglerTicks = 0;
+            DirectorFightStarted();
             OutbreakPhase = CoopPhase.WaveActive;
             InfectedSpawnTimer = TickTimer.None;
             if (InfectedRules.IsBossWave(OutbreakWave)) OpenBossDoors();
@@ -390,6 +391,7 @@ public partial class Manager
             EndMatch();
             return;
         }
+        TickCoopDirector();
         if (IsOperation)
         {
             TickOperationWave();
@@ -403,8 +405,8 @@ public partial class Manager
             return;
         }
         // The operation director above owns the Vault and shuttle. Only survival waves reach here.
-        StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
-        if (InfectedToSpawn == 0 && InfectedAlive == 0)
+        StragglerTicks = !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn + DirectorHordePending, InfectedAlive) ? StragglerTicks + 1 : 0;
+        if (InfectedToSpawn == 0 && InfectedAlive == 0 && !DirectorHordeComing)
         {
             if (!EncounterReliability.CanEndWave(InfectedToSpawn, InfectedAlive, ExtractionStarted, ReactorSquadNearby())) return;
             // The cleared-wave watermark also serves non-facility results and late joiners.
@@ -444,24 +446,18 @@ public partial class Manager
     }
 
     // Host: the next burst of the wave's (or encounter's) composition, drawn towards focus if given;
-    // pacing: the intensity curve may apply (a lull once half have come in, then the last quarter as a surge)
+    // pacing: the intensity curve may apply (the Director's relax after a peak, then the last quarter as a surge)
     private void SpawnCoopWave(Vector3? focus, bool pacing)
     {
         List<InfectedKind> composition = CoopWaveComposition();
         int total = InfectedSpawnIndex + InfectedToSpawn;
         bool paced = pacing && WaveRules.IsPaced(ScalingWave, total, false);
-        WaveStage = WaveRules.NextStage(WaveStage, paced, InfectedSpawnIndex, total);
-        if (WaveStage == WaveRules.StageLull)
-        {
-            WaveLullTicks++;
-            if (!WaveRules.LullOver(WaveLullTicks * Runner.DeltaTime, InfectedAlive, CoopSquadSize)) return;
-            WaveStage = WaveRules.StageAfterLull;
-            InfectedSpawnTimer = TickTimer.None;
-        }
+        // The AI Director (Manager.CoopDirector.cs) relaxes the wave after a peak and sets the build-up's pace
+        float interval = InfectedRules.SpawnInterval(ScalingWave, OutbreakDifficulty) * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f);
+        if (!DirectorPace(paced, total, ref interval)) return;
         bool surge = WaveStage == WaveRules.StageSurge;
         if (!BotNavigation.Ready || !InfectedSpawnTimer.ExpiredOrNotRunning(Runner)) return;
-        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, InfectedRules.SpawnInterval(ScalingWave, OutbreakDifficulty)
-            * (OutbreakEncounter == WaveEncounter.Breach ? 0.65f : 1f) * (surge ? WaveRules.SurgeIntervalScale : 1f));
+        InfectedSpawnTimer = TickTimer.CreateFromSeconds(Runner, interval);
         int active = Mathf.Max(InfectedAlive, InfectedDrone.All.Count);
         int count = InfectedRules.SpawnCount(InfectedToSpawn, active, OutbreakDifficulty, OutbreakEncounter, CoopActiveLimit);
         if (surge && count > 0)
@@ -977,6 +973,7 @@ public partial class Manager
         UpdateCoopHudPanels();
         ReconcileContainmentRewards(false);
         UpdateWaveCues();
+        UpdateBileMarks();
         if (Time.unscaledTime >= nextCoopScoreRefresh || announcedCoopPhase != OutbreakPhase || announcedCoopWave != FightKey)
         {
             nextCoopScoreRefresh = Time.unscaledTime + 0.1f;
@@ -994,7 +991,7 @@ public partial class Manager
     {
         string label = OutbreakPhase == CoopPhase.Preparing
             ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
-            : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn} INFECTED REMAIN"
+            : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn + DirectorHordePending} INFECTED REMAIN"
                 + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
                 + (StragglersMarked ? "  ·  STRAGGLERS MARKED" : WaveStage == WaveRules.StageSurge ? "  ·  FINAL SURGE" : WaveStage == WaveRules.StageLull ? "  ·  LULL" : "")
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
@@ -1085,6 +1082,7 @@ public partial class Manager
         saved.coopWaveStage = WaveStage;
         saved.coopWaveLullTicks = WaveLullTicks;
         saved.coopStragglerTicks = StragglerTicks;
+        SaveCoopDirector(saved);
         saved.coopSquadSize = CoopSquadSize;
         saved.coopPoweredWave = CoopPoweredWave;
         saved.coopPreparationLeft = SaveEncounterTimer(CoopDeadline);
@@ -1176,6 +1174,7 @@ public partial class Manager
         WaveStage = saved.coopWaveStage;
         WaveLullTicks = saved.coopWaveLullTicks;
         StragglerTicks = saved.coopStragglerTicks;
+        RestoreCoopDirector(saved);
         CoopSquadSize = saved.coopSquadSize;
         CoopPoweredWave = saved.coopPoweredWave;
         CoopDeadline = RestoreEncounterTimer(saved.coopPreparationLeft);

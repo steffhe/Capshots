@@ -93,6 +93,7 @@ public partial class Manager
         WaveStage = WaveRules.StageBuildUp;
         WaveLullTicks = 0;
         StragglerTicks = 0;
+        DirectorFightStarted();
         InfectedSpawnTimer = TickTimer.None;
         OutbreakPhase = CoopPhase.WaveActive;
         if (encounter == OperationEncounter.Warden || encounter == OperationEncounter.Overseer) OpenBossDoors();
@@ -121,8 +122,8 @@ public partial class Manager
         if (OperationRules.IsHold(encounter) && (HoldFlags & (HoldDoneFlag | HoldFailedFlag)) == 0) TickOperationHold(encounter);
         bool goalOpen = (encounter == OperationEncounter.CoolantRun || OperationRules.IsHold(encounter)) && (HoldFlags & (HoldDoneFlag | HoldFailedFlag)) == 0;
         if (!goalOpen && (HoldFlags & (HoldDoneFlag | HoldFailedFlag)) != 0) InfectedToSpawn = 0;
-        StragglerTicks = !goalOpen && !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn, InfectedAlive) ? StragglerTicks + 1 : 0;
-        if (InfectedToSpawn == 0 && InfectedAlive == 0 && !goalOpen)
+        StragglerTicks = !goalOpen && !BossAlive() && WaveRules.IsStragglerPhase(InfectedToSpawn + DirectorHordePending, InfectedAlive) ? StragglerTicks + 1 : 0;
+        if (InfectedToSpawn == 0 && InfectedAlive == 0 && !goalOpen && !DirectorHordeComing)
         {
             bool success = encounter == OperationEncounter.PatientZero ? QuestComplete
                 : encounter == OperationEncounter.Alarm || (HoldFlags & HoldFailedFlag) == 0;

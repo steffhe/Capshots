@@ -310,6 +310,21 @@ public partial class BotBrain
                 movement = step; return true;
             }
         }
+        // Out of a Spitter's acid
+        Manager match = Manager.Instance;
+        if (match != null && match.TryAcidHazard(feet, out Vector3 acid, out _))
+        {
+            Vector3 away = feet - acid;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) away = Quaternion.Euler(0f, player.ActorId * 71f, 0f) * Vector3.forward;
+            Vector3 direction = away.normalized;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 step = Quaternion.Euler(0f, i == 1 ? 60f : i == 2 ? -60f : 0f, 0f) * direction;
+                if (!CanWalkStraight(feet, feet + step * 2.5f)) continue;
+                movement = step; return true;
+            }
+        }
         return false;
     }
 

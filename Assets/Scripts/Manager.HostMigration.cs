@@ -45,6 +45,9 @@ public partial class Manager
         public int coopWave, coopRemaining, coopSpawnIndex, coopSquadSize;
         public byte coopWaveStage;
         public int coopWaveLullTicks, coopStragglerTicks;
+        // The AI Director's relaxes and specials this fight (Manager.CoopDirector.cs)
+        public byte coopDirectorRelaxes;
+        public int coopDirectorSpecials;
         public float coopPreparationLeft, coopSpawnLeft, coopExtractionSpawnLeft, coopLastStandLeft;
         public Vector3 coopFallPosition;
         public int ordinarySpawnFailures, reactorStallTicks;
