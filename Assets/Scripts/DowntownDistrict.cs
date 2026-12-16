@@ -4,13 +4,13 @@ using UnityEngine.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Shared world-space sign styling for Downtown's aerospace backdrop.
+// Shared world-space sign styling (Downtown's aerospace backdrop, Test Site 07 sector signs).
 // The playable district is now authored in Resources/Maps/Downtown.txt.
 public static class DowntownDistrict
 {
     private static readonly Color Light = new Color(0.89f, 0.91f, 0.933f);
 
-    internal static void WorldLabel(Transform parent, string label, Vector3 position, Quaternion rotation, float width, float height)
+    internal static TextMeshPro WorldLabel(Transform parent, string label, Vector3 position, Quaternion rotation, float width, float height)
     {
         var go = new GameObject("District Sign " + label);
         go.transform.SetParent(parent, false);
@@ -28,6 +28,7 @@ public static class DowntownDistrict
         text.overflowMode = TextOverflowModes.Truncate;
         text.color = Light;
         go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        return text;
     }
     // Decorative meshes are combined by material. Solid tree trunks, planters and cover stay in
     // Downtown.txt, so physics and networked glass are unchanged.
