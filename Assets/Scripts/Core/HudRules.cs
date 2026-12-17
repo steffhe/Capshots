@@ -137,14 +137,14 @@ public static class HudRules
 
     public enum HealthState { Healthy, Low, Critical }
 
-    // Thresholds as a share of full health: amber at half, red at a quarter
-    public const float LowHealth = 0.5f;
-    public const float CriticalHealth = 0.25f;
+    // Thresholds as a share of full health: amber below 60%, red below 30%
+    public const float LowHealth = 0.6f;
+    public const float CriticalHealth = 0.3f;
 
     public static HealthState StateFor(float ratio)
     {
-        if (ratio <= CriticalHealth) return HealthState.Critical;
-        if (ratio <= LowHealth) return HealthState.Low;
+        if (ratio < CriticalHealth) return HealthState.Critical;
+        if (ratio < LowHealth) return HealthState.Low;
         return HealthState.Healthy;
     }
 

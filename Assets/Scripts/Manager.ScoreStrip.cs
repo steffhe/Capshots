@@ -149,7 +149,7 @@ public partial class Manager
             {
                 string of = $"<size=18><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Steps}</color></size>";
                 FillSide(leftSide, you, HudRules.GunGameForm(mine) + of, UITheme.HudAccent, mine, GunGameRules.KillsToWin);
-                FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
+                FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.Opponent, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
                 // Gun Game's last form and win have their own callouts: only the lead is cued
@@ -160,7 +160,7 @@ public partial class Manager
             else
             {
                 FillSide(leftSide, you, mine.ToString(), UITheme.HudAccent, mine, target);
-                FillSide(rightSide, opponent, others.ToString(), UITheme.HudMuted, others, target);
+                FillSide(rightSide, opponent, others.ToString(), UITheme.Opponent, others, target);
                 ScoreCues(mine, others, target, rivalName, rival >= 0 ? playerInfo[rival].actor : -1);
                 goalLine = MatchPointLine(mine, others, target, rivalName) ?? goal;
             }
@@ -251,6 +251,10 @@ public partial class Manager
     private static void FillSide(ScoreSide s, string label, string value, Color color, int score, int target)
     {
         if (s.label.text != label) s.label.text = label;
+        // The score itself in its side's colour: you (or your team) cyan, the opposition orange
+        Color ink = color;
+        ink.a = 1f;
+        if (s.value.color != ink) s.value.color = ink;
         if (s.value.text != value)
         {
             if (s.value.text.Length > 0) s.poppedAt = Time.unscaledTime;

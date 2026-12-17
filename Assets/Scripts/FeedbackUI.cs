@@ -1169,7 +1169,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
-        FeedRow row = ui.TakeFeedRow(involvesMe, 20, Color.white);
+        FeedRow row = ui.TakeFeedRow(involvesMe, 22, Color.white);
         row.isNote = false;
         row.killerName = killer;
         row.victimName = string.IsNullOrEmpty(victim) ? "PLAYER" : victim;
@@ -1215,7 +1215,7 @@ public class FeedbackUI : MonoBehaviour
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
-        FeedRow row = ui.TakeFeedRow(false, 18, new Color(0.85f, 0.85f, 0.85f));
+        FeedRow row = ui.TakeFeedRow(false, 20, new Color(0.88f, 0.88f, 0.88f));
         row.isNote = true;
         row.note = text ?? "";
         ui.LayoutFeedEntry(row);
@@ -1225,7 +1225,7 @@ public class FeedbackUI : MonoBehaviour
     // Kill feed rows: each on its own dark, see-through plate sized to its text, so the names stay
     // readable over a bright sky. Your own kills and deaths get a raised plate and an accent stripe.
     // Rows are made once and reused (feedPool): a busy match adds one every second or so.
-    private const float FeedRowHeight = 30f;
+    private const float FeedRowHeight = 33f;
     private const float FeedRowGap = 5f;
     private const float FeedPadding = 12f;
     private const float FeedSlideTime = 0.15f;
