@@ -81,6 +81,8 @@ Shader "Capshots/GunStudio"
                 // World guns receive scene shadows. A stable key keeps thumbnails, inspection
                 // and the camera gun readable even when the overlay has no usable shadow map.
                 half3 illumination;
+                half3 keyDirection = normalize(half3(-.48h, .76h, .44h));
+                half3 keyColor = half3(1.0h, .97h, .92h);
                 if (_WorldGun > 0.5h)
                 {
                     #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
@@ -88,7 +90,9 @@ Shader "Capshots/GunStudio"
                     #else
                         Light key = GetMainLight(i.shadowCoord);
                     #endif
-                    illumination = i.fill + key.color * (key.distanceAttenuation * key.shadowAttenuation * saturate(dot(n, key.direction)));
+                    keyDirection = key.direction;
+                    keyColor = key.color * (key.distanceAttenuation * key.shadowAttenuation);
+                    illumination = i.fill + keyColor * saturate(dot(n, keyDirection));
                     #if defined(_ADDITIONAL_LIGHTS)
                         InputData inputData = (InputData)0;
                         inputData.positionWS = i.positionWS;
@@ -103,7 +107,6 @@ Shader "Capshots/GunStudio"
                 }
                 else
                 {
-                    half3 keyDirection = normalize(half3(-.48h, .76h, .44h));
                     illumination = .46h + .18h * n.y + .42h * saturate(dot(n, keyDirection));
                 }
 
@@ -118,7 +121,12 @@ Shader "Capshots/GunStudio"
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
                 half3 reflectionLight = lerp(half3(1,1,1), saturate(illumination * 1.35h), _WorldGun);
                 half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness) * brushed;
-                half3 surface = diffuse * (1.0h - .63h * _Metallic) + reflection;
+                // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
+                // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
+                float3 h = normalize((float3)keyDirection + (float3)v);
+                float power = exp2(10.0 * _Smoothness + 1.0);
+                half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
+                half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
 
                 // An inset seam on the side panels. Fade below pixel size instead of shimmering.
                 float edge = max(abs(i.local.y), abs(i.local.z));
