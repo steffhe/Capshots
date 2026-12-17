@@ -580,7 +580,7 @@ public partial class Manager
                 + (stats.FreePicks > 1 ? $" ({stats.FreePicks} FREE PICKS SAVED)" : "")
                 + (paidPickLeft ? (HasWorkshop ? ". YOUR PAID PICK STILL WAITS AT ANY WORKSHOP." : ". YOUR PAID PICK COMES RIGHT AFTER IT.") : ".");
         else
-            message += "  /  BUY ONE CARD EACH PREPARATION. CARDS LAST THE WHOLE RUN AND COST MORE AS IT GOES ON.";
+            message += "  /  BUY ONE CARD EACH PREPARATION. PRICES RISE AS THE RUN GOES ON.";
         string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
         upgradeDialogMods = mods;
