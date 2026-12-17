@@ -206,8 +206,9 @@ public static partial class BotNavigation
             back.Normalize();
             AddLink(new Link { start = start, end = end, both = false, gap = false, pad = true }, 1.5f);
             Vector3 edge = end + back * .3f, below = end + back * 2f;
-            // Down onto whatever is under the edge (another deck, or the pad's floor)
-            below.y = Physics.Raycast(new Vector3(below.x, end.y - .2f, below.z), Vector3.down, out RaycastHit floor, 40f, ~0, QueryTriggerInteraction.Ignore)
+            // Down onto whatever is under the edge (another deck, a stair landing level with this one, or
+            // the pad's floor); cast from just above the landing so a ledge level with it isn't missed
+            below.y = Physics.Raycast(new Vector3(below.x, end.y + .2f, below.z), Vector3.down, out RaycastHit floor, 40f, ~0, QueryTriggerInteraction.Ignore)
                 ? floor.point.y : start.y;
             // Jumped, to clear a deck rail (Test Site 07's tower)
             AddLink(new Link { start = edge, end = below, both = false, gap = true }, 1.2f);
