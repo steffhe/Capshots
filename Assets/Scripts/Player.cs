@@ -120,6 +120,10 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     // The gun's hover drift: time along its slow loop, and how far it trails behind the movement
     private float hoverCounter;
     private Vector2 weaponTrail;
+    // The gun's inertia (land, slide, start and stop): the drone's velocity eased, and a spring on the
+    // gun's offset from it; and how far the gun is canted into a slide (0 to 1)
+    private Vector3 easedVelocity, gunInertia, gunInertiaSpeed;
+    private float slideCant;
     // When this body spawned (the local gun is raised into view), how far into its sprint pose the
     // gun is (0 to 1), and the colour a warp in or out is drawn in
     private float spawnedAt = -10f, sprintPose;

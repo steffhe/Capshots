@@ -50,4 +50,4 @@ MonoBehaviour:
   moveSpeedMultiplier: 0.85
   aimMoveSpeedMultiplier: 0.5
   scopeFov: 20
-  scopeViewmodelFov: 10
+  scopeViewmodelFov: 12
