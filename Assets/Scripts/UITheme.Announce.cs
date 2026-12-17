@@ -7,13 +7,18 @@ using UnityEngine.UI;
 //    cap shots and achievements, red for death and danger. The countdown's bar sits at the bottom.
 //  - The logo's curved four-point sparkle, a shield symbol,
 //    soft radial shadows (contrast without a box) and cinematic bands that fade out at both ends.
-// Each kind of announcement has its own screen region, so they never pile up on each other:
+// Each kind of announcement has its own screen region, so they never pile up on each other (the
+// combat hierarchy: hit marker on the crosshair, Capshot just above, your kill as one line below,
+// objectives by your score, streaks top centre, everyone else's kills top right):
 //  - top centre: the score strip, then streak / multi-kill callouts and the countdown
 //    (FeedbackUI.CalloutTop), then the XP / level popup (Manager.Xp, from FeedbackUI.CalloutBottom);
+//  - beside the score strip's left (your) side: objective feedback such as a cap collected
+//    (FeedbackUI.PlaceObjectiveCard; under the crosshair's second row on touch screens);
+//  - top right: the kill feed;
 //  - just above the crosshair: the Capshot stamp (HudFeedback);
-//  - just below the crosshair: the elimination card or the Capshot details (AnnounceBelowCrosshair),
-//    then a second row (AnnounceSecondRow): Domination's capture status, with objective feedback such
-//    as a cap collected under it while that shows (FeedbackUI.ObjectiveTop), in its place otherwise;
+//  - just below the crosshair: one elimination line, "ELIMINATED name +XP", plain or the Capshot's
+//    gold one (AnnounceBelowCrosshair, AnnounceLineHeight), then a second row (AnnounceSecondRow):
+//    Domination's capture status or the cap carrier status;
 //  - mode HUD under the score strip (Domination's A/B/C chips) pushes the top column down by its
 //    height (FeedbackUI.TopClearance), as does Outbreak's column (boss panel, facility PA card).
 // The map intro, death card, kill cam and match end are separate presentation states, not regions.
@@ -29,8 +34,10 @@ public static partial class UITheme
     public static readonly Vector2 AnnounceAccentSize = new Vector2(56f, 3f);
     // From the crosshair (the screen's centre), in canvas units
     public const float AnnounceBelowCrosshair = 64f;
-    // The top of the second row under the crosshair: clear of the elimination card's 92 units, and a gap
-    public const float AnnounceSecondRow = 168f;
+    // The one-line elimination plate under the crosshair (FeedbackUI, and the Capshot stamp's details)
+    public const float AnnounceLineHeight = 34f;
+    // The top of the second row under the crosshair: clear of the elimination line, and a gap
+    public const float AnnounceSecondRow = AnnounceBelowCrosshair + AnnounceLineHeight + AnnounceRowGap;
     public const float AnnounceRowGap = 10f;
 
     #endregion

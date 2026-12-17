@@ -24,10 +24,11 @@ using UnityEngine.UI;
 //    out, with a ring), a cap shot kill (gold, heaviest, with the gold ring) and a spawn shield (small,
 //    light blue). FeedbackUI decides what to show, once a frame, from the host's confirmations.
 //  - The Capshot stamp, the game's signature: the logo's gold sparkle flashes on the crosshair, then a
-//    big sparkle (two small ones twinkling beside it) and CAPSHOT! pop in above it over a soft radial
-//    shadow, no box. ELIMINATED name and the gold XP fill in below the crosshair when the kill feed names the
-//    victim (in either order; more kills while it shows join it). Settles in about 0.22 s, holds to
-//    1.2 s, gone by 1.5 s.
+//    sparkle (two small ones twinkling beside it) and CAPSHOT! pop in just above it over a soft radial
+//    shadow, no box, kept compact so the target and its flying cap stay visible. "ELIMINATED name
+//    +XP" fills in as one gold-accented line below the crosshair when the kill feed names the victim
+//    (in either order; more kills while it shows join it). Settles in about 0.16 s, holds to 0.9 s,
+//    gone by 1.1 s.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
 //    live while the settings are open.
 //  - Ultrawide screens and phones: the HUD keeps to a centred area and inside the safe area
@@ -157,7 +158,9 @@ public class HudFeedback : MonoBehaviour
     private Text stampTitleText;
     private RectTransform[] stampSmallStars;
     private CanvasGroup stampDetails;
-    private Text stampVictim, stampXp;
+    // The details' plate under the crosshair and its one line: ELIMINATED, the names, the XP
+    private RectTransform stampLine;
+    private Text stampVictim;
     private float detailsTime = -1f;
     // The kills the stamp names: up to three names, and the XP added up
     private string stampNames = "";
@@ -165,11 +168,13 @@ public class HudFeedback : MonoBehaviour
     // The sparkle flashing on the crosshair with each cap shot kill confirmed
     private Image flash;
     private float flashTime = -1f;
-    // The Capshot sequence: the head pops in (to 0.22 s), everything holds (to 1.2 s) and fades (to 1.5 s)
-    private const float StampEnter = 0.22f, StampHoldUntil = 1.2f, StampFade = 0.3f, CapshotFlashTime = 0.25f;
+    // The Capshot sequence: the head pops in (to 0.16 s), everything holds (to 0.9 s) and fades (to 1.1 s)
+    private const float StampEnter = 0.16f, StampHoldUntil = 0.9f, StampFade = 0.2f, CapshotFlashTime = 0.2f;
     private const int StampNameLength = 16;
+    // Heights above the crosshair of the big sparkle's centre and of CAPSHOT!
+    private const float StampStarY = 102f, StampTitleY = 58f;
     private const float KillRingTime = 0.4f;
-    private const float StampTrioWidth = 145f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
+    private const float StampTrioWidth = 104f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
     // Padded bounds of each sparkle in the supplied trio image, in bottom-left-origin pixels.
     private static readonly Rect[] StampSparkleBounds =
     {
@@ -446,10 +451,11 @@ public class HudFeedback : MonoBehaviour
         killRing.transform.SetSiblingIndex(4);
 
         // The logo's sparkle flashing gold on the crosshair, over the hit marker's ring
-        flash = UITheme.NewSparkle("Capshot Flash", crosshair, UITheme.Capshot, 56f, Vector2.zero);
+        flash = UITheme.NewSparkle("Capshot Flash", crosshair, UITheme.Capshot, 44f, Vector2.zero);
         flash.enabled = false;
 
-        // The Capshot stamp: no box, just a soft radial shadow behind it for contrast
+        // The Capshot stamp: no box, just a soft radial shadow behind its head for contrast, kept above
+        // the crosshair so the target (and the cap flying off it) stays clear
         GameObject stampObject = new GameObject("Capshot Stamp", typeof(RectTransform), typeof(CanvasGroup));
         stamp = (RectTransform)stampObject.transform;
         stamp.SetParent(crosshair, false);
@@ -457,7 +463,7 @@ public class HudFeedback : MonoBehaviour
         stamp.SetAsFirstSibling();
         stampGroup = stampObject.GetComponent<CanvasGroup>();
         stampGroup.interactable = stampGroup.blocksRaycasts = false;
-        UITheme.NewRadialShadow(stamp, new Vector2(0f, 24f), new Vector2(560f, 400f), 0.55f);
+        UITheme.NewRadialShadow(stamp, new Vector2(0f, 88f), new Vector2(380f, 180f), 0.5f);
 
         // Above the crosshair: one big sparkle with two small ones, and CAPSHOT!
         GameObject head = new GameObject("Head", typeof(RectTransform), typeof(CanvasGroup));
@@ -477,30 +483,30 @@ public class HudFeedback : MonoBehaviour
             sparkle.type = Image.Type.Simple;
             sparkle.preserveAspect = true;
             Vector2 position = new Vector2((bounds.center.x - StampTrioSourceWidth * 0.5f) * unit,
-                132f + (bounds.center.y - StampTrioSourceHeight * 0.5f) * unit);
+                StampStarY + (bounds.center.y - StampTrioSourceHeight * 0.5f) * unit);
             UITheme.Place(sparkle.rectTransform, new Vector2(0.5f, 0.5f), position, bounds.size * unit);
             if (i == 1) stampStar = sparkle.rectTransform;
             else stampSmallStars[i == 0 ? 0 : 1] = sparkle.rectTransform;
         }
-        Text title = UITheme.NewAnnounceText("Title", headRect, 46, UITheme.Capshot, 72f, 520f, true);
+        Text title = UITheme.NewAnnounceText("Title", headRect, 34, UITheme.Capshot, StampTitleY, 420f, true);
         title.text = "CAPSHOT!";
         UITheme.AddShadow(title, 0.8f);
         stampTitle = title.rectTransform;
         stampTitleText = title;
 
-        // Below the crosshair: ELIMINATED and the victim, then the XP in gold, once the kill feed names them
+        // Below the crosshair: one line on a slim plate, like the elimination line (FeedbackUI): ELIMINATED,
+        // the victim and the XP in gold, once the kill feed names them
         GameObject details = new GameObject("Details", typeof(RectTransform), typeof(CanvasGroup));
         RectTransform detailsRect = (RectTransform)details.transform;
         detailsRect.SetParent(stamp, false);
         UITheme.Place(detailsRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
         stampDetails = details.GetComponent<CanvasGroup>();
-        stampVictim = UITheme.NewAnnounceText("Victim", detailsRect, 22, UITheme.HudText, -UITheme.AnnounceBelowCrosshair, 600f);
-        UITheme.SetFont(stampVictim, UITheme.FontRole.Interface);
-        stampVictim.resizeTextForBestFit = true;
-        stampVictim.resizeTextMinSize = 14;
-        stampVictim.resizeTextMaxSize = 22;
-        stampXp = UITheme.NewAnnounceText("XP", detailsRect, 26, UITheme.Capshot, -UITheme.AnnounceBelowCrosshair - 32f, 400f, true);
-        UITheme.SetFont(stampXp, UITheme.FontRole.Data);
+        stampLine = UITheme.NewAnnounceCard("Line", detailsRect, UITheme.Capshot).rectTransform;
+        UITheme.Place(stampLine, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceBelowCrosshair), new Vector2(240f, UITheme.AnnounceLineHeight));
+        stampLine.pivot = new Vector2(0.5f, 1f);
+        stampVictim = FeedbackUI.CardText("Victim", stampLine, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        stampVictim.supportRichText = true;
+        stampVictim.horizontalOverflow = HorizontalWrapMode.Overflow;
 
         stampObject.SetActive(false);
     }
@@ -693,7 +699,7 @@ public class HudFeedback : MonoBehaviour
     }
 
     // An ordinary kill while the Capshot stamp is up joins its details (the stamp takes priority over
-    // the elimination card). False when no stamp is showing.
+    // the elimination line). False when no stamp is showing.
     public static bool JoinCapshot(string victimName, int xp)
     {
         if (Instance == null || !Instance.isActiveAndEnabled || !Instance.StampShowing) return false;
@@ -709,7 +715,7 @@ public class HudFeedback : MonoBehaviour
     }
 
     private bool StampShowing => stampTime >= 0f && stampTime < StampHoldUntil;
-    // The Capshot stamp is on screen: it takes priority over the elimination card (FeedbackUI)
+    // The Capshot stamp is on screen: it takes priority over the elimination line (FeedbackUI)
     public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.StampShowing;
 
     // Starts the stamp, or keeps one already showing up for the full hold (without popping it in again)
@@ -748,8 +754,9 @@ public class HudFeedback : MonoBehaviour
     {
         string muted = UITheme.Hex(UITheme.HudMuted);
         string more = stampKills > 3 ? $"<color={muted}>  +{stampKills - 3}</color>" : "";
-        stampVictim.text = $"<color={muted}>ELIMINATED</color>  " + stampNames + more;
-        stampXp.text = stampXpTotal > 0 ? $"+{stampXpTotal} XP" : "";
+        string reward = stampXpTotal > 0 ? $"   <color={FeedbackUI.CapshotColor}>+{stampXpTotal} XP</color>" : "";
+        stampVictim.text = $"<color={muted}>ELIMINATED</color>   " + stampNames + more + reward;
+        stampLine.sizeDelta = new Vector2(Mathf.Clamp(stampVictim.preferredWidth + 40f, 200f, 640f), UITheme.AnnounceLineHeight);
         detailsTime = 0f;
     }
 
@@ -1175,7 +1182,7 @@ public class HudFeedback : MonoBehaviour
             detailsTime += dt;
             stampDetails.alpha = stampKills > 1 ? 1f : Mathf.Clamp01(detailsTime / .1f);
             float pulse = motion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(detailsTime / .2f)) : 0f;
-            stampXp.rectTransform.localScale = Vector3.one * (1f + pulse * .15f);
+            stampLine.localScale = Vector3.one * (1f + pulse * .06f);
         }
 
         stampGroup.alpha = t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;

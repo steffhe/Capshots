@@ -264,7 +264,7 @@ public static partial class UITheme
         RectTransform timer = hud.Find("Timer") as RectTransform;
         if (timer != null)
         {
-            Place(timer, new Vector2(0.5f, 1f), new Vector2(0f, -20f), Vector2.zero);
+            Place(timer, new Vector2(0.5f, 1f), new Vector2(0f, -ScoreStripTop), Vector2.zero);
             Image backdrop = timer.Find("Backdrop")?.GetComponent<Image>();
             if (backdrop == null)
             {
@@ -348,6 +348,8 @@ public static partial class UITheme
     // The match score strip: one panel this tall, the clock's TimerSize.x in the middle and a side of
     // ScoreSideWidth either side while the scores show
     public const float ScoreStripHeight = 72f;
+    // The strip's top, down from the top of the safe area
+    public const float ScoreStripTop = 20f;
     public const float ScoreSideWidth = 176f;
     public static readonly Color TimerBackdrop = new Color(0f, 0f, 0f, 0.6f);
     // The timer near the end of a timed match: amber for the last 30 seconds, red for the last 10
