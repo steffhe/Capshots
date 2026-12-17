@@ -101,7 +101,8 @@ public class SetDressing : MonoBehaviour
             pieces.Add(new CombineInstance { mesh = mesh, transform = local });
         }
 
-        public void Flush(SetDressing owner, string zone)
+        // Lit by the sun's shadows only when asked (ground and wall detail that sits in building shadow)
+        public void Flush(SetDressing owner, string zone, bool receiveShadows = false)
         {
             foreach (var batch in pending)
             {
@@ -110,7 +111,7 @@ public class SetDressing : MonoBehaviour
                 var format = vertices < 65535 ? UnityEngine.Rendering.IndexFormat.UInt16 : UnityEngine.Rendering.IndexFormat.UInt32;
                 Renderer renderer = owner.CombinedRenderer(zone, batch.Value.ToArray(), batch.Key, false, format);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
+                renderer.receiveShadows = receiveShadows;
                 renderers.Add(renderer);
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                 owned.Add(mesh);
