@@ -374,6 +374,7 @@ public sealed partial class MapArtPass : SetDressing
             }
             art.DowntownStreetDetail();
         }
+        if (office) art.BuildOfficeDetail(data);
         art.Finish();
     }
 
@@ -462,7 +463,7 @@ public sealed partial class MapArtPass : SetDressing
     }
     private void Finish()
     {
-        foreach (var item in sectors) item.Value.Flush(this,"District art "+item.Key);
+        foreach (var item in sectors) item.Value.Flush(this, "District art " + item.Key, officeShadows);
         for (int i = 0; i < infection.Length; i++)
         {
             foreach (var entry in infection[i])
@@ -511,6 +512,7 @@ public sealed partial class MapArtPass : SetDressing
     }
     private void OnDestroy()
     {
+        ReleaseOfficeDetail();
         foreach (var batch in sectors.Values) batch.Release();
         foreach (var stage in infection) foreach (var batch in stage.Values) batch.Release();
         orbital.Release();
