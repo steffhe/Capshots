@@ -527,6 +527,8 @@ public static class CoopRules
 
     // Outbreak guns start at this share of their damage against infected; the damage cards build it back up
     public const float GunStartScale = 0.7f;
+    // ...and their energy pool at this share (Weapon.MaxEnergyNow); Ammo Forge or Supercapacitor restores it
+    public const float EnergyStartScale = 0.85f;
     public const float FormCardStep = 0.2f, CalibrationStep = 0.12f;
     public const float HeadhunterBonus = 0.3f, ExecutionerBonus = 0.25f, PointBlankBonus = 0.4f, PointBlankRange = 6f;
     public const float HollowPointBonus = 0.5f, DeadeyeBonus = 0.5f, BerserkerBonus = 0.4f, BerserkerHealth = 0.35f;
