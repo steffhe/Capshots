@@ -148,10 +148,23 @@ public partial class Launcher
         return card;
     }
 
+    // The last button of each home row: right from there goes over to the profile card
+    private readonly List<Selectable> homeRowEnds = new List<Selectable>();
+
+    // Rebuilt when a home card appears or goes (the rejoin offer), so no move points at a hidden one
+    private void RewireHomeNavigation()
+    {
+        if (quickPlayButton != null) WireHomeNavigation(quickPlayButton.transform.parent);
+        WireProfileCardNavigation();
+    }
+
     // A controller's way round the front page, set out by hand: the column goes row by row, left
-    // and right move along a row, and up from Quick Play reaches the top bar's tabs
+    // and right move along a row, up from the first row reaches the top bar's tabs, and right from
+    // the end of a row goes over to the profile card (WireProfileCardNavigation)
     private void WireHomeNavigation(Transform anchor)
     {
+        if (anchor == null) return;
+        homeRowEnds.Clear();
         var rows = new List<List<Selectable>>();
         foreach (Transform child in anchor)
         {
@@ -184,6 +197,7 @@ public partial class Launcher
                 if (j < rows[i].Count - 1) nav.selectOnRight = rows[i][j + 1];
                 rows[i][j].navigation = nav;
             }
+            homeRowEnds.Add(rows[i][rows[i].Count - 1]);
         }
     }
 
@@ -362,9 +376,9 @@ public partial class Launcher
         if (topNav != null)
         {
             // Down from the top bar goes into the open screen: Quick Play, or the first button of the
-            // panel (Create, Join or Co-op), which a controller starts on if nothing in it is asked for
+            // panel (Create, Join or Co-op: its map), which a controller starts on if nothing in it is asked for
             Selectable entry = home ? quickPlayButton
-                : tabCoop != null && tabCoop.activeSelf && coopHostButton != null ? coopHostButton
+                : tabCoop != null && tabCoop.activeSelf && coopMapButton != null ? coopMapButton
                 : screen == FriendsScreen && friendsMenu != null ? friendsMenu.Entry : MenuNavigation.FirstOnScreen(menuChrome);
             foreach (Button b in topNav.Buttons)
             {
@@ -379,7 +393,7 @@ public partial class Launcher
                 editNameButton.navigation = nav;
             }
             // On the home page the pencil leads down into the profile card's lower row instead
-            if (home) WireProfileCardNavigation();
+            if (home) RewireHomeNavigation();
             Selectable current = MenuNavigation.Current;
             if (screen >= 3 && entry != null && (current == null || !MenuNavigation.Usable(current.gameObject) || current.transform.IsChildOf(menuChrome))) MenuNavigation.Focus(entry);
         }
@@ -717,7 +731,11 @@ public partial class Launcher
         if (friendsPanel != null && tabFriends.activeInHierarchy) DockLeft(friendsPanel);
 
         // The rejoin offer runs out while the menu is open
-        if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null) rejoinButton.gameObject.SetActive(false);
+        if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null)
+        {
+            rejoinButton.gameObject.SetActive(false);
+            RewireHomeNavigation();
+        }
 
         if (newCosmeticsTag != null)
         {

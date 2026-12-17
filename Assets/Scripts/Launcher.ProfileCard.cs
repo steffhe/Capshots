@@ -115,24 +115,30 @@ public partial class Launcher
         return button;
     }
 
-    // Badge and pencil on top; down to the row of look, tag (once there is one) and friends online (when
-    // available); down again to Quick Play, left to the top bar. Rewired when the row's buttons change.
+    // Badge and pencil on top (left of the badge is the top bar); down to the row of look, tag (once
+    // there is one) and friends online (when available), whose left end goes back to Quick Play, as
+    // right from the home column comes here. Rewired when the row's buttons change.
     private void WireProfileCardNavigation()
     {
         if (lookButton == null || careerButton == null || editNameButton == null) return;
         var row = new System.Collections.Generic.List<Selectable> { lookButton };
         if (tagButton.interactable) row.Add(tagButton);
         if (friendsOnlineButton.gameObject.activeSelf) row.Add(friendsOnlineButton);
-        Selectable leftmost = topNav != null && topNav.Buttons.Count > 0 ? topNav.Buttons[topNav.Buttons.Count - 1] : null;
         for (int i = 0; i < row.Count; i++)
             row[i].navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = i == 0 ? careerButton : editNameButton,
-                selectOnDown = quickPlayButton,
-                selectOnLeft = i > 0 ? row[i - 1] : leftmost,
+                selectOnLeft = i > 0 ? row[i - 1] : quickPlayButton,
                 selectOnRight = i < row.Count - 1 ? row[i + 1] : null,
             };
+        foreach (Selectable end in homeRowEnds)
+        {
+            if (end == null) continue;
+            Navigation across = end.navigation;
+            across.selectOnRight = lookButton;
+            end.navigation = across;
+        }
         Navigation badge = careerButton.navigation;
         badge.selectOnDown = lookButton;
         careerButton.navigation = badge;
