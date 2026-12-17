@@ -21,7 +21,7 @@ public sealed class LobbyMatchSetup
         s.map = s.coop ? Array.IndexOf(Launcher.CoopMapNames(), NetworkSession.MapName(properties)) : Get(properties, "map", 0);
         int seconds = Get(properties, "matchlength", 0);
         s.timed = seconds > 0;
-        s.limit = s.timed ? Mathf.Max(1, seconds / 60) : Mathf.Max(1, Get(properties, "killcount", 20));
+        s.limit = s.timed ? Mathf.Max(1, seconds / 60) : LobbySetupRules.LimitFromRoom(Get(properties, "killcount", 20), s.AutoAllowed);
         s.bots = Get(properties, "bots", 0);
         s.skill = Get(properties, "botskill", BotLogic.Normal);
         s.difficulty = Get(properties, "coopdifficulty", (int)CoopDifficulty.Normal);
@@ -61,8 +61,11 @@ public sealed class LobbyMatchSetup
         mode == (int)MatchMode.CapHeist ? CapObjectiveRules.HeistScoreToWin :
         mode == (int)MatchMode.GunGame ? GunGameRules.KillsToWin : 0;
 
+    // Cap Grab's score limit can be AUTO (limit 0): the target follows the number of players and bots
+    public bool AutoAllowed => !coop && CapObjectiveRules.AllowsAutoTarget(mode);
+
     public string WinRule => timed ? limit + " MIN" : mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :
-        "TARGET " + (FixedTarget > 0 ? FixedTarget : limit);
+        FixedTarget == 0 && limit <= 0 ? "AUTO TARGET" : "TARGET " + (FixedTarget > 0 ? FixedTarget : limit);
     public string Summary => LoadingScreen.ModeName(mode) + " · " + Rules;
     // The rules line without the mode: the lobby shows the mode on its own, larger.
     public string Rules => (coop ? ((CoopDifficulty)difficulty).ToString().ToUpperInvariant() + " · " + WaveRules.RunLength(MapName, endless) : WinRule) +
@@ -80,7 +83,7 @@ public sealed class LobbyMatchSetup
         else if (!LobbySetupRules.ValidPvP(mode)) return false;
         bots = Mathf.Clamp(bots, 0, LobbySetupRules.BotLimit(coop, capacity));
         skill = Mathf.Clamp(skill, BotLogic.Easy, BotLogic.Hard);
-        limit = LobbySetupRules.ClampLimit(limit, timed);
+        limit = LobbySetupRules.ClampLimit(limit, timed, AutoAllowed);
         if (!coop && !timed && FixedTarget > 0) limit = FixedTarget;
         return true;
     }
@@ -119,7 +122,7 @@ public sealed class LobbyMatchSetup
             properties["map"] = map;
             properties["botskill"] = skill;
             properties["matchlength"] = timed ? limit * 60 : 0;
-            properties["killcount"] = timed ? 0 : FixedTarget > 0 ? FixedTarget : limit;
+            properties["killcount"] = timed ? 0 : FixedTarget > 0 ? FixedTarget : LobbySetupRules.RoomTarget(limit);
         }
     }
 }

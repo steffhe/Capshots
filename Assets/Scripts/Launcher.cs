@@ -192,7 +192,8 @@ public partial class Launcher : MonoBehaviour
     private const int WinByKills = 0, WinByTime = 1;
     // Unless a value was saved: Cap Grab modes start at 10 caps (as Practice does), Free For All at 15
     // kills, Team Deathmatch at 20 team kills
-    private const int MaxKillsToWin = 50, DefaultKillsToWin = 20, DefaultCapsToWin = 10, DefaultFreeForAllKills = 15;
+    // Cap Grab's default is AUTO (0): the cap target follows the number of players (CapObjectiveRules.AutoCapTarget)
+    private const int MaxKillsToWin = 50, DefaultKillsToWin = 20, DefaultCapsToWin = 0, DefaultFreeForAllKills = 15;
     private const int MaxMatchMinutes = 20, DefaultMatchMinutes = 5;
     private int currentWinBy = WinByKills;
     private int killsToWin = DefaultCapsToWin;
@@ -589,7 +590,7 @@ public partial class Launcher : MonoBehaviour
         // name to "map" (NetworkSession.MapName), keeps a hosted lobby well within Fusion's 10 custom
         // session properties (9, with "lobby", "coop" and "web").
         if (currentWinBy == WinByTime) properties.Add("matchlength", matchMinutes * 60);
-        else properties.Add("killcount", FixedObjectiveTarget > 0 ? FixedObjectiveTarget : killsToWin);
+        else properties.Add("killcount", FixedObjectiveTarget > 0 ? FixedObjectiveTarget : LobbySetupRules.RoomTarget(ScoreTarget));
         properties.Add("mode", currentmode);
         properties.Add("coop", 0);
         properties.Add("bots", currentbots);
@@ -713,6 +714,12 @@ public partial class Launcher : MonoBehaviour
     private bool GunGamePicked => currentmode == (int)MatchMode.GunGame;
     // Domination is won at a fixed team score (DominationRules.ScoreToWin), so there's no number to pick either
     private bool DominationPicked => currentmode == (int)MatchMode.Domination;
+    private bool refreshingWinBy;
+    private bool AutoTargetPicked => CapObjectiveRules.AllowsAutoTarget(currentmode);
+    // The score to win as picked: 0 is AUTO in Cap Grab; other modes never get AUTO
+    private int ScoreTarget => killsToWin > 0 || AutoTargetPicked ? killsToWin
+        : currentmode == (int)MatchMode.FreeForAll ? DefaultFreeForAllKills : DefaultKillsToWin;
+    private string ScoreTargetText => ScoreTarget <= 0 ? "AUTO" : ScoreTarget.ToString();
     private int FixedObjectiveTarget => DominationPicked ? DominationRules.ScoreToWin : currentmode == (int)MatchMode.GoldenCap ? CapObjectiveRules.GoldenScoreToWin : currentmode == (int)MatchMode.CapHeist ? CapObjectiveRules.HeistScoreToWin : 0;
 
     // The Win By button, and the slider row under it showing the kills (or caps) to win or the
@@ -728,17 +735,21 @@ public partial class Launcher : MonoBehaviour
         if (sliderRow != null) sliderRow.gameObject.SetActive(time || (!GunGamePicked && FixedObjectiveTarget == 0));
         Text label = sliderRow != null ? sliderRow.Find("Text")?.GetComponent<Text>() : null;
         if (label != null) label.text = time ? "MATCH LENGTH" : ScoreWord + " TO WIN";
-        // Without calling ChangeKillsToWinSlider, which would save the value under the other setting
-        killsToWinSlider.minValue = 1;
+        // Without calling ChangeKillsToWinSlider, which would save the value under the other setting: a new
+        // range clamps the old value and fires the slider's change event, so it's ignored meanwhile
+        int shown = time ? matchMinutes : ScoreTarget;
+        refreshingWinBy = true;
+        killsToWinSlider.minValue = !time && AutoTargetPicked ? 0 : 1;
         killsToWinSlider.maxValue = time ? MaxMatchMinutes : MaxKillsToWin;
-        killsToWinSlider.SetValueWithoutNotify(time ? matchMinutes : killsToWin);
+        killsToWinSlider.SetValueWithoutNotify(shown);
+        refreshingWinBy = false;
         RefreshKillsToWinText();
     }
 
     private void RefreshKillsToWinText()
     {
         if (killsToWinValue == null) return;
-        killsToWinValue.text = currentWinBy == WinByTime ? matchMinutes + " MIN" : killsToWin.ToString();
+        killsToWinValue.text = currentWinBy == WinByTime ? matchMinutes + " MIN" : ScoreTargetText;
         RefreshCreateSummary();
     }
 
@@ -894,6 +905,7 @@ public partial class Launcher : MonoBehaviour
     // The kills slider row: the kills to win, or the match length in minutes
     public void ChangeKillsToWinSlider(float value)
     {
+        if (refreshingWinBy) return;
         if (currentWinBy == WinByTime) matchMinutes = Mathf.RoundToInt(value);
         else killsToWin = Mathf.RoundToInt(value);
         RefreshKillsToWinText();
@@ -952,6 +964,7 @@ public partial class Launcher : MonoBehaviour
         PlayerPrefs.SetInt(SetupPrefs + "skill", currentBotSkill);
         PlayerPrefs.SetInt(SetupPrefs + "win", currentWinBy);
         PlayerPrefs.SetInt(SetupPrefs + "kills", killsToWin);
+        PlayerPrefs.SetInt(SetupPrefs + "autocaps", 1);
         PlayerPrefs.SetInt(SetupPrefs + "minutes", matchMinutes);
         PlayerPrefs.SetString(SetupPrefs + "title", TextRules.CleanName(roomnameField.text, TextRules.MaxTitleLength));
         PlayerPrefs.Save();
@@ -973,7 +986,10 @@ public partial class Launcher : MonoBehaviour
         currentWinBy = Mathf.Clamp(Read("win", WinByKills), WinByKills, WinByTime);
         bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
         int defaultTarget = caps ? DefaultCapsToWin : currentmode == (int)MatchMode.FreeForAll ? DefaultFreeForAllKills : DefaultKillsToWin;
-        killsToWin = Mathf.Clamp(Read("kills", defaultTarget), 1, MaxKillsToWin);
+        int savedTarget = Read("kills", defaultTarget);
+        // Cap targets saved before AUTO existed were nearly always the old default of 10: move them to AUTO once
+        if (caps && savedTarget == 10 && !defaults && PlayerPrefs.GetInt(SetupPrefs + "autocaps", 0) == 0) savedTarget = DefaultCapsToWin;
+        killsToWin = savedTarget <= 0 && !caps ? defaultTarget : Mathf.Clamp(savedTarget, caps ? 0 : 1, MaxKillsToWin);
         matchMinutes = Mathf.Clamp(Read("minutes", DefaultMatchMinutes), 1, MaxMatchMinutes);
         roomnameField.text = defaults ? "" : TextRules.CleanName(PlayerPrefs.GetString(SetupPrefs + "title", ""), TextRules.MaxTitleLength);
         maxPlayersSlider.SetValueWithoutNotify(Mathf.Clamp(Read("players", Mathf.RoundToInt(maxPlayersSlider.maxValue)), maxPlayersSlider.minValue, maxPlayersSlider.maxValue));
@@ -1082,7 +1098,11 @@ public partial class Launcher : MonoBehaviour
         if (listedMode == (int)MatchMode.Domination && !timed) return DominationRules.ScoreToWin + " POINTS";
         if (listedMode == (int)MatchMode.GoldenCap && !timed) return CapObjectiveRules.GoldenScoreToWin + " SEC";
         if (listedMode == (int)MatchMode.CapHeist && !timed) return CapObjectiveRules.HeistScoreToWin + " CAPTURES";
-        if (properties.TryGetValue("killcount", out SessionProperty kills) && (int)kills > 0) return (int)kills + (caps ? " CAPS" : " KILLS");
+        if (properties.TryGetValue("killcount", out SessionProperty kills))
+        {
+            if ((int)kills > 0) return (int)kills + (caps ? " CAPS" : " KILLS");
+            if (caps && (int)kills == CapObjectiveRules.AutoTarget) return "AUTO CAPS";
+        }
         if (properties.TryGetValue("matchlength", out SessionProperty length) && (int)length > 0) return Mathf.Max(1, (int)length / 60) + " MIN";
         return null;
     }

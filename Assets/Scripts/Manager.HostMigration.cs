@@ -29,6 +29,8 @@ public partial class Manager
         // Domination: point owners, progress and team scores (Manager.Domination.cs), or null
         public int[] domination;
         public int[] heistScore;
+        // Cap Grab's settled AUTO target, or 0
+        public int capTarget;
         public Vector3[] capDrops;
         public float[] capDropSeconds;
         // Score each team kept from players moved to even the teams (Manager.Teams.cs)
@@ -113,6 +115,7 @@ public partial class Manager
             activeMatchSeconds = ActiveMatchSeconds,
             domination = SaveDomination(),
             heistScore = IsCapHeist ? new[] { HeistScore(0), HeistScore(1) } : null,
+            capTarget = autoCapTarget ? killcount : 0,
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
@@ -167,6 +170,7 @@ public partial class Manager
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
             migratedCapDrops=from.capDrops;
+            if (autoCapTarget && from.capTarget > 0) SettledCapTarget = killcount = from.capTarget;
             migratedCapSeconds=from.capDropSeconds;
             if (IsCapHeist && from.heistScore != null && from.heistScore.Length == 2)
                 for (int i = 0; i < 2; i++) HeistScores.Set(i, from.heistScore[i]);

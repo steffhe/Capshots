@@ -919,7 +919,7 @@ public partial class Launcher
     {
         if (createSummary == null || maps == null || currentmap < 0 || currentmap >= maps.Length || maxPlayersSlider == null) return;
         string goal = currentWinBy == WinByTime ? matchMinutes + " MIN" : GunGamePicked ? "WEAPON LADDER" :
-            (FixedObjectiveTarget > 0 ? FixedObjectiveTarget : killsToWin) + " " + (DominationPicked ? "POINTS" : ScoreWord);
+            (FixedObjectiveTarget > 0 ? FixedObjectiveTarget.ToString() : ScoreTargetText) + " " + (DominationPicked ? "POINTS" : ScoreWord);
         createSummary.text = $"{modeNames[currentmode]}  /  {maps[currentmap].name.ToUpperInvariant()}  /  {goal}  /  {Mathf.RoundToInt(maxPlayersSlider.value)} PLAYERS  /  {(currentbots == 0 ? "NO BOTS" : "UP TO " + currentbots + " BOTS")}";
     }
 

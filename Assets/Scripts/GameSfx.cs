@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Shared synthesized sound effects for cues that aren't tied to one player's body: match flow (countdown,
-// FIGHT, time warnings, lead and match point), objectives (dropped caps, capture points), the social
+// FIGHT, time warnings, lead, match point and the winning cap), objectives (dropped caps, capture points), the social
 // blips (chat, players joining, ready), awards, impacts and near misses, Outbreak's revives, map doors,
 // restored power (and each Containment area's lights coming on), modification stations and electrical arcs, the loading screen's loop, Containment
 // 09's area ambience loops and facility PA chime (played by ContainmentAtmosphere), and each match map's
@@ -196,7 +196,7 @@ public static class GameSfx
     {
         System.Func<AudioClip>[] all =
         {
-            () => Tick, () => TickFinal, () => Go, () => TimeWarning, () => ClockTick, () => MatchPointUs, () => MatchPointThem,
+            () => Tick, () => TickFinal, () => Go, () => TimeWarning, () => ClockTick, () => MatchPointUs, () => MatchPointThem, () => WinningCap,
             () => LeadTaken, () => LeadLost, () => Alert, () => Respawn, () => ShieldDown, () => Slide, () => AimIn, () => AimOut,
             () => ScopeIn, () => ScopeOut, () => DryFire, () => Heartbeat, () => ImpactHard, () => ImpactSoft, () => Whiz,
             () => CapLand, () => CapTick, () => CapVanish, () => CapCollected, () => CapLost, () => CapSaved, () => PointCaptured,
@@ -223,7 +223,7 @@ public static class GameSfx
 
     private static readonly float[] GoChord = { 440f, 554.37f, 659.25f, 880f };
     private static readonly float[] AwardChord = { 783.99f, 987.77f, 1174.7f, 1568f };
-    private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, leadTaken, leadLost, alert;
+    private static AudioClip tick, tickFinal, go, timeWarning, clockTick, matchPointUs, matchPointThem, winningCap, leadTaken, leadLost, alert;
     private static AudioClip respawn, shieldDown, slide, aimIn, aimOut, scopeIn, scopeOut, dryFire, heartbeat;
     private static AudioClip impactHard, impactSoft, whiz;
     private static AudioClip capLand, capTick, capVanish, capCollected, capLost, capSaved;
@@ -266,13 +266,36 @@ public static class GameSfx
         Beep(t, 0f, 0.14f, 880f) + Beep(t, 0.2f, 0.14f, 880f));
     // The last ten seconds: a wooden tick
     public static AudioClip ClockTick => clockTick ??= Make("Clock Tick", 0.06f, t => (Tone(t, 1600f) * 0.7f + Tone(t, 820f) * 0.5f) * Decay(t, 85f));
-    public static AudioClip MatchPointUs => matchPointUs ??= Make("Match Point", 0.8f, t =>
-        Note(t, 0f, 659.25f, 14f) + Note(t, 0.09f, 783.99f, 14f) + Note(t, 0.18f, 987.77f, 3.5f) + Note(t, 0.18f, 1318.5f, 4f) * 0.5f);
-    public static AudioClip MatchPointThem => matchPointThem ??= Make("Enemy Match Point", 0.75f, t =>
+    // Match point for you: a low boom under a quick A minor run (A C E) landing on a ringing A with its
+    // fifth, wavering slightly, so it reads as the moment the match turns
+    public static AudioClip MatchPointUs => matchPointUs ??= Make("Match Point", 1.3f, t =>
     {
-        float v = 0f;
-        for (int i = 0; i < 4; i++) v += Beep(t, i * 0.17f, 0.12f, i % 2 == 0 ? 523.25f : 392f);
-        return v;
+        float boom = (Tone(t, 55f) + Tone(t, 110f) * 0.6f) * Mathf.Clamp01(t / 0.01f) * Decay(t, 6f) * 0.8f;
+        float run = Note(t, 0f, 440f, 12f) + Note(t, 0.08f, 523.25f, 12f) + Note(t, 0.16f, 659.25f, 12f);
+        float land = t < 0.26f ? 0f : (BuzzNote(t, 0.26f, 880f, 2.6f) + Note(t, 0.26f, 1318.51f, 3f) * 0.6f +
+            Note(t, 0.26f, 659.25f, 2.8f) * 0.5f) * (0.85f + 0.15f * Tone(t - 0.26f, 7f));
+        return boom + run + land;
+    });
+    // A rival (or the other team) at match point: two low heartbeat thumps under a falling E C A
+    public static AudioClip MatchPointThem => matchPointThem ??= Make("Enemy Match Point", 1.2f, t =>
+    {
+        float pulse = 0f;
+        for (int i = 0; i < 2; i++)
+        {
+            float c = t - i * 0.32f;
+            if (c > 0f) pulse += (Tone(c, 55f) + Tone(c, 82.41f) * 0.5f) * Mathf.Clamp01(c / 0.01f) * Decay(c, 9f);
+        }
+        float fall = BuzzNote(t, 0f, 659.25f, 9f) + BuzzNote(t, 0.16f, 523.25f, 9f) + BuzzNote(t, 0.32f, 440f, 3.5f) +
+            Note(t, 0.32f, 220f, 3f) * 0.6f;
+        return (pulse + fall) * 0.8f;
+    });
+    // The match-winning cap: a bright rising C major sparkle (C E G C) over a held chord, heard by everyone
+    public static AudioClip WinningCap => winningCap ??= Make("Winning Cap", 1.4f, t =>
+    {
+        float sparkle = Note(t, 0f, 1046.5f, 9f) + Note(t, 0.06f, 1318.51f, 9f) + Note(t, 0.12f, 1567.98f, 9f) + Note(t, 0.18f, 2093f, 4f);
+        float chord = t < 0.18f ? 0f : (Note(t, 0.18f, 523.25f, 2.2f) + Note(t, 0.18f, 659.25f, 2.2f) + Note(t, 0.18f, 783.99f, 2.2f)) * 0.6f;
+        float boom = (Tone(t, 65.41f) + Tone(t, 130.81f) * 0.5f) * Mathf.Clamp01(t / 0.01f) * Decay(t, 5f) * 0.7f;
+        return sparkle + chord + boom;
     });
     public static AudioClip LeadTaken => leadTaken ??= Make("Lead Taken", 0.4f, t => Note(t, 0f, 783.99f, 16f) + Note(t, 0.08f, 1174.7f, 7f));
     public static AudioClip LeadLost => leadLost ??= Make("Lead Lost", 0.45f, t => Note(t, 0f, 587.33f, 14f) + Note(t, 0.1f, 392f, 6f));

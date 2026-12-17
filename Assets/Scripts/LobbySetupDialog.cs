@@ -55,7 +55,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         scoreLimit=source.RememberedScoreLimit; timeLimit=source.RememberedTimeLimit;
         settingsRoot=modal.Panel;
         if (draft.timed) timeLimit = LobbySetupRules.ClampLimit(draft.limit, true);
-        else if (draft.FixedTarget == 0) scoreLimit = LobbySetupRules.ClampLimit(draft.limit, false);
+        else if (draft.FixedTarget == 0) scoreLimit = LobbySetupRules.ClampLimit(draft.limit, false, draft.AutoAllowed);
         controlWidth = width >= 900f ? 460f : 280f;
         scrollHost = UITheme.NewRect("Settings scroll area", modal.Content);
         UITheme.Size(scrollHost, 520);
@@ -91,7 +91,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
                 limitRow = (RectTransform)slot.parent;
                 limitCaption = limitRow.Find("Name")?.GetComponent<Text>();
                 limitSlider = UITheme.NewSlider(slot, 1, LobbySetupRules.TargetLimit(draft.timed), true,
-                    LobbySetupRules.ClampLimit(draft.limit, draft.timed), v => Mathf.RoundToInt(v).ToString(), v =>
+                    LobbySetupRules.ClampLimit(draft.limit, draft.timed), LimitText, v =>
                     {
                         if (updatingControls) return;
                         if (draft.timed) timeLimit = Mathf.RoundToInt(v); else scoreLimit = Mathf.RoundToInt(v);
@@ -209,8 +209,11 @@ public sealed class LobbySetupDialog : MonoBehaviour
 
     private void SyncLimit()
     {
-        if (!draft.coop) draft.limit = LobbySetupRules.DraftLimit(draft.timed, scoreLimit, timeLimit, draft.FixedTarget);
+        if (!draft.coop) draft.limit = LobbySetupRules.DraftLimit(draft.timed, scoreLimit, timeLimit, draft.FixedTarget, draft.AutoAllowed);
     }
+
+    // The limit slider's readout: Cap Grab's lowest step is AUTO (the target follows the player count)
+    private string LimitText(float value) => value < 0.5f ? "AUTO" : Mathf.RoundToInt(value).ToString();
 
     private string ScoreUnit => draft.mode == (int)MatchMode.CapGrab || draft.mode == (int)MatchMode.TeamCapGrab ? "CAPS" :
         draft.mode == (int)MatchMode.Domination ? "POINTS" : draft.mode == (int)MatchMode.GoldenCap ? "SECONDS" :
@@ -229,6 +232,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (mode != null) mode.text = LoadingScreen.ModeName(draft.mode);
         if (win != null) win.text = draft.timed ? "TIME" : draft.mode == (int)MatchMode.GunGame ? "LADDER" : "SCORE";
         string rule = draft.timed ? draft.limit + " MIN" : draft.mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :
+            draft.FixedTarget == 0 && draft.limit <= 0 ? "AUTO " + ScoreUnit + " TARGET" :
             (draft.FixedTarget > 0 ? draft.FixedTarget : draft.limit) + " " + ScoreUnit;
         if (limit != null) limit.text = rule;
         bool fixedLimit = !draft.timed && draft.FixedTarget > 0;
@@ -240,8 +244,9 @@ public sealed class LobbySetupDialog : MonoBehaviour
             fixedRule.text = rule;
             if (limitCaption != null) limitCaption.text = draft.timed ? "MINUTES" : ScoreUnit;
             updatingControls = true;
+            limitSlider.minValue = !draft.timed && draft.AutoAllowed ? 0 : 1;
             limitSlider.maxValue = LobbySetupRules.TargetLimit(draft.timed);
-            UITheme.SetSlider(limitSlider, draft.timed ? timeLimit : scoreLimit, v => Mathf.RoundToInt(v).ToString());
+            UITheme.SetSlider(limitSlider, draft.timed ? timeLimit : LobbySetupRules.ClampLimit(scoreLimit, false, draft.AutoAllowed), LimitText);
             updatingControls = false;
         }
         if (skill != null) skill.text = draft.skill == BotLogic.Easy ? "EASY" : draft.skill == BotLogic.Hard ? "HARD" : "NORMAL";
