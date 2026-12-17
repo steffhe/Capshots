@@ -200,6 +200,8 @@ public class FeedbackUI : MonoBehaviour
     // The screen's top safe-area inset (and wide-screen margin), so callouts and the XP popup stay
     // under a phone's notch
     public static float TopInset { get; private set; }
+    // The safe area's left inset, in canvas units (for the objective card beside the score strip)
+    private static float leftInset;
 
     // Counts the local player's hits and damage taken, so announcements (the map intro) can step
     // aside once a fight starts
@@ -306,7 +308,9 @@ public class FeedbackUI : MonoBehaviour
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
         eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedText.supportRichText = true;
-        eliminatedText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        eliminatedText.resizeTextForBestFit = true;
+        eliminatedText.resizeTextMinSize = 11;
+        eliminatedText.resizeTextMaxSize = 17;
         eliminatedCard.gameObject.SetActive(false);
 
         // Objective feedback beside your score: "CAP COLLECTED", "+1", "TEAM SCORE" (PlaceObjectiveCard)
@@ -1115,7 +1119,11 @@ public class FeedbackUI : MonoBehaviour
     private void PlaceObjectiveCard()
     {
         if (objectiveCard == null) return;
-        if (TouchControls.UsingTouch)
+        float x = UITheme.TimerSize.x * 0.5f + UITheme.ScoreSideWidth + ObjectiveScoreGap;
+        // A narrow window without room beside the strip also keeps it under the crosshair
+        RectTransform canvasRect = root.parent as RectTransform;
+        bool fits = canvasRect == null || x + objectiveCard.sizeDelta.x <= canvasRect.rect.width * 0.5f - leftInset - 20f;
+        if (TouchControls.UsingTouch || !fits)
         {
             objectiveCard.anchorMin = objectiveCard.anchorMax = new Vector2(0.5f, 0.5f);
             objectiveCard.pivot = new Vector2(0.5f, 1f);
@@ -1124,8 +1132,7 @@ public class FeedbackUI : MonoBehaviour
         }
         objectiveCard.anchorMin = objectiveCard.anchorMax = new Vector2(0.5f, 1f);
         objectiveCard.pivot = new Vector2(1f, 1f);
-        objectiveCard.anchoredPosition = new Vector2(-(UITheme.TimerSize.x * 0.5f + UITheme.ScoreSideWidth + ObjectiveScoreGap),
-            -UITheme.ScoreStripTop - TopInset);
+        objectiveCard.anchoredPosition = new Vector2(-x, -UITheme.ScoreStripTop - TopInset);
     }
 
     private const float CapshotIconSize = 16f;
@@ -1443,6 +1450,7 @@ public class FeedbackUI : MonoBehaviour
         {
             HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
                 out float left, out float right, out float _, out float top);
+            leftInset = left;
             bool touch = TouchControls.UsingTouch;
             float safeWidth = canvasRect.rect.width - left - right;
             float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? safeWidth * 0.23f : safeWidth - 40f));

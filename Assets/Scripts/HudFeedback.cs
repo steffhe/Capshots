@@ -506,7 +506,9 @@ public class HudFeedback : MonoBehaviour
         stampLine.pivot = new Vector2(0.5f, 1f);
         stampVictim = FeedbackUI.CardText("Victim", stampLine, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         stampVictim.supportRichText = true;
-        stampVictim.horizontalOverflow = HorizontalWrapMode.Overflow;
+        stampVictim.resizeTextForBestFit = true;
+        stampVictim.resizeTextMinSize = 11;
+        stampVictim.resizeTextMaxSize = 17;
 
         stampObject.SetActive(false);
     }
