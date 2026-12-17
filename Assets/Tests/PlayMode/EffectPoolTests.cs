@@ -44,7 +44,7 @@ public class EffectPoolTests
         try
         {
             dead = (Component)acquire.Invoke(null, new object[] {
-                Vector3.zero, Quaternion.identity, Color.red, false, Hats.Cap, false, true });
+                Vector3.zero, Quaternion.identity, Color.red, false, Hats.Cap, false, true, 0 });
             Assert.IsNotNull(dead);
             launch.Invoke(dead, new object[] { Vector3.zero, Vector3.forward, Vector3.zero,
                 1f, false, Color.red, Hats.Cap, 123, null });
@@ -59,7 +59,7 @@ public class EffectPoolTests
             Assert.IsTrue(headBody.isKinematic);
             Vector3 position = new Vector3(5f, 2f, 3f);
             reused = (Component)acquire.Invoke(null, new object[] {
-                position, Quaternion.identity, Color.blue, true, Hats.Cap, false, true });
+                position, Quaternion.identity, Color.blue, true, Hats.Cap, false, true, 0 });
             Assert.AreSame(dead, reused);
             Assert.AreEqual(position, reused.transform.position);
             Assert.AreEqual(0f, (float)type.GetField("age", Any).GetValue(reused));

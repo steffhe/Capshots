@@ -615,17 +615,23 @@ public partial class Manager
             finishRewards?.Invoke();
         }, 87f);
         int finalLevel = Launcher.myProfile.level;
-        var unlocks = new List<(bool Hat, bool Finish, int Id, int Level)>();
+        var unlocks = new List<(bool Hat, bool Finish, int Id, int Level, bool Skin)>();
         foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))
-            unlocks.Add((true, false, hat, Hats.UnlockLevel(hat)));
+            unlocks.Add((true, false, hat, Hats.UnlockLevel(hat), false));
         foreach (int face in Faces.DisplayOrder())
             if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel)
-                unlocks.Add((false, false, face, Faces.UnlockLevel(face)));
+                unlocks.Add((false, false, face, Faces.UnlockLevel(face), false));
         for (int id = 1; id < GunFinishes.Count; id++)
         {
             int threshold = GunFinishes.UnlockLevel(id);
             if (threshold > xpStartLevel && threshold <= finalLevel)
-                unlocks.Add((false, true, id, threshold));
+                unlocks.Add((false, true, id, threshold, false));
+        }
+        for (int id = 1; id < DroneSkins.Count; id++)
+        {
+            int threshold = DroneSkins.UnlockLevel(id);
+            if (threshold > xpStartLevel && threshold <= finalLevel)
+                unlocks.Add((false, false, id, threshold, true));
         }
         unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
@@ -651,7 +657,8 @@ public partial class Manager
         equip = ResultsAction(rewards, "EQUIP", 395f, 104f, () =>
         {
             var unlocked = unlocks[rewardIndex];
-            if (unlocked.Finish) GameSettings.GunFinish = unlocked.Id;
+            if (unlocked.Skin) GameSettings.DroneSkin = unlocked.Id;
+            else if (unlocked.Finish) GameSettings.GunFinish = unlocked.Id;
             else if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
             else GameSettings.Face = unlocked.Id;
             UpdateEquipButton();
@@ -663,7 +670,7 @@ public partial class Manager
         void UpdateEquipButton()
         {
             var unlocked = unlocks[rewardIndex];
-            bool equipped = unlocked.Finish ? GameSettings.GunFinish == unlocked.Id :
+            bool equipped = unlocked.Skin ? GameSettings.DroneSkin == unlocked.Id : unlocked.Finish ? GameSettings.GunFinish == unlocked.Id :
                 unlocked.Hat ? GameSettings.Hat == unlocked.Id : GameSettings.Face == unlocked.Id;
             equip.interactable = !equipped;
             equip.GetComponentInChildren<Text>().text = equipped ? "EQUIPPED" : "EQUIP";
@@ -680,7 +687,14 @@ public partial class Manager
             rewardTitle.resizeTextForBestFit = true;
             rewardTitle.resizeTextMinSize = 14;
             rewardTitle.resizeTextMaxSize = 23;
-            if (unlocked.Finish)
+            if (unlocked.Skin)
+            {
+                rewardName.text = DroneSkins.Name(index) + " drone skin";
+                if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();
+                image.color = Color.white;
+                image.texture = cosmeticPreview.Draw(GameSettings.Hat, GameSettings.Face, index);
+            }
+            else if (unlocked.Finish)
             {
                 rewardName.text = GunFinishes.Name(index) + " finish";
                 image.texture = CosmeticIcons.WeaponFinish(index);

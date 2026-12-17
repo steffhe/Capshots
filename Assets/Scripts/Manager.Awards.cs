@@ -210,6 +210,7 @@ public partial class Manager
                 hat = IsGoldenCap && group.Exists(a => a.title == "ROYAL REIGN" || a.title == "CROWN KEEPER") ? Hats.GoldenCap : GetPlayerHat(first.actor),
                 face = GetPlayerFace(first.actor),
                 gunFinish = GetGunFinish(first.actor),
+                droneSkin = GetDroneSkin(first.actor),
                 weapon = weapon,
                 teamMode = IsTeamMode,
                 mine = first.actor == me,

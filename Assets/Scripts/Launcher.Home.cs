@@ -653,6 +653,8 @@ public partial class Launcher
                 if (Faces.UnlockLevel(face) == level) names.Add(Faces.Name(face));
             for (int finish = 1; finish < GunFinishes.Count; finish++)
                 if (GunFinishes.UnlockLevel(finish) == level) names.Add(GunFinishes.Name(finish) + " finish");
+            for (int skin = 1; skin < DroneSkins.Count; skin++)
+                if (DroneSkins.UnlockLevel(skin) == level) names.Add(DroneSkins.Name(skin) + " skin");
             if (names.Count == 0) continue;
             bool earned = level <= myProfile.level;
             bool next = level == myProfile.level + 1;

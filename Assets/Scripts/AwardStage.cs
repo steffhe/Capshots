@@ -29,6 +29,8 @@ public class AwardStage : MonoBehaviour
         public int hat;
         public int face;
         public int gunFinish;
+        // Drone skin (see DroneSkins)
+        public int droneSkin;
         public bool teamMode, mine;
         // Won the match itself: beams (FaceMood.Win) rather than just looking pleased
         public bool won;
@@ -736,7 +738,7 @@ public class AwardStage : MonoBehaviour
         head.localPosition = new Vector3(0f, 1.4498f, 0f);
         head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
 
-        DroneBody dressed = DroneBody.Dress(body, head, entry.color, entry.teamMode, false, entry.face);
+        DroneBody dressed = DroneBody.Dress(body, head, entry.color, entry.teamMode, false, entry.face, entry.droneSkin);
         drone.shell = dressed;
         // The punching bag has taken a beating: its lights flicker and its collar sparks
         if (dressed != null && entry.titles.Contains("PUNCHING BAG")) dressed.SetHealth(0.2f);

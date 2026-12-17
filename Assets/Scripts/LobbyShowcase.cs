@@ -597,6 +597,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private void LateUpdate()
     {
         if (!hasStage || view == null) return;
+        // Your drone follows the skin picked or previewed in Customize at once
+        foreach (Slot slot in slots)
+            if (slot.local && slot.shell != null) slot.shell.SetSkin(CustomizeMenu.DisplaySkin);
         float now = Time.unscaledTime;
         for (int i = 0; i < stageBeams.Length; i++)
             if (stageBeams[i] != null && stageBeams[i].Line.enabled && stageBeams[i].SampleAge(now - stageBeamTimes[i])) stageBeams[i].Line.enabled = false;

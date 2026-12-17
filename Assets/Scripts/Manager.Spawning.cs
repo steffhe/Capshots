@@ -275,7 +275,7 @@ public partial class Manager
         // Camera targets and a hat that will be destroyed by the snatch animation must not
         // be recycled into a later death while another system still holds their reference.
         DeadPlayer dead = DeadPlayer.Acquire(position, rotation, PlayerCap.ColorFor(actor), IsTeamMode,
-            hat, headshot, actor != LocalActor && !snatched);
+            hat, headshot, actor != LocalActor && !snatched, GetDroneSkin(actor));
         if (dead != null)
         {
             dead.Launch(velocity, hitDirection, hitOffset, knockback, headshot, PlayerCap.ColorFor(actor), hat, launchSeed);

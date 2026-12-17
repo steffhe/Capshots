@@ -364,6 +364,7 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         victim = BuildDrone("Replay Victim", color, teamMode, hat, face, out body, out head);
         victimShell = body.GetComponent<DroneBody>();
+        if (victimShell != null) victimShell.SetSkin(SkinOf(clip.Victim));
         victimColor = color;
         this.teamMode = teamMode;
         victimHat = hat;
@@ -417,6 +418,9 @@ internal sealed class KillReplayView : MonoBehaviour
             blastSound.spatialBlend = 0f;
         }
     }
+
+    // Replays show the skin the player wears now (clips don't record it)
+    private static int SkinOf(int actor) => Manager.Instance != null ? Manager.Instance.GetDroneSkin(actor) : 0;
 
     private Transform BuildDrone(string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
     {
@@ -473,6 +477,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
             extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
             extra.Shell = extra.Body.GetComponent<DroneBody>();
+            if (extra.Shell != null) extra.Shell.SetSkin(SkinOf(actor));
             extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
             extra.PrimaryAttacker = !contextOnly && actor == clip.Killer && clip.ExtraDeathTick(e) < 0;
             if (extra.PrimaryAttacker) worldAttacker = extra;
@@ -697,7 +702,7 @@ internal sealed class KillReplayView : MonoBehaviour
         CopyNearbySurfaces(position, extra.Scene, 9f);
         int hat = HasActorDrop(actor, tick) ? DeadPlayer.NoHat : extra.WornHat != null ? extra.WornHat.Hat : extra.Hat;
         extra.Ragdoll = DeadPlayer.AcquireReplay(gameObject.scene, extra.Scene, position, Quaternion.Euler(0f,yaw,0f),
-            extra.CapColor,extra.Teams,hat,headshot);
+            extra.CapColor,extra.Teams,hat,headshot,SkinOf(actor));
         if (extra.Ragdoll == null) { ReleaseExtraDeath(extra); return; }
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
             push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
@@ -1938,7 +1943,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color capColor = PlayerCap.ColorFor(clip.Victim);
         int hat = clip.CapDrops || clip.Snatched || clip.GoldenVictim ? DeadPlayer.NoHat : victimHat;
         ragdoll = DeadPlayer.AcquireReplay(gameObject.scene,deathScene,position,Quaternion.Euler(0f,yaw,0f),
-            capColor,teamMode,hat,clip.Headshot);
+            capColor,teamMode,hat,clip.Headshot,SkinOf(clip.Victim));
         if (ragdoll == null) { ReleaseDeathScene(); return; }
         ragdoll.Launch(clip.DeathVelocity, impulse.normalized, clip.DeathHitOffset, impulse.magnitude,
             clip.Headshot, capColor, hat, clip.LaunchSeed, WorldRoot);
