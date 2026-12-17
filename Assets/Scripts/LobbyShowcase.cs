@@ -662,7 +662,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         if (launchAge >= LobbyPresentationRules.LaunchCoverAt && !launchCovered)
         {
             launchCovered = true;
-            LoadingScreen.Show("DEPLOYING SQUAD");
+            LobbyMatchSetup setup = room != null ? room.Setup : null;
+            LoadingScreen.Show("DEPLOYING SQUAD", setup?.MapName, setup == null ? null : setup.coop ? "OUTBREAK" : LoadingScreen.ModeName(setup.mode));
         }
         if (launchAge >= 0f && launchAge < LobbyPresentationRules.LaunchBoostAt && engineAudio != null && engineAudio.clip != null && !launchEnginePlayed && !launchSoundPlayed)
         {

@@ -433,7 +433,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (launchCard.gameObject.activeSelf != visible) launchCard.gameObject.SetActive(visible);
         if (!visible) return;
         Box(launchCard, footer.anchoredPosition.x, -footer.anchoredPosition.y + footer.sizeDelta.y - LaunchCardHeight, footer.sizeDelta.x, LaunchCardHeight);
-        launchCard.SetAsLastSibling();
+        if (launchCard.GetSiblingIndex() != launchCard.parent.childCount - 1) launchCard.SetAsLastSibling();
         if (state.countdown >= 0)
         {
             float started = Time.unscaledTime - LobbyPresentationRules.CountdownElapsed(state.countdown, state.countdownRemainingMs);
@@ -446,7 +446,18 @@ public sealed class LobbyRoomUI : MonoBehaviour
         launchMap.text = mapLabel.text;
         launchMode.text = modeLabel.text;
         bool cancelable = launching && room.Active && !state.deploying && (room.IsHost || launchCanCancel);
-        if (launchCancel.gameObject.activeSelf != cancelable) launchCancel.gameObject.SetActive(cancelable);
+        if (launchCancel.gameObject.activeSelf != cancelable)
+        {
+            launchCancel.gameObject.SetActive(cancelable);
+            // The footer's buttons are hidden now: the cancel action is the controller's home (the
+            // network refresh also points it here, but only once the card is up)
+            if (cancelable)
+            {
+                MenuNavigation.Home = launchCancel;
+                if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(launchCancel);
+            }
+            else if (MenuNavigation.Home == launchCancel) MenuNavigation.Home = null;
+        }
         launchCancelLabel.text = room.IsHost ? "CANCEL" : "UNREADY";
         launchGroup.interactable = launchGroup.blocksRaycasts = cancelable;
     }
