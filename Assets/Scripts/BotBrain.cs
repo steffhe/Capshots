@@ -808,7 +808,9 @@ public partial class BotBrain : MonoBehaviour
     private void PlanPath(Vector3 feet, Vector3 to)
     {
         cornerIndex = 0;
-        if (BotNavigation.FindPath(feet, to, path, out bool complete, true))
+        // The Golden Cap carrier stays on the ground (Player.FindLaunchPad): no pad links for it
+        bool pads = manager == null || !manager.IsGoldenCarrier(player.ActorId);
+        if (BotNavigation.FindPath(feet, to, path, out bool complete, true, pads))
         {
             cornerCount = BotNavigation.ReadCorners(path, ref corners);
             pathIncomplete = !complete || cornerCount == 0 ||

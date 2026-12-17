@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Marks a launch-pad trigger (Outbreak's generated pads, Test Site 07's tower pads) with its launch
+// Marks a launch-pad trigger (Outbreak's generated pads, Test Site 07's and Downtown's tower pads, Orbit's centre pads) with its launch
 // and landing point. Player.Move keeps the upward speed and aims the horizontal one at the landing
 // from where the body stands (Core/MovementRules.PadLaunch). Counts the pads in the loaded map, so Player skips its per-tick pad
 // query on maps without any.

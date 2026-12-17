@@ -14,12 +14,16 @@ using UnityEngine.AI;
 // Links use the built-in Jump area. Only BotBrain's own paths may use them (FindPath with jumps);
 // objective, spawn and Outbreak placement, and the infected, still ask for walking routes only.
 // BotBrain jumps when it reaches a link start whose end is higher or across a gap (LinkNeedsJump).
-// Launch pads marked BotLink (Test Site 07's tower pads) also get a link up and one back down.
+// Launch pads marked BotLink (Test Site 07's and Downtown's tower pads, Orbit's centre pads) also get a link up and one back down.
+// The link up is in its own area (3, unnamed), so a Golden Cap carrier, whom pads don't launch, plans without it.
 public static partial class BotNavigation
 {
     // Built-in navigation area 2 ("Jump")
     private const int JumpArea = 2;
-    internal const int WalkMask = NavMesh.AllAreas & ~(1 << JumpArea);
+    // Unnamed area 3: launch pads' links up
+    private const int PadArea = 3;
+    internal const int WalkMask = NavMesh.AllAreas & ~(1 << JumpArea) & ~(1 << PadArea);
+    internal const int NoPadMask = NavMesh.AllAreas & ~(1 << PadArea);
     private const float MaxJumpUp = 1.8f;
     private const float MaxDrop = 8f;
     private const float MinDrop = 0.6f;
@@ -204,17 +208,18 @@ public static partial class BotNavigation
             Vector3 back = new Vector3(start.x - end.x, 0f, start.z - end.z);
             if (back.sqrMagnitude < .01f) continue;
             back.Normalize();
-            AddLink(new Link { start = start, end = end, both = false, gap = false, pad = true }, 1.5f);
+            AddLink(new Link { start = start, end = end, both = false, gap = false, pad = true }, 1.5f, PadArea);
             Vector3 edge = end + back * .3f, below = end + back * 2f;
-            // Down onto whatever is under the edge (another deck, or the pad's floor)
-            below.y = Physics.Raycast(new Vector3(below.x, end.y - .2f, below.z), Vector3.down, out RaycastHit floor, 40f, ~0, QueryTriggerInteraction.Ignore)
+            // Down onto whatever is under the edge (another deck, a stair landing level with this one, or
+            // the pad's floor); cast from just above the landing so a ledge level with it isn't missed
+            below.y = Physics.Raycast(new Vector3(below.x, end.y + .2f, below.z), Vector3.down, out RaycastHit floor, 40f, ~0, QueryTriggerInteraction.Ignore)
                 ? floor.point.y : start.y;
             // Jumped, to clear a deck rail (Test Site 07's tower)
             AddLink(new Link { start = edge, end = below, both = false, gap = true }, 1.2f);
         }
     }
 
-    private static void AddLink(Link link, float cost)
+    private static void AddLink(Link link, float cost, int area = JumpArea)
     {
         foreach (Link other in links)
             if ((other.start - link.start).sqrMagnitude < 2.25f && (other.end - link.end).sqrMagnitude < 2.25f) return;
@@ -225,7 +230,7 @@ public static partial class BotNavigation
             width = 0f,
             costModifier = cost,
             bidirectional = link.both,
-            area = JumpArea,
+            area = area,
             agentTypeID = agentTypeId,
         };
         NavMeshLinkInstance handle = NavMesh.AddLink(linkData);
