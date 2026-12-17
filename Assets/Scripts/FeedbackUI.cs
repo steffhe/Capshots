@@ -148,9 +148,11 @@ public class FeedbackUI : MonoBehaviour
     private AudioClip capClip, catchClip, denyClip, streakClip, stealClip, airDenyClip, longChainClip, pendingCap;
     private int pendingCapRank;
     private int pickupPoints, pickupXp, pickupHighlight;
-    // The Capshot confirmation on its own source, so each ring can vary a little in pitch without touching
-    // the other sounds; a second Capshot within CapshotStreakWindow rings the brighter streak variant
-    private AudioSource capshotSource;
+    // The Capshot confirmation rings one of a few voicings of the motif (never a detuned copy, so it stays
+    // in tune with the burst's pop and the music); a second Capshot within CapshotStreakWindow rings the
+    // brighter streak variant
+    private AudioClip[] capshotVariants;
+    private int lastCapshotVariant;
     private AudioClip capshotStreakClip;
     private float lastCapshotAt = -100f;
     private const float CapshotStreakWindow = 10f;
@@ -374,9 +376,6 @@ public class FeedbackUI : MonoBehaviour
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         audioSource.spatialBlend = 0f;
-        capshotSource = gameObject.AddComponent<AudioSource>();
-        capshotSource.playOnAwake = false;
-        capshotSource.spatialBlend = 0f;
 
         // Each note starts at its own zero crossing. Keep repeated hits short and
         // reserve the upper octave for a confirmed Capshot.
@@ -385,18 +384,22 @@ public class FeedbackUI : MonoBehaviour
         headshotClip = MakeClip("Headshot", .18f, t =>
             Chime(t, 0f, 1479.98f, 40f) * .65f + Chime(t, .035f, 2217.46f, 27f) * .48f);
         killClip = MakeClip("Kill", .35f, t => Resolve(t));
-        // The kill, then the Capshot motif rung on bells (the same figure as the burst's pop)
-        capshotKillClip = MakeClip("Capshot Kill", .7f, t => Resolve(t) +
-            CapshotBurst.Bell(t - .1f, CapshotBurst.MotifNotes[0], 16f) * .22f +
-            CapshotBurst.Bell(t - .145f, CapshotBurst.MotifNotes[1], 16f) * .24f +
-            CapshotBurst.Bell(t - .19f, CapshotBurst.MotifNotes[2], 6f) * .3f);
+        // The kill, then the Capshot motif rung on bells (the same figure as the burst's pop). The variants
+        // only change the strum and add chord tones (C, E, G), so any two of them, the pop and the A minor
+        // music all agree.
+        capshotKillClip = MakeClip("Capshot Kill", .7f, t => Resolve(t) + CapshotMotif(t, .1f, .045f));
+        capshotVariants = new[]
+        {
+            capshotKillClip,
+            MakeClip("Capshot Kill 2", .7f, t => Resolve(t) + CapshotMotif(t, .095f, .038f) +
+                CapshotBurst.Bell(t - .19f, CapshotBurst.MotifNotes[2] * .5f, 8f) * .12f),
+            MakeClip("Capshot Kill 3", .75f, t => Resolve(t) + CapshotMotif(t, .1f, .052f) +
+                CapshotBurst.Bell(t - .23f, 3135.96f, 9f) * .07f)
+        };
         // The streak variant: the same motif, quicker, climbing on to a high E with a sparkle over it
-        capshotStreakClip = MakeClip("Capshot Streak", .8f, t => Resolve(t) +
-            CapshotBurst.Bell(t - .09f, CapshotBurst.MotifNotes[0], 16f) * .2f +
-            CapshotBurst.Bell(t - .125f, CapshotBurst.MotifNotes[1], 16f) * .22f +
-            CapshotBurst.Bell(t - .16f, CapshotBurst.MotifNotes[2], 14f) * .24f +
+        capshotStreakClip = MakeClip("Capshot Streak", .8f, t => Resolve(t) + CapshotMotif(t, .09f, .035f, 14f) * .92f +
             CapshotBurst.Bell(t - .195f, 2637.02f, 5f) * .26f +
-            Tone(t, 5274f) * Mathf.Clamp01((t - .2f) * 40f) * Decay(Mathf.Max(0f, t - .2f), 7f) * (.6f + .4f * Tone(t, 13f)) * .05f);
+            Tone(t, 5274.04f) * Mathf.Clamp01((t - .2f) * 40f) * Decay(Mathf.Max(0f, t - .2f), 7f) * (.6f + .4f * Tone(t, 13f)) * .05f);
         // Short harmonies leave the initial confirmation audible even on simultaneous kills.
         assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 660f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
         doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1108.73f));
@@ -649,9 +652,8 @@ public class FeedbackUI : MonoBehaviour
         {
             bool streak = Time.unscaledTime - lastCapshotAt < CapshotStreakWindow;
             lastCapshotAt = Time.unscaledTime;
-            AudioClip clip = streak ? capshotStreakClip : capshotKillClip;
-            capshotSource.pitch = Random.Range(0.97f, 1.03f);
-            if (clip != null) capshotSource.PlayOneShot(clip, 0.218f * Random.Range(0.92f, 1f) * volume);
+            if (!streak) lastCapshotVariant = (lastCapshotVariant + Random.Range(1, capshotVariants.Length)) % capshotVariants.Length;
+            Play(streak ? capshotStreakClip : capshotVariants[lastCapshotVariant], 0.218f * Random.Range(0.92f, 1f));
         }
         else Play(killClip, 0.179f);
     }
@@ -1927,8 +1929,15 @@ public class FeedbackUI : MonoBehaviour
     private static float ChainChord(float t, float peak) =>
         Chime(t, .045f, 880f, 21f) * .46f + Chime(t, .105f, peak, 16f) * .52f;
 
+    // A3, A4, A5 and E6, at exact equal-tempered pitch so the E doesn't beat against the Capshot motif's E6
     private static float Resolve(float t) => Chime(t, 0f, 220f, 30f) * .22f + Chime(t, 0f, 440f, 24f) * .26f +
-        Chime(t, 0f, 880f, 12f) * .46f + Chime(t, .06f, 1320f, 11f) * .32f;
+        Chime(t, 0f, 880f, 12f) * .46f + Chime(t, .06f, CapshotBurst.MotifNotes[0], 11f) * .32f;
+
+    // The Capshot motif (E6-G6-C7) from 'start', a note every 'gap' seconds, the last one left ringing
+    private static float CapshotMotif(float t, float start, float gap, float lastDecay = 6f) =>
+        CapshotBurst.Bell(t - start, CapshotBurst.MotifNotes[0], 16f) * .22f +
+        CapshotBurst.Bell(t - start - gap, CapshotBurst.MotifNotes[1], 16f) * .24f +
+        CapshotBurst.Bell(t - start - gap * 2f, CapshotBurst.MotifNotes[2], lastDecay) * .3f;
 
     // Stateless white noise from 'delay' (decay 0: held), for clicks and whooshes in the chime clips
     private static float Hiss(float t, float delay, float decay)

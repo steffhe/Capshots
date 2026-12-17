@@ -211,8 +211,9 @@ public class CapshotBurst : MonoBehaviour
         source.minDistance = 2f;
         source.maxDistance = 80f;
         source.dopplerLevel = 0f;
-        // A little different each time, so bursts in quick succession don't sound like one sample
-        source.pitch = Random.Range(0.96f, 1.04f);
+        // A little quieter or louder each time, but never retuned: a pitch shift puts the motif out of tune
+        // with the killer's confirmation and the music
+        source.pitch = 1f;
         source.PlayOneShot(PopClip(), PopVolume * Random.Range(0.9f, 1f));
     }
 
@@ -377,7 +378,7 @@ public class CapshotBurst : MonoBehaviour
             for (int n = 0; n < MotifNotes.Length; n++) motif += Bell(t - 0.035f - n * 0.045f, MotifNotes[n], n == MotifNotes.Length - 1 ? 5f : 14f);
             float sinceTing = Mathf.Max(0f, t - 0.13f);
             float shimmer = t > 0.13f
-                ? Mathf.Sin(2f * Mathf.PI * 4186f * t) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 11f * t)) * Mathf.Exp(-sinceTing * 6f) * Mathf.Clamp01(sinceTing / 0.02f) * 0.12f
+                ? Mathf.Sin(2f * Mathf.PI * 4186.01f * t) * (0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 11f * t)) * Mathf.Exp(-sinceTing * 6f) * Mathf.Clamp01(sinceTing / 0.02f) * 0.12f
                 : 0f;
 
             float edge = Mathf.Clamp01(i / 16f) * Mathf.Clamp01((samples - i) / 1024f);
@@ -400,12 +401,14 @@ public class CapshotBurst : MonoBehaviour
     // The Capshot motif: E6, G6, C7
     internal static readonly float[] MotifNotes = { 1318.51f, 1567.98f, 2093f };
 
-    // A struck bell: the note with a softer inharmonic overtone that fades faster
+    // A struck bell, tuned like a celesta: the note with softer octave overtones that fade faster. Only
+    // octaves, so notes rung together stay consonant (an inharmonic partial lands between scale notes)
     internal static float Bell(float t, float frequency, float decay)
     {
         if (t <= 0f) return 0f;
         float attack = Mathf.Min(1f, t / 0.002f);
         return attack * (Mathf.Sin(2f * Mathf.PI * frequency * t) * Mathf.Exp(-t * decay)
-            + 0.35f * Mathf.Sin(2f * Mathf.PI * frequency * 2.76f * t) * Mathf.Exp(-t * decay * 2.5f));
+            + 0.3f * Mathf.Sin(2f * Mathf.PI * frequency * 2f * t) * Mathf.Exp(-t * decay * 2f)
+            + 0.12f * Mathf.Sin(2f * Mathf.PI * frequency * 4f * t) * Mathf.Exp(-t * decay * 3.5f));
     }
 }
