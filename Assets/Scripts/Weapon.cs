@@ -1844,6 +1844,10 @@ public class Weapon : NetworkBehaviour
     internal static void KickModel(Transform model, Gun gun, float aim = 0f)
     {
         aim = Mathf.Clamp01(aim);
+        Transform mount = model.parent;
+        // Never pulled back towards rest by the caps: a smaller aimed kick mustn't snap a hip kick still recovering
+        float before = mount != null ? mount.TransformVector(model.localPosition).magnitude : 0f;
+        float tiltBefore = Mathf.DeltaAngle(0f, model.localEulerAngles.x);
         float tip = Mathf.Lerp(gun.recoil, gun.aimRecoil >= 0f ? gun.aimRecoil : gun.recoil * AimingModelKickScale, aim);
         float back = Mathf.Lerp(gun.kickback, gun.aimKickback >= 0f ? gun.aimKickback : gun.kickback * AimingModelKickScale, aim);
         model.Rotate(-tip, 0f, 0f);
@@ -1851,11 +1855,10 @@ public class Weapon : NetworkBehaviour
         // Only the upward tilt is capped (the cap leaves room for the sway of a fast turn), so the sideways
         // sway Sway is easing isn't snapped back by a shot
         Vector3 euler = model.localEulerAngles;
-        euler.x = Mathf.Max(Mathf.DeltaAngle(0f, euler.x), -Mathf.Max(tip * 2f, 12f));
+        euler.x = Mathf.Max(Mathf.DeltaAngle(0f, euler.x), Mathf.Min(-Mathf.Max(tip * 2f, 12f), tiltBefore));
         model.localEulerAngles = euler;
-        Transform mount = model.parent;
         if (mount != null)
-            model.localPosition = mount.InverseTransformVector(Vector3.ClampMagnitude(mount.TransformVector(model.localPosition), back * 2f));
+            model.localPosition = mount.InverseTransformVector(Vector3.ClampMagnitude(mount.TransformVector(model.localPosition), Mathf.Max(back * 2f, before)));
     }
     #endregion
 }
