@@ -6,6 +6,8 @@ Shader "Capshots/GunStudio"
         _Metallic("Metallic", Range(0,1)) = 0
         _Smoothness("Smoothness", Range(0,1)) = 0.5
         _Panel("Inset panel", Float) = 0
+        _WorldGun("World lighting", Float) = 0
+        _Brush("Brushed finish", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
     }
     SubShader
@@ -20,12 +22,15 @@ Shader "Capshots/GunStudio"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
-                half _Metallic, _Smoothness, _Panel;
+                half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush;
             CBUFFER_END
             TEXTURECUBE(_Studio);
             SAMPLER(sampler_Studio);
@@ -42,6 +47,8 @@ Shader "Capshots/GunStudio"
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
                 float3 local : TEXCOORD2;
+                half3 fill : TEXCOORD3;
+                float4 shadowCoord : TEXCOORD4;
             };
             Output Vert(Input v)
             {
@@ -51,6 +58,11 @@ Shader "Capshots/GunStudio"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.local = v.positionOS;
+                o.fill = max(0.0h, SampleSH(o.normalWS));
+                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    o.fill += VertexLighting(o.positionWS, o.normalWS);
+                #endif
+                o.shadowCoord = GetShadowCoord(GetVertexPositionInputs(v.positionOS));
                 return o;
             }
             half4 Frag(Output i) : SV_Target
@@ -59,16 +71,47 @@ Shader "Capshots/GunStudio"
                 half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 half3 r = reflect(-v, n);
                 half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 3.5h).rgb;
-                Light key = GetMainLight();
-                half3 keyLight = saturate(key.color) * saturate(dot(n, key.direction));
+                // World guns receive scene shadows. A stable key keeps thumbnails, inspection
+                // and the camera gun readable even when the overlay has no usable shadow map.
+                half3 illumination;
+                if (_WorldGun > 0.5h)
+                {
+                    #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                        Light key = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                    #else
+                        Light key = GetMainLight(i.shadowCoord);
+                    #endif
+                    illumination = i.fill + key.color * (key.distanceAttenuation * key.shadowAttenuation * saturate(dot(n, key.direction)));
+                    #if defined(_ADDITIONAL_LIGHTS)
+                        InputData inputData = (InputData)0;
+                        inputData.positionWS = i.positionWS;
+                        inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                        uint count = GetAdditionalLightsCount();
+                        LIGHT_LOOP_BEGIN(count)
+                            Light lamp = GetAdditionalLight(lightIndex, i.positionWS);
+                            illumination += lamp.color * (lamp.distanceAttenuation * saturate(dot(n, lamp.direction)));
+                        LIGHT_LOOP_END
+                    #endif
+                    illumination = min(illumination, 1.65h);
+                }
+                else
+                {
+                    Light key = GetMainLight();
+                    illumination = .46h + .18h * n.y + .42h * saturate(key.color) * saturate(dot(n, key.direction));
+                }
+
+                half facing = saturate(dot(n, v));
+                half rim = 1.0h - facing;
+                half fresnel = rim * rim * rim * rim * rim;
+                float grain = i.local.y * 360.0 + i.local.z * 7.0;
+                half brushed = 1.0h + _Brush * .045h * sin(grain) * saturate(1.0 - fwidth(grain) * .36);
                 half3 paint = _BaseColor.rgb;
-                half3 diffuse = paint * (0.48h + 0.18h * n.y + 0.51h * keyLight);
-                half rim = 1.0h - saturate(dot(n, v));
-                rim *= rim;
-                rim *= rim;
-                half3 metal = paint * (0.33h + 1.38h * studio + 0.27h * keyLight);
-                half3 surface = lerp(diffuse, metal, _Metallic);
-                surface += studio * (_Smoothness * _Smoothness * 0.12h + 0.32h * rim);
+                half3 diffuse = paint * illumination;
+                half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
+                spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
+                half3 reflectionLight = lerp(half3(1,1,1), saturate(illumination * 1.35h), _WorldGun);
+                half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness) * brushed;
+                half3 surface = diffuse * (1.0h - .63h * _Metallic) + reflection;
 
                 // An inset seam on the side panels. Fade below pixel size instead of shimmering.
                 float edge = max(abs(i.local.y), abs(i.local.z));

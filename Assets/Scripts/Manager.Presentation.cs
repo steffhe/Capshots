@@ -215,7 +215,7 @@ public partial class Manager
             name = string.IsNullOrEmpty(name) ? GetPlayerName(BestPlayActor) : name,
             color = BestPlayTeam >= 0 && BestPlayTeam < TeamColors.Length ? TeamColors[BestPlayTeam] : PlayerCap.ColorFor(BestPlayActor),
             teamMode = BestPlayTeam >= 0, hat = BestPlayHat, face = BestPlayFace,
-            gunFinish = GetGunFinish(BestPlayActor),
+            gunFinish = BestPlayFinish,
             weapon = form, unarmed = BestPlayForm == -2, won = true, mine = BestPlayActor == LocalActor
         };
         string label = BestPlayLabel(FinalBestPlayReason);

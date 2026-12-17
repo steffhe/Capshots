@@ -61,7 +61,17 @@ internal sealed class KillReplayView : MonoBehaviour
     private sealed class HeldGun
     {
         public Transform Mount, Model, Anchor, Hip, Ads;
-        public int Finish;
+        public GunSatellites Parts;
+        private int finish;
+        public int Finish
+        {
+            get => finish;
+            set
+            {
+                finish = value;
+                if (Parts != null) Parts.DisplayFinish = value;
+            }
+        }
         public LineRenderer BeamTemplate;
         public Gun Form;
         public GunMorph Morph;
@@ -369,11 +379,8 @@ internal sealed class KillReplayView : MonoBehaviour
         playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
         attacker = CreateMount(transform, Layers.ReplayGun, killerColor);
         defender = CreateMount(victim, 0, victimColor);
-        if (Manager.Instance != null)
-        {
-            attacker.Finish = Manager.Instance.GetGunFinish(clip.Killer);
-            defender.Finish = Manager.Instance.GetGunFinish(clip.Victim);
-        }
+        attacker.Finish = clip.FinishAt(0, false);
+        defender.Finish = clip.FinishAt(0, true);
         attacker.Unarmed = clip.Unarmed;
         defender.Unarmed = Manager.Instance != null && Manager.Instance.GunGameUnarmed(clip.Victim);
         if (weapon != null) attacker.Clock.CellSwapTime = defender.Clock.CellSwapTime = weapon.CellSwapTime;
@@ -477,7 +484,7 @@ internal sealed class KillReplayView : MonoBehaviour
             while (extra.NextShot < clip.ExtraShotCount(e) &&
                 KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
             extra.Gun = CreateMount(extra.Root, 0, color);
-            if (manager != null) extra.Gun.Finish = manager.GetGunFinish(actor);
+            extra.Gun.Finish = clip.ExtraFinish(e, 0);
             extra.Gun.Mount.localPosition = victimMountPosition;
             extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
             if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
@@ -562,6 +569,7 @@ internal sealed class KillReplayView : MonoBehaviour
             extra.Gun.Clock.Cook = HandPhase(action & 255, action & 255, 1, 0f);
             extra.Gun.Clock.Throw = HandPhase(action & 255, action & 255, 128, 0f);
             float morph = KillReplayClip.Phase(anim, 14);
+            extra.Gun.Finish = clip.ExtraFinish(e, sample);
             Equip(extra.Gun, clip.ExtraFormAt(e, sample), morph);
             if (extra.Gun.Morph != null)
             {
@@ -1167,6 +1175,7 @@ internal sealed class KillReplayView : MonoBehaviour
         GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
+        held.Parts = parts;
         parts.DisplayFinish = held.Finish;
         // Gun Game's unarmed step (the killer's snatch, or a victim or bystander with no gun): only the hands show
         if (held.Unarmed)
@@ -1206,6 +1215,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void SampleWeapon(HeldGun held, bool victimGun, int tick, int next, float blend)
     {
+        held.Finish = clip.FinishAt(tick, victimGun);
         int a = clip.AnimationAt(tick, victimGun), b = clip.AnimationAt(next, victimGun);
         held.Clock.Energy = Mathf.Lerp(a & 127, b & 127, blend) / 127f;
         held.Clock.Reload = SamplePhase(a, b, 7, blend);

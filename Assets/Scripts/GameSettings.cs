@@ -219,9 +219,16 @@ public static class GameSettings
         set { SetInt(HatsSeenLevelKey, value); PlayerPrefs.Save(); }
     }
 
+    public static int FinishesSeenLevel
+    {
+        get => GetInt("weapons.finishesSeen", 0);
+        set { SetInt("weapons.finishesSeen", value); PlayerPrefs.Save(); }
+    }
+
     // (Faces unlock with levels too, so a new face counts as well, and so do earned exclusives)
     public static bool HasNewHats => Hats.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level)
-        || Faces.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level) || AnyNewExclusive;
+        || Faces.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level) || AnyNewExclusive
+        || GunFinishes.AnyUnlockedBetween(FinishesSeenLevel, Launcher.myProfile.level);
 
     // The exclusive hats and faces (earned, not levelled: Hats.Earned, Faces.Earned) already looked at
     // in Customize, saved as ",h37,f19," entries. An earned one not listed is new (the same NEW badges

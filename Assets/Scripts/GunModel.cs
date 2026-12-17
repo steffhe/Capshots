@@ -36,6 +36,7 @@ public class GunModel : MonoBehaviour
         public Color color;        // the player's (or team's) colour
         public bool ghost;         // spawn protection: drawn see-through
         public float ghostAlpha;
+        public bool world, simple;
         public bool detail;        // the small parts too (your own gun, and display guns)
     }
 
@@ -44,6 +45,7 @@ public class GunModel : MonoBehaviour
         public GunDesign.Part part;
         public Transform transform;
         public Renderer renderer;
+        public MeshFilter mesh;
         public Vector3 position, scale;
         public Quaternion rotation;
         public float phase;
@@ -55,6 +57,7 @@ public class GunModel : MonoBehaviour
     private static Material ghostMaterial;
     private bool ghosted, detailShown = true;
     private int skin;
+    private bool world, simple;
     private float heat, seenShot = -1f, ringSpin, phase;
     private float formFireInterval = 0.6f;
 
@@ -118,7 +121,8 @@ public class GunModel : MonoBehaviour
             go.layer = layer;
             Transform t = go.transform;
             t.SetParent(group, false);
-            go.GetComponent<MeshFilter>().sharedMesh = GunParts.WeaponMesh(part.shape);
+            MeshFilter mesh = go.GetComponent<MeshFilter>();
+            mesh.sharedMesh = part.finish == GunDesign.Finish.Glow ? GunParts.MeshOf(part.shape) : GunParts.WeaponMesh(part.shape);
             MeshRenderer renderer = go.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = GunParts.FinishMaterial(part.finish);
             bool glows = part.finish == GunDesign.Finish.Glow;
@@ -132,6 +136,7 @@ public class GunModel : MonoBehaviour
                 part = part,
                 transform = t,
                 renderer = renderer,
+                mesh = mesh,
                 position = part.position,
                 rotation = Quaternion.Euler(part.rotation),
                 scale = part.size,
@@ -380,7 +385,14 @@ public class GunModel : MonoBehaviour
     // spawn protected
     private void UpdateMaterials(State s)
     {
-        if (s.ghost == ghosted && s.skin == skin) return;
+        if (s.simple != simple)
+        {
+            simple = s.simple;
+            foreach (Item item in items)
+                if (item.part.finish != GunDesign.Finish.Glow)
+                    item.mesh.sharedMesh = simple ? GunParts.MeshOf(item.part.shape) : GunParts.WeaponMesh(item.part.shape);
+        }
+        if (s.ghost == ghosted && s.skin == skin && s.world == world) return;
         if (s.ghost)
         {
             if (ghostMaterial == null) ghostMaterial = Resources.Load<Material>("ProtectionGhost");
@@ -388,10 +400,12 @@ public class GunModel : MonoBehaviour
         }
         ghosted = s.ghost;
         skin = s.skin;
+        world = s.world;
         foreach (Item item in items)
         {
             GunDesign.Finish finish = item.part.finish;
-            item.renderer.sharedMaterial = ghosted ? ghostMaterial : GunParts.FinishMaterial(finish, skin);
+            item.renderer.lightProbeUsage = world ? UnityEngine.Rendering.LightProbeUsage.BlendProbes : UnityEngine.Rendering.LightProbeUsage.Off;
+            item.renderer.sharedMaterial = ghosted ? ghostMaterial : GunParts.FinishMaterial(finish, skin, world);
             if (!ghosted && finish != GunDesign.Finish.Glow) item.renderer.SetPropertyBlock(null);
         }
     }

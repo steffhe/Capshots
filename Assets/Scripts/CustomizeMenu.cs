@@ -55,6 +55,8 @@ public class CustomizeMenu : MenuPanel
         // A hat's or face's picture (CosmeticIcons), filled in a frame at a time after the panel opens
         public Image icon;
         public bool iconAttempted;
+        public RawImage gunImage;
+        public int imageSlot = -1;
         public Image rarityRail;
         public Text detail;
     }
@@ -95,7 +97,9 @@ public class CustomizeMenu : MenuPanel
     private UITheme.Tabs tabs;
     private readonly List<GameObject> pages = new List<GameObject>();
     private int currentTab;
-    private Image hatsNew, facesNew;
+    private Image hatsNew, facesNew, weaponsNew, finishesNew;
+    private UITheme.Tabs weaponTabs;
+    private int seenFinishLevel, pinnedFinish = -1;
 
     // Whether the panel is showing (the pause menu's B button leaves it to close itself)
     public override bool IsOpen => panel != null && panel.activeSelf;
@@ -215,7 +219,15 @@ public class CustomizeMenu : MenuPanel
         GameSettings.MarkExclusivesSeen();
         // Opens on the first tab with something new, else the one it was left on
         int level = Launcher.myProfile.level;
-        if (AnyNewHat(level)) currentTab = HatsTab;
+        seenFinishLevel = GameSettings.FinishesSeenLevel;
+        if (GunFinishes.AnyUnlockedBetween(seenFinishLevel, level))
+        {
+            pageScrolls[WeaponTab].StopMovement();
+            pageScrolls[WeaponTab].verticalNormalizedPosition = 1f;
+            currentTab = WeaponTab;
+            finishes = true;
+        }
+        else if (AnyNewHat(level)) currentTab = HatsTab;
         else if (AnyNewFace(level)) currentTab = FacesTab;
         ShowTab(currentTab);
         FocusEquipped();
@@ -297,7 +309,7 @@ public class CustomizeMenu : MenuPanel
         if (inMainMenu) Launcher.PreviewFace(GameSettings.Face);
         if (inMainMenu) { MenuScenery.StopWeaponPreview(); MenuScenery.PreviewWeapon(-1); }
         previewedWeapon = -1;
-        previewFinish = -1;
+        previewFinish = pinnedFinish = -1;
         if (iconFiller != null) { StopCoroutine(iconFiller); iconFiller = null; }
         if (panel != null) panel.SetActive(false);
         if (pauseHints != null) pauseHints.gameObject.SetActive(false);
@@ -318,7 +330,7 @@ public class CustomizeMenu : MenuPanel
 
     private void FinishLobbyPreview()
     {
-        previewFinish = -1;
+        previewFinish = pinnedFinish = -1;
         if (lobbyPreviewEnded) return;
         lobbyPreviewEnded=true;
         try
@@ -343,6 +355,7 @@ public class CustomizeMenu : MenuPanel
         if ((MenuDialog.IsOpen && lobbyModal == null) || OptionPicker.Showing) return;
         // The lobby modal owns Back/Esc and focus restoration.
         if (lobbyModal == null && MenuNavigation.TakeBack()) { Close(); return; }
+        if (currentTab == WeaponTab && finishes) FillFinishImage();
         if (lobbyModal != null) TurnLobbyPreview();
         if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  \u00B7  TURN YOUR DRONE" : "DRAG  \u00B7  TURN YOUR DRONE";
         // LB / RB step through the tabs
@@ -594,6 +607,7 @@ public class CustomizeMenu : MenuPanel
         t.offsetMax = new Vector2(-Margin, -84f);
         hatsNew = NewBadge(tabs.Buttons[HatsTab]);
         facesNew = NewBadge(tabs.Buttons[FacesTab]);
+        weaponsNew = NewBadge(tabs.Buttons[WeaponTab]);
         Image rule = UITheme.NewImage("Tab Rule", rect, UITheme.Hairline, 0f);
         rule.rectTransform.anchorMin = new Vector2(0f, 1f);
         rule.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -616,19 +630,6 @@ public class CustomizeMenu : MenuPanel
         area.offsetMax = new Vector2(-Margin, -LobbyPresentationRules.CosmeticInventoryTop);
         filterButton = UITheme.NewButton(rect, "SHOW: ALL", UITheme.ButtonStyle.Secondary, () =>
         {
-            if (currentTab == WeaponTab)
-            {
-                finishes = !finishes;
-                previewFinish = -1;
-                PreviewGunOption(-1);
-                Refresh();
-                ScrollRect page = pageScrolls[WeaponTab];
-                page.StopMovement();
-                Canvas.ForceUpdateCanvases();
-                page.verticalNormalizedPosition = 1f;
-                if (MenuNavigation.UsingGamepad) FocusEquipped();
-                return;
-            }
             string[] options = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
             OptionPicker.Open(filterButton, options, cosmeticFilter, i =>
             {
@@ -643,6 +644,12 @@ public class CustomizeMenu : MenuPanel
         UITheme.Row((RectTransform)filterButton.transform, 140f, 40f);
         ((RectTransform)filterButton.transform).offsetMin = new Vector2(Margin, ((RectTransform)filterButton.transform).offsetMin.y);
         ((RectTransform)filterButton.transform).offsetMax = new Vector2(-Margin, ((RectTransform)filterButton.transform).offsetMax.y);
+
+        weaponTabs = UITheme.NewTabs(rect, new[] { "FORMS", "FINISHES" }, SwitchWeaponPage, false, UITheme.MenuLabelSize);
+        UITheme.Row(weaponTabs.Root, 138f, 44f);
+        weaponTabs.Root.offsetMin = new Vector2(Margin - UITheme.Space4, weaponTabs.Root.offsetMin.y);
+        weaponTabs.Root.offsetMax = new Vector2(-Margin, weaponTabs.Root.offsetMax.y);
+        finishesNew = NewBadge(weaponTabs.Buttons[1]);
 
         RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
         foreach (int i in Hats.DisplayOrder()) AddHatCard(hats, i);
@@ -811,6 +818,46 @@ public class CustomizeMenu : MenuPanel
         if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => PreviewFaceOption(face), () => PreviewFaceOption(-1));
     }
 
+    private void SwitchWeaponPage(int index)
+    {
+        if (currentTab != WeaponTab) return;
+        finishes = index == 1;
+        previewFinish = pinnedFinish = -1;
+        PreviewGunOption(-1);
+        Refresh();
+        ScrollRect page = pageScrolls[WeaponTab];
+        page.StopMovement();
+        Canvas.ForceUpdateCanvases();
+        page.verticalNormalizedPosition = 1f;
+        if (MenuNavigation.UsingGamepad) FocusEquipped();
+    }
+
+    private void HoverFinish(int id)
+    {
+        if (!HasLivePreview || !CanChangeSelection || !IsOpen || currentTab != WeaponTab || !finishes) return;
+        int shown = id < 0 ? pinnedFinish : id;
+        if (shown == GameSettings.GunFinish) shown = -1;
+        if (shown == previewFinish) return;
+        previewFinish = shown;
+        Refresh();
+    }
+
+    // At most one new render per frame. Menu and reward cards share the texture.
+    private void FillFinishImage()
+    {
+        int slot = StartingSlot();
+        if (slot < 0) return;
+        foreach (Card card in finishCards)
+        {
+            if (card.imageSlot == slot && card.gunImage.texture is RenderTexture existing && existing.IsCreated()) continue;
+            if (card.imageSlot == slot && card.gunImage.texture == null) continue;
+            card.imageSlot = slot;
+            card.gunImage.texture = CosmeticIcons.WeaponFinish(card.index);
+            card.gunImage.enabled = card.gunImage.texture != null;
+            break;
+        }
+    }
+
     private void AddFinishCard(RectTransform grid, int id)
     {
         Card card = NewCosmeticCard(grid, finishCards, id, GunFinishes.Name(id).ToUpperInvariant(), GunCardHeight, null, () =>
@@ -818,21 +865,40 @@ public class CustomizeMenu : MenuPanel
             if (!CanChangeSelection) return;
             if (Launcher.myProfile.level >= GunFinishes.UnlockLevel(id))
             {
-                previewFinish = -1;
+                previewFinish = pinnedFinish = -1;
                 GameSettings.GunFinish = id;
             }
-            else if (HasLivePreview) previewFinish = previewFinish == id ? -1 : id;
+            else if (HasLivePreview)
+            {
+                pinnedFinish = pinnedFinish == id ? -1 : id;
+                previewFinish = pinnedFinish;
+            }
             Refresh();
         });
-        // Three swatches on the title row, leaving the lower status tag clear.
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => HoverFinish(id), () => HoverFinish(-1));
+        card.gunImage = new GameObject("Weapon", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        card.gunImage.transform.SetParent(card.button.transform, false);
+        card.gunImage.raycastTarget = false;
+        card.gunImage.enabled = false;
+        UITheme.Place(card.gunImage.rectTransform, new Vector2(0f, .5f), new Vector2(10f, 0f), new Vector2(128f, 80f));
+        foreach (Text label in new[] { card.title, card.description })
+        {
+            label.rectTransform.offsetMin = new Vector2(148f, label.rectTransform.offsetMin.y);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = label.fontSize;
+        }
+        card.rarityRail = UITheme.NewImage("Finish rarity", card.button.transform, UITheme.MutedText, 1f);
+        UITheme.Place(card.rarityRail.rectTransform, new Vector2(0f, .5f), new Vector2(4f, 0f), new Vector2(3f, 78f));
+        card.rarityRail.raycastTarget = false;
         GunDesign.Finish[] roles = { GunDesign.Finish.Graphite, GunDesign.Finish.Gunmetal, GunDesign.Finish.Ceramic };
         for (int i = 0; i < roles.Length; i++)
         {
             Image swatch = UITheme.NewImage("Finish swatch", card.button.transform, GunParts.FinishColor(roles[i], id), 3f);
             swatch.raycastTarget = false;
-            UITheme.Place(swatch.rectTransform, Vector2.one, new Vector2(-82f + i * 32f, -16f), new Vector2(28f, 22f));
+            UITheme.Place(swatch.rectTransform, Vector2.one, new Vector2(-98f + i * 40f, -15f), new Vector2(36f, 28f));
         }
-        card.title.rectTransform.offsetMax = new Vector2(-116f, card.title.rectTransform.offsetMax.y);
+        card.title.rectTransform.offsetMax = new Vector2(-142f, card.title.rectTransform.offsetMax.y);
     }
 
     private void AddGunCard(RectTransform grid, int slot, Gun gun)
@@ -887,7 +953,7 @@ public class CustomizeMenu : MenuPanel
         int nextTab = (index % pages.Count + pages.Count) % pages.Count;
         if (currentTab == WeaponTab && nextTab != WeaponTab)
         {
-            previewFinish = -1;
+            previewFinish = pinnedFinish = -1;
             if (lobbyStage != null) lobbyStage.StopPreviewFire();
             else if (inMainMenu) MenuScenery.StopWeaponPreview();
         }
@@ -1043,7 +1109,7 @@ public class CustomizeMenu : MenuPanel
         GameSettings.StartingGunChanged -= Refresh;
         GameSettings.FaceChanged -= Refresh;
         GameSettings.GunFinishChanged -= Refresh;
-        if (HasLivePreview) previewFinish = -1;
+        if (HasLivePreview) previewFinish = pinnedFinish = -1;
     }
 
     #endregion
@@ -1058,12 +1124,17 @@ public class CustomizeMenu : MenuPanel
         levelText.text = "LEVEL " + level;
         if (filterButton != null)
         {
-            filterButton.gameObject.SetActive(true);
+            filterButton.gameObject.SetActive(currentTab != WeaponTab);
+            weaponTabs.Root.gameObject.SetActive(currentTab == WeaponTab);
+            weaponTabs.Select(finishes ? 1 : 0, false);
             string[] filterNames = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
-            UITheme.SetLabel(filterButton, currentTab == WeaponTab
-                ? (finishes ? "BACK TO WEAPON FORMS" : "FINISHES  ·  " + GunFinishes.Name(GameSettings.GunFinish).ToUpperInvariant())
-                : "SHOW: " + filterNames[cosmeticFilter] + "  \u25BE");
+            UITheme.SetLabel(filterButton, "SHOW: " + filterNames[cosmeticFilter] + "  \u25BE");
         }
+        bool fresh = GunFinishes.AnyUnlockedBetween(seenFinishLevel, level);
+        weaponsNew.gameObject.SetActive(fresh);
+        finishesNew.gameObject.SetActive(fresh);
+        if (currentTab == WeaponTab && finishes && IsOpen && GameSettings.FinishesSeenLevel < level)
+            GameSettings.FinishesSeenLevel = level;
         hatsNew.gameObject.SetActive(AnyNewHat(level));
         facesNew.gameObject.SetActive(AnyNewFace(level));
 
@@ -1087,11 +1158,15 @@ public class CustomizeMenu : MenuPanel
         {
             card.button.gameObject.SetActive(finishes);
             if (!finishes) continue;
+            if (card.imageSlot != slot) card.gunImage.enabled = false;
+            else card.gunImage.enabled = card.gunImage.texture != null;
             int unlock = GunFinishes.UnlockLevel(card.index);
             bool available = level >= unlock;
             ShowState(card, available, GameSettings.GunFinish == card.index, previewFinish == card.index,
-                MenuRules.IsNew(unlock, seenLevel, level), unlock);
-            if (available) card.description.text = "All four forms";
+                MenuRules.IsNew(unlock, seenFinishLevel, level), unlock);
+            card.rarityRail.color = UITheme.CosmeticRarityColor(unlock);
+            card.description.text = MenuRules.RarityName(unlock) + (available ? "  ·  ALL FORMS" : "  ·  LVL " + unlock);
+            card.gunImage.color = available || previewFinish == card.index ? Color.white : new Color(.8f, .82f, .86f, .72f);
         }
         foreach (Card card in gunCards)
         {
@@ -1118,7 +1193,7 @@ public class CustomizeMenu : MenuPanel
             infoText.text = next >= 0 ? $"NEXT FACE  <color={gold}>LVL {Faces.UnlockLevel(next)}</color>  {Faces.Name(next).ToUpperInvariant()}" : "EVERY FACE UNLOCKED";
         }
         else if (finishes)
-            infoText.text = previewFinish >= 0 ? "PREVIEW  ·  UNLOCKS AT LEVEL " + GunFinishes.UnlockLevel(previewFinish)
+            infoText.text = previewFinish >= 0 && level < GunFinishes.UnlockLevel(previewFinish) ? "PREVIEW  ·  UNLOCKS AT LEVEL " + GunFinishes.UnlockLevel(previewFinish)
                 : "ONE FINISH FOR ALL FOUR FORMS";
         else if (weapon != null && slot >= 0 && slot < weapon.loadout.Length)
         {

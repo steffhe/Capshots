@@ -683,8 +683,8 @@ public partial class Manager
             if (unlocked.Finish)
             {
                 rewardName.text = GunFinishes.Name(index) + " finish";
-                image.texture = Texture2D.whiteTexture;
-                image.color = GunParts.FinishColor(GunDesign.Finish.Gunmetal, index);
+                image.texture = CosmeticIcons.WeaponFinish(index);
+                image.color = Color.white;
             }
             else
             {

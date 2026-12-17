@@ -313,6 +313,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         Position = transform.position,
         Pitch = Pitch,
         GunForm = ReplayGunForm,
+        GunFinish = manager != null ? manager.GetGunFinish(ActorId) : 0,
         Animation = weapon == null ? 0 : KillReplayClip.PackAnimation(weapon.EnergyFraction, weapon.ReloadProgress,
             weapon.MorphProgress, weapon.PreviousForm),
         Sliding = Sliding,

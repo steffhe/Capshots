@@ -21,6 +21,8 @@ public class GunSatellites : MonoBehaviour
     internal bool FollowProfile;
     private int skin;
     private Color plateColor;
+    private bool worldGun, simpleMesh;
+    private MeshFilter[] plateMeshes;
     // While the player has spawn protection the pieces are see-through like the rest of them
     // (Player skips them and leaves it to this): Resources/ProtectionGhost, at Player.protectionAlpha
     private static Material ghostMaterial;
@@ -233,6 +235,7 @@ public class GunSatellites : MonoBehaviour
         block = new MaterialPropertyBlock();
         pieces = new Transform[Count];
         plates = new Renderer[Count];
+        plateMeshes = new MeshFilter[Count];
         strips = new Renderer[Count];
         fromPositions = new Vector3[Count];
         fromSizes = new Vector3[Count];
@@ -248,7 +251,8 @@ public class GunSatellites : MonoBehaviour
             piece.SetParent(transform, false);
             // The gun's material is set when fitted to a gun (FitTo)
             plates[i] = Part(piece, "Plate", DroneBody.ShellMaterial, Vector3.zero, Vector3.one);
-            plates[i].GetComponent<MeshFilter>().sharedMesh = GunParts.WeaponMesh(GunDesign.Shape.Chamfer);
+            plateMeshes[i] = plates[i].GetComponent<MeshFilter>();
+            plateMeshes[i].sharedMesh = GunParts.WeaponMesh(GunDesign.Shape.Chamfer);
             strips[i] = Part(piece, "Strip", DroneBody.GlowMaterial, new Vector3(0f, 0.5f + StripScale.y * 0.5f, 0f), StripScale);
             pieces[i] = piece;
             shownRotations[i] = fromRotations[i] = Quaternion.identity;
@@ -295,7 +299,7 @@ public class GunSatellites : MonoBehaviour
         bool ghost = player != null && player.IsProtected;
         if (ghost && ghostMaterial == null) ghostMaterial = Resources.Load<Material>("ProtectionGhost");
         if (ghostMaterial == null) ghost = false;
-        Material plate = ghost ? ghostMaterial : GunParts.FinishMaterial(GunDesign.Finish.Gunmetal, skin);
+        Material plate = ghost ? ghostMaterial : GunParts.FinishMaterial(GunDesign.Finish.Gunmetal, skin, worldGun);
         Material strip = ghost ? ghostMaterial : DroneBody.GlowMaterial;
         if (plate == null || (plates[0].sharedMaterial == plate && strips[0].sharedMaterial == strip)) return;
 
@@ -415,7 +419,17 @@ public class GunSatellites : MonoBehaviour
 
     private static float Ease(float from, float to, float t) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t));
 
-    private void LateUpdate()
+    // Offscreen thumbnails are submitted synchronously, before the normal LateUpdate.
+    internal void PoseForThumbnail(int finish)
+    {
+        demoShots = false;
+        DisplayFinish = finish;
+        PoseGun(0f, 0f);
+    }
+
+    private void LateUpdate() => PoseGun(Now, ReplayClock != null ? ReplayClock.Delta : Time.deltaTime);
+
+    private void PoseGun(float now, float dt)
     {
         if ((player == null || weapon == null) && displayGun == null) return;
         if (weapon == null && (demoShots || manualBurst.IsActive(Time.time))) UpdateDemo(Time.time);
@@ -431,8 +445,6 @@ public class GunSatellites : MonoBehaviour
             return;
         }
 
-        float dt = ReplayClock != null ? ReplayClock.Delta : Time.deltaTime;
-        float now = Now;
 
         // Each shot spins the machine gun's barrel up; it slows back down after
         float lastShot = LastShotTime;
@@ -471,7 +483,17 @@ public class GunSatellites : MonoBehaviour
         float loose = reload >= 0f ? Ease(0f, 0.15f, reload) * (1f - Ease(CellIn - 0.02f, CellIn + 0.03f, reload)) : 0f;
         float drift = shape.body.size.x * 0.5f;
 
-        // Dimmer as the energy runs down, and almost dark while the cell is out
+        // Remote guns switch meshes only at the thresholds. Keep replay and inspection meshes detailed.
+        Player local = Player.Local;
+        worldGun = player != null ? player != local : ReplayClock != null && design.gameObject.layer != Layers.ReplayGun;
+        bool distant = worldGun && player != null && local != null &&
+            (player.transform.position - local.transform.position).sqrMagnitude > (simpleMesh ? 100f : 144f);
+        if (distant != simpleMesh)
+        {
+            simpleMesh = distant;
+            Mesh plateMesh = distant ? GunParts.MeshOf(GunDesign.Shape.Box) : GunParts.WeaponMesh(GunDesign.Shape.Chamfer);
+            foreach (MeshFilter mesh in plateMeshes) mesh.sharedMesh = plateMesh;
+        }
         int selected = player != null && Manager.Instance != null
             ? Manager.Instance.GetGunFinish(player.ActorId)
             : FollowProfile ? CustomizeMenu.DisplayFinish : DisplayFinish;
@@ -482,6 +504,7 @@ public class GunSatellites : MonoBehaviour
             shownGlow = -1f;
         }
         ApplyMaterials();
+        // Dimmer as the energy runs down, and almost dark while the cell is out.
         float power = 0.3f + 0.7f * EnergyFraction;
         if (form == GunSatelliteLayout.Form.Orbit) power *= Mathf.Lerp(0.75f, 1.25f, Mathf.InverseLerp(RestSpin, MaxSpin, spinSpeed));
         else if (form == GunSatelliteLayout.Form.Fan && CurrentForm != null)
@@ -561,6 +584,8 @@ public class GunSatellites : MonoBehaviour
             model.Drive(new GunModel.State
             {
                 skin = this.skin,
+                world = worldGun,
+                simple = simpleMesh,
                 lastShotTime = lastShot,
                 aim = aim,
                 reload = reload,

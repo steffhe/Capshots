@@ -5,7 +5,7 @@ using UnityEngine;
 public static class GunParts
 {
     private static readonly Dictionary<GunDesign.Shape, Mesh> meshes = new Dictionary<GunDesign.Shape, Mesh>();
-    private static readonly Dictionary<(int, GunDesign.Finish), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish), Material>();
+    private static readonly Dictionary<(int, GunDesign.Finish, bool), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish, bool), Material>();
     private static Cubemap studio;
 
     // sRGB swatches in GunFinishes order. Separate chassis, mechanisms and panel colours.
@@ -15,9 +15,9 @@ public static class GunParts
         { 0x222531, 0x414956, 0x586171 },
         { 0xe0e4e7, 0x465261, 0x8997a4 },
         { 0x233968, 0x415b8a, 0xb1c4dc },
-        { 0x39383b, 0xc47a50, 0xe6a175 },
+        { 0x39383b, 0xc66840, 0xec9765 },
         { 0x72afca, 0x568ba6, 0xe7f4fa },
-        { 0x2b2930, 0xd69c36, 0xffce60 }
+        { 0x2b2930, 0xe6a624, 0xffda65 }
     };
 
     public static Color FinishColor(GunDesign.Finish finish, int skin = 0)
@@ -36,12 +36,12 @@ public static class GunParts
         return new Color32((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
     }
 
-    public static Material FinishMaterial(GunDesign.Finish finish, int skin = 0)
+    public static Material FinishMaterial(GunDesign.Finish finish, int skin = 0, bool world = false)
     {
         if (finish == GunDesign.Finish.Glow) return DroneBody.GlowMaterial;
         skin = GunFinishes.Valid(skin);
         if (finish == GunDesign.Finish.Steel || finish == GunDesign.Finish.Rubber) skin = 0;
-        var key = (skin, finish);
+        var key = (skin, finish, world);
         if (studioMaterials.TryGetValue(key, out Material material) && material != null) return material;
         float metallic, smoothness;
         switch (finish)
@@ -50,11 +50,14 @@ public static class GunParts
                 metallic = skin == 2 ? 0f : .70f;
                 smoothness = skin == 2 ? .58f : .48f;
                 break;
-            case GunDesign.Finish.Gunmetal: metallic = .90f; smoothness = .65f; break;
+            case GunDesign.Finish.Gunmetal:
+                metallic = skin == 6 || skin == 4 ? .97f : .90f;
+                smoothness = skin == 6 ? .81f : skin == 4 ? .58f : .65f;
+                break;
             case GunDesign.Finish.Steel: metallic = 1f; smoothness = .72f; break;
             case GunDesign.Finish.Ceramic:
                 metallic = skin == 4 || skin == 6 ? .95f : 0f;
-                smoothness = metallic > 0f ? .69f : .58f;
+                smoothness = skin == 6 ? .78f : skin == 4 ? .62f : .58f;
                 break;
             default: metallic = 0f; smoothness = .22f; break;
         }
@@ -70,6 +73,8 @@ public static class GunParts
         {
             if (studio == null) studio = BuildStudio();
             material.SetTexture("_Studio", studio);
+            material.SetFloat("_WorldGun", world ? 1f : 0f);
+            material.SetFloat("_Brush", metallic * (skin == 4 ? 1f : skin == 6 ? .35f : .65f));
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
         }
         studioMaterials[key] = material;

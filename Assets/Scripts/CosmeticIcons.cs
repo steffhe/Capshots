@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-// Small pictures of the hats and faces for the Customize menu's cards, made by the game itself so
+// Small pictures of the weapons, hats and faces for the Customize menu's cards, made by the game itself so
 // they always match what's worn and need no image files:
 //  - a face is drawn from its flat shapes (FaceDesigns, the normal mood): the glowing marks, cut-outs
 //    and blush on the dark visor, seen from the front;
@@ -22,6 +22,90 @@ public static class CosmeticIcons
 
     private static readonly Dictionary<int, Sprite> faces = new Dictionary<int, Sprite>();
     private static readonly Dictionary<int, Sprite> hats = new Dictionary<int, Sprite>();
+
+    // One small GPU texture per form/finish used this session. No readback or camera left running.
+    private static readonly Dictionary<(GunSatelliteLayout.Form, int), RenderTexture> weapons = new();
+
+    public static Texture WeaponFinish(int id)
+    {
+        GameObject player = Resources.Load<GameObject>("Player");
+        Weapon weapon = player != null ? player.GetComponent<Weapon>() : null;
+        if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return null;
+        int slot = Mathf.Clamp(weapon.PreferredStartingSlot, 0, weapon.loadout.Length - 1);
+        Gun gun = weapon.loadout[slot];
+        if (gun == null || gun.prefab == null) return null;
+        var key = (GunSatelliteLayout.FormOf(gun), GunFinishes.Valid(id));
+        if (weapons.TryGetValue(key, out RenderTexture cached) && cached != null && cached.IsCreated()) return cached;
+        if (cached != null) Object.Destroy(cached);
+        weapons.Remove(key);
+        GameObject studio = new GameObject("Weapon finish studio");
+        studio.transform.position = StudioPosition;
+        Random.State random = Random.state;
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture target = null;
+        try
+        {
+            Random.InitState(47);
+            GameObject model = Object.Instantiate(gun.prefab, studio.transform, false);
+            model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            model.SetActive(true);
+            foreach (Collider collider in model.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+            foreach (LineRenderer line in model.GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
+            if (GunModel.Build(model, gun) == null) return null;
+            GunSatellites parts = GunSatellites.AttachToDisplay(studio.transform, model, gun, PlayerCap.LogoColor);
+            parts.PoseForThumbnail(id);
+
+            Camera camera = new GameObject("Weapon Icon Camera").AddComponent<Camera>();
+            camera.transform.SetParent(studio.transform, false);
+            camera.enabled = false;
+            camera.cullingMask = 1 << Layers.IconRender;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.clear;
+            camera.orthographic = true;
+            camera.aspect = 1.6f;
+            camera.useOcclusionCulling = false;
+            camera.transform.rotation = Quaternion.LookRotation(new Vector3(-1f, -.23f, -.34f));
+            var data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+
+            bool any = false;
+            Bounds bounds = default;
+            foreach (MeshRenderer renderer in studio.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!renderer.enabled || renderer.bounds.size.sqrMagnitude < .000001f) continue;
+                renderer.gameObject.layer = Layers.IconRender;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                if (!any) bounds = renderer.bounds;
+                else bounds.Encapsulate(renderer.bounds);
+                any = true;
+            }
+            if (!any) return null;
+            Vector3 ext = bounds.extents;
+            float Extent(Vector3 axis) => Mathf.Abs(axis.x) * ext.x + Mathf.Abs(axis.y) * ext.y + Mathf.Abs(axis.z) * ext.z;
+            camera.orthographicSize = 1.08f * Mathf.Max(Extent(camera.transform.up), Extent(camera.transform.right) / camera.aspect);
+            float distance = ext.magnitude + 1f;
+            camera.transform.position = bounds.center - camera.transform.forward * distance;
+            camera.nearClipPlane = .01f;
+            camera.farClipPlane = 2f * distance;
+            target = new RenderTexture(224, 140, 16, RenderTextureFormat.ARGB32)
+            {
+                name = "Gun " + GunFinishes.Name(id), wrapMode = TextureWrapMode.Clamp
+            };
+            var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
+            if (!RenderPipeline.SupportsRenderRequest(camera, request) || !target.Create()) return null;
+            RenderPipeline.SubmitRenderRequest(camera, request);
+            weapons[key] = target;
+            return target;
+        }
+        finally
+        {
+            Random.state = random;
+            RenderTexture.active = previous;
+            if (target != null && !weapons.ContainsKey(key)) Object.Destroy(target);
+            Object.DestroyImmediate(studio);
+        }
+    }
 
     public static Sprite Face(int face)
     {
