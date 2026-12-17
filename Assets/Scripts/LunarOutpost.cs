@@ -7,8 +7,9 @@ using UnityEngine.SceneManagement;
 // Cosmetic identity of Lunar Outpost (the Prototype scene). The generated arena stays the
 // source of truth for all cover, collision, spawning and navigation. The side lanes have their own
 // colour and signs: west the research wing (teal), east the excavation lane (amber hazard slats). Dress its surfaces and
-// put the large station infrastructure outside the 41 m edge; nothing here has a collider.
-public sealed class LunarOutpost : SetDressing
+// put the large station infrastructure outside the 41 m edge; nothing here has a collider. Floor, cover,
+// wall and outskirts detail (surface variation, contact shading, props) is in LunarOutpost.Detail.cs.
+public sealed partial class LunarOutpost : SetDressing
 {
     private static readonly Color Hull = new Color(0.78f, 0.82f, 0.86f);
     private static readonly Color Frame = new Color(0.37f, 0.44f, 0.52f);
@@ -34,6 +35,7 @@ public sealed class LunarOutpost : SetDressing
         SceneManager.MoveGameObjectToScene(go, scene);
         var station = go.AddComponent<LunarOutpost>();
         station.BuildArena();
+        station.BuildArenaDetail();
         station.BuildInteriorSystems();
         // Separate zones keep bounds tight for camera frustum culling.
         foreach (int side in new[] { -1, 1 })
@@ -46,6 +48,8 @@ public sealed class LunarOutpost : SetDressing
             station.Flush("Landing " + side);
             station.BuildServiceYard(side);
             station.serviceYard.Flush(station, "Lunar engineering yard " + side);
+            station.BuildOutskirts(side);
+            station.Flush("Outskirts " + side);
         }
     }
 
