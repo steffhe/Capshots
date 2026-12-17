@@ -83,6 +83,8 @@ public partial class Player
 
     // The field of view being eased towards its target, before a shot's punch is added
     private float smoothedFov;
+    // How far the gun model is zoomed to the eye (0 hip to 1 scoped), and the last scoped form's zoom
+    private float scopeModelBlend, scopeViewmodelFov;
     internal float SightFov => SightBlend > .001f ? smoothedFov : 0f;
     internal float SightBlend { get; private set; }
 
@@ -116,7 +118,7 @@ public partial class Player
         float targetFov = baseFOV;
         // Release the magnified view at the same rate as the scope model,
         // including a cancelled aim or form swap.
-        float fovSpeed = smoothedFov > 0f && smoothedFov < baseFOV * AimFovMultiplier ? 15f : 8f;
+        float fovSpeed = smoothedFov > 0f && smoothedFov < baseFOV * AimFovMultiplier ? 10f : 8f;
         Gun aimedGun = weapon.isAiming ? weapon.CurrentGun : null;
         if (weapon.isAiming && aimedGun != null && aimedGun.scopeFov > 0f)
         {
@@ -152,13 +154,20 @@ public partial class Player
         if (downed) camTarget += Vector3.down * DownedCameraDrop;
         normalCam.transform.localPosition = Vector3.Lerp(normalCam.transform.localPosition, camTarget, 1f - Mathf.Exp(-t / (downed ? 0.25f : 0.05f)));
 
-        // Scoped guns also zoom the gun model, so the scope comes up to the eye while aiming
+        // Scoped guns also zoom the gun model, so the scope comes up to the eye while aiming. Blended by
+        // magnification (the tangent of half the angle) rather than by angle, with an eased curve, so the
+        // scope grows and shrinks evenly instead of jumping most of the way in the first frames.
         if (viewmodelCam != null)
         {
             Gun currentGun = weapon.CurrentGun;
             bool scoped = weapon.isAiming && currentGun != null && currentGun.scopeViewmodelFov > 0f;
-            float targetViewmodelFov = scoped ? currentGun.scopeViewmodelFov : viewmodelFov;
-            viewmodelCam.fieldOfView = Mathf.Lerp(viewmodelCam.fieldOfView, targetViewmodelFov, LookRules.Ease(15f, t));
+            if (currentGun != null && currentGun.scopeViewmodelFov > 0f) scopeViewmodelFov = currentGun.scopeViewmodelFov;
+            scopeModelBlend = Mathf.Lerp(scopeModelBlend, scoped ? 1f : 0f, LookRules.Ease(scoped ? 15f : 10f, t));
+            if (scopeModelBlend < .001f) scopeModelBlend = 0f;
+            float hipTan = Mathf.Tan(viewmodelFov * .5f * Mathf.Deg2Rad);
+            float scopeTan = Mathf.Tan(scopeViewmodelFov * .5f * Mathf.Deg2Rad);
+            float tan = Mathf.Lerp(hipTan, scopeTan, Mathf.SmoothStep(0f, 1f, scopeModelBlend));
+            viewmodelCam.fieldOfView = 2f * Mathf.Atan(tan) * Mathf.Rad2Deg;
         }
     }
 
@@ -347,7 +356,9 @@ public partial class Player
     private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
     {
         float dt = Time.deltaTime;
-        float aimAdjust = Mathf.Lerp(1f, .1f, SightBlend);
+        // None at all through a scope: the gun is enlarged to the eye, so any drift is magnified
+        Gun held = weapon.CurrentGun;
+        float aimAdjust = Mathf.Lerp(1f, held != null && held.scopeViewmodelFov > 0f ? 0f : .1f, SightBlend);
 
         hoverCounter += dt;
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
