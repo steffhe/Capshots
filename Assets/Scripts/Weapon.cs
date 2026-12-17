@@ -40,6 +40,11 @@ public class Weapon : NetworkBehaviour
     // Camera kick per shot, as a fraction of each gun's recoil value
     public float cameraRecoilScale = 0.15f;
     public float aimingRecoilMultiplier = 0.5f;
+    // How much of the gun's sway is left with iron sights fully up (a scope keeps none: it's magnified)
+    public float aimingSwayMultiplier = 0.1f;
+    // The gun model's kick while aiming, as a fraction of the hip kick, for forms without their own
+    // (Gun.aimRecoil, Gun.aimKickback)
+    internal const float AimingModelKickScale = 0.35f;
 
     [Header("Accuracy")]
     // Shared spread multiplier while jumping or falling, scaled by each gun form.
@@ -79,6 +84,7 @@ public class Weapon : NetworkBehaviour
         public global::GunModel parts;
         public LineRenderer line;
         public Transform anchor, ads, hip;
+        public Sway sway;
         public Vector3 anchorPosition;
         public Quaternion anchorRotation;
     }
@@ -542,6 +548,9 @@ public class Weapon : NetworkBehaviour
         bool unarmed = Unarmed;
         ShowUnarmed(unarmed);
         if (HasInputAuthority && !Pause.paused) Aim(isAiming);
+        // The sights stay on where shots go: the sway fades out as they come up
+        if (currentSway != null)
+            currentSway.Steadiness = HasInputAuthority && player != null ? player.SightBlend * (1f - AimSwayLeft(CurrentGun)) : 0f;
         if (HasInputAuthority)
         {
             // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
@@ -1529,6 +1538,7 @@ public class Weapon : NetworkBehaviour
         weaponAnchor = form.anchor;
         stateAds = form.ads;
         stateHip = form.hip;
+        currentSway = form.sway;
 
         // The HUD's form strip and form name follow the equipped form (RefreshAmmo, every frame)
     }
@@ -1543,7 +1553,8 @@ public class Weapon : NetworkBehaviour
         GameObject model = Instantiate(loadout[ind].prefab, weaponParent.position, weaponParent.rotation, weaponParent) as GameObject;
         model.transform.localPosition = Vector3.zero;
         model.transform.localEulerAngles = Vector3.zero;
-        model.GetComponent<Sway>().isMine = HasInputAuthority;
+        Sway sway = model.GetComponent<Sway>();
+        sway.isMine = HasInputAuthority;
         // Bullets never hit guns, and a collider here would block the player's own character controller
         foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) c.enabled = false;
         // The machined body every form is built from (before the morph, which moves its parts)
@@ -1558,6 +1569,7 @@ public class Weapon : NetworkBehaviour
             anchor = model.transform.Find("Anchor"),
             ads = model.transform.Find("States/ADS"),
             hip = model.transform.Find("States/Hip"),
+            sway = sway,
         };
         if (form.line != null) form.line.enabled = false;
         if (form.anchor != null) form.anchor.GetLocalPositionAndRotation(out form.anchorPosition, out form.anchorRotation);
@@ -1741,6 +1753,11 @@ public class Weapon : NetworkBehaviour
         HideHitmark();
     }
 
+    private Sway currentSway;
+
+    // How much sway is left with the sights fully up: none through a scope (it's magnified)
+    float AimSwayLeft(Gun gun) => gun != null && gun.scopeViewmodelFov > 0f ? 0f : aimingSwayMultiplier;
+
     void Aim(bool aiming)
     {
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
@@ -1794,7 +1811,7 @@ public class Weapon : NetworkBehaviour
 
         //gun fx
         if (currentWeapon != null)
-            KickModel(currentWeapon.transform, gun);
+            KickModel(currentWeapon.transform, gun, HasInputAuthority && player != null ? player.SightBlend : 0f);
     }
 
     private readonly GunFlash flash = new GunFlash();
@@ -1821,10 +1838,24 @@ public class Weapon : NetworkBehaviour
         flash.Sample(Time.frameCount == flashFrame ? flashAt : Time.time, model, model != null ? MuzzlePosition : Vector3.zero);
     }
 
-    internal static void KickModel(Transform model, Gun gun)
+    // aim is how far the sights are up (0 hip to 1): aiming kicks with the form's own aimed recoil. Kicks
+    // in quick succession are capped (at twice one kick back) so the gun never piles into the camera.
+    // The model rests at zero in its mount (Sway and the position elasticity bring it back).
+    internal static void KickModel(Transform model, Gun gun, float aim = 0f)
     {
-        model.Rotate(-gun.recoil, 0f, 0f);
-        model.position -= model.forward * gun.kickback;
+        aim = Mathf.Clamp01(aim);
+        float tip = Mathf.Lerp(gun.recoil, gun.aimRecoil >= 0f ? gun.aimRecoil : gun.recoil * AimingModelKickScale, aim);
+        float back = Mathf.Lerp(gun.kickback, gun.aimKickback >= 0f ? gun.aimKickback : gun.kickback * AimingModelKickScale, aim);
+        model.Rotate(-tip, 0f, 0f);
+        model.position -= model.forward * back;
+        // Only the upward tilt is capped (the cap leaves room for the sway of a fast turn), so the sideways
+        // sway Sway is easing isn't snapped back by a shot
+        Vector3 euler = model.localEulerAngles;
+        euler.x = Mathf.Max(Mathf.DeltaAngle(0f, euler.x), -Mathf.Max(tip * 2f, 12f));
+        model.localEulerAngles = euler;
+        Transform mount = model.parent;
+        if (mount != null)
+            model.localPosition = mount.InverseTransformVector(Vector3.ClampMagnitude(mount.TransformVector(model.localPosition), back * 2f));
     }
     #endregion
 }

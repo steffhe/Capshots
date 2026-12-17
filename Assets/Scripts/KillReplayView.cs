@@ -1270,9 +1270,10 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 held.Clock.LastShot = shotTime;
                 RecoverKick(held, shotTime);
-                Weapon.KickModel(held.Model, held.Form);
+                bool aimedShot = !fromVictim && (clip.ActionsAt(KillReplayClip.ShotTick(shot), false) & 256) != 0;
+                Weapon.KickModel(held.Model, held.Form, aimedShot ? 1f : 0f);
                 held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
-                    !fromVictim && (clip.ActionsAt(KillReplayClip.ShotTick(shot), false) & 256) != 0 && held.Form.scopeViewmodelFov > 0f, shotTime);
+                    aimedShot && held.Form.scopeViewmodelFov > 0f, shotTime);
                 PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
                 if (sounds != null) sounds.PlayShot(held.Form);
             }

@@ -55,6 +55,11 @@ public class Gun : ScriptableObject
     [Header("Feel")]
     // (recoil, above, is how far the gun model tips up with each shot, in degrees, and kickback how far
     // it's pushed back)
+    // The same kick while aiming down the sights, so the sights stay in view. -1 = recoil and kickback
+    // times Weapon.AimingModelKickScale. A scope is enlarged to the eye (scopeViewmodelFov), which
+    // magnifies any kick, so scoped forms set these small.
+    public float aimRecoil = -1f;
+    public float aimKickback = -1f;
     // Camera recoil per shot, in degrees, halved while aiming (Weapon.aimingRecoilMultiplier). It moves
     // where you aim, then settles back at kickRecovery a second. -1 = the old rule: recoil times
     // Weapon.cameraRecoilScale up, and up to 35% of that sideways at random.

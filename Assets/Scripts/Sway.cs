@@ -4,6 +4,8 @@ using UnityEngine;
 // local player's gun, other guns hold still). Mouse movement arrives per frame, so it's taken as a rate
 // (per 60 FPS frame) and the easing uses LookRules.Ease: the sway looks the same at any frame rate.
 // Also brings the gun back after kicks (Weapon.KickModel) by easing towards its resting rotation.
+// Steadiness (set each frame by Weapon from how far the sights are up) takes the sway away while aiming,
+// so the sights stay on where shots go, and settles the gun back faster.
 public class Sway : MonoBehaviour
 {
     #region Variables
@@ -13,6 +15,8 @@ public class Sway : MonoBehaviour
 
     private Quaternion originRotation;
     public bool isMine;
+    // 0 at the hip to 1 with the sights fully up: how much of the sway is taken away
+    public float Steadiness { get; set; }
 
     #endregion
 
@@ -46,13 +50,15 @@ public class Sway : MonoBehaviour
             yMouse = 0;
         }
 
-        Quaternion xadj = Quaternion.AngleAxis(-intensity * xMouse, Vector3.up);
-        Quaternion yadj = Quaternion.AngleAxis(intensity * yMouse, Vector3.right);
+        float steady = Mathf.Clamp01(Steadiness);
+        float amount = intensity * (1f - steady);
+        Quaternion xadj = Quaternion.AngleAxis(-amount * xMouse, Vector3.up);
+        Quaternion yadj = Quaternion.AngleAxis(amount * yMouse, Vector3.right);
 
         Quaternion targetRotation = originRotation * xadj * yadj;
 
         //Rotate toward target rotation
-        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(smooth, dt));
+        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(smooth * (1f + 1.5f * steady), dt));
 
     }
 
