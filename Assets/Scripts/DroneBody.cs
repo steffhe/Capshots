@@ -1756,10 +1756,10 @@ public class DroneBody : MonoBehaviour
         return renderer;
     }
 
-    // Glossy, like lacquered plastic
-    internal static Material ShellMaterial => shellMaterial != null ? shellMaterial : (shellMaterial = Lit("Drone Shell", 0.82f));
-    // Satin metal, for the trim (belt, ear pods, thruster housing), in its own colours
-    internal static Material TrimMaterial => trimMaterial != null ? trimMaterial : (trimMaterial = Lit("Drone Trim", 0.6f, 0.75f));
+    // Glazed ceramic: tight, mirror-like highlights over a non-metal base
+    internal static Material ShellMaterial => shellMaterial != null ? shellMaterial : (shellMaterial = Lit("Drone Shell", 0.9f));
+    // Polished metal, for the trim (belt, ear pods, thruster housing), in its own colours
+    internal static Material TrimMaterial => trimMaterial != null ? trimMaterial : (trimMaterial = Lit("Drone Trim", 0.72f, 0.95f));
     internal static Material VisorMaterial => visorMaterial != null ? visorMaterial : (visorMaterial = Lit("Drone Visor", 0.92f));
 
     // Glowing parts use a material asset with emission switched on, so builds keep the shader variant
