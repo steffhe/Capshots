@@ -199,7 +199,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     public bool CanDockCosmetics => sharedScene && immersive && Screen.width >= Screen.height * 1.3f && localVisible;
     private float normalAspect;
     private int launchCount = -1;
-    private bool launchSoundPlayed, launchEnginePlayed;
+    private bool launchSoundPlayed, launchEnginePlayed, launchCovered;
     private int activeLaunchSerial = -1;
     private AudioSource engineAudio, blastAudio;
     private Transform distantCraft;
@@ -657,6 +657,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             visualDirty = true;
         }
         float launchAge = deploymentAt >= 0 ? now - deploymentAt : -1f;
+        // The drones have gone: cover the empty hangar now, on every machine, rather than when this
+        // machine's scene load starts (the host deploys at 3 s; a guest hears of it later)
+        if (launchAge >= LobbyPresentationRules.LaunchCoverAt && !launchCovered)
+        {
+            launchCovered = true;
+            LobbyMatchSetup setup = room != null ? room.Setup : null;
+            LoadingScreen.Show("DEPLOYING SQUAD", setup?.MapName, setup == null ? null : setup.coop ? "OUTBREAK" : LoadingScreen.ModeName(setup.mode));
+        }
         if (launchAge >= 0f && launchAge < LobbyPresentationRules.LaunchBoostAt && engineAudio != null && engineAudio.clip != null && !launchEnginePlayed && !launchSoundPlayed)
         {
             launchEnginePlayed = true;
@@ -952,7 +960,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Paint(slot.ringInk, slot.lastRingColor, true);
             slot.launchLit = false;
         }
-        bool ring = age >= LobbyPresentationRules.LaunchBoostAt && age <= 2.65f && active;
+        bool ring = age >= LobbyPresentationRules.LaunchBoostAt && age <= LobbyPresentationRules.LaunchBoostAt + .7f && active;
         if (slot.shockwave != null)
         {
             slot.shockwave.enabled = ring;

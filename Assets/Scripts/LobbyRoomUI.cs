@@ -18,6 +18,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private bool matchPage, readyStyled, readyStyledOn, launching, pageBeforeLaunch;
     private int pageBeforeCustomize = -1, squadPageBeforeLaunch;
     private CanvasGroup footerGroup;
+    // While the squad launches, a compact card takes the readiness footer's place: where the squad is
+    // going, the countdown as a bar (the stage itself counts 03 / 02 / 01) and one cancel action
+    private const float LaunchCardHeight = 134f;
+    private RectTransform launchCard, launchFill;
+    private CanvasGroup launchGroup;
+    private Text launchKicker, launchMap, launchMode, launchCancelLabel;
+    private Button launchCancel;
+    private int launchSerial = -1;
+    private float launchStartedAt = -1f;
+    private bool launchCanCancel;
     private CanvasGroup[] secondaryGroups;
     private Text guestVisibility, inviteCaption;
     private Button shareButton;
@@ -358,6 +368,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         socialPreview = Label(footer, "SQUAD COMMS / SAY HELLO", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Body, fit: true);
         socialPreview.supportRichText = false;
         chatButton = UITheme.NewButton(footer, "CHAT", UITheme.ButtonStyle.Secondary, OpenChatLog, UITheme.MenuBodySize, 40);
+        BuildLaunchCard();
         UITheme.AddCardIcon(copyCode, "copy", UITheme.AccentText, true);
         UITheme.AddCardIcon(copyLink, "copy", UITheme.AccentText, true);
         UITheme.AddCardIcon(shareButton, "share", UITheme.AccentText, true);
@@ -380,6 +391,75 @@ public sealed class LobbyRoomUI : MonoBehaviour
         Layout(true);
         Refresh();
         if (MenuNavigation.Home != null) MenuNavigation.Focus(MenuNavigation.Home);
+    }
+
+    private void BuildLaunchCard()
+    {
+        launchCard = Panel("Launch", shell);
+        launchGroup = launchCard.gameObject.AddComponent<CanvasGroup>();
+        launchGroup.alpha = 0f;
+        launchKicker = Label(launchCard, "DEPLOYING SQUAD", UITheme.MenuLabelSize, UITheme.AccentText, UITheme.FontRole.Data);
+        Top(launchKicker.rectTransform, 18, 14, 150, 20);
+        launchMap = Label(launchCard, "", 30, UITheme.TextColor, UITheme.FontRole.Display, fit: true);
+        Top(launchMap.rectTransform, 18, 36, 150, 40);
+        launchMode = Label(launchCard, "", UITheme.MenuBodySize, UITheme.MutedText, UITheme.FontRole.Data, fit: true);
+        Top(launchMode.rectTransform, 18, 78, 150, 24);
+        Image track = UITheme.NewImage("Launch progress", launchCard, UITheme.Track, 3);
+        Top(track.rectTransform, 18, 112, 18, 5);
+        launchFill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3).rectTransform;
+        UITheme.Stretch(launchFill);
+        launchCancel = UITheme.NewButton(launchCard, "CANCEL", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (room == null || !room.Active || room.State.deploying) return;
+            if (room.IsHost) room.CancelCountdown();
+            else if (launchCanCancel) room.ToggleReady();
+        }, UITheme.MenuBodySize, 44);
+        launchCancelLabel = launchCancel.GetComponentInChildren<Text>();
+        RectTransform cancel = (RectTransform)launchCancel.transform;
+        cancel.anchorMin = cancel.anchorMax = cancel.pivot = new Vector2(1f, 1f);
+        cancel.anchoredPosition = new Vector2(-18f, -40f);
+        cancel.sizeDelta = new Vector2(120f, 44f);
+        launchCard.gameObject.SetActive(false);
+    }
+
+    // The launch card sits over the bottom of the readiness footer, at the footer's width
+    private void UpdateLaunchCard()
+    {
+        if (launchCard == null || room == null) return;
+        LobbyRoom.Roster state = room.State;
+        float target = launching ? 1f : 0f;
+        launchGroup.alpha = GameSettings.ReducedMotion ? target : Mathf.MoveTowards(launchGroup.alpha, target, Time.unscaledDeltaTime * 6f);
+        bool visible = launching || launchGroup.alpha > 0f;
+        if (launchCard.gameObject.activeSelf != visible) launchCard.gameObject.SetActive(visible);
+        if (!visible) return;
+        Box(launchCard, footer.anchoredPosition.x, -footer.anchoredPosition.y + footer.sizeDelta.y - LaunchCardHeight, footer.sizeDelta.x, LaunchCardHeight);
+        if (launchCard.GetSiblingIndex() != launchCard.parent.childCount - 1) launchCard.SetAsLastSibling();
+        if (state.countdown >= 0)
+        {
+            float started = Time.unscaledTime - LobbyPresentationRules.CountdownElapsed(state.countdown, state.countdownRemainingMs);
+            if (launchSerial != state.countdownSerial || launchStartedAt < 0f) { launchSerial = state.countdownSerial; launchStartedAt = started; }
+            else launchStartedAt = Mathf.Min(launchStartedAt, started);
+        }
+        float progress = state.deploying ? 1f : launchStartedAt >= 0f ? Mathf.Clamp01((Time.unscaledTime - launchStartedAt) / 3f) : 0f;
+        launchFill.anchorMax = new Vector2(progress, 1f);
+        launchKicker.text = state.deploying ? "LOADING ARENA" : "DEPLOYING SQUAD";
+        launchMap.text = mapLabel.text;
+        launchMode.text = modeLabel.text;
+        bool cancelable = launching && room.Active && !state.deploying && (room.IsHost || launchCanCancel);
+        if (launchCancel.gameObject.activeSelf != cancelable)
+        {
+            launchCancel.gameObject.SetActive(cancelable);
+            // The footer's buttons are hidden now: the cancel action is the controller's home (the
+            // network refresh also points it here, but only once the card is up)
+            if (cancelable)
+            {
+                MenuNavigation.Home = launchCancel;
+                if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(launchCancel);
+            }
+            else if (MenuNavigation.Home == launchCancel) MenuNavigation.Home = null;
+        }
+        launchCancelLabel.text = room.IsHost ? "CANCEL" : "UNREADY";
+        launchGroup.interactable = launchGroup.blocksRaycasts = cancelable;
     }
 
     private RectTransform Panel(string name, Transform parent)
@@ -961,7 +1041,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         foreach (RectTransform section in new[] { invitePanel, footer })
         {
-            bool plate = portrait || (launching && section == footer);
+            bool plate = portrait;
             section.GetComponent<Image>().enabled = plate;
             Transform chrome = section.Find("Chrome");
             if (chrome != null) chrome.gameObject.SetActive(plate);
@@ -1010,12 +1090,12 @@ public sealed class LobbyRoomUI : MonoBehaviour
             if (group.interactable == launching) group.interactable = !launching;
             if (group.blocksRaycasts == launching) group.blocksRaycasts = !launching;
         }
-        // Keep the host cancel action readable until deployment is committed, then fade it too.
-        float footerAlpha = !launching ? 1f : room.State.deploying    ? 0f
-                                          : room.State.countdown == 1 ? .8f
-                                                                      : 1f;
+        // The launch card (UpdateLaunchCard) takes the footer's place, cancel action included
+        float footerAlpha = launching ? 0f : 1f;
         footerGroup.alpha = GameSettings.ReducedMotion ? footerAlpha : Mathf.MoveTowards(footerGroup.alpha, footerAlpha, Time.unscaledDeltaTime * 5f);
-        footerGroup.interactable = footerGroup.blocksRaycasts = !room.State.deploying;
+        footerGroup.interactable = footerGroup.blocksRaycasts = !launching;
+        if (launchStartedAt >= 0f && !launching) launchStartedAt = -1f;
+        UpdateLaunchCard();
     }
 
     private void SetLaunching(bool value)
@@ -1384,6 +1464,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         // Guests get one on/off ready toggle (accent READY UP, green READY with a check); the host
         // gets DEPLOY instead, which readies it as it starts the countdown.
         bool guestCanUnready = launching && !room.IsHost && !state.forced && room.LocalReady && !state.deploying;
+        launchCanCancel = guestCanUnready;
         readyButton.gameObject.SetActive(!room.IsHost && (!launching || guestCanUnready));
         readyButton.interactable = room.Active && localRegistered && (!launching || guestCanUnready) && !state.settingsPending;
         bool readyOn = room.LocalReady && !guestCanUnready;
@@ -1414,7 +1495,11 @@ public sealed class LobbyRoomUI : MonoBehaviour
         startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY SQUAD";
         MenuNavigation.Home = room.IsHost ? startButton : readyButton.gameObject.activeSelf ? readyButton
                                                                                             : null;
-        if (launching && room.IsHost && startButton.interactable && MenuNavigation.UsingGamepad) MenuNavigation.Focus(startButton);
+        if (launching && launchCancel != null && launchCancel.gameObject.activeInHierarchy)
+        {
+            MenuNavigation.Home = launchCancel;
+            if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(launchCancel);
+        }
         inviteButton.interactable = copyCode.interactable = copyLink.interactable = shareButton.interactable = room.Active && !launching && NetworkSession.RoomCode != null;
     }
 
@@ -1435,7 +1520,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void OnDestroy()
     {
         Debug.Log($"Lobby UI: {fullUiRefreshes} structural / {poseRefreshes} pose / {aimRefreshes} lightweight refreshes");
-        if (MenuNavigation.Home == readyButton || MenuNavigation.Home == startButton) MenuNavigation.Home = null;
+        if (MenuNavigation.Home == readyButton || MenuNavigation.Home == startButton || (launchCancel != null && MenuNavigation.Home == launchCancel)) MenuNavigation.Home = null;
         if (chatExpanded && room != null) room.SetChatReading(false);
         if (qr != null) Destroy(qr);
     }
