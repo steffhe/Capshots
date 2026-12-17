@@ -250,11 +250,12 @@ public static partial class BotNavigation
     // A walkable path between two points (each snapped onto the walkable area first), as corners.
     // False if there's no navigation mesh yet or no way there. complete is false when there's no way
     // all the way there and the path only leads as close as the walkable area gets. With jumps, the
-    // path may also take the jump links (BotNavigation.Links.cs): only for a bot that jumps them.
-    public static bool FindPath(Vector3 from, Vector3 to, NavMeshPath path, out bool complete, bool jumps = false)
+    // path may also take the jump links (BotNavigation.Links.cs): only for a bot that jumps them; with
+    // pads false, not the launch pads' links up (a Golden Cap carrier, whom they don't launch).
+    public static bool FindPath(Vector3 from, Vector3 to, NavMeshPath path, out bool complete, bool jumps = false, bool pads = true)
     {
         complete = false;
-        if (!Calculate(from, to, path, jumps ? NavMesh.AllAreas : WalkMask) || path.GetCornersNonAlloc(queryCorners) == 0) return false;
+        if (!Calculate(from, to, path, !jumps ? WalkMask : pads ? NavMesh.AllAreas : NoPadMask) || path.GetCornersNonAlloc(queryCorners) == 0) return false;
         complete = path.status == NavMeshPathStatus.PathComplete;
         return true;
     }
