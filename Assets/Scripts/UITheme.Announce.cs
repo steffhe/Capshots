@@ -175,6 +175,15 @@ public static partial class UITheme
                 case CoopUpgrade.RevivePulse: shapes = new[] { Box(-.09f,-.30f,.09f,.30f), Box(-.30f,-.09f,.30f,.09f), Arc(Vector2.zero,.38f,.46f,0f,360f,32) }; break;
                 case CoopUpgrade.SiphonCore: shapes = new[] { diamond, Box(-.06f,-.48f,.06f,-.30f), Box(-.06f,.30f,.06f,.48f) }; break;
                 case CoopUpgrade.ReactivePlating: shapes = new[] { ShieldOutline(), Arc(Vector2.zero,.40f,.47f,200f,340f,16) }; break;
+                case CoopUpgrade.Calibration: shapes = new[] { Box(-.40f,-.40f,-.22f,-.05f), Box(-.09f,-.40f,.09f,.15f), Box(.22f,-.40f,.40f,.40f) }; break;
+                case CoopUpgrade.Headhunter: shapes = new[] { Arc(Vector2.zero,.32f,.42f,0f,360f,32), Circle(Vector2.zero,.12f,16) }; break;
+                case CoopUpgrade.Executioner: shapes = new[] { diamond, Box(-.44f,-.06f,.44f,.06f) }; break;
+                case CoopUpgrade.PointBlank: shapes = new[] { Circle(Vector2.zero,.18f,16), Arc(Vector2.zero,.32f,.40f,300f,420f,16), Arc(Vector2.zero,.32f,.40f,120f,240f,16) }; break;
+                case CoopUpgrade.HollowPoint: shapes = new[] { Arc(Vector2.zero,.22f,.40f,0f,360f,32) }; break;
+                case CoopUpgrade.Momentum: shapes = new[] { chevron, Box(-.42f,-.40f,-.22f,-.30f), Box(-.10f,-.40f,.10f,-.30f), Box(.22f,-.40f,.42f,-.30f) }; break;
+                case CoopUpgrade.Deadeye: shapes = new[] { Arc(Vector2.zero,.36f,.44f,0f,360f,32), Box(-.04f,-.30f,.04f,.30f), Box(-.30f,-.04f,.30f,.04f) }; break;
+                case CoopUpgrade.Overkill: shapes = new[] { bolt, Arc(Vector2.zero,.40f,.47f,20f,160f,16) }; break;
+                case CoopUpgrade.Berserker: shapes = new[] { ShieldOutline(), bolt }; break;
                 default: shapes = new[] { diamond, Box(-.42f,-.40f,.42f,-.30f) }; break;
             }
         }

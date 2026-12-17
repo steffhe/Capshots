@@ -1,6 +1,6 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
-// boss free picks, paid card rerolls, Chain Reaction bursts and the Epic cards' effects (Arc Capshot,
+// boss free picks, paid card rerolls, Chain Reaction lightning and the Epic cards' effects (Arc Capshot, Overkill,
 // Revive Pulse, Siphon Core, Reactive Plating), upgrade effects on damage against infected and the one solo
 // self-revive (drone modifications and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
 // Workshop terminal on maps that have one, Manager.CoopMap.cs, where it is the Workshop menu: the
@@ -21,6 +21,14 @@ public partial class Manager
     public const string PlatingWeaponName = "REACTIVE PLATING";
     // Host only: when each player's Reactive Plating can fire again (host-local, restarts after migration)
     private readonly Dictionary<PlayerRef, int> platingReadyTick = new Dictionary<PlayerRef, int>();
+    public const string OverkillWeaponName = "OVERKILL";
+    private struct MomentumState
+    {
+        public int hits;
+        public int lastTick;
+    }
+    // Host only: each player's machine gun hits in a row for Momentum (host-local, restarts after migration)
+    private readonly Dictionary<PlayerRef, MomentumState> momentum = new Dictionary<PlayerRef, MomentumState>();
 
     // Solo only: the one emergency self-revive of the run has been used
     [Networked] public NetworkBool SoloReviveUsed { get; set; }
@@ -93,7 +101,7 @@ public partial class Manager
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
         CoopRules.Offer(OutbreakWave, stats.Upgrades,
-            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed);
+            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed, HasWorkshop);
 
     private int LocalRerolls => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)
         ? CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave) : 0;
@@ -123,6 +131,8 @@ public partial class Manager
         }
         return availableResult;
     }
+
+    public int LocalFreePicks => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.FreePicks : 0;
 
     public int LocalScrap => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Scrap : 0;
 
@@ -177,6 +187,10 @@ public partial class Manager
     private bool rerollPending;
     private short rerollFrom;
     private float rerollAskedAt;
+    // Local: a free pick was taken with another pick still to come; the picker reopens with it
+    private bool pickPending;
+    private long pickFrom;
+    private float pickAskedAt;
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
@@ -251,7 +265,7 @@ public partial class Manager
     // Kills that follow on from a hit by themselves (station arcs, Epic card arcs and pulses, Reactive
     // Plating, a blast the player set off) neither add to nor break the killer's Capshot Chain
     private static bool KeepsChain(string weapon) =>
-        weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName
+        weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName || weapon == OverkillWeaponName
         || weapon == PlatingWeaponName || weapon == OverloaderWeaponName;
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
@@ -295,18 +309,31 @@ public partial class Manager
         if (HasStateAuthority) RPC_EmergencyRepaired(player);
     }
 
-    // Chain Reaction: a capshot elimination bursts and damages the infected around it
+    // Chain Reaction: lightning leaps from a capshot elimination to the nearest infected, then on from
+    // each one struck to the nearest not yet struck, within reach of the last
     private void ChainReaction(PlayerRef attacker, Vector3 position)
     {
-        RPC_ChainBurst(position);
-        float radius = CoopRules.ChainReactionRadius + StationRules.BurstRadiusBonus(CoopModsOf(attacker));
-        InfectedDrone[] nearby = InfectedDrone.All.ToArray();
-        foreach (InfectedDrone enemy in nearby)
+        float reach = CoopRules.ChainReactionRadius + StationRules.BurstRadiusBonus(CoopModsOf(attacker));
+        List<InfectedDrone> struck = new List<InfectedDrone>();
+        Vector3 from = position + Vector3.up;
+        for (int jump = 0; jump < CoopRules.ChainReactionJumps; jump++)
         {
-            if (enemy == null || enemy.IsDead) continue;
-            Vector3 offset = enemy.transform.position - position;
-            if (offset.sqrMagnitude > radius * radius) continue;
-            enemy.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, offset.normalized);
+            InfectedDrone next = null;
+            float best = reach * reach;
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+            {
+                if (enemy == null || enemy.IsDead || struck.Contains(enemy)) continue;
+                float distance = (enemy.transform.position + Vector3.up - from).sqrMagnitude;
+                if (distance > best) continue;
+                best = distance;
+                next = enemy;
+            }
+            if (next == null) break;
+            struck.Add(next);
+            Vector3 to = next.transform.position + Vector3.up;
+            RPC_LightningFx(from, to, (byte)LightningKind.Chain);
+            next.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, (to - from).normalized);
+            from = to;
         }
     }
 
@@ -324,17 +351,21 @@ public partial class Manager
         {
             InfectedDrone enemy = targets[i];
             Vector3 to = enemy.transform.position + Vector3.up;
-            RPC_ArcFx(position + Vector3.up, to);
+            RPC_LightningFx(position + Vector3.up, to, (byte)LightningKind.Arc);
             enemy.TakeDamage(CoopRules.ArcDamage, attacker, ArcCapshotWeaponName, false, (to - position).normalized);
         }
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_ArcFx(Vector3 from, Vector3 to)
+    private enum LightningKind : byte { Chain, Arc, Overkill }
+
+    // Cosmetic: a jagged lightning bolt between two points (Chain Reaction, Arc Capshot, Overkill)
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    private void RPC_LightningFx(Vector3 from, Vector3 to, byte kind)
     {
-        KillSpark.Spawn(from, (to - from).normalized * 2f, UITheme.Capshot);
-        WarpFlash.Spawn(to - Vector3.up, UITheme.Capshot, false);
-        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.35f, 40f);
+        Color color = kind == (byte)LightningKind.Arc ? UITheme.Capshot : kind == (byte)LightningKind.Overkill ? new Color(0.75f, 0.4f, 1f) : new Color(0.6f, 0.85f, 1f);
+        LightningBolt.Spawn(from, to, color);
+        KillSpark.SpawnSmall(to, (to - from).normalized, color, 4);
+        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.4f, 40f, Random.Range(0.9f, 1.15f));
     }
 
     // Host, Siphon Core: an elimination restores a share of the attacker's health
@@ -377,13 +408,12 @@ public partial class Manager
     }
 
     // Host: damage against infected after the attacker's upgrades and stations (Cap Amplifier on gun
-    // capshots, the Overcharger's sustained machine gun fire)
-    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot)
+    // capshots, the Overcharger's sustained machine gun fire). Guns start weak (CoopRules.GunStartScale).
+    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot, InfectedDrone target)
     {
         if (FacilityRules.IsUtilityWeapon(weapon)) return damage;
         damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
-        if (packed == 0) return damage;
         CoopUpgrade? form = null;
         switch (weapon)
         {
@@ -392,16 +422,60 @@ public partial class Manager
             case "Sniper Rifle": form = CoopUpgrade.PiercingFocus; break;
             case "Pistol": form = CoopUpgrade.QuickDraw; break;
         }
+        if (packed == 0 && !form.HasValue) return damage;
         bool teammateDowned = false;
+        Player body = null;
         foreach (Player player in Player.All)
         {
-            if (player != null && player.Owner != attacker && player.IsDowned) teammateDowned = true;
+            if (player == null) continue;
+            if (player.Owner == attacker) body = player;
+            else if (player.IsDowned) teammateDowned = true;
         }
-        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        CoopRules.HitContext hit = new CoopRules.HitContext { Headshot = headshot, Distance = float.MaxValue };
+        if (target != null)
+        {
+            int max = target.CombatMaxHealth;
+            hit.ToughTarget = target.Kind == InfectedKind.PatientZero || target.Elite != EliteAffix.None || CoopRules.IsElite(target.Kind)
+                || target.Kind == InfectedKind.Latcher || target.Kind == InfectedKind.Bloater;
+            hit.TargetUnhurt = target.Health >= max;
+            hit.TargetWeakened = target.Health * 2 < max;
+            if (body != null) hit.Distance = Vector3.Distance(body.transform.position, target.transform.position);
+        }
+        if (body != null && body.MaxHealthNow > 0) hit.LowHealth = body.Health < body.MaxHealthNow * CoopRules.BerserkerHealth;
+        if (form == CoopUpgrade.SustainedFire && CoopRules.Level(packed, CoopUpgrade.Momentum) > 0)
+        {
+            momentum.TryGetValue(attacker, out MomentumState state);
+            bool inRow = state.lastTick != 0 && (Runner.Tick.Raw - state.lastTick) * Runner.DeltaTime <= CoopRules.MomentumWindow;
+            hit.MomentumHits = inRow ? state.hits : 0;
+            momentum[attacker] = new MomentumState { hits = Mathf.Min(CoopRules.MomentumMaxHits, hit.MomentumHits + 1), lastTick = Runner.Tick.Raw };
+        }
+        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned, hit);
         if (headshot && form.HasValue && CoopRules.Level(packed, CoopUpgrade.ChainReaction) > 0
             && StationRules.Level(CoopModsOf(attacker), CoopMod.CapAmplifier) > 0)
             upgraded = Mathf.RoundToInt(upgraded * 1.05f);
         return upgraded;
+    }
+
+    // Host, Overkill: damage past a gun elimination jumps to the nearest infected in range (its own
+    // hits use OverkillWeaponName, so they never jump again)
+    internal void Overkill(PlayerRef attacker, string weapon, int leftover, Vector3 position)
+    {
+        if (!HasStateAuthority || leftover <= 0 || CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.Overkill) <= 0) return;
+        if (!IsGunWeapon(weapon)) return;
+        InfectedDrone next = null;
+        float best = CoopRules.OverkillRange * CoopRules.OverkillRange;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            float distance = (enemy.transform.position - position).sqrMagnitude;
+            if (distance > best) continue;
+            best = distance;
+            next = enemy;
+        }
+        if (next == null) return;
+        Vector3 to = next.transform.position + Vector3.up;
+        RPC_LightningFx(position + Vector3.up, to, (byte)LightningKind.Overkill);
+        next.TakeDamage(leftover, attacker, OverkillWeaponName, false, (to - position).normalized);
     }
 
     #endregion
@@ -451,7 +525,17 @@ public partial class Manager
         // Cards close when the wave starts; the Workshop's modifications stay open while standing there
         if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
             CloseUpgradePicker();
-        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = false; return; }
+        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = pickPending = false; return; }
+        if (pickPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats picked))
+        {
+            if (picked.Upgrades != pickFrom && upgradeDialog == null && !MenuDialog.IsOpen)
+            {
+                pickPending = false;
+                if (LocalUpgradeAvailable) OpenUpgradePicker();
+                else upgradeHintWave = -1; // the next pick is at a Workshop: say so again
+            }
+            else if (Time.unscaledTime - pickAskedAt > 3f) pickPending = false;
+        }
         if (rerollPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats rerolled))
         {
             if (rerolled.Rerolls != rerollFrom && upgradeDialog == null && !MenuDialog.IsOpen)
@@ -468,7 +552,8 @@ public partial class Manager
             upgradeHintWave = OutbreakWave;
             string key = TouchControls.UsingTouch ? "TAP UPGRADE"
                 : "PRESS " + KeyFor(GameInput.Ready);
-            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
+            string ready = LocalFreePicks > 0 ? "FREE UPGRADE READY" : "UPGRADE READY";
+            ShowMessage(available ? $"{ready}  /  {key} TO CHOOSE" : $"{ready}  /  VISIT THE WORKSHOP");
         }
         if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
@@ -485,12 +570,17 @@ public partial class Manager
         List<CoopUpgrade> offer = pick ? OfferFor(stats) : new List<CoopUpgrade>();
         bool mods = LocalAtModWorkshop;
         if (offer.Count == 0 && !mods) return;
-        string message = offer.Count == 0
-            ? $"{stats.Scrap} SCRAP  /  "
-                + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : (IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES."))
-            : free
-            ? "BOSS REWARD: THIS PICK IS FREE. UPGRADES LAST FOR THIS RUN."
-            : $"{stats.Scrap} SCRAP  /  ONE PICK PER PREPARATION. UPGRADES LAST FOR THIS RUN.";
+        bool paidPickLeft = stats.UpgradeWave != OutbreakWave + 1;
+        string message = $"{stats.Scrap} SCRAP";
+        if (offer.Count == 0)
+            message += "  /  " + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION."
+                : IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES.");
+        else if (free)
+            message += $"  /  BOSS REWARD: THIS PICK COSTS NOTHING"
+                + (stats.FreePicks > 1 ? $" ({stats.FreePicks} FREE PICKS SAVED)" : "")
+                + (paidPickLeft ? (HasWorkshop ? ". YOUR PAID PICK STILL WAITS AT ANY WORKSHOP." : ". YOUR PAID PICK COMES RIGHT AFTER IT.") : ".");
+        else
+            message += "  /  BUY ONE CARD EACH PREPARATION. PRICES RISE AS THE RUN GOES ON.";
         string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
         upgradeDialogMods = mods;
@@ -499,23 +589,44 @@ public partial class Manager
         Pause pause = FindAnyObjectByType<Pause>();
         if (pause != null) pause.ShowUpgradeDialog(upgradeDialog);
         Button first = null;
+        if (offer.Count > 0)
+        {
+            string section = free ? $"<color={UITheme.Hex(UITheme.Success)}>FREE PICK</color>  ·  BOSS REWARD  ·  CHOOSE ONE"
+                : "UPGRADE CARDS  ·  CHOOSE ONE  ·  LASTS THE WHOLE RUN";
+            Text cardsHeading = UITheme.NewLabel(upgradeDialog.Content, section, UITheme.MenuBodySize - 6, UITheme.MutedText, TextAnchor.MiddleLeft, 30f);
+            cardsHeading.supportRichText = true;
+            UITheme.SetFont(cardsHeading, UITheme.FontRole.Data);
+        }
         foreach (CoopUpgrade upgrade in offer)
         {
             UpgradeDefinition definition = CoopRules.Definition(upgrade);
             int level = CoopRules.Level(stats.Upgrades, upgrade);
             int cost = free ? 0 : UpgradeCost(upgrade);
-            string price = free ? "FREE" : $"{cost} SCRAP";
+            bool affordable = stats.Scrap >= cost;
+            Color rarityColor = definition.Rarity == UpgradeRarity.Epic ? UITheme.Reward : definition.Rarity == UpgradeRarity.Rare ? UITheme.AccentText : UITheme.MutedText;
+            string price = free ? $"<color={UITheme.Hex(UITheme.Success)}>FREE</color>"
+                : affordable ? $"{cost} SCRAP" : $"<color={UITheme.Hex(UITheme.Opponent)}>{cost} SCRAP  ·  NEED {cost - stats.Scrap} MORE</color>";
+            string progress = definition.MaxLevel == 1 ? "NEW" : level == 0 ? $"NEW  ·  UP TO {definition.MaxLevel} LEVELS" : $"LEVEL {level} → {level + 1} OF {definition.MaxLevel}";
             string label = $"{definition.Name}  ·  {price}\n"
-                + $"<size={UITheme.MenuBodySize - 4}>{definition.Rarity.ToString().ToUpperInvariant()}  ·  LEVEL {level} → {level + 1}/{definition.MaxLevel}\n{definition.Description}</size>";
+                + $"<size={UITheme.MenuBodySize - 4}><color={UITheme.Hex(rarityColor)}>{definition.Rarity.ToString().ToUpperInvariant()}</color>  ·  {progress}\n{definition.Description}</size>";
             UITheme.ButtonStyle style = definition.Rarity == UpgradeRarity.Common ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary;
             CoopUpgrade choice = upgrade;
+            bool freeChoice = free;
             Button button = UITheme.NewButton(upgradeDialog.Content, label, style, () =>
             {
                 CloseUpgradePicker();
+                // Another pick follows this one (more saved free picks, or the paid pick after a free
+                // one): the picker reopens once the host has taken this one
+                if (freeChoice && (stats.FreePicks > 1 || paidPickLeft))
+                {
+                    pickPending = true;
+                    pickFrom = stats.Upgrades;
+                    pickAskedAt = Time.unscaledTime;
+                }
                 RPC_ChooseUpgrade((byte)choice);
             }, UITheme.MenuBodySize, 86f);
             Text text = button.GetComponentInChildren<Text>(true);
-            Image icon = UITheme.NewImage("Equipment icon", button.transform, UITheme.AccentText, 0f);
+            Image icon = UITheme.NewImage("Equipment icon", button.transform, rarityColor, 0f);
             icon.sprite = UITheme.EquipmentIcon((int)upgrade, false); icon.type = Image.Type.Simple; icon.raycastTarget = false;
             UITheme.Place(icon.rectTransform, new Vector2(0f,.5f), new Vector2(16f,0f), new Vector2(36f,36f));
             if (text != null)
@@ -525,7 +636,7 @@ public partial class Manager
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
             }
-            button.interactable = stats.Scrap >= cost;
+            button.interactable = affordable;
             if (first == null && button.interactable) first = button;
         }
         foreach (CoopUpgrade upgrade in offer)
@@ -533,6 +644,11 @@ public partial class Manager
             if (CoopRules.Definition(upgrade).Rarity != UpgradeRarity.Epic) continue;
             GameSfx.Play2D(GameSfx.EpicOffer, 0.05f);
             break;
+        }
+        if (offer.Count > 0 && free)
+        {
+            Text note = UITheme.NewLabel(upgradeDialog.Content, "REROLLS ARE FOR PAID PICKS", UITheme.MenuBodySize - 6, UITheme.MutedText, TextAnchor.MiddleCenter, 26f);
+            UITheme.SetFont(note, UITheme.FontRole.Data);
         }
         if (offer.Count > 0 && !free)
         {

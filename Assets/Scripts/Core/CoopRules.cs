@@ -27,7 +27,17 @@ public enum CoopUpgrade : byte
     ArcCapshot = 15,
     RevivePulse = 16,
     SiphonCore = 17,
-    ReactivePlating = 18
+    ReactivePlating = 18,
+    // Gun power progression (Outbreak guns start weak: CoopRules.GunStartScale)
+    Calibration = 19,
+    Headhunter = 20,
+    Executioner = 21,
+    PointBlank = 22,
+    HollowPoint = 23,
+    Momentum = 24,
+    Deadeye = 25,
+    Overkill = 26,
+    Berserker = 27
 }
 
 public enum UpgradeRarity : byte
@@ -246,7 +256,10 @@ public static class CoopRules
     public const int PlatingDamage = 150;
     // Paid rerolls of the upgrade cards, per preparation
     public const int MaxRerolls = 3;
-    public const float ChainReactionRadius = 3.5f;
+    // Chain Reaction: lightning leaps from a capshot elimination to the nearest infected within this
+    // range of the last one struck, up to this many times
+    public const float ChainReactionRadius = 5f;
+    public const int ChainReactionJumps = 4;
     public const int ChainReactionDamage = 320;
     public const float EmergencyRepairHealth = 0.35f;
     // Sectioned maps (Containment 09): how close a survivor must be to buy a door or use a Workshop
@@ -279,20 +292,35 @@ public static class CoopRules
         new UpgradeDefinition("SLIDE BOOST", "Faster slides that last 40% longer.", UpgradeRarity.Common, 1),
         new UpgradeDefinition("FIELD MEDIC", "Revive teammates twice as fast.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("PLASMA SPECIALIST", "+35% grenade damage, 35% faster recharge.", UpgradeRarity.Rare, 1),
-        new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations release an energy burst.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations fire lightning that leaps through up to 4 infected.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("ADAPTIVE CORE", "Changing weapon form restores 20% energy.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("EMERGENCY REPAIR", "Survive a lethal hit once per wave.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("LAST STAND", "+35% damage while a teammate is downed.", UpgradeRarity.Rare, 1),
-        new UpgradeDefinition("HEAVY PELLETS", "+15% shotgun damage.", UpgradeRarity.Common, 2),
-        new UpgradeDefinition("SUSTAINED FIRE", "+15% machine gun damage.", UpgradeRarity.Common, 2),
-        new UpgradeDefinition("PIERCING FOCUS", "+15% sniper rifle damage.", UpgradeRarity.Common, 2),
-        new UpgradeDefinition("QUICK DRAW", "+15% pistol damage.", UpgradeRarity.Common, 2),
+        new UpgradeDefinition("HEAVY PELLETS", "+20% shotgun damage.", UpgradeRarity.Common, 3),
+        new UpgradeDefinition("SUSTAINED FIRE", "+20% machine gun damage.", UpgradeRarity.Common, 3),
+        new UpgradeDefinition("PIERCING FOCUS", "+20% sniper rifle damage.", UpgradeRarity.Common, 3),
+        new UpgradeDefinition("QUICK DRAW", "+20% pistol damage.", UpgradeRarity.Common, 3),
         new UpgradeDefinition("SCAVENGER", "+25% scrap from eliminations.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("ARC CAPSHOT", "Capshot eliminations arc to the two nearest infected.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("REVIVE PULSE", "Finishing a revive blasts infected away from you both.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("SIPHON CORE", "Every elimination restores 6% of your health.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("REACTIVE PLATING", "Close-range hits throw out a damaging shockwave (every 6 s).", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("CALIBRATION", "+12% damage with every weapon form.", UpgradeRarity.Common, 3),
+        new UpgradeDefinition("HEADHUNTER", "+30% weapon damage on headshots.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("EXECUTIONER", "+25% damage to elites, specials and bosses.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("POINT BLANK", "+40% shotgun damage within 6 m.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("HOLLOW POINT", "+50% pistol damage to infected below half health.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("MOMENTUM", "Each machine gun hit in a row adds 3% damage, up to +30%.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("DEADEYE", "+50% sniper rifle damage to unhurt infected.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("OVERKILL", "Damage past a weapon elimination jumps to the nearest infected.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("BERSERKER", "+40% damage while below 35% health.", UpgradeRarity.Epic, 1),
     };
+
+    // Cards that repeat a Workshop modification (Shield+, Ammo Forge, Overdrive, Reboot) and aren't
+    // offered on maps that sell those, so offers there lean on damage and build cards. Their effects stay.
+    public static bool DuplicatesMod(CoopUpgrade upgrade) =>
+        upgrade == CoopUpgrade.ReinforcedShell || upgrade == CoopUpgrade.Supercapacitor || upgrade == CoopUpgrade.TurboThrusters
+        || upgrade == CoopUpgrade.SlideBoost || upgrade == CoopUpgrade.FieldMedic;
 
     public static int UpgradeCount => upgrades.Length;
 
@@ -319,6 +347,15 @@ public static class CoopRules
 
     public static int Cost(CoopUpgrade upgrade, bool powered) =>
         powered ? (int)Math.Round(Cost(upgrade) * PoweredCostScale) : Cost(upgrade);
+
+    // Cards cost more as the run goes on (OutbreakEconomy.CardWaveStep a wave, up to CardWaveSteps waves),
+    // rounded to 5, then restored power's discount
+    public static int Cost(CoopUpgrade upgrade, bool powered, int wave)
+    {
+        float scale = 1f + OutbreakEconomy.CardWaveStep * Math.Max(0, Math.Min(OutbreakEconomy.CardWaveSteps, wave));
+        int price = (int)Math.Round(Cost(upgrade) * scale / 5f) * 5;
+        return powered ? (int)Math.Round(price * PoweredCostScale) : price;
+    }
 
     // How good a spawn point is for the next infected, from the distance to the nearest survivor,
     // whether any survivor can see it and a little seeded jitter (0-31) so ties vary. Higher is
@@ -386,12 +423,13 @@ public static class CoopRules
 
     // Up to three different upgrades the player can still take, weighted towards common ones. The same
     // inputs give the same cards on every machine, so the host can check a pick against the offer.
-    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed, int runSeed = 0)
+    // modsSold: the map's Workshop sells the drone modifications, so cards that repeat them stay out.
+    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed, int runSeed = 0, bool modsSold = false)
     {
         List<CoopUpgrade> pool = new List<CoopUpgrade>();
         for (int i = 0; i < upgrades.Length; i++)
         {
-            if (CanTake(packed, (CoopUpgrade)i)) pool.Add((CoopUpgrade)i);
+            if (CanTake(packed, (CoopUpgrade)i) && !(modsSold && DuplicatesMod((CoopUpgrade)i))) pool.Add((CoopUpgrade)i);
         }
         List<CoopUpgrade> offer = new List<CoopUpgrade>();
         Random random = new Random(unchecked(wave * 7919 + TotalLevels(packed) * 104729 + nameSeed + runSeed));
@@ -490,13 +528,51 @@ public static class CoopRules
 
     public static float AdaptiveEnergy(long packed) => Level(packed, CoopUpgrade.AdaptiveCore) > 0 ? 0.2f : 0f;
 
+    // Outbreak guns start at this share of their damage against infected; the damage cards build it back up
+    public const float GunStartScale = 0.7f;
+    // ...and their energy pool at this share (Weapon.MaxEnergyNow); Ammo Forge or Supercapacitor restores it
+    public const float EnergyStartScale = 0.85f;
+    public const float FormCardStep = 0.2f, CalibrationStep = 0.12f;
+    public const float HeadhunterBonus = 0.3f, ExecutionerBonus = 0.25f, PointBlankBonus = 0.4f, PointBlankRange = 6f;
+    public const float HollowPointBonus = 0.5f, DeadeyeBonus = 0.5f, BerserkerBonus = 0.4f, BerserkerHealth = 0.35f;
+    public const float MomentumStep = 0.03f, MomentumWindow = 0.4f;
+    public const int MomentumMaxHits = 10;
+    // Overkill: leftover damage jumps to the nearest infected in this range
+    public const float OverkillRange = 8f;
+
+    // What the host knows about one hit on an infected, for the conditional cards
+    public struct HitContext
+    {
+        public bool Headshot;
+        public bool ToughTarget;     // elite, special or boss (Executioner)
+        public bool TargetUnhurt;    // at full health (Deadeye)
+        public bool TargetWeakened;  // below half health (Hollow Point)
+        public float Distance;       // attacker to target, metres (Point Blank)
+        public bool LowHealth;       // the attacker is below BerserkerHealth (Berserker)
+        public int MomentumHits;     // machine gun hits in a row before this one (Momentum)
+    }
+
     // Outgoing damage against infected. formUpgrade is the gun form's own upgrade, if the weapon is a gun.
-    public static int Damage(int damage, long packed, CoopUpgrade? formUpgrade, bool plasma, bool teammateDowned)
+    public static int Damage(int damage, long packed, CoopUpgrade? formUpgrade, bool plasma, bool teammateDowned, HitContext hit = default)
     {
         float scale = 1f;
-        if (formUpgrade.HasValue) scale += 0.15f * Level(packed, formUpgrade.Value);
+        bool gun = formUpgrade.HasValue;
+        if (gun)
+        {
+            CoopUpgrade form = formUpgrade.Value;
+            scale += FormCardStep * Level(packed, form) + CalibrationStep * Level(packed, CoopUpgrade.Calibration);
+            if (hit.Headshot && Level(packed, CoopUpgrade.Headhunter) > 0) scale += HeadhunterBonus;
+            if (form == CoopUpgrade.HeavyPellets && hit.Distance <= PointBlankRange && Level(packed, CoopUpgrade.PointBlank) > 0) scale += PointBlankBonus;
+            if (form == CoopUpgrade.QuickDraw && hit.TargetWeakened && Level(packed, CoopUpgrade.HollowPoint) > 0) scale += HollowPointBonus;
+            if (form == CoopUpgrade.PiercingFocus && hit.TargetUnhurt && Level(packed, CoopUpgrade.Deadeye) > 0) scale += DeadeyeBonus;
+            if (form == CoopUpgrade.SustainedFire && Level(packed, CoopUpgrade.Momentum) > 0)
+                scale += MomentumStep * Math.Max(0, Math.Min(MomentumMaxHits, hit.MomentumHits));
+        }
         if (plasma && Level(packed, CoopUpgrade.PlasmaSpecialist) > 0) scale += 0.35f;
         if (teammateDowned && Level(packed, CoopUpgrade.LastStand) > 0) scale += 0.35f;
+        if (hit.ToughTarget && Level(packed, CoopUpgrade.Executioner) > 0) scale += ExecutionerBonus;
+        if (hit.LowHealth && Level(packed, CoopUpgrade.Berserker) > 0) scale += BerserkerBonus;
+        if (gun) scale *= GunStartScale;
         return Math.Max(1, (int)Math.Round(damage * scale));
     }
 }

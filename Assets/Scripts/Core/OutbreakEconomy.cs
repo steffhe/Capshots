@@ -34,6 +34,9 @@ public static class OutbreakEconomy
     // Workshop cards by rarity, and the share they cost once power is restored
     public const int CommonCard = 60, RareCard = 110, EpicCard = 170;
     public const float PoweredCardScale = 0.8f;
+    // Card prices rise this share each wave (Containment: each objective), for at most this many waves
+    public const float CardWaveStep = 0.12f;
+    public const int CardWaveSteps = 15;
     // Drone modifications and the Weapon Overcharger: the first level's price; level n costs n times it
     public const int ShieldPlus = 500, QuickCharge = 400, Reboot = 400, Overdrive = 400, CapAmplifier = 750, AmmoForge = 400;
     public const int Overcharger = 800;

@@ -644,10 +644,13 @@ public static class InfectedRules
         return definitions[index];
     }
 
+    // Infected health grows this share a wave up to the cap, so survivors must upgrade to keep up
+    public const float WaveHealthStep = 0.06f, WaveHealthCap = 0.6f;
+
     public static int Health(InfectedKind kind, int wave, CoopDifficulty difficulty, WaveModifier modifier = WaveModifier.None, int finalWave = WaveRules.FinalWave)
     {
         InfectedDefinition definition = Definition(kind);
-        float waveScale = 1f + Math.Min(0.25f, Math.Max(0, wave - 1) * 0.025f) + EndlessScale(wave, 0.06f, finalWave);
+        float waveScale = 1f + Math.Min(WaveHealthCap, Math.Max(0, wave - 1) * WaveHealthStep) + EndlessScale(wave, 0.06f, finalWave);
         float difficultyScale = DifficultyFor(difficulty).health * ModifierHealth(modifier);
         return Math.Max(1, (int)Math.Ceiling(definition.Health * waveScale * difficultyScale));
     }

@@ -128,8 +128,10 @@ public class Weapon : NetworkBehaviour
     [Networked, OnChangedRender(nameof(OnEquippedChanged))] private int Equipped { get; set; }
     // The shared energy pool, 0 to maxEnergy
     [Networked] private float Energy { get; set; }
-    // The energy pool with Outbreak's Supercapacitor (CoopRules) and Ammo Forge (StationRules); maxEnergy everywhere else
-    private float MaxEnergyNow => maxEnergy * CoopRules.EnergyScale(CoopUpgrades) * StationRules.EnergyScale(CoopMods)
+    // The energy pool in Outbreak: a smaller start (CoopRules.EnergyStartScale) built back by Supercapacitor
+    // (CoopRules) and Ammo Forge (StationRules); maxEnergy everywhere else
+    private float MaxEnergyNow => maxEnergy * (Manager.Instance != null && Manager.Instance.IsCoop ? CoopRules.EnergyStartScale : 1f)
+        * CoopRules.EnergyScale(CoopUpgrades) * StationRules.EnergyScale(CoopMods)
         * (CoopRules.Level(CoopUpgrades, CoopUpgrade.Supercapacitor) > 0 && StationRules.Level(CoopMods, CoopMod.AmmoForge) > 0 ? 1.05f : 1f);
 
     internal bool CanRefillOutbreakEnergy => Energy < MaxEnergyNow;

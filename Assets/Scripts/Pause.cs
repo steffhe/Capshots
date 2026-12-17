@@ -229,6 +229,7 @@ public class Pause : MonoBehaviour
 
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
+    private UnityEngine.UI.Text upgradeButtonLabel;
     private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, briefingButton, squadToolsButton, playersButton;
     private UnityEngine.UI.Text readyLabel, doorLabel;
 
@@ -265,6 +266,7 @@ public class Pause : MonoBehaviour
                 if (Manager.Instance != null) Manager.Instance.OpenUpgradePicker();
             });
             upgradeButton = upgrade.gameObject;
+            upgradeButtonLabel = upgradeLabel;
         }
 
         // Outbreak on Containment 09: the nearby interaction (touch players have no Ready key)
@@ -379,6 +381,8 @@ public class Pause : MonoBehaviour
         }
         bool canUpgrade = m != null && m.IsCoop && m.LocalUpgradeAvailable;
         if (upgradeButton != null && upgradeButton.activeSelf != canUpgrade) upgradeButton.SetActive(canUpgrade);
+        if (canUpgrade && upgradeButtonLabel != null)
+            upgradeButtonLabel.text = m.LocalFreePicks > 0 ? "CHOOSE FREE UPGRADE" : "CHOOSE UPGRADE";
         string doorText = m != null && m.IsCoop ? m.LocalOutbreakActionLabel : null;
         if (doorButton != null && doorButton.activeSelf != (doorText != null)) doorButton.SetActive(doorText != null);
         if (doorText != null && doorLabel != null && doorLabel.text != doorText) doorLabel.text = doorText;

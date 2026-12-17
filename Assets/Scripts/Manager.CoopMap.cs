@@ -511,7 +511,7 @@ public partial class Manager
         pendingAmmoRequests.Clear();
     }
 
-    private int UpgradeCost(CoopUpgrade upgrade) => CoopRules.Cost(upgrade, PowerRestored);
+    private int UpgradeCost(CoopUpgrade upgrade) => CoopRules.Cost(upgrade, PowerRestored, OutbreakWave);
 
     // On a map with a Workshop, scrap upgrades are bought at a terminal (boss free picks anywhere)
     // Bots support the human-led objective, never initiate quest progression or extraction.

@@ -58,6 +58,7 @@ public class CoopRulesTests
             Assert.AreEqual(CoopRules.OfferSize, offer.Count);
             Assert.AreEqual(offer.Count, offer.Distinct().Count());
             CollectionAssert.AreEqual(offer, CoopRules.Offer(wave, 0, seed));
+            Assert.IsFalse(CoopRules.Offer(wave, 0, seed, 0, true).Exists(CoopRules.DuplicatesMod));
         }
 
         // Everything maxed but one upgrade: only that one can be offered
@@ -107,10 +108,17 @@ public class CoopRulesTests
         Assert.AreEqual(150, CoopRules.MaxHealth(100, shell));
         Assert.AreEqual(1f, CoopRules.SpeedScale(shell));
         Assert.AreEqual(1.5f, CoopRules.ReviveSeconds(3f, CoopRules.AddLevel(0, CoopUpgrade.FieldMedic)), 0.0001f);
-        Assert.AreEqual(100, CoopRules.Damage(100, 0, CoopUpgrade.HeavyPellets, true, true));
+        // Guns start at GunStartScale against infected; their cards build it back up
+        Assert.AreEqual(70, CoopRules.Damage(100, 0, CoopUpgrade.HeavyPellets, true, true));
         long pellets = CoopRules.AddLevel(0, CoopUpgrade.HeavyPellets);
-        Assert.AreEqual(115, CoopRules.Damage(100, pellets, CoopUpgrade.HeavyPellets, false, false));
-        Assert.AreEqual(100, CoopRules.Damage(100, pellets, CoopUpgrade.QuickDraw, false, false));
+        Assert.AreEqual(84, CoopRules.Damage(100, pellets, CoopUpgrade.HeavyPellets, false, false));
+        Assert.AreEqual(70, CoopRules.Damage(100, pellets, CoopUpgrade.QuickDraw, false, false));
+        long calibrated = CoopRules.AddLevel(pellets, CoopUpgrade.Calibration);
+        Assert.AreEqual(78, CoopRules.Damage(100, calibrated, CoopUpgrade.QuickDraw, false, false));
+        long headhunter = CoopRules.AddLevel(0, CoopUpgrade.Headhunter);
+        Assert.AreEqual(91, CoopRules.Damage(100, headhunter, CoopUpgrade.QuickDraw, false, false, new CoopRules.HitContext { Headshot = true }));
+        long momentum = CoopRules.AddLevel(0, CoopUpgrade.Momentum);
+        Assert.AreEqual(91, CoopRules.Damage(100, momentum, CoopUpgrade.SustainedFire, false, false, new CoopRules.HitContext { MomentumHits = 50 }));
         long lastStand = CoopRules.AddLevel(0, CoopUpgrade.LastStand);
         Assert.AreEqual(135, CoopRules.Damage(100, lastStand, null, false, true));
         Assert.AreEqual(100, CoopRules.Damage(100, lastStand, null, false, false));
