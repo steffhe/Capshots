@@ -11,10 +11,11 @@ using UnityEngine.EventSystems;
 // the award. A player who won several gets one card listing them all. The cards come up one after
 // another, each drone popping in over its card.
 //
-// The drones stand on a little stage of their own, in front of a dark backdrop with neon strips and a
-// glowing ring behind each winner, lit by a spotlight each, with cyan, white and gold confetti
-// drifting down, built far above the map and filmed by a camera
-// of its own drawn over the map view, so nothing in the map gets in the way. Purely local
+// The drones stand on lit podiums (the first one's, the match winner's when they won an award, raised
+// in the middle) on a little stage of their own, in front of a dark backdrop with neon strips and a soft
+// column of light behind each winner, lit by a spotlight each, with cyan, white and gold confetti
+// drifting down, built far above the map and filmed by a camera of its own (which eases in as the
+// screen opens) drawn over the map view, so nothing in the map gets in the way. Purely local
 // presentation: Manager builds it from the awards the host sent (Manager.Awards.cs).
 public class AwardStage : MonoBehaviour
 {
@@ -46,8 +47,13 @@ public class AwardStage : MonoBehaviour
     private const float FeetToRoot = 0.97f, RootToGun = 0.556f, HoverHeight = 0.12f;
     // Cards: size and gap in canvas units, and where their tops sit (fraction of the screen's height)
     // A card's height: the name, then a title and detail line for each award
-    private const float CardWidth = 345f, CardGap = 58f, CardTop = 0.31f;
-    private const float CardNameHeight = 51f, CardAwardHeight = 61f, CardPadding = 10f;
+    private const float CardWidth = 360f, CardGap = 110f, CardTop = 0.31f;
+    private const float CardNameHeight = 60f, CardAwardHeight = 66f, CardPadding = 10f;
+    // Podiums: how tall the others' and the first (centre) one are, and their widest diameter (metres)
+    private const float PodiumHeight = 0.24f, FirstPodiumHeight = 0.46f, PodiumWidth = 1.45f;
+    // The camera's entrance: how long, and how far back and up it starts
+    private const float EntranceTime = 0.85f;
+    private static readonly Vector3 EntranceOffset = new Vector3(0f, 0.35f, -1.6f);
     private const float PopTime = 0.4f;
 
     private class Drone
@@ -61,7 +67,8 @@ public class AwardStage : MonoBehaviour
         public float shownAt = -1f;
         public bool winner;
         public string award;
-        public Transform weapon, head, prop, body, pedestal, spot;
+        public Transform weapon, head, prop, body, pedestal, spot, backGlow;
+        public float podiumHeight;
         public Vector3 spotOffset;
         public Gun form;
         public DroneBody shell;
@@ -79,6 +86,9 @@ public class AwardStage : MonoBehaviour
     private readonly List<CanvasGroup> cards = new List<CanvasGroup>();
     private readonly List<RectTransform> cardRects = new List<RectTransform>();
     private Camera cam;
+    private Vector3 camHome;
+    private Quaternion camHomeRotation;
+    private float entranceStart = -1f;
     // Your own drone's gun holder, if you won an award: it follows the cursor
     private Transform myGun;
     private Quaternion myGunRest;
@@ -114,6 +124,14 @@ public class AwardStage : MonoBehaviour
     {
         AwardStage stage = new GameObject("Award Stage").AddComponent<AwardStage>();
         stage.transform.position = StageOrigin;
+        // The match winner, if they won an award, takes the raised first podium in the middle
+        int winner = entries.FindIndex(e => e.won);
+        if (winner > 0)
+        {
+            Entry first = entries[winner];
+            entries.RemoveAt(winner);
+            entries.Insert(0, first);
+        }
         stage.Build(entries, template, canvas);
         return stage;
     }
@@ -386,6 +404,7 @@ public class AwardStage : MonoBehaviour
     public IEnumerator Play(float until = -1f)
     {
         float start = Time.unscaledTime;
+        entranceStart = start;
         StartCoroutine(Fade(titleGroup, 0.4f));
         yield return new WaitForSecondsRealtime(IntroTime);
         for (int i = 0; i < drones.Count; i++)
@@ -427,16 +446,20 @@ public class AwardStage : MonoBehaviour
         for (int i = 0; i < entries.Count; i++)
         {
             Drone drone = BuildDrone(entries[i], i);
-            Vector3 feet = FeetOver(cardRects[i]);
-            floor = feet;
+            drone.podiumHeight = i == 0 && entries.Count > 1 ? FirstPodiumHeight : PodiumHeight;
+            Vector3 stand = FeetOver(cardRects[i]);
+            Vector3 feet = stand + Vector3.up * drone.podiumHeight;
+            floor = stand;
             FrameAwardDrone(drone, feet, i, entries.Count);
             drone.root.position = drone.home;
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw, 0f);
-            drone.pedestal = Pedestal(feet, entries[i].color);
+            drone.pedestal = Podium(stand, drone.podiumHeight, entries[i].color);
+            drone.backGlow = BackGlow(stand, entries[i].color);
             drone.spot = Spotlight(feet, entries[i].color);
             drone.spotOffset = drone.spot.position - feet;
             drones.Add(drone);
         }
+        SizePodiums();
         Floor(floor.y);
         Backdrop(entries, floor.y);
         Confetti(floor.y);
@@ -448,8 +471,7 @@ public class AwardStage : MonoBehaviour
     private const float BackdropDistance = 4.5f;
     private static readonly Color BackdropColor = new Color(0.055f, 0.085f, 0.125f);
 
-    // Behind the stage: a dark wall, neon strips running along it in the winners' colours, and a
-    // big soft disc of light on it behind each drone, in that drone's colour
+    // Behind the stage: a dark wall with neon strips running along it in the winners' colours
     private void Backdrop(List<Entry> entries, float floorY)
     {
         float wallZ = transform.position.z + BackdropDistance;
@@ -468,33 +490,6 @@ public class AwardStage : MonoBehaviour
             strip.position = new Vector3(transform.position.x, floorY + heights[i], wallZ - 0.02f);
             strip.localScale = new Vector3(40f, thickness[i], 0.03f);
             Paint(strip, DroneBody.GlowMaterial, Color.Lerp(BackdropColor, color, 0.25f), color * 0.25f);
-        }
-
-        // A soft glowing disc behind each drone, and a brighter ring round it. Each is sized to the
-        // gap to its nearest neighbour, so with the drones close together they don't run into each other.
-        const float MaxHalo = 2.75f, HaloGap = 0.3f;
-        for (int i = 0; i < drones.Count && i < entries.Count; i++)
-        {
-            float room = MaxHalo;
-            for (int j = 0; j < drones.Count; j++)
-            {
-                if (j != i) room = Mathf.Min(room, Mathf.Abs(drones[j].home.x - drones[i].home.x) - HaloGap);
-            }
-            float size = Mathf.Max(0.8f, room);
-            Vector3 behind = new Vector3(drones[i].home.x, floorY + 2f, wallZ - 0.03f);
-            // The ring: a bright disc, with the dim one over it leaving only its edge showing
-            Transform ring = Primitive(PrimitiveType.Cylinder, "Halo Ring", transform);
-            ring.position = behind;
-            ring.rotation = Quaternion.Euler(90f, 0f, 0f);
-            ring.localScale = new Vector3(size, 0.004f, size);
-            Paint(ring, DroneBody.GlowMaterial, entries[i].color, entries[i].color * 0.9f);
-            Transform disc = Primitive(PrimitiveType.Cylinder, "Halo", transform);
-            disc.position = behind - Vector3.forward * 0.01f;
-            disc.rotation = Quaternion.Euler(90f, 0f, 0f);
-            float inner = size - 0.055f;
-            disc.localScale = new Vector3(inner, 0.004f, inner);
-            Color dim = Color.Lerp(BackdropColor, entries[i].color, 0.09f);
-            Paint(disc, DroneBody.GlowMaterial, dim, entries[i].color * 0.05f);
         }
     }
 
@@ -680,6 +675,8 @@ public class AwardStage : MonoBehaviour
         // Looking along +z at the drones, from a little above their middles
         go.transform.localPosition = new Vector3(0f, 1.25f, -CameraDistance);
         go.transform.localRotation = Quaternion.Euler(3f, 0f, 0f);
+        camHome = go.transform.localPosition;
+        camHomeRotation = go.transform.localRotation;
         cam = go.AddComponent<Camera>();
         cam.fieldOfView = FieldOfView;
         cam.nearClipPlane = 0.1f;
@@ -900,6 +897,63 @@ public class AwardStage : MonoBehaviour
         return ring;
     }
 
+    // A physical podium standing on the floor at stand, height tall: a dark drum with a lit stage top,
+    // a glowing band round its top edge and a fainter one at its foot, in the winner's colour, and a
+    // little light of the same over it. Built one unit wide; SizePodiums scales it to the room it has.
+    private Transform Podium(Vector3 stand, float height, Color color)
+    {
+        Transform root = new GameObject("Podium").transform;
+        root.SetParent(transform, false);
+        root.position = stand;
+        Color body = new Color(0.12f, 0.16f, 0.22f);
+        Transform drum = Primitive(PrimitiveType.Cylinder, "Drum", root);
+        drum.localPosition = new Vector3(0f, height * 0.5f, 0f);
+        drum.localScale = new Vector3(1f, height * 0.5f, 1f);
+        Paint(drum, DroneBody.ShellMaterial, body, Color.black);
+        Transform top = Primitive(PrimitiveType.Cylinder, "Top", root);
+        top.localPosition = new Vector3(0f, height + 0.004f, 0f);
+        top.localScale = new Vector3(0.9f, 0.004f, 0.9f);
+        Paint(top, DroneBody.ShellMaterial, Color.Lerp(body, color, 0.22f), Color.black);
+        Transform band = Primitive(PrimitiveType.Cylinder, "Top Light", root);
+        band.localPosition = new Vector3(0f, height - 0.025f, 0f);
+        band.localScale = new Vector3(1.03f, 0.016f, 1.03f);
+        Paint(band, DroneBody.GlowMaterial, color, color * 1.5f);
+        Transform foot = Primitive(PrimitiveType.Cylinder, "Foot Light", root);
+        foot.localPosition = new Vector3(0f, 0.03f, 0f);
+        foot.localScale = new Vector3(1.05f, 0.012f, 1.05f);
+        Paint(foot, DroneBody.GlowMaterial, Color.Lerp(body, color, 0.6f), color * 0.5f);
+
+        Light glow = NewLight("Glow", LightType.Point, color, 1.4f);
+        glow.transform.SetParent(root, false);
+        glow.transform.localPosition = new Vector3(0f, height + 0.35f, -0.4f);
+        glow.range = 2.5f;
+        return root;
+    }
+
+    // A soft column of light in the winner's colour rising behind their podium, standing well back so
+    // it glows round the drone without washing over it
+    private Transform BackGlow(Vector3 stand, Color color)
+    {
+        color.a = 0.4f;
+        BeaconPillar pillar = BeaconPillar.Create(transform, Vector3.zero, 3.4f, 0.26f, color, 0.5f);
+        pillar.transform.position = stand + Vector3.forward * 1.5f;
+        return pillar.transform;
+    }
+
+    // Each podium as wide as it can be without running into its neighbour's
+    private void SizePodiums()
+    {
+        const float Gap = 0.3f;
+        for (int i = 0; i < drones.Count; i++)
+        {
+            float width = PodiumWidth;
+            for (int j = 0; j < drones.Count; j++)
+                if (j != i) width = Mathf.Min(width, Mathf.Abs(drones[j].home.x - drones[i].home.x) - Gap);
+            width = Mathf.Max(0.7f, width);
+            drones[i].pedestal.localScale = new Vector3(width, 1f, width);
+        }
+    }
+
     // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres): the
     // fallback when a drone can't be measured
     private const float DroneTop = 2.9f;
@@ -931,7 +985,8 @@ public class AwardStage : MonoBehaviour
         drone.home = feet + Vector3.up * (FeetToRoot * drone.scale + HoverHeight);
         float side = feet.x - transform.position.x;
         // +z is the way a drone faces, and the camera looks along +z.
-        drone.yaw = 180f + Mathf.Clamp(side * 14f, -35f, 35f) + (Mathf.Abs(side) < .3f ? 20f : 0f);
+        // Only a slight turn, so a gun doesn't point into a neighbour's space
+        drone.yaw = 180f + Mathf.Clamp(side * 7f, -18f, 18f) + (Mathf.Abs(side) < .3f ? 12f : 0f);
 
         drone.jumpTravel = 1f;
         if (drone != myDrone) return;
@@ -961,7 +1016,7 @@ public class AwardStage : MonoBehaviour
         return HeightOnStage(feet, corners[0].y - Screen.height * .02f);
     }
 
-    // Where a drone's feet go to stand just over this card: the card's top middle on screen, on the
+    // Where a drone's podium stands, just over this card: the card's top middle on screen, on the
     // plane the drones stand in
     private Vector3 FeetOver(RectTransform card)
     {
@@ -969,7 +1024,7 @@ public class AwardStage : MonoBehaviour
         card.GetWorldCorners(corners);
         // An overlay canvas: world corners are in screen pixels
         Vector2 topMiddle = (corners[1] + corners[2]) / 2f;
-        Vector3 screenPoint = new Vector3(topMiddle.x, topMiddle.y + Screen.height * 0.035f, 0f);
+        Vector3 screenPoint = new Vector3(topMiddle.x, topMiddle.y + Screen.height * 0.015f, 0f);
         Ray ray = cam.ScreenPointToRay(screenPoint);
         Plane plane = new Plane(Vector3.back, transform.position);
         return plane.Raycast(ray, out float distance) ? ray.GetPoint(distance) : transform.position;
@@ -1054,15 +1109,15 @@ public class AwardStage : MonoBehaviour
             Image accent = UITheme.NewImage("Accent", rect, entry.mine ? UITheme.Accent : entry.color, 0f);
             UITheme.Row(accent.rectTransform, 0f, 3f);
 
-            Text name = UITheme.NewText("Name", rect, 28, Color.white, TextAnchor.MiddleCenter);
+            Text name = UITheme.NewText("Name", rect, 34, Color.white, TextAnchor.MiddleCenter);
             UITheme.SetFont(name, UITheme.FontRole.Display);
-            UITheme.Row(name.rectTransform, 6f, 40f);
-            name.text = TextRules.Escape(entry.name) + (entry.mine ? $"  <size=17><color={UITheme.Hex(UITheme.AccentText)}>YOU</color></size>" : "");
+            UITheme.Row(name.rectTransform, 6f, 48f);
+            name.text = TextRules.Escape(entry.name) + (entry.mine ? $"  <size=19><color={UITheme.Hex(UITheme.AccentText)}>YOU</color></size>" : "");
             name.horizontalOverflow = HorizontalWrapMode.Wrap;
             name.verticalOverflow = VerticalWrapMode.Truncate;
             name.resizeTextForBestFit = true;
-            name.resizeTextMinSize = 16;
-            name.resizeTextMaxSize = 30;
+            name.resizeTextMinSize = 18;
+            name.resizeTextMaxSize = 36;
 
             // Stacked inset rows keep each award's icon, title and reason together.
             for (int a = 0; a < entry.titles.Count; a++)
@@ -1073,14 +1128,14 @@ public class AwardStage : MonoBehaviour
                 Image row = UITheme.NewImage("Award Row", rect, UITheme.Surface, UITheme.ControlRadius);
                 UITheme.Place(row.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -top),
                     new Vector2(CardWidth - 16f, CardAwardHeight - 5f));
-                Text awardTitle = UITheme.NewText("Title", row.transform, 23, tint, TextAnchor.MiddleLeft);
+                Text awardTitle = UITheme.NewText("Title", row.transform, 24, tint, TextAnchor.MiddleLeft);
                 UITheme.SetFont(awardTitle, UITheme.FontRole.Display);
-                UITheme.Row(awardTitle.rectTransform, 3f, 27f);
-                awardTitle.rectTransform.offsetMin = new Vector2(48f, awardTitle.rectTransform.offsetMin.y);
+                UITheme.Row(awardTitle.rectTransform, 4f, 28f);
+                awardTitle.rectTransform.offsetMin = new Vector2(62f, awardTitle.rectTransform.offsetMin.y);
                 awardTitle.rectTransform.offsetMax = new Vector2(-8f, awardTitle.rectTransform.offsetMax.y);
                 awardTitle.resizeTextForBestFit = true;
                 awardTitle.resizeTextMinSize = 14;
-                awardTitle.resizeTextMaxSize = 23;
+                awardTitle.resizeTextMaxSize = 24;
                 awardTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
                 awardTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 awardTitle.text = label;
@@ -1091,16 +1146,16 @@ public class AwardStage : MonoBehaviour
                 {
                     Image star = UITheme.NewImage("Award Icon", row.transform, tint, 0f);
                     Image iconPlate = UITheme.NewImage("Icon Plate", row.transform, new Color(tint.r,tint.g,tint.b,.12f), 7f);
-                    UITheme.Place(iconPlate.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(34f,34f));
+                    UITheme.Place(iconPlate.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(46f,46f));
                     star.transform.SetAsLastSibling();
                     star.sprite = icon;
                     star.preserveAspect = true;
-                    UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(24f, 24f));
+                    UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(13f, 0f), new Vector2(36f, 36f));
                 }
                 Text detail = UITheme.NewText("Detail", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
                 UITheme.SetFont(detail, UITheme.FontRole.Body);
-                UITheme.Row(detail.rectTransform, 30f, 22f);
-                detail.rectTransform.offsetMin = new Vector2(48f, detail.rectTransform.offsetMin.y);
+                UITheme.Row(detail.rectTransform, 33f, 24f);
+                detail.rectTransform.offsetMin = new Vector2(62f, detail.rectTransform.offsetMin.y);
                 detail.rectTransform.offsetMax = new Vector2(-8f, detail.rectTransform.offsetMax.y);
                 detail.resizeTextForBestFit = true;
                 detail.resizeTextMinSize = 12;
@@ -1139,15 +1194,22 @@ public class AwardStage : MonoBehaviour
             stageWidth = Screen.width; stageHeight = Screen.height;
             ReflowCards();
             Canvas.ForceUpdateCanvases();
+            // Measured from where the camera ends up, not where its entrance has got to
+            cam.transform.localPosition = camHome;
+            cam.transform.localRotation = camHomeRotation;
             for (int i = 0; i < drones.Count; i++)
             {
                 Drone d = drones[i];
-                Vector3 feet = FeetOver(cardRects[i]);
+                Vector3 stand = FeetOver(cardRects[i]);
+                Vector3 feet = stand + Vector3.up * d.podiumHeight;
                 FrameAwardDrone(d, feet, i, drones.Count);
-                d.pedestal.position = feet + Vector3.up*.005f;
+                d.pedestal.position = stand;
+                d.backGlow.position = stand + Vector3.forward * 1.5f;
                 d.spot.position = feet + d.spotOffset;
             }
+            SizePodiums();
         }
+        Entrance();
         float time = Time.time;
         FallConfetti(Time.deltaTime, time);
         foreach (Drone drone in drones)
@@ -1192,6 +1254,15 @@ public class AwardStage : MonoBehaviour
             }
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
         }
+    }
+
+    // The camera eases in from a little further back and higher up as the screen opens
+    private void Entrance()
+    {
+        float t = entranceStart < 0f || GameSettings.ReducedMotion ? 1f : Mathf.Clamp01((Time.unscaledTime - entranceStart) / EntranceTime);
+        float ease = 1f - Mathf.Pow(1f - t, 3f);
+        cam.transform.localPosition = camHome + EntranceOffset * (1f - ease);
+        cam.transform.localRotation = camHomeRotation * Quaternion.Euler(2.5f * (1f - ease), 0f, 0f);
     }
 
     private void ReflowCards()
