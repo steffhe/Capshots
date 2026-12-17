@@ -156,6 +156,12 @@ public partial class Manager
     private System.Collections.IEnumerator OpenPingWheelNextFrame()
     {
         yield return null;
+        // Squad Command is opened from the pause menu, and the wheel closes itself while paused
+        if (Pause.paused)
+        {
+            Pause pause = FindAnyObjectByType<Pause>();
+            if (pause != null) pause.TogglePause();
+        }
         OpenPingWheel();
     }
 
