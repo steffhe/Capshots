@@ -965,6 +965,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             receivedPayloadBytes += data.Length;
             if (kind == Snapshot) receivedFull++; else receivedDelta++;
             roster = next;
+            NetworkSession.RememberBotSeed(runner, next.botSeed);
             if (next.deploying) NetworkSession.ExpectPartyTransition(runner);
             else NetworkSession.CancelPartyExpectation(runner);
             ObserveSocial();

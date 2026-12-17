@@ -244,6 +244,95 @@ public partial class Manager
 
     // Static, deck-specific map art. Rasterize once per visited floor, not a second camera
     // or a per-frame physics scan. Enemy visibility still uses the host's reveal timer.
+    // Build an extra ramp only for a connected run of matching treads. Keep the original
+    // colliders as cover downstairs. This also works for rotated and reversed stairs.
+    private void CollectStairRuns()
+    {
+        var steps = new List<OfficeMapData.Box>();
+        foreach (var box in minimapGeometry)
+        {
+            if (box.glass || Mathf.Abs(box.pitch) > .1f) continue;
+            var step = box;
+            if (step.size.x < step.size.z)
+            {
+                step.size = new Vector3(box.size.z, box.size.y, box.size.x);
+                step.yaw += 90f;
+            }
+            if (step.size.x < 1.2f || step.size.z < .15f || step.size.z > .8f) continue;
+            step.center.y += step.size.y * .5f;
+            steps.Add(step);
+        }
+        steps.Sort((a, b) => a.center.y.CompareTo(b.center.y));
+        bool[] used = new bool[steps.Count];
+        for (int i = 0; i < steps.Count; i++)
+        {
+            if (used[i]) continue;
+            var start = steps[i];
+            Quaternion inverse = Quaternion.Inverse(start.Rotation);
+            int last = i, count = 1;
+            float sign = 0f;
+            for (int j = i + 1; j < steps.Count; j++)
+            {
+                var next = steps[j];
+                if (next.center.y - steps[last].center.y > .36f) break;
+                if (used[j] || Mathf.Abs(Vector3.Dot(start.Rotation * Vector3.right, next.Rotation * Vector3.right)) < .999f) continue;
+                Vector3 delta = inverse * (next.center - steps[last].center);
+                if (!HudRules.AdjacentTread(delta, start.size, next.size) || sign * delta.z < 0f) continue;
+                sign = Mathf.Sign(delta.z);
+                last = j;
+                used[j] = true;
+                count++;
+            }
+            if (count < 3) continue;
+            Vector3 span = steps[last].center - start.center;
+            float run = count * start.size.z;
+            float rise = span.y * count / (count - 1);
+            minimapGeometry.Add(new OfficeMapData.Box
+            {
+                center = start.center + span * .5f,
+                size = new Vector3(start.size.x, .1f, Mathf.Sqrt(run * run + rise * rise)),
+                yaw = start.yaw, pitch = -sign * Mathf.Atan2(rise, run) * Mathf.Rad2Deg
+            });
+        }
+    }
+
+    private readonly Dictionary<int, float> deckHeights = new();
+
+    private System.Collections.IEnumerator PrewarmMinimap()
+    {
+        yield return null; // Allow scene geometry to finish installing.
+        if (Hud == null || !GameSettings.ShowMinimap) yield break;
+        if (minimap == null)
+        {
+            BuildMinimap();
+            minimap.gameObject.SetActive(false);
+        }
+        // Budget one raster per frame, leaving uncommon decks lazy.
+        foreach (int deck in new[] { 0, 1, 2, -1 })
+        {
+            yield return null;
+            if (!GameSettings.ShowMinimap || !ready || state == GameState.Ending) yield break;
+            if (deckHeights.ContainsKey(deck) && !minimapDeckTextures.ContainsKey(deck))
+                minimapDeckTextures[deck] = RasterMinimapDeck(deck);
+        }
+    }
+
+    private void FindDeckHeights()
+    {
+        var areas = new Dictionary<int, float>();
+        foreach (var box in minimapGeometry)
+        {
+            if (box.glass || Mathf.Abs(box.pitch) > .1f || box.size.x < 2f || box.size.z < 2f) continue;
+            float top = box.center.y + box.size.y * .5f;
+            int deck = Mathf.RoundToInt(top / 3f);
+            if (deck < -4 || deck > 5 || (box.size.y > .8f && box.size.x * box.size.z < 24f)) continue;
+            areas.TryGetValue(deck, out float area);
+            deckHeights.TryGetValue(deck, out float height);
+            deckHeights[deck] = HudRules.DeckHeight(deck, top, box.size.x * box.size.z, ref area, height);
+            areas[deck] = area;
+        }
+    }
+
     private void CollectMinimapGeometry()
     {
         var generated = FindFirstObjectByType<OfficeMap>();
@@ -252,6 +341,7 @@ public partial class Manager
             var layout = OfficeMapData.Parse(generated.layout.text);
             foreach (var b in layout.boxes)
                 if (b.collider && !b.far && b.size.x < 240f && b.size.z < 240f) minimapGeometry.Add(b);
+            CollectStairRuns();
             if (generated.layout.name == "Office")
             {
                 minimapGlass = generated.GetComponent<OfficeGlass>();
@@ -267,16 +357,40 @@ public partial class Manager
             foreach (var root in gameObject.scene.GetRootGameObjects())
             {
                 if (root.name != "Map" && root.name != "Design" && root.name != "Ground" && root.name != "Environment_Prefab") continue;
-                foreach (var box in root.GetComponentsInChildren<BoxCollider>(false))
+                foreach (var box in root.GetComponentsInChildren<Collider>(false))
                 {
                     if (!box.enabled || box.isTrigger || (Player.WorldMask & (1 << box.gameObject.layer)) == 0) continue;
                     Bounds b = box.bounds;
                     if (b.size.x > 240f || b.size.z > 240f || b.size.y > 30f) continue;
+                    if (box is BoxCollider solid)
+                    {
+                        Vector3 scale = solid.transform.lossyScale;
+                        Vector3 size = Vector3.Scale(solid.size, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                        Vector3 angles = solid.transform.rotation.eulerAngles;
+                        float pitch = Mathf.DeltaAngle(0f, angles.x);
+                        float roll = Mathf.DeltaAngle(0f, angles.z);
+                        if (Mathf.Abs(roll) < .1f || (Mathf.Abs(pitch) < .1f && Mathf.Abs(roll) < 65f))
+                        {
+                            if (Mathf.Abs(roll) >= .1f)
+                            {
+                                size = new Vector3(size.z, size.y, size.x);
+                                angles.y += 90f;
+                                pitch = -roll;
+                            }
+                            minimapGeometry.Add(new OfficeMapData.Box { center = b.center, size = size, yaw = angles.y, pitch = pitch, collider = true });
+                            continue;
+                        }
+                    }
+                    // Approximate small static props only. An entire arena mesh's bounds would
+                    // otherwise fill in open lanes and the spaces beneath bridges.
+                    else if (!(box is CapsuleCollider) && !(box is MeshCollider && b.size.x <= 8f && b.size.z <= 8f)) continue;
                     minimapGeometry.Add(new OfficeMapData.Box { center = b.center, size = b.size, collider = true });
                 }
             }
+            CollectStairRuns();
         }
         if (minimapGeometry.Count == 0) return;
+        FindDeckHeights();
         Bounds world = minimapGeometry[0].Bounds;
         foreach (var b in minimapGeometry) world.Encapsulate(b.Bounds);
         minimapWorldCenter = new Vector2(world.center.x, world.center.z);
@@ -286,13 +400,13 @@ public partial class Manager
     private Texture2D RasterMinimapDeck(int deck)
     {
         var pixels = new Color32[TerrainResolution * TerrainResolution];
-        float floor = deck * 3f;
+        if (!deckHeights.TryGetValue(deck, out float floor)) floor = deck * 3f;
         float unit = minimapWorldSize / TerrainResolution;
         Vector2 min = minimapWorldCenter - Vector2.one * minimapWorldSize * .5f;
         GlassDeck glass = minimapGlass != null ? new GlassDeck() : null;
-        // Three passes: a faint footprint of every other floor (so the arena's silhouette never goes empty),
-        // this floor's walkable surfaces, then its walls, cover and ramps on top.
-        for (int pass = 0; pass < 3; pass++)
+        // Four passes: a faint footprint of every other floor (so the arena's silhouette never goes empty),
+        // this floor's walkable surfaces, then walls and cover, with connected ramps on top.
+        for (int pass = 0; pass < 4; pass++)
         for (int i = 0; i < minimapGeometry.Count; i++)
         {
             var b = minimapGeometry[i];
@@ -305,7 +419,7 @@ public partial class Manager
             bool wall = !surface && (ramp ? bounds.min.y < floor + 1.5f && bounds.max.y > floor - 1.5f
                 : bounds.min.y < floor + 1.8f && bounds.max.y > floor + .25f);
             bool footprint = flat && !surface && !wall;
-            int kind = footprint ? 0 : surface ? 1 : wall ? 2 : -1;
+            int kind = footprint ? 0 : surface ? 1 : wall ? (ramp ? 3 : 2) : -1;
             if (kind != pass) continue;
             Color32 color = footprint ? MinimapOtherFloor : surface ? MinimapFloor :
                 ramp ? MinimapRamp : b.glass ? MinimapGlassPane : MinimapWall;
@@ -317,10 +431,18 @@ public partial class Manager
             for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
-                if (!ramp && b.yaw != 0f)
+                if (ramp || b.yaw != 0f)
                 {
                     Vector3 q = inverse * (new Vector3(min.x + (x + .5f) * unit, b.center.y, min.y + (y + .5f) * unit) - b.center);
-                    if (Mathf.Abs(q.x) > b.size.x * .5f + unit * .5f || Mathf.Abs(q.z) > b.size.z * .5f + unit * .5f) continue;
+                    float depth = ramp ? Mathf.Abs(Mathf.Cos(b.pitch * Mathf.Deg2Rad)) * b.size.z : b.size.z;
+                    if (Mathf.Abs(q.x) > b.size.x * .5f + unit * .5f || Mathf.Abs(q.z) > depth * .5f + unit * .5f) continue;
+                    if (ramp)
+                    {
+                        float uphill = -Mathf.Sign(b.pitch) * q.z;
+                        bool arrow = Mathf.Abs(q.x) < Mathf.Min(1.2f, b.size.x * .4f) &&
+                            Mathf.Abs(uphill + Mathf.Abs(q.x) - .45f) < unit * .85f;
+                        color = arrow ? new Color32(32, 43, 65, 255) : MinimapRamp;
+                    }
                 }
                 int pixel = y * TerrainResolution + x;
                 if (glass != null && i >= firstMinimapPane)

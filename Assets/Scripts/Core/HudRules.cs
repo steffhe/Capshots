@@ -8,6 +8,22 @@ using UnityEngine;
 // fallback plays).
 public static class HudRules
 {
+    // Resolve high landings such as Orbit's 7.38 m command deck within the usual 3 m band.
+    public static float DeckHeight(int deck, float candidate, float area, ref float bestArea, float current)
+    {
+        if (Mathf.RoundToInt(candidate / 3f) != deck || area <= bestArea) return current;
+        bestArea = area;
+        return candidate;
+    }
+
+    public static bool AdjacentTread(Vector3 delta, Vector3 size, Vector3 next)
+    {
+        return size.x >= 1.2f && size.z >= .15f && size.z <= .8f &&
+            Mathf.Abs(size.x - next.x) < .08f && Mathf.Abs(size.z - next.z) < .08f &&
+            Mathf.Abs(delta.x) < .08f && Mathf.Abs(Mathf.Abs(delta.z) - size.z) < .09f &&
+            delta.y >= .07f && delta.y <= .36f;
+    }
+
     #region Facility tactical map
 
     public enum FacilityDeck { Lower, Ground, Upper }

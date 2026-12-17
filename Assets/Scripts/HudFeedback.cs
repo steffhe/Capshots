@@ -376,7 +376,7 @@ public class HudFeedback : MonoBehaviour
         UITheme.Place(statusText.rectTransform, Vector2.zero, new Vector2(UITheme.HudPadding, UITheme.HudPadding + UITheme.HudBarHeight + 10f), new Vector2(200f, 20f));
         energyText = UITheme.CreateHudLabel(ammo, "Energy Left", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.UpperRight);
         UITheme.SetFont(energyText, UITheme.FontRole.Data);
-        UITheme.Place(energyText.rectTransform, new Vector2(1f, 1f), new Vector2(-UITheme.HudPadding, -13f), new Vector2(120f, 20f));
+        UITheme.Place(energyText.rectTransform, new Vector2(1f, 1f), new Vector2(-138f, -13f), new Vector2(58f, 20f));
     }
 
     // Builds the meter's segments for a form: one per shot, or one smooth bar
@@ -832,7 +832,7 @@ public class HudFeedback : MonoBehaviour
             float f = hitFlash * hitFlash;
             float h = healPulse * healPulse;
             // Regenerating: the bar glows a lighter mint on each step back up
-            SetColor(barImage, Color.Lerp(BarColor(), Color.Lerp(UITheme.HealthMint, Color.white, .45f), h));
+            SetColor(barImage, Color.Lerp(BarColor(), Color.white, .35f * h));
             if (track != null) track.color = Color.Lerp(trackColor, TrackHit, f);
             value.color = Color.Lerp(healthColor, UITheme.Danger, f);
             value.rectTransform.localScale = DecorativeMotion ? Vector3.one * (1f + 0.08f * f + 0.04f * h) : Vector3.one;
@@ -918,7 +918,7 @@ public class HudFeedback : MonoBehaviour
             if (percent != shownEnergy)
             {
                 shownEnergy = percent;
-                energyText.text = "ENERGY  " + percent + "%";
+                energyText.text = percent + "%";
             }
         }
 

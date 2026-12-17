@@ -54,6 +54,7 @@ public class BeamFade : MonoBehaviour
         if (block == null) block = new MaterialPropertyBlock();
         beam.GetPropertyBlock(block);
         color = block.GetColor("_BaseColor");
+        SampleAge(0f);
         enabled = true;
     }
 

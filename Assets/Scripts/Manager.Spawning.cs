@@ -106,7 +106,7 @@ public partial class Manager
     // so nobody starts the match staring into a wall or down at a crate. Level, as Look starts at 0 pitch.
     private const float SpawnClearView = 5f, SpawnViewProbe = 30f;
 
-    internal static Quaternion SpawnFacing(Transform spawn)
+    internal Quaternion SpawnFacing(Transform spawn)
     {
         Vector3 forward = Vector3.ProjectOnPlane(spawn.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
@@ -114,6 +114,13 @@ public partial class Manager
         Vector3 eye = spawn.position + Vector3.up * 0.5f;
         if (!Physics.Raycast(eye, forward, SpawnClearView, Player.WorldMask, QueryTriggerInteraction.Ignore))
             return Quaternion.LookRotation(forward, Vector3.up);
+        // The spawn centroid approximates playable space even on asymmetric arenas.
+        Vector3 inward = Vector3.zero;
+        if (spawnPoints != null)
+            foreach (Transform point in spawnPoints)
+                if (point != null) inward += point.position - spawn.position;
+        inward.y = 0f;
+        inward.Normalize();
         Vector3 best = forward;
         float bestScore = float.MinValue;
         for (int i = 0; i < 8; i++)
@@ -121,7 +128,10 @@ public partial class Manager
             Vector3 direction = Quaternion.AngleAxis(i * 45f, Vector3.up) * forward;
             float clear = Physics.Raycast(eye, direction, out RaycastHit hit, SpawnViewProbe, Player.WorldMask, QueryTriggerInteraction.Ignore)
                 ? hit.distance : SpawnViewProbe;
-            float score = clear - Mathf.Min(i, 8 - i) * 0.75f;
+            // Don't reward an empty horizon more than a clear lane into the arena.
+            float score = Mathf.Min(clear, 12f) + 4f * Vector3.Dot(direction, inward)
+                - Mathf.Min(i, 8 - i) * 0.75f;
+            if (clear < SpawnClearView) score -= 8f;
             if (score > bestScore) { bestScore = score; best = direction; }
         }
         return Quaternion.LookRotation(best, Vector3.up);

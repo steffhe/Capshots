@@ -920,7 +920,7 @@ public sealed partial class LobbyShowcase
         System.Array.Clear(plateRowCount, 0, plateRowCount.Length);
         for (int i = 0; i < callsigns.Length; i++)
         {
-            if (!nameplates[i].gameObject.activeSelf) continue;
+            if (!nameplates[i].gameObject.activeSelf || slots[i].pendingArrival || slots[i].departingAt >= 0f) continue;
             int row = Mathf.Clamp(slots[i].row, 0, plateRowSum.Length - 1);
             plateRowSum[row] += row >= 1 && immersive ? BackPlateY(slots[i])
                 : view.WorldToViewportPoint(slots[i].pad.position + rig.TransformVector(new Vector3(0, .14f, -.85f))).y - .03f;

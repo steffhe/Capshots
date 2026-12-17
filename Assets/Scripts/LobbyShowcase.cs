@@ -243,6 +243,20 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // e.g. a guest still waiting for the host to register them). Until then the lobby keeps the
     // loading screen up, so its panels never appear over an empty or half-built hangar.
     private const float StageReadyTimeout = 5f;
+    private bool firstFrameReady;
+
+    private void FinishStageFrame(UnityEngine.Rendering.ScriptableRenderContext context, Camera rendered)
+    {
+        if (rendered != view || room == null || !hasStage || wasObscured) return;
+        foreach (Slot slot in slots)
+        {
+            if (slot == null || !slot.local || slot.actor != room.LocalActor || slot.pendingArrival ||
+                slot.departingAt >= 0f || slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+            firstFrameReady = true;
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= FinishStageFrame;
+            break;
+        }
+    }
 
     public bool StageReady
     {
@@ -250,10 +264,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         {
             if (room == null) return false;
             if (Time.unscaledTime - stageStarted >= StageReadyTimeout || !hasStage) return true;
-            int local = room.LocalActor;
-            foreach (Slot slot in slots)
-                if (slot != null && slot.actor == local && local >= 0) return slot.avatar != null;
-            return false;
+            return firstFrameReady;
         }
     }
 
@@ -261,6 +272,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     {
         PoseUsed = false; // Each lobby shows the key hint until its first action.
         stageStarted = Time.unscaledTime;
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += FinishStageFrame;
         room = source;
         outbreak = source.Setup != null && source.Setup.coop;
         image = output;
@@ -621,7 +633,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         float now = Time.unscaledTime;
         for (int i = 0; i < stageBeams.Length; i++)
             if (stageBeams[i] != null && stageBeams[i].Line.enabled && stageBeams[i].SampleAge(now - stageBeamTimes[i])) stageBeams[i].Line.enabled = false;
-        bool obscured = room == null || !room.isActiveAndEnabled || (MenuDialog.IsOpen && !previewing) || LoadingScreen.Visible || (!StageVisible && !previewing);
+        bool obscured = room == null || !room.isActiveAndEnabled || (MenuDialog.IsOpen && !previewing) || (StageReady && LoadingScreen.Visible) || (!StageVisible && !previewing);
         if (obscured)
         {
             ClearDisplayTracers();
@@ -1070,6 +1082,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
 
     internal void ReleaseStage()
     {
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= FinishStageFrame;
         if (stageReleased) return;
         stageReleased = true;
         ClearDisplayTracers();

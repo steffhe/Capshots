@@ -122,7 +122,14 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     // The fill-bot seed the squad last deployed with, kept for the return to the hangar so the
     // hangar shows the same bots (names and looks) the match had rather than drawing new ones.
-    // Host only, for this runner; a migration's new runner draws a new seed.
+    // Peers remember the host's cosmetic seed from accepted rosters. Only the elected host
+    // consumes it. Never reuse the old runner's teams or PlayerRefs.
+    internal static void RememberBotSeed(NetworkRunner source, int seed)
+    {
+        if (source == null || source != Runner || seed == 0) return;
+        partyBotRunner = source;
+        partyBotSeed = seed;
+    }
     private static NetworkRunner partyBotRunner;
     private static int partyBotSeed;
     public static int PartyBotSeed(NetworkRunner source) => source != null && source == partyBotRunner && source.IsServer ? partyBotSeed : 0;
@@ -1045,6 +1052,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // roster from the returning connections; deliberately cancel any pending deployment.
         bool inStandaloneLobby = LobbyRoom.IsScene && manager == null;
         int migrationFlags = LobbyFlags(oldRunner);
+        int previousBotSeed = partyBotRunner == oldRunner ? partyBotSeed : 0;
         bool recoverParty = !oldRunner.IsSinglePlayer && LobbyRules.RecoverToLobby(migrationFlags,
             IsPartyTransitionPending(oldRunner), inStandaloneLobby, manager != null && manager.MatchOver);
         int lobbyScene = SceneUtility.GetBuildIndexByScenePath(LobbyRoom.ScenePath);
@@ -1099,6 +1107,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
         NetworkRunner newRunner = await CreateRunner(menuRequestGeneration);
         RememberLobbyPreference(newRunner, previousPreference);
+        RememberBotSeed(newRunner, previousBotSeed);
+        if (hosting && previousBotSeed != 0)
+        {
+            lobbyTeamRunner = newRunner;
+            lobbyBotSeed = previousBotSeed;
+        }
         ReleaseMenuNetworkObjects();
         // A fresh runner cannot receive old-runner messages. Only the elected host carries
         // a local return intent; peers accept the new host's metadata/snapshot epoch.

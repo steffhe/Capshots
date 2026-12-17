@@ -200,7 +200,7 @@ public static class LobbyPresentationRules
     // as the countdown ends (not with a second still on the clock). Every machine covers the hangar
     // with the loading screen at LaunchCoverAt, before the host's deployment and the scene load,
     // so the empty hangar is never shown.
-    public const float LaunchBoostAt = 2.25f, LaunchBoostTime = .55f, LaunchCoverAt = 2.85f;
+    public const float LaunchBoostAt = 2.25f, LaunchBoostTime = .55f, LaunchCoverAt = 2.70f;
 
     // Slow hover rise, then strong acceleration. Finish by the authoritative three second deadline,
     // allowing a small stagger without delaying scene loads.
