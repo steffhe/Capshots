@@ -8,31 +8,55 @@ public static class GunParts
     private static readonly Dictionary<(int, GunDesign.Finish, bool), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish, bool), Material>();
     private static Cubemap studio;
 
-    // sRGB swatches in GunFinishes order. Separate chassis, mechanisms and panel colours.
-    private static readonly int[,] Paint =
+    // One row per GunFinishes ID: chassis (Graphite), mechanisms (Gunmetal), panels (Ceramic),
+    // accents such as rails, trigger and barrel (Steel), and grips (Rubber).
+    // Each surface is an sRGB colour with its metallic and smoothness; metals keep almost no diffuse.
+    private struct Surface
     {
-        { 0x444d5b, 0x68778a, 0xbcc8d4 },
-        { 0x222531, 0x414956, 0x586171 },
-        { 0xe0e4e7, 0x465261, 0x8997a4 },
-        { 0x233968, 0x415b8a, 0xb1c4dc },
-        { 0x39383b, 0xc66840, 0xec9765 },
-        { 0x72afca, 0x568ba6, 0xe7f4fa },
-        { 0x2b2930, 0xe6a624, 0xffda65 }
+        public int rgb;
+        public float metallic, smoothness;
+        public Surface(int rgb, float metallic, float smoothness) { this.rgb = rgb; this.metallic = metallic; this.smoothness = smoothness; }
+    }
+
+    private static readonly Surface[,] Surfaces =
+    {
+        // Titanium: bead-blasted grey alloy, polished titanium accents
+        { new Surface(0x4a5361, .85f, .50f), new Surface(0x6f7d8f, .95f, .66f), new Surface(0xbcc8d4, 0f, .60f), new Surface(0xa7b4c2, 1f, .74f), new Surface(0x24262b, 0f, .22f) },
+        // Onyx: polished black stone, dark chrome
+        { new Surface(0x15161b, .10f, .88f), new Surface(0x3d4450, .95f, .70f), new Surface(0x2a2e38, .05f, .84f), new Surface(0x5d6470, 1f, .82f), new Surface(0x121317, 0f, .32f) },
+        // Ceramic: white glaze, chrome mechanisms, matte bisque grips
+        { new Surface(0xe6e9ec, 0f, .90f), new Surface(0x9aa3ad, 1f, .80f), new Surface(0xb5bfc9, 0f, .86f), new Surface(0xd4dbe2, 1f, .86f), new Surface(0xcfd3d8, 0f, .45f) },
+        // Midnight: blue anodized aluminium
+        { new Surface(0x233968, .85f, .58f), new Surface(0x41609a, .95f, .70f), new Surface(0xb1c4dc, 0f, .62f), new Surface(0x8299c2, 1f, .76f), new Surface(0x1a2442, .20f, .32f) },
+        // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
+        { new Surface(0x9a5233, 1f, .52f), new Surface(0xd77a4c, 1f, .72f), new Surface(0xeb9b6c, 1f, .66f), new Surface(0xf2ad85, 1f, .82f), new Surface(0x5a3324, .70f, .40f) },
+        // Arctic: frosted ice-blue alloy, white panels
+        { new Surface(0x72afca, .85f, .56f), new Surface(0x5a90ac, .95f, .68f), new Surface(0xe7f4fa, 0f, .78f), new Surface(0xbfdeec, 1f, .80f), new Surface(0x3d6478, .20f, .34f) },
+        // Gold: satin gold body, mirror gold mechanisms and accents, antique gold grips
+        { new Surface(0xb88a2c, 1f, .60f), new Surface(0xf0b43a, 1f, .84f), new Surface(0xffd56a, 1f, .78f), new Surface(0xffd27c, 1f, .90f), new Surface(0x6e5120, .80f, .46f) }
     };
+
+    // How strongly each finish shows brushed grain on its metals.
+    private static readonly float[] Brush = { .65f, .30f, .40f, .55f, 1f, .45f, .35f };
+
+    private static int Role(GunDesign.Finish finish)
+    {
+        switch (finish)
+        {
+            case GunDesign.Finish.Graphite: return 0;
+            case GunDesign.Finish.Gunmetal: return 1;
+            case GunDesign.Finish.Ceramic: return 2;
+            case GunDesign.Finish.Steel: return 3;
+            case GunDesign.Finish.Rubber: return 4;
+            default: return -1;
+        }
+    }
 
     public static Color FinishColor(GunDesign.Finish finish, int skin = 0)
     {
-        skin = GunFinishes.Valid(skin);
-        int rgb;
-        switch (finish)
-        {
-            case GunDesign.Finish.Graphite: rgb = Paint[skin, 0]; break;
-            case GunDesign.Finish.Gunmetal: rgb = Paint[skin, 1]; break;
-            case GunDesign.Finish.Ceramic: rgb = Paint[skin, 2]; break;
-            case GunDesign.Finish.Steel: rgb = 0xa7b4c2; break;
-            case GunDesign.Finish.Rubber: rgb = 0x24262b; break;
-            default: return Color.white;
-        }
+        int role = Role(finish);
+        if (role < 0) return Color.white;
+        int rgb = Surfaces[GunFinishes.Valid(skin), role].rgb;
         return new Color32((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
     }
 
@@ -40,27 +64,11 @@ public static class GunParts
     {
         if (finish == GunDesign.Finish.Glow) return DroneBody.GlowMaterial;
         skin = GunFinishes.Valid(skin);
-        if (finish == GunDesign.Finish.Steel || finish == GunDesign.Finish.Rubber) skin = 0;
         var key = (skin, finish, world);
         if (studioMaterials.TryGetValue(key, out Material material) && material != null) return material;
-        float metallic, smoothness;
-        switch (finish)
-        {
-            case GunDesign.Finish.Graphite:
-                metallic = skin == 2 ? 0f : .70f;
-                smoothness = skin == 2 ? .58f : .48f;
-                break;
-            case GunDesign.Finish.Gunmetal:
-                metallic = skin == 6 || skin == 4 ? .97f : .90f;
-                smoothness = skin == 6 ? .81f : skin == 4 ? .58f : .65f;
-                break;
-            case GunDesign.Finish.Steel: metallic = 1f; smoothness = .72f; break;
-            case GunDesign.Finish.Ceramic:
-                metallic = skin == 4 || skin == 6 ? .95f : 0f;
-                smoothness = skin == 6 ? .78f : skin == 4 ? .62f : .58f;
-                break;
-            default: metallic = 0f; smoothness = .22f; break;
-        }
+        int role = Role(finish);
+        Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
+        float metallic = surface.metallic, smoothness = surface.smoothness;
         Shader shader = Resources.Load<Shader>("GunStudio");
         bool supported = shader != null && shader.isSupported;
         material = supported ? new Material(shader) : new Material(DroneBody.ShellMaterial);
@@ -74,7 +82,7 @@ public static class GunParts
             if (studio == null) studio = BuildStudio();
             material.SetTexture("_Studio", studio);
             material.SetFloat("_WorldGun", world ? 1f : 0f);
-            material.SetFloat("_Brush", metallic * (skin == 4 ? 1f : skin == 6 ? .35f : .65f));
+            material.SetFloat("_Brush", metallic * Brush[skin]);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
         }
         studioMaterials[key] = material;
