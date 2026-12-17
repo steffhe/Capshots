@@ -70,7 +70,7 @@ public partial class Launcher
         coopRecordsText.text = $"BEST WAVE  ·  CASUAL {records.bestWaveCasual}  ·  NORMAL {records.bestWaveNormal}  ·  HARD {records.bestWaveHard}"
             + $"  ·  NIGHTMARE {records.bestWaveNightmare}  ·  ENDLESS {records.bestEndlessWave}";
         RefreshCoopTab();
-        MenuNavigation.Focus(coopHostButton);
+        MenuNavigation.Focus(coopMapButton);
     }
 
     private void BuildCoopTab()

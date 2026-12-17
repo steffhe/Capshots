@@ -6,14 +6,15 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 // Controller support for every menu (the main menu and its tabs and panels, the pause menu, the
-// option lists and the end-of-match vote): the stick or d-pad moves between buttons, A presses,
+// option lists, the end-of-match vote and dialogs opened during play): the stick or d-pad moves between buttons, A presses,
 // B goes back. One of these lives for the whole game.
 //
 //  - Each scene's EventSystem is switched from the old StandaloneInputModule, which reads the old
 //    input manager and never saw a controller (least of all the browser's, see BrowserGamepad), to
 //    the Input System's UI module, which reads <Gamepad> like the rest of the game.
 //  - When the controller is used and nothing is selected, the menu's first button is (the one a
-//    panel asked for with Focus, else the highest one on screen), and corner brackets show which
+//    panel asked for with Focus, else the highest one on screen; a button that turns itself off,
+//    like a picked tab, hands over to its neighbour), and corner brackets show which
 //    button is selected. Using the mouse or a finger hides the frame again.
 //  - B ("back") is handed out once a frame through TakeBack, so the option list, a panel and the
 //    pause menu don't all close on the same press.
@@ -137,13 +138,14 @@ public class MenuNavigation : MonoBehaviour
         return false;
     }
 
-    // Whether a menu is up: the main menu, the pause menu, or the end-of-match screens
+    // Whether a menu is up: the main menu, the pause menu, the end-of-match screens, or a dialog
+    // opened during play (the Containment briefing, the touch tools)
     public static bool InMenu
     {
         get
         {
             if (LoadingScreen.Visible) return false;
-            if (Pause.paused) return true;
+            if (Pause.paused || Modal != null) return true;
             Manager manager = Manager.Instance;
             if (manager != null) return manager.Ending || manager.MatchOver;
             return Launcher.Instance != null;
@@ -177,8 +179,12 @@ public class MenuNavigation : MonoBehaviour
         // starts typing in it, though fields themselves are left out of controller navigation)
         if (UsingGamepad && (selected == null || (!Usable(selected) && !(IsTextField(selected) && selected.activeInHierarchy))))
         {
-            Selectable pick = wanted != null && Usable(wanted.gameObject) ? wanted
-                : Home != null && Usable(Home.gameObject) ? Home : FirstOnScreen();
+            // A button that just stopped being usable (a tab that disables itself once picked) hands
+            // over to its neighbour, so the selection doesn't jump to the top of the screen
+            Selectable pick = Neighbour(selected);
+            if (pick == null)
+                pick = wanted != null && Usable(wanted.gameObject) ? wanted
+                    : Home != null && Usable(Home.gameObject) ? Home : FirstOnScreen();
             selected = pick != null ? pick.gameObject : null;
             events.SetSelectedGameObject(selected);
         }
@@ -238,6 +244,20 @@ public class MenuNavigation : MonoBehaviour
         if (mouse != null && mouse.enabled && (mouse.delta.ReadValue().sqrMagnitude > 4f || mouse.leftButton.wasPressedThisFrame)) return true;
         Touchscreen touch = Touchscreen.current;
         return touch != null && touch.primaryTouch.press.wasPressedThisFrame;
+    }
+
+    // The nearest usable control next to one that is still shown but can no longer be selected
+    private static Selectable Neighbour(GameObject lost)
+    {
+        if (lost == null || !lost.activeInHierarchy) return null;
+        Selectable from = lost.GetComponent<Selectable>();
+        if (from == null) return null;
+        Selectable[] around = { from.FindSelectableOnRight(), from.FindSelectableOnLeft(), from.FindSelectableOnDown(), from.FindSelectableOnUp() };
+        foreach (Selectable s in around)
+        {
+            if (s != null && Usable(s.gameObject)) return s;
+        }
+        return null;
     }
 
     private static bool IsTextField(GameObject go) => go != null && go.GetComponent<InputField>() != null;
