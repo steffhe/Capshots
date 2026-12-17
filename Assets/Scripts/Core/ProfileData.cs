@@ -165,6 +165,15 @@ public class WeaponMastery
         return level;
     }
 
+    // How far through the current mastery level, 0 to 1 (1 at the top level)
+    public float LevelProgress(int slot)
+    {
+        int level = Level(slot);
+        if (level >= Thresholds.Length) return 1f;
+        int from = Thresholds[level - 1], to = Thresholds[level];
+        return to > from ? System.Math.Max(0f, System.Math.Min(1f, (Points(slot) - from) / (float)(to - from))) : 1f;
+    }
+
     public string Progress(int slot)
     {
         int level = Level(slot);
