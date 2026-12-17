@@ -59,6 +59,15 @@ fields, a comms mast, a tank farm, a spare landing pad, a coolant line, boulders
 rover, none reachable. Signs given a width (`kit.sign(..., width)`, `_label`, the props' panels)
 shrink to fit it, measured with the world font's advances (`kit.ADVANCE`, Barlow Medium).
 
+At load, `MapArtPass.ContainmentDetail.cs` adds cosmetic detail on top of the generated map (not in the
+map file, so the generator and **MapCheck** don't see it): contact shading (two darker bands of the
+floor's own colour round walls, machines, cover and props), darker scuffs and lighter traffic patches on
+open floor, dark skirting on the room walls, low vent grilles, and pipe runs with brackets and junction
+boxes high on walls of 4.5 m or more. No colliders and no emission, so the emergency power and Blackout
+darken it with the rooms. Floor pieces sit 12 mm apart above the floor and skip paint, accents, hazard
+strips and other slabs; wall pieces skip anything mounted on the wall. One batch per area, hidden with
+the art pass's other batches beyond 65 m (42 m on phones). Placement unverified in play.
+
 Faces sharing a plane flicker (z-fighting), so the kit avoids them: chamfered corners of floors and
 roofs are stepped slices tucked under the chamfer wall rather than overlapping turned strips, caps and
 bands stand a little proud of what they wrap, and `OfficeMap` gives the tops and bottoms of turned
