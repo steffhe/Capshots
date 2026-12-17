@@ -9,7 +9,7 @@ using UnityEngine;
 // the player's colour, shots, aiming, the energy cell swap, the energy left and spawn protection.
 // It floats the floating parts (the rings round the core, the side modules, the muzzle ring, the
 // stock), runs each form's energy behaviour, takes the core out while the cell is swapped (the core
-// is the cell: the clamps unlatch, the keel slides open and the vents purge before it comes out; the
+// is the cell: the clamps open wide, the keel slides open and the vents purge before it comes out; the
 // clamps snap shut and the core charges up after the fresh one goes in), and adds the glow flare and
 // dip of a change of form (GunMorph moves the parts). In first person (the viewmodel and replay gun
 // layers) it uses GunParts' viewmodel materials and keeps the energy lines quieter.
@@ -232,7 +232,7 @@ public class GunModel : MonoBehaviour
         // clicks in, with a pop as it does
         bool coreOut = s.reload >= DroneHands.ReachSlot && s.reload < DroneHands.Inserted;
         float corePop = s.reload >= DroneHands.Inserted ? 1f + 0.3f * (1f - Mathf.Clamp01((s.reload - DroneHands.Inserted) / 0.06f)) : 1f;
-        // The cell swap's mechanism: the clamps unlatch and the keel slides open just before the
+        // The cell swap's mechanism: the clamps unlatch (open wide) and the keel slides open just before the
         // hand reaches the cell, and the vents purge as it comes out; at the click the clamps snap
         // shut past their seat and back, and the fresh core charges up while the rings spin up
         float r = s.reload;
@@ -240,11 +240,11 @@ public class GunModel : MonoBehaviour
         float unlatch = swapping ? Phase(DroneHands.ReachSlot - 0.07f, DroneHands.ReachSlot - 0.01f, r) * (1f - Phase(DroneHands.Inserted - 0.01f, DroneHands.Inserted + 0.03f, r)) : 0f;
         float snap = swapping ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((r - DroneHands.Inserted - 0.02f) / 0.06f)) : 0f;
         float purge = swapping && r < DroneHands.PulledOut ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(DroneHands.ReachSlot - 0.04f, DroneHands.PulledOut, r)) : 0f;
-        float charge = swapping && r >= DroneHands.Inserted ? Phase(DroneHands.Inserted, DroneHands.Back, r) : 1f;
-        core *= Mathf.Lerp(0.3f, 1f, charge);
-        lines *= Mathf.Lerp(0.2f, 1f, charge);
+        float recharge = swapping && r >= DroneHands.Inserted ? Phase(DroneHands.Inserted, DroneHands.Back, r) : 1f;
+        core *= Mathf.Lerp(0.3f, 1f, recharge);
+        lines *= Mathf.Lerp(0.2f, 1f, recharge);
         vents = Mathf.Max(vents, 1.4f * purge);
-        ringSpin = Mathf.Repeat(ringSpin + dt * 14f * (1f - charge) * Mathf.Rad2Deg, 360f);
+        ringSpin = Mathf.Repeat(ringSpin + dt * 14f * (1f - recharge) * Mathf.Rad2Deg, 360f);
 
         UpdateMaterials(s);
         float aimCalm = 1f - 0.5f * s.aim;
@@ -311,9 +311,12 @@ public class GunModel : MonoBehaviour
                 case GunDesign.Motion.None when unlatch > 0f || snap > 0f:
                     if (item.part.name.StartsWith("Core Clamp"))
                     {
-                        // Out along the core, away from it, then shut past the seat at the click
+                        // Open wide and ease off the core, staying in the window, then clamp down
+                        // past the seat at the click
                         float away = item.part.position.z >= GunDesign.CorePosition.z ? 1f : -1f;
-                        position.z += away * (0.024f * unlatch - 0.005f * snap) * motionScale;
+                        position.z -= away * 0.006f * unlatch * motionScale;
+                        float open = 1f + (0.16f * unlatch - 0.05f * snap) * motionScale;
+                        scale = Vector3.Scale(scale, new Vector3(open, open, 1f));
                     }
                     else if (item.part.name == "Receiver Keel")
                     {

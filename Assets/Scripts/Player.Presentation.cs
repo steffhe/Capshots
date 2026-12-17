@@ -398,9 +398,11 @@ public partial class Player
     // From the predicted velocity the local player already has: cosmetic only, nothing networked.
     private Vector3 UpdateGunInertia(float dt)
     {
-        Vector3 velocity = transform.InverseTransformDirection(Velocity);
+        // Eased in world space, so turning while moving doesn't swing the gun; only the lag is
+        // turned into the body's axes
+        Vector3 velocity = Velocity;
         easedVelocity = Vector3.Lerp(easedVelocity, velocity, LookRules.Ease(9f, dt));
-        Vector3 lag = easedVelocity - velocity;
+        Vector3 lag = transform.InverseTransformDirection(easedVelocity - velocity);
         float motion = GameSettings.ReducedMotion ? 0.4f : 1f;
         Vector3 want = Vector3.ClampMagnitude(new Vector3(lag.x * 0.003f, lag.y * 0.0028f, lag.z * 0.0035f), 0.045f) * motion;
         // A stiff spring, a touch under critical damping; capped steps keep it stable through a hitch
