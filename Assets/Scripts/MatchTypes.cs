@@ -16,6 +16,7 @@ public class PlayerInfo
     public int hat;
     // The face on their drone's screen (see Faces)
     public int face;
+    public int gunFinish;
     // Round trip time in milliseconds, measured by the host. -1 if not known yet.
     public int ping = -1;
     // Ready to start, in a lobby room's warmup (Manager.Lobby.cs)
@@ -58,6 +59,7 @@ public struct PlayerStats : INetworkStruct
     public byte Hat;
     // The face on their drone's screen (see Faces)
     public byte Face;
+    public byte GunFinish;
     // Ready to start, in a lobby room's warmup (Manager.Lobby.cs)
     public NetworkBool Ready;
     // Cap shot kills this match, counted by the host (Manager.PlayerKilled), for the scoreboard

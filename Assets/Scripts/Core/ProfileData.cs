@@ -14,7 +14,8 @@ public class ProfileData
     public int hat;
     // The face picked for the drone's screen (see Faces). Shown only while unlocked, otherwise the classic.
     public int face;
-    // When the name, cap, face or sensitivity last changed (UTC ticks), so the newest change wins between devices
+    public int gunFinish;
+    // When the name, cap, face, finish or sensitivity last changed (UTC ticks), so the newest change wins between devices
     public long picksUtc;
     public bool completedRangeDrill;
     // The range drill's grab steps (shove, then snatch a cap from behind), added after the rest: a

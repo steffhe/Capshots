@@ -121,6 +121,8 @@ internal sealed class KillReplayClip
     internal bool ExtraCrouched(int extra, int frame) => ((int)ExtraAngles(extra, frame).z & 16) != 0;
     internal bool ExtraSliding(int extra, int frame) => ((int)ExtraAngles(extra, frame).z & 32) != 0;
     internal int ExtraAnimation(int extra, int frame) => (int)Frames[ExtraOffset(extra) + 2 + Samples * 2 + frame].x;
+    internal int ExtraFinish(int extra, int frame) =>
+        GunFinishes.Valid((int)Frames[ExtraOffset(extra) + 2 + Samples * 2 + frame].z);
     internal int ExtraActions(int extra, int frame) => (int)Frames[ExtraOffset(extra) + 2 + Samples * 2 + frame].y;
     internal int ExtraStart(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].x;
     internal int ExtraGunForm(int extra) => (int)Frames[ExtraOffset(extra) + ExtraSize - 1].y;
@@ -141,7 +143,7 @@ internal sealed class KillReplayClip
             data[2 + i] = pose.Position;
             data[2 + Samples + i] = new Vector3(pose.Yaw, pose.Pitch,
                 (pose.GunForm + 1) | (pose.Crouched ? 16 : 0) | (pose.Sliding ? 32 : 0));
-            data[2 + Samples * 2 + i] = new Vector3(pose.Animation, history.ActionsAt(windowStart + i * SampleTicks), 0f);
+            data[2 + Samples * 2 + i] = new Vector3(pose.Animation, history.ActionsAt(windowStart + i * SampleTicks), pose.GunFinish);
         }
         int form = history.At(deathTick >= 0 ? deathTick : killTick, now).GunForm;
         var shots = new List<Vector4>();
@@ -287,7 +289,7 @@ internal sealed class KillReplayClip
         public Vector3 Eye, Position;
         public float Pitch, Yaw;
         public bool Crouched, Sliding;
-        public int GunForm, Animation;
+        public int GunForm, Animation, GunFinish;
     }
 
     internal static int PackAnimation(float energy, float reload, float morph, int previousForm)
@@ -300,6 +302,11 @@ internal sealed class KillReplayClip
 
     internal int AnimationAt(int tick, bool victim) => (int)Frames[AnimationOffset + tick][victim ? 1 : 0];
     internal static float Phase(int packed, int shift) => (((packed >> shift) & 127) - 1) / 126f;
+
+    // The two 9-bit actions leave six exact integer bits in a float. Three per gun,
+    // including zero for pre-finish clips. Shortened copies the complete animation sample.
+    internal int FinishAt(int tick, bool victim) =>
+        GunFinishes.Valid(((int)Frames[AnimationOffset + tick].z >> (victim ? 21 : 18)) & 7);
 
     internal int ActionsAt(int tick, bool victim)
         => ((int)Frames[AnimationOffset + tick].z >> (victim ? 9 : 0)) & 511;
@@ -540,7 +547,8 @@ internal sealed class KillReplayClip
             int sample = tick - clip.Ticks + i;
             Pose attacker = i == clip.Ticks ? killerNow : history.At(sample, killerNow);
             Pose defender = i == clip.Ticks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
-            clip.Frames[clip.AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation, 0f);
+            clip.Frames[clip.AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation,
+                (GunFinishes.Valid(attacker.GunFinish) << 18) | (GunFinishes.Valid(defender.GunFinish) << 21));
             clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);
         }
         return clip;
@@ -683,7 +691,8 @@ internal sealed class KillReplayClip
         for (int i = 0; i <= Ticks; i++)
         {
             int sample = tick - Ticks + i;
-            Frames[AnimationOffset + i].z = killer.ActionsAt(sample) | (victim.ActionsAt(sample) << 9);
+            int finishes = (int)Frames[AnimationOffset + i].z & 0xfc0000;
+            Frames[AnimationOffset + i].z = finishes | killer.ActionsAt(sample) | (victim.ActionsAt(sample) << 9);
         }
         var frames = new List<Vector3>(Frames);
         killer.CopyTriggers(this, frames, tick, false);

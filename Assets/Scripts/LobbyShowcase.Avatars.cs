@@ -233,6 +233,11 @@ public sealed partial class LobbyShowcase
             }
             else if (slot.color != desiredColor || slot.teamMode != (member.team >= 0))
                 Recolor(slot, desiredColor, member.team >= 0);
+            if (slot.satellites != null)
+            {
+                slot.satellites.FollowProfile = local;
+                slot.satellites.DisplayFinish = GunFinishes.Valid(member.gunFinish);
+            }
             if (slot.hat != hat || slot.hatLocked != lockedHat)
             {
                 if (slot.cap != null)
@@ -526,6 +531,7 @@ public sealed partial class LobbyShowcase
             slot.weaponModel = preview.model;
             slot.hands = preview.hands;
             slot.satellites = preview.satellites;
+            slot.satellites.FollowProfile = slot.local;
             slot.shownForm = form;
             preview.SetActive(true);
             slot.fitValid = false;

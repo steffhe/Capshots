@@ -615,12 +615,18 @@ public partial class Manager
             finishRewards?.Invoke();
         }, 87f);
         int finalLevel = Launcher.myProfile.level;
-        var unlocks = new List<(bool Hat, int Id, int Level)>();
+        var unlocks = new List<(bool Hat, bool Finish, int Id, int Level)>();
         foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))
-            unlocks.Add((true, hat, Hats.UnlockLevel(hat)));
+            unlocks.Add((true, false, hat, Hats.UnlockLevel(hat)));
         foreach (int face in Faces.DisplayOrder())
             if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel)
-                unlocks.Add((false, face, Faces.UnlockLevel(face)));
+                unlocks.Add((false, false, face, Faces.UnlockLevel(face)));
+        for (int id = 1; id < GunFinishes.Count; id++)
+        {
+            int threshold = GunFinishes.UnlockLevel(id);
+            if (threshold > xpStartLevel && threshold <= finalLevel)
+                unlocks.Add((false, true, id, threshold));
+        }
         unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
         UITheme.SetFont(rewardTitle, UITheme.FontRole.Display);
@@ -645,7 +651,8 @@ public partial class Manager
         equip = ResultsAction(rewards, "EQUIP", 395f, 104f, () =>
         {
             var unlocked = unlocks[rewardIndex];
-            if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
+            if (unlocked.Finish) GameSettings.GunFinish = unlocked.Id;
+            else if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
             else GameSettings.Face = unlocked.Id;
             UpdateEquipButton();
         }, 64f);
@@ -656,7 +663,8 @@ public partial class Manager
         void UpdateEquipButton()
         {
             var unlocked = unlocks[rewardIndex];
-            bool equipped = unlocked.Hat ? GameSettings.Hat == unlocked.Id : GameSettings.Face == unlocked.Id;
+            bool equipped = unlocked.Finish ? GameSettings.GunFinish == unlocked.Id :
+                unlocked.Hat ? GameSettings.Hat == unlocked.Id : GameSettings.Face == unlocked.Id;
             equip.interactable = !equipped;
             equip.GetComponentInChildren<Text>().text = equipped ? "EQUIPPED" : "EQUIP";
         }
@@ -672,9 +680,19 @@ public partial class Manager
             rewardTitle.resizeTextForBestFit = true;
             rewardTitle.resizeTextMinSize = 14;
             rewardTitle.resizeTextMaxSize = 23;
-            rewardName.text = hat ? Hats.Name(index) : Faces.Name(index);
-            if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();
-            image.texture = cosmeticPreview.Draw(hat ? index : Hats.Cap, hat ? GameSettings.Face : index);
+            if (unlocked.Finish)
+            {
+                rewardName.text = GunFinishes.Name(index) + " finish";
+                image.texture = CosmeticIcons.WeaponFinish(index);
+                image.color = Color.white;
+            }
+            else
+            {
+                rewardName.text = hat ? Hats.Name(index) : Faces.Name(index);
+                if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();
+                image.color = Color.white;
+                image.texture = cosmeticPreview.Draw(hat ? index : Hats.Cap, hat ? GameSettings.Face : index);
+            }
             image.enabled = image.texture != null;
             CanvasGroup reveal = image.GetComponent<CanvasGroup>();
             if (reveal == null) reveal = image.gameObject.AddComponent<CanvasGroup>();

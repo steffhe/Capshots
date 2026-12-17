@@ -131,6 +131,12 @@ public partial class Manager
         foreach (int face in Faces.DisplayOrder())
             if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > oldLevel && Faces.UnlockLevel(face) <= newLevel)
                 names.Add(Faces.Name(face));
+        for (int id = 1; id < GunFinishes.Count; id++)
+        {
+            if (GunFinishes.UnlockLevel(id) <= oldLevel || GunFinishes.UnlockLevel(id) > newLevel) continue;
+            string finish = "NEW FINISH UNLOCKED: " + GunFinishes.Name(id);
+            hats = hats == null ? finish : hats + "\n" + finish;
+        }
         if (names.Count == 0) return hats;
         string faces = (names.Count == 1 ? "NEW FACE UNLOCKED: " : "NEW FACES UNLOCKED: ") + string.Join(", ", names);
         return hats == null ? faces : hats + "\n" + faces;

@@ -166,12 +166,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Tell the host our name and level for the scoreboard, and the hat everyone sees us in. After
         // a host migration, also who we were before, so the new host can give us our score back.
-        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, migrated != null ? migrated.localActor : -1, PlayerKey);
+        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, GameSettings.GunFinish, migrated != null ? migrated.localActor : -1, PlayerKey);
         SendCard();
         NetworkSession.RememberRoom(Runner);
         GameSettings.HatChanged += SendHat;
         Friends.Changed += SendCard;
         GameSettings.FaceChanged += SendFace;
+        GameSettings.GunFinishChanged += SendGunFinish;
         GameSettings.ColoursChanged += OnColoursChanged;
 
         state = State;
@@ -200,6 +201,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GameSettings.HatChanged -= SendHat;
         Friends.Changed -= SendCard;
         GameSettings.FaceChanged -= SendFace;
+        GameSettings.GunFinishChanged -= SendGunFinish;
         GameSettings.ColoursChanged -= OnColoursChanged;
         ready = false;
         if (lobbyPanel != null) Destroy(lobbyPanel.gameObject);
@@ -515,7 +517,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             PlayerStats s = entry.Value;
             if (p.profile.username != s.Username.ToString() || p.profile.level != s.Level ||
                 p.kills != s.Kills || p.deaths != s.Deaths || p.team != s.Team || p.ping != s.Ping ||
-                p.hat != s.Hat || p.face != s.Face || p.ready != (bool)s.Ready ||
+                p.hat != s.Hat || p.face != s.Face || p.gunFinish != s.GunFinish || p.ready != (bool)s.Ready ||
                 p.capshots != s.Capshots || p.assists != s.Assists || p.snatches != s.Snatches ||
                 p.denies != s.Denies || p.captures != s.Captures || p.zoneSeconds != s.ZoneSeconds ||
                 p.scrap != s.Scrap || p.upgrades != s.Upgrades || p.upgradeWave != s.UpgradeWave ||
@@ -541,6 +543,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.ping = s.Ping;
             p.hat = s.Hat;
             p.face = s.Face;
+            p.gunFinish = s.GunFinish;
             p.ready = s.Ready;
             p.capshots = s.Capshots;
             p.assists = s.Assists;
@@ -676,6 +679,26 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     }
 
     // A new face picked in the pause menu's Customize panel: everyone sees it at once
+    internal int GetGunFinish(int actor)
+    {
+        int index = FindPlayerIndex(actor);
+        return index >= 0 ? GunFinishes.Valid(playerInfo[index].gunFinish) : 0;
+    }
+
+    private void SendGunFinish()
+    {
+        if (Object != null && Object.IsValid) RPC_SetGunFinish(GameSettings.GunFinish);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_SetGunFinish(int id, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!Stats.TryGet(player, out PlayerStats stats) || GunFinishes.Wearable(id, stats.Level) != id) return;
+        stats.GunFinish = (byte)id;
+        Stats.Set(player, stats);
+    }
+
     private void SendFace()
     {
         if (Object != null && Object.IsValid) RPC_SetFace(GameSettings.Face);
@@ -693,7 +716,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     // Each player tells the host its name, level, hat and face once it has joined
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    private void RPC_Register(string username, int level, int hat, int face, int oldActor, int playerKey, RpcInfo info = default)
+    private void RPC_Register(string username, int level, int hat, int face, int gunFinish, int oldActor, int playerKey, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         // Removed from this room by the host (Manager.Moderation.cs): sent away again
@@ -709,6 +732,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // Exclusive hats and faces are earned in the sender's own profile (like RPC_SetHat, taken on trust)
         stats.Hat = (byte)Hats.Wearable(hat, level, Hats.IsExclusive(hat));
         stats.Face = (byte)Faces.Wearable(face, level, Faces.IsExclusive(face));
+        stats.GunFinish = (byte)GunFinishes.Wearable(gunFinish, stats.Level);
         RestoreReturningPlayer(ref stats, oldActor, player);
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
         else if (playerKey != 0) playerKeys[player] = playerKey;
