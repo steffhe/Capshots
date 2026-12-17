@@ -107,8 +107,14 @@ public partial class Manager
         OperationEncounter encounter = ActiveEncounter;
         if (encounter == OperationEncounter.Reactor)
         {
-            // TickCoopPower runs the console defense and its own reinforcements
-            if (ReactorAssaultActive || InfectedDrone.All.Count > 0) return;
+            // TickCoopPower runs the console defense and its own reinforcements; once those have all come
+            // in, a trickle keeps coming at the console until the defense timer runs out
+            if (ReactorAssaultActive)
+            {
+                if (ReactorReinforcements == 0 && ReactorSquadNearby()) TickOperationTrickle(coopPowerConsole.Value);
+                return;
+            }
+            if (InfectedDrone.All.Count > 0) return;
             DedicatedReactor = false;
             FinishOperationEncounter(PowerRestored);
             return;
