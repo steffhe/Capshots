@@ -184,7 +184,8 @@ public class ShotEffects : MonoBehaviour
         }
     }
 
-    // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour
+    // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour (a tight cone on
+    // hard surfaces)
     public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default)
     {
         Instance.Emit(point, normal, color, count, surface);
@@ -217,8 +218,9 @@ public class ShotEffects : MonoBehaviour
             // Thin streaks flung off the surface in a cone, then falling
             float size = Random.Range(0.01f, 0.02f);
             fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : surface == Surface.Glass ? 2f : 3.5f));
-            Vector3 direction = (away + Random.insideUnitSphere * 0.9f).normalized;
-            fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) : Random.Range(1.5f, 4f));
+            // Hard surfaces throw a tighter cone, a little faster, so a hit reads as a point; dust and glass stay loose
+            Vector3 direction = (away + Random.insideUnitSphere * (dust || surface == Surface.Glass ? 0.9f : 0.55f)).normalized;
+            fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) : Random.Range(2f, 5f));
             fx.sparkLife[i] = Random.Range(0.15f, 0.35f);
             fx.sparkAge[i] = 0f;
 
