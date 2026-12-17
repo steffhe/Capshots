@@ -2640,6 +2640,31 @@ b - -14.615 6.62 12.66 2.65 1 0.12 o
 b ink -15.94 6.62 13.02 0.1 1 0.1 ns
 b steel -15.94 7.09 12.84 0.13 0.08 0.36 ns
 b - -15.94 6.62 12.84 0.12 1 0.36 o
+# Tower jump pads: one each side of the observation tower on the pavement facing the park, the south one
+# for the south half of the map and the north one for the north half, each throwing a drone onto its own end
+# of the top deck (6.12 m) past the east railing. 19 m/s up peaks about 3 m over the deck; the flights were
+# checked against the colliders with a drone-sized sphere (1 m clear or more). Bots get a link up and one back
+# down (BotNavigation.Links); a Golden Cap carrier can't use them (Player.FindLaunchPad). Plates visual only.
+b deep -8.7 0.135 11.5 3.2 0.03 3.2 nsb -71.3654
+b glow -9.1793 0.156 10.0786 0.14 0.012 3.1 ns -71.3654
+b glow -7.2786 0.157 11.0207 2.86 0.012 0.14 ns -71.3654
+b glow -8.2207 0.156 12.9214 0.14 0.012 3.1 ns -71.3654
+b glow -10.1214 0.157 11.9793 2.86 0.012 0.14 ns -71.3654
+b ochre -8.2747 0.156 11.04 0.16 0.012 0.9 ns -36.3654
+b ochre -8.083 0.156 11.6085 0.16 0.012 0.9 ns -106.3654
+b ochre -9.1275 0.156 11.3276 0.16 0.012 0.9 ns -36.3654
+b ochre -8.9358 0.156 11.8961 0.16 0.012 0.9 ns -106.3654
+j -8.7 0.12 11.5 0 19 0 -17.3 6.12 14.4
+b deep -8.7 0.135 23.5 3.2 0.03 3.2 nsb -108.6346
+b glow -8.2207 0.156 22.0786 0.14 0.012 3.1 ns -108.6346
+b glow -7.2786 0.157 23.9793 2.86 0.012 0.14 ns -108.6346
+b glow -9.1793 0.156 24.9214 0.14 0.012 3.1 ns -108.6346
+b glow -10.1214 0.157 23.0207 2.86 0.012 0.14 ns -108.6346
+b ochre -8.083 0.156 23.3915 0.16 0.012 0.9 ns -73.6346
+b ochre -8.2747 0.156 23.96 0.16 0.012 0.9 ns -143.6346
+b ochre -8.9358 0.156 23.1039 0.16 0.012 0.9 ns -73.6346
+b ochre -9.1275 0.156 23.6724 0.16 0.012 0.9 ns -143.6346
+j -8.7 0.12 23.5 0 19 0 -17.3 6.12 20.6
 # Domination capture points (Manager.BuildDominationPoints): south street, central plaza (on the 0.095 m paving), north street.
 y A -1 0 -6 4
 y B -1 0.1 28 4

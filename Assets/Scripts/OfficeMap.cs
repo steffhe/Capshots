@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 // Tools/PrototypeMap/generate.py): set as its layout on the Arena object in Prototype.unity. So is
 // Containment 09 (Tools/ContainmentMap), whose Outbreak doors, spawns and interaction points are
 // handed to the Manager (Manager.CoopMap.cs opens the doors), while its deterministic traversal pads
-// are built locally. Door detail includes status lights, restored power and moving door leaves. Boxes can
+// are built locally (as are Downtown's two tower jump pads, from the same "j" lines). Door detail includes status lights, restored power and moving door leaves. Boxes can
 // be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
 // materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
 // here, and only on maps that have them. Containment 09's atmosphere zones and kinetic prop groups go
@@ -952,6 +952,8 @@ public class OfficeMap : MonoBehaviour
             OutbreakLaunchPad pad = go.AddComponent<OutbreakLaunchPad>();
             pad.LaunchVelocity = launchPad.velocity;
             pad.Landing = launchPad.landing;
+            // Bots plan through pads that are always live (Downtown's tower pads), not Reactor-powered ones
+            pad.BotLink = !data.hasPowerConsole;
         }
         var traps = new List<CoopMapTrap>();
         int warningMaterial = data.materials.FindIndex(m => m.name == "glow_warm");

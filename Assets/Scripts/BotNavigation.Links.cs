@@ -14,7 +14,7 @@ using UnityEngine.AI;
 // Links use the built-in Jump area. Only BotBrain's own paths may use them (FindPath with jumps);
 // objective, spawn and Outbreak placement, and the infected, still ask for walking routes only.
 // BotBrain jumps when it reaches a link start whose end is higher or across a gap (LinkNeedsJump).
-// Launch pads marked BotLink (Test Site 07's tower pads) also get a link up and one back down.
+// Launch pads marked BotLink (Test Site 07's and Downtown's tower pads, Orbit's centre pads) also get a link up and one back down.
 public static partial class BotNavigation
 {
     // Built-in navigation area 2 ("Jump")
