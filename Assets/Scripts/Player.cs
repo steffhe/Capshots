@@ -1185,6 +1185,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // The gun's floating pieces see to their own (GunSatellites), and so do its machined parts (GunModel)
         if (r.GetComponentInParent<GunSatellites>() != null) return false;
         if (r.transform.parent != null && r.transform.parent.name == GunModel.GroupName && r.GetComponentInParent<GunModel>() != null) return false;
+        GunModel model = r.GetComponentInParent<GunModel>();
+        if (model != null && model.Paints(r)) return false;
         // The scope's reticle keeps glowing: it's only seen through the scope, by its owner, and a
         // see-through copy would lose its glow
         if (r.name == DroneHands.ReticleGlowName) return false;
@@ -1194,7 +1196,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         if (materials.Length == 0) return false;
         foreach (Material m in materials)
         {
-            if (m == null || m.shader != ghostMaterial.shader || m.renderQueue >= 3000) return false;
+            // Lit parts, and drone skins' polished metal on the studio shader (DroneBody.SkinShellMaterial)
+            if (m == null || (m.shader != ghostMaterial.shader && m.shader.name != GunParts.StudioShaderName) || m.renderQueue >= 3000) return false;
         }
         return true;
     }

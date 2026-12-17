@@ -86,6 +86,14 @@ public sealed class GamePrewarmer : MonoBehaviour
             Step(() => GunParts.FinishMaterial(finish, GameSettings.GunFinish));
             yield return null;
         }
+        // Drone skins: their pattern textures are drawn on the CPU, so not mid-match when a drone first wears one
+        for (int skin = 1; skin < DroneSkins.Count; skin++)
+        {
+            int id = skin;
+            Step(() => DroneBody.SkinShellMaterial(id));
+            Step(() => DroneBody.SkinTrimMaterial(id));
+            yield return null;
+        }
         Stage("COMBAT AUDIO");
         IEnumerator playerAudio = PlayerSounds.Prewarm();
         while (Advance(playerAudio)) yield return null;

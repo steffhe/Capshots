@@ -21,23 +21,23 @@ public static class GunParts
     private static readonly Surface[,] Surfaces =
     {
         // Titanium: bead-blasted grey alloy, polished titanium accents
-        { new Surface(0x4a5361, .85f, .50f), new Surface(0x6f7d8f, .95f, .66f), new Surface(0xbcc8d4, 0f, .60f), new Surface(0xa7b4c2, 1f, .74f), new Surface(0x24262b, 0f, .22f) },
+        { new Surface(0x4a5361, .85f, .56f), new Surface(0x6f7d8f, .95f, .78f), new Surface(0xbcc8d4, 0f, .70f), new Surface(0xa7b4c2, 1f, .86f), new Surface(0x24262b, 0f, .22f) },
         // Onyx: polished black stone, dark chrome
-        { new Surface(0x15161b, .10f, .88f), new Surface(0x3d4450, .95f, .70f), new Surface(0x2a2e38, .05f, .84f), new Surface(0x5d6470, 1f, .82f), new Surface(0x121317, 0f, .32f) },
+        { new Surface(0x15161b, .10f, .93f), new Surface(0x3d4450, .95f, .84f), new Surface(0x2a2e38, .05f, .90f), new Surface(0x5d6470, 1f, .92f), new Surface(0x121317, 0f, .32f) },
         // Ceramic: white glaze, chrome mechanisms, matte bisque grips
-        { new Surface(0xe6e9ec, 0f, .90f), new Surface(0x9aa3ad, 1f, .80f), new Surface(0xb5bfc9, 0f, .86f), new Surface(0xd4dbe2, 1f, .86f), new Surface(0xcfd3d8, 0f, .45f) },
+        { new Surface(0xe6e9ec, 0f, .94f), new Surface(0x9aa3ad, 1f, .90f), new Surface(0xb5bfc9, 0f, .92f), new Surface(0xd4dbe2, 1f, .94f), new Surface(0xcfd3d8, 0f, .45f) },
         // Midnight: blue anodized aluminium
-        { new Surface(0x233968, .85f, .58f), new Surface(0x41609a, .95f, .70f), new Surface(0xb1c4dc, 0f, .62f), new Surface(0x8299c2, 1f, .76f), new Surface(0x1a2442, .20f, .32f) },
+        { new Surface(0x233968, .85f, .70f), new Surface(0x41609a, .95f, .82f), new Surface(0xb1c4dc, 0f, .72f), new Surface(0x8299c2, 1f, .88f), new Surface(0x1a2442, .20f, .32f) },
         // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
-        { new Surface(0x9a5233, 1f, .52f), new Surface(0xd77a4c, 1f, .72f), new Surface(0xeb9b6c, 1f, .66f), new Surface(0xf2ad85, 1f, .82f), new Surface(0x5a3324, .70f, .40f) },
+        { new Surface(0x9a5233, 1f, .68f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
         // Arctic: frosted ice-blue alloy, white panels
-        { new Surface(0x72afca, .85f, .56f), new Surface(0x5a90ac, .95f, .68f), new Surface(0xe7f4fa, 0f, .78f), new Surface(0xbfdeec, 1f, .80f), new Surface(0x3d6478, .20f, .34f) },
-        // Gold: satin gold body, mirror gold mechanisms and accents, antique gold grips
-        { new Surface(0xb88a2c, 1f, .60f), new Surface(0xf0b43a, 1f, .84f), new Surface(0xffd56a, 1f, .78f), new Surface(0xffd27c, 1f, .90f), new Surface(0x6e5120, .80f, .46f) }
+        { new Surface(0x72afca, .85f, .66f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
+        // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
+        { new Surface(0xb88a2c, 1f, .76f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
-    private static readonly float[] Brush = { .65f, .30f, .40f, .55f, 1f, .45f, .35f };
+    private static readonly float[] Brush = { .55f, .25f, .30f, .45f, .65f, .40f, .25f };
 
     private static int Role(GunDesign.Finish finish)
     {
@@ -69,23 +69,40 @@ public static class GunParts
         int role = Role(finish);
         Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
         float metallic = surface.metallic, smoothness = surface.smoothness;
-        Shader shader = Resources.Load<Shader>("GunStudio");
-        bool supported = shader != null && shader.isSupported;
-        material = supported ? new Material(shader) : new Material(DroneBody.ShellMaterial);
-        material.name = "Gun " + GunFinishes.Name(skin) + " " + finish;
-        material.enableInstancing = true;
+        material = StudioMaterial("Gun " + GunFinishes.Name(skin) + " " + finish, metallic, smoothness, world);
+        bool supported = material != null;
+        if (!supported)
+        {
+            material = new Material(DroneBody.ShellMaterial) { name = "Gun " + GunFinishes.Name(skin) + " " + finish, enableInstancing = true };
+            material.SetFloat("_Metallic", metallic * .55f);
+            material.SetFloat("_Smoothness", smoothness);
+        }
         material.SetColor("_BaseColor", FinishColor(finish, skin));
-        material.SetFloat("_Metallic", supported ? metallic : metallic * .55f);
-        material.SetFloat("_Smoothness", smoothness);
         if (supported)
         {
-            if (studio == null) studio = BuildStudio();
-            material.SetTexture("_Studio", studio);
-            material.SetFloat("_WorldGun", world ? 1f : 0f);
             material.SetFloat("_Brush", metallic * Brush[skin]);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
         }
         studioMaterials[key] = material;
+        return material;
+    }
+
+    // A material on the studio shader (Resources/GunStudio): polished surfaces reflect a baked soft box
+    // instead of the scene's environment, which is too dark on most maps for metal to read as metal.
+    // world: lit by the scene's lights and shadows (a gun in the world, a drone) rather than the fixed
+    // key of the viewmodel and previews. Null where the shader isn't supported.
+    internal const string StudioShaderName = "Capshots/GunStudio";
+
+    internal static Material StudioMaterial(string name, float metallic, float smoothness, bool world)
+    {
+        Shader shader = Resources.Load<Shader>("GunStudio");
+        if (shader == null || !shader.isSupported) return null;
+        if (studio == null) studio = BuildStudio();
+        Material material = new Material(shader) { name = name, enableInstancing = true };
+        material.SetFloat("_Metallic", metallic);
+        material.SetFloat("_Smoothness", smoothness);
+        material.SetTexture("_Studio", studio);
+        material.SetFloat("_WorldGun", world ? 1f : 0f);
         return material;
     }
 

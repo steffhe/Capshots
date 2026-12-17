@@ -1816,7 +1816,7 @@ public class DroneBody : MonoBehaviour
     internal static Color SkinColor(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
 
     private static readonly Dictionary<int, Material> skinShells = new Dictionary<int, Material>(), skinTrims = new Dictionary<int, Material>();
-    private static readonly Dictionary<DroneSkins.Pattern, Texture2D> skinPatterns = new Dictionary<DroneSkins.Pattern, Texture2D>();
+    private static readonly Dictionary<int, Texture2D> skinPatterns = new Dictionary<int, Texture2D>();
 
     // Ceramic (0) is the shared ShellMaterial / TrimMaterial, so default drones batch with everything
     // else that uses them; other skins get one shared material each
@@ -1826,8 +1826,8 @@ public class DroneBody : MonoBehaviour
         if (id == 0) return ShellMaterial;
         if (skinShells.TryGetValue(id, out Material material) && material != null) return material;
         DroneSkins.Look look = DroneSkins.LookOf(id);
-        material = Lit("Drone Shell " + DroneSkins.Name(id), look.ShellSmoothness, look.ShellMetallic);
-        Texture2D pattern = SkinPattern(look.Pattern);
+        material = SkinSurface("Drone Shell " + DroneSkins.Name(id), look.ShellSmoothness, look.ShellMetallic, look.Pattern);
+        Texture2D pattern = SkinPattern(id);
         if (pattern != null && material.HasProperty("_BaseMap"))
         {
             material.SetTexture("_BaseMap", pattern);
@@ -1842,50 +1842,83 @@ public class DroneBody : MonoBehaviour
         if (id == 0) return TrimMaterial;
         if (skinTrims.TryGetValue(id, out Material material) && material != null) return material;
         DroneSkins.Look look = DroneSkins.LookOf(id);
-        return skinTrims[id] = Lit("Drone Trim " + DroneSkins.Name(id), look.TrimSmoothness, look.TrimMetallic);
+        return skinTrims[id] = SkinSurface("Drone Trim " + DroneSkins.Name(id), look.TrimSmoothness, look.TrimMetallic, DroneSkins.Pattern.None);
+    }
+
+    // Metal on URP Lit reflects only the scene's environment, which is dark on most maps: chrome turned
+    // near black and sparkled. Plain metal skins use the guns' studio shader instead, which reflects a
+    // baked soft box lit by the scene's lights; patterned and non-metal surfaces stay on Lit.
+    private static Material SkinSurface(string name, float smoothness, float metallic, DroneSkins.Pattern pattern)
+    {
+        Material material = metallic >= 0.5f && pattern == DroneSkins.Pattern.None ? GunParts.StudioMaterial(name, metallic, smoothness, true) : null;
+        return material != null ? material : Lit(name, smoothness, metallic);
     }
 
     private const float Sqrt3 = 1.7320508f;
 
-    // Grey patterns drawn in code, multiplied by the skin's shell colour (and the team tint)
-    internal static Texture2D SkinPattern(DroneSkins.Pattern pattern)
+    // Patterns drawn in code in the skin's inks, multiplied by its shell colour (and the team tint).
+    // Each ink is stored as its share of the shell colour (in linear light), so the untinted shell
+    // shows the ink exactly and a team tint still colours the whole drone. Edges are antialiased.
+    internal static Texture2D SkinPattern(int id)
     {
-        if (pattern == DroneSkins.Pattern.None) return null;
-        if (skinPatterns.TryGetValue(pattern, out Texture2D texture) && texture != null) return texture;
-        const int size = 128;
+        id = DroneSkins.Valid(id);
+        DroneSkins.Look look = DroneSkins.LookOf(id);
+        if (look.Pattern == DroneSkins.Pattern.None) return null;
+        if (skinPatterns.TryGetValue(id, out Texture2D texture) && texture != null) return texture;
+        const int size = 256;
+        const float px = 1f / size;
         texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
         {
-            name = "Drone Skin " + pattern, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 2
+            name = "Drone Skin " + DroneSkins.Name(id), wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
         };
+        Color shell = SkinColor(look.ShellRgb).linear;
+        Color ink = InkShare(look.InkRgb, shell, 0.45f), ink2 = InkShare(look.Ink2Rgb, shell, 0.72f);
         var pixels = new Color32[size * size];
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
         {
-            float u = x / (float)size, v = y / (float)size, value = 1f;
-            switch (pattern)
+            float u = (x + .5f) * px, v = (y + .5f) * px;
+            // How much of each ink covers this pixel (ink over ink2 over the plain shell)
+            float a = 0f, b = 0f;
+            switch (look.Pattern)
             {
                 case DroneSkins.Pattern.Carbon:
                 {
-                    // 2x2 twill: tows alternate direction, each shaded across its width
-                    int cx = x / 16, cy = y / 16;
-                    bool warp = ((cx + cy) & 1) == 0;
-                    float across = warp ? (x % 16) / 15f : (y % 16) / 15f;
-                    value = (warp ? 0.62f : 0.9f) + 0.18f * Mathf.Sin(across * Mathf.PI);
+                    // 2x2 twill: each tow passes over two crossings and the weave steps one each row,
+                    // giving the diagonal ribs of real carbon. Tows are rounded across their width and
+                    // fade at their ends where they dive under the crossing tow.
+                    const int cells = 8;
+                    float gx = u * cells, gy = v * cells;
+                    int cx = Mathf.FloorToInt(gx), cy = Mathf.FloorToInt(gy);
+                    bool warp = ((cx - cy) & 3) < 2;
+                    float across = warp ? gx - cx : gy - cy;
+                    float along = warp ? Mathf.Repeat(gy + (((cx - cy) & 1) == 0 ? 0f : 1f), 2f) * .5f : Mathf.Repeat(gx + (((cx - cy) & 1) == 0 ? 1f : 0f), 2f) * .5f;
+                    float round = Mathf.Sin(across * Mathf.PI);
+                    float dive = Mathf.SmoothStep(0f, 1f, Mathf.Min(along, 1f - along) * 6f);
+                    float sheen = (warp ? .6f : 1f) * (.25f + .75f * round * round) * (.55f + .45f * dive);
+                    a = 1f - .7f * sheen;
+                    // A hairline gap between tows
+                    a = Mathf.Max(a, 1f - Mathf.SmoothStep(0f, 1f, Mathf.Min(across, 1f - across) * size / cells * .9f));
                     break;
                 }
                 case DroneSkins.Pattern.Camo:
                 {
-                    // Sums of whole-period waves, so the blotches wrap round the shell without a seam
+                    // Three-tone splinter camo from whole-period waves (so it wraps round the shell
+                    // without a seam), squared off by a slanted grain so the blotches read as plates
                     float t = 2f * Mathf.PI;
-                    float n = Mathf.Sin(t * (2f * u + v) + 1.3f) + Mathf.Sin(t * (u - 3f * v) + 4.1f) + 0.6f * Mathf.Sin(t * (5f * u + 2f * v) + 2.2f);
-                    float m = Mathf.Sin(t * (3f * u - 2f * v) + 0.7f) + Mathf.Sin(t * (u + 4f * v) + 5.3f);
-                    value = n > 0.9f ? 0.38f : m > 0.8f ? 0.62f : 1f;
+                    float grain = .18f * Mathf.Sin(t * (7f * u + 3f * v) + 1.1f) + .12f * Mathf.Sign(Mathf.Sin(t * (4f * u - 5f * v) + .4f));
+                    float n = Mathf.Sin(t * (2f * u + v) + 1.3f) + Mathf.Sin(t * (u - 3f * v) + 4.1f) + .6f * Mathf.Sin(t * (5f * u + 2f * v) + 2.2f) + grain;
+                    float m = Mathf.Sin(t * (3f * u - 2f * v) + .7f) + Mathf.Sin(t * (u + 4f * v) + 5.3f) - grain;
+                    const float edge = .05f;
+                    a = Mathf.SmoothStep(0f, 1f, (n - .45f) / edge + .5f);
+                    b = Mathf.SmoothStep(0f, 1f, (m - .1f) / edge + .5f);
                     break;
                 }
                 case DroneSkins.Pattern.Hex:
                 {
                     // Engraved lines where the nearest two centres of a triangular grid are equally far
-                    // (the hex cells' edges); four cells across and two double rows down, so it tiles
+                    // (the hex cells' edges); four cells across and two double rows down, so it tiles.
+                    // Each plate darkens a little towards its groove, like a bevel catching less light.
                     Vector2 q = new Vector2(u * 4f, v * 2f * Sqrt3);
                     float nearest = float.MaxValue, second = float.MaxValue;
                     for (int i = -1; i <= 1; i++)
@@ -1897,24 +1930,41 @@ public class DroneBody : MonoBehaviour
                         if (d < nearest) { second = nearest; nearest = d; }
                         else if (d < second) second = d;
                     }
-                    value = Mathf.Sqrt(second) - Mathf.Sqrt(nearest) < 0.07f ? 0.72f : 1f;
+                    float gap = Mathf.Sqrt(second) - Mathf.Sqrt(nearest);
+                    float w = 4f * px;
+                    a = 1f - Mathf.SmoothStep(0f, 1f, (gap - .045f) / w + .5f);
+                    b = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, .3f, gap))) * .6f;
                     break;
                 }
                 case DroneSkins.Pattern.Stripes:
                 {
-                    // Twin pinstripes four times round the shell, so one pair always faces the camera
-                    float band = Mathf.Repeat(u * 4f, 1f);
-                    value = (band > 0.44f && band < 0.48f) || (band > 0.52f && band < 0.56f) ? 0.32f : 1f;
+                    // Twin racing stripes, edged with thin pinstripes, four times round the shell so
+                    // one set always faces the camera
+                    float band = Mathf.Repeat(u * 4f, 1f), w = 4f * px;
+                    a = Band(band, .3f, .46f, w) + Band(band, .54f, .7f, w);
+                    b = Band(band, .255f, .27f, w) + Band(band, .73f, .745f, w);
                     break;
                 }
             }
-            byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(value) * 255f);
-            pixels[y * size + x] = new Color32(g, g, g, 255);
+            Color c = Color.Lerp(Color.Lerp(Color.white, ink2, Mathf.Clamp01(b)), ink, Mathf.Clamp01(a)).gamma;
+            pixels[y * size + x] = new Color32((byte)Mathf.RoundToInt(c.r * 255f), (byte)Mathf.RoundToInt(c.g * 255f), (byte)Mathf.RoundToInt(c.b * 255f), 255);
         }
         texture.SetPixels32(pixels);
         texture.Apply(true, true);
-        return skinPatterns[pattern] = texture;
+        return skinPatterns[id] = texture;
     }
+
+    // An ink as its share of the shell colour, in linear light; 0 is a plain darker shade of the shell
+    private static Color InkShare(int rgb, Color shellLinear, float shade)
+    {
+        if (rgb == 0) return new Color(shade, shade, shade);
+        Color ink = SkinColor(rgb).linear;
+        return new Color(Mathf.Clamp01(ink.r / Mathf.Max(shellLinear.r, .001f)), Mathf.Clamp01(ink.g / Mathf.Max(shellLinear.g, .001f)), Mathf.Clamp01(ink.b / Mathf.Max(shellLinear.b, .001f)));
+    }
+
+    // 1 between from and to, with antialiased edges w wide
+    private static float Band(float x, float from, float to, float w) =>
+        Mathf.SmoothStep(0f, 1f, (x - from) / w + .5f) * (1f - Mathf.SmoothStep(0f, 1f, (x - to) / w + .5f));
 
     private static Material Lit(string name, float smoothness, float metallic = 0f)
     {

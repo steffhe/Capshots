@@ -9,6 +9,7 @@ Shader "Capshots/GunStudio"
         _WorldGun("World lighting", Float) = 0
         _Brush("Brushed finish", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
+        [HDR] _EmissionColor("Emission", Color) = (0,0,0,0)
     }
     SubShader
     {
@@ -30,6 +31,7 @@ Shader "Capshots/GunStudio"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
+                half4 _EmissionColor;
                 half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush;
             CBUFFER_END
             TEXTURECUBE(_Studio);
@@ -133,7 +135,7 @@ Shader "Capshots/GunStudio"
                 float width = max(fwidth(edge), 0.001);
                 half groove = 1 - smoothstep(0.009, 0.012 + width, abs(edge - 0.41));
                 surface *= 1 - _Panel * groove * saturate(1 - 9 * width) * 0.42h;
-                return half4(surface, 1);
+                return half4(surface + _EmissionColor.rgb, 1);
             }
             ENDHLSL
         }

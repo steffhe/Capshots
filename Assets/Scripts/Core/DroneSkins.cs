@@ -14,6 +14,9 @@ public static class DroneSkins
         public int TrimRgb;
         public float TrimSmoothness, TrimMetallic;
         public Pattern Pattern;
+        // The pattern's colours as they look on the untinted shell: the main ink and a second one
+        // (camo's mid tone, hex bevels, racing pinstripes); 0 is a darker shade of the shell
+        public int InkRgb, Ink2Rgb;
         // Pattern repeats across the shell's UVs
         public float Tiling;
     }
@@ -26,22 +29,22 @@ public static class DroneSkins
     {
         // Ceramic: glazed off-white shell, polished dark metal trim
         new Look { ShellRgb = 0xEDF0F5, ShellSmoothness = 0.9f, TrimRgb = 0x383D47, TrimSmoothness = 0.72f, TrimMetallic = 0.95f },
-        // Graphite: matte dark grey shell, satin gunmetal trim
-        new Look { ShellRgb = 0x4A4E57, ShellSmoothness = 0.32f, TrimRgb = 0x6B7280, TrimSmoothness = 0.55f, TrimMetallic = 0.9f },
-        // Carbon: clear-coated carbon weave, bright steel trim
-        new Look { ShellRgb = 0x5A5F69, ShellSmoothness = 0.86f, TrimRgb = 0xB8BEC8, TrimSmoothness = 0.8f, TrimMetallic = 1f, Pattern = Pattern.Carbon, Tiling = 6f },
-        // Camo: grey splinter camo, olive-dark trim
-        new Look { ShellRgb = 0xC9CCC4, ShellSmoothness = 0.35f, TrimRgb = 0x3C4034, TrimSmoothness = 0.45f, TrimMetallic = 0.7f, Pattern = Pattern.Camo, Tiling = 2f },
-        // Chrome: mirror shell, black trim
-        new Look { ShellRgb = 0xD8DCE3, ShellSmoothness = 0.95f, ShellMetallic = 1f, TrimRgb = 0x1C1E23, TrimSmoothness = 0.85f, TrimMetallic = 0.6f },
-        // Hexplate: white ceramic with engraved hex panels, titanium trim
-        new Look { ShellRgb = 0xF2F3F6, ShellSmoothness = 0.8f, TrimRgb = 0x8E949E, TrimSmoothness = 0.7f, TrimMetallic = 1f, Pattern = Pattern.Hex, Tiling = 5f },
-        // Racer: gloss white with grey racing stripes, black chrome trim
-        new Look { ShellRgb = 0xF4F5F7, ShellSmoothness = 0.92f, TrimRgb = 0x26282E, TrimSmoothness = 0.9f, TrimMetallic = 1f, Pattern = Pattern.Stripes, Tiling = 1f },
-        // Royal: pearl shell, gold trim
-        new Look { ShellRgb = 0xF7F1E6, ShellSmoothness = 0.93f, ShellMetallic = 0.25f, TrimRgb = 0xD9A93E, TrimSmoothness = 0.85f, TrimMetallic = 1f },
-        // Obsidian: glossy black glass, copper trim
-        new Look { ShellRgb = 0x18191D, ShellSmoothness = 0.96f, TrimRgb = 0xC0714A, TrimSmoothness = 0.8f, TrimMetallic = 1f },
+        // Graphite: soft-touch charcoal shell, satin gunmetal trim
+        new Look { ShellRgb = 0x43474F, ShellSmoothness = 0.42f, TrimRgb = 0x8A93A2, TrimSmoothness = 0.74f, TrimMetallic = 0.95f },
+        // Carbon: clear-coated 2x2 twill weave, bright steel trim
+        new Look { ShellRgb = 0x5B616C, ShellSmoothness = 0.9f, TrimRgb = 0xC4CAD3, TrimSmoothness = 0.88f, TrimMetallic = 1f, Pattern = Pattern.Carbon, Tiling = 3f, InkRgb = 0x15181D },
+        // Camo: sand, olive and dark olive splinter plates, olive drab trim
+        new Look { ShellRgb = 0xD3CCAE, ShellSmoothness = 0.36f, TrimRgb = 0x58603F, TrimSmoothness = 0.55f, TrimMetallic = 0.7f, Pattern = Pattern.Camo, Tiling = 2f, InkRgb = 0x434B2E, Ink2Rgb = 0x868C59 },
+        // Chrome: polished chrome shell, black chrome trim
+        new Look { ShellRgb = 0xE2E6EC, ShellSmoothness = 0.9f, ShellMetallic = 1f, TrimRgb = 0x3A3E46, TrimSmoothness = 0.88f, TrimMetallic = 1f },
+        // Hexplate: white ceramic plates with engraved grooves and bevelled edges, titanium trim
+        new Look { ShellRgb = 0xF1F3F6, ShellSmoothness = 0.82f, TrimRgb = 0xA3AAB5, TrimSmoothness = 0.84f, TrimMetallic = 1f, Pattern = Pattern.Hex, Tiling = 5f, InkRgb = 0x6F7884, Ink2Rgb = 0xD2D7DE },
+        // Racer: gloss white with twin graphite racing stripes and silver pinstripes, black chrome trim
+        new Look { ShellRgb = 0xF4F5F7, ShellSmoothness = 0.9f, TrimRgb = 0x363A42, TrimSmoothness = 0.9f, TrimMetallic = 1f, Pattern = Pattern.Stripes, Tiling = 1f, InkRgb = 0x24272D, Ink2Rgb = 0x9AA2AE },
+        // Royal: warm pearl shell, polished gold trim
+        new Look { ShellRgb = 0xF6EEDF, ShellSmoothness = 0.9f, ShellMetallic = 0.25f, TrimRgb = 0xF0B843, TrimSmoothness = 0.92f, TrimMetallic = 1f },
+        // Obsidian: glossy black glass, polished copper trim
+        new Look { ShellRgb = 0x18191D, ShellSmoothness = 0.9f, TrimRgb = 0xD7804F, TrimSmoothness = 0.9f, TrimMetallic = 1f },
     };
 
     public static int Count => Names.Length;

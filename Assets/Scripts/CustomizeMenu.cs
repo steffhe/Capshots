@@ -967,7 +967,7 @@ public class CustomizeMenu : MenuPanel
         card.gunImage = new GameObject("Shell swatch", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         card.gunImage.transform.SetParent(card.button.transform, false);
         card.gunImage.raycastTarget = false;
-        Texture2D pattern = DroneBody.SkinPattern(look.Pattern);
+        Texture2D pattern = DroneBody.SkinPattern(id);
         card.gunImage.texture = pattern != null ? pattern : Texture2D.whiteTexture;
         card.gunImage.uvRect = new Rect(0f, 0f, pattern != null ? Mathf.Max(1f, look.Tiling * 0.5f) : 1f, pattern != null ? Mathf.Max(1f, look.Tiling * 0.5f) : 1f);
         card.gunImage.color = DroneBody.SkinColor(look.ShellRgb);
