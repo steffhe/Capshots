@@ -159,8 +159,15 @@ public partial class OrbitalPlatform
             if (root.transform == transform || root.GetComponentInChildren<Manager>(true) != null) continue;
             foreach (Collider collider in root.GetComponentsInChildren<Collider>())
             {
-                if (!collider.enabled || collider.isTrigger || collider.GetComponentInParent<BoundaryField>() != null) continue;
+                if (!collider.enabled || collider.GetComponentInParent<BoundaryField>() != null) continue;
                 Bounds wb = collider.bounds;
+                // Triggers at floor level (the jump pads, whose plates sit at these heights): keep the floor clear round them
+                if (collider.isTrigger)
+                {
+                    if (wb.min.y < floor + .5f && wb.size.x < 30f && wb.size.z < 30f && arena.Contains(new Vector2(wb.center.x, wb.center.z)))
+                        objectiveClear.Add(new Vector4(wb.center.x, wb.center.z, wb.extents.x + 1.5f, wb.extents.z + 1.5f));
+                    continue;
+                }
                 if (wb.min.y > floor + .15f || wb.max.y < floor + .3f || wb.size.x > 30f || wb.size.z > 30f) continue;
                 if (!arena.Contains(new Vector2(wb.center.x, wb.center.z))) continue;
                 Standing s;
