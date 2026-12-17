@@ -239,6 +239,24 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private float stageStarted, lastAnimation;
     private bool visualDirty = true;
 
+    // The hangar is ready to be seen: your own drone is on its pad (or the stage has had long enough,
+    // e.g. a guest still waiting for the host to register them). Until then the lobby keeps the
+    // loading screen up, so its panels never appear over an empty or half-built hangar.
+    private const float StageReadyTimeout = 5f;
+
+    public bool StageReady
+    {
+        get
+        {
+            if (room == null) return false;
+            if (Time.unscaledTime - stageStarted >= StageReadyTimeout || !hasStage) return true;
+            int local = room.LocalActor;
+            foreach (Slot slot in slots)
+                if (slot != null && slot.actor == local && local >= 0) return slot.avatar != null;
+            return false;
+        }
+    }
+
     public void Build(LobbyRoom source, RawImage output, RectTransform input)
     {
         PoseUsed = false; // Each lobby shows the key hint until its first action.

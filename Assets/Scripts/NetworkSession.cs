@@ -79,6 +79,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         partyPreference = -1;
         endingParty = false;
         ClearPartyReturn();
+        partyBotRunner = null;
+        partyBotSeed = 0;
     }
 
     // In-memory, host-only handoff for the immediately following gameplay scene. PlayerRefs
@@ -104,6 +106,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (source == null || !source.IsServer || source != Runner) return;
         lobbyTeamRunner = source;
         lobbyBotSeed = seed;
+        partyBotRunner = source;
+        partyBotSeed = seed;
     }
 
     public static int TakeLobbyBotSeed(NetworkRunner source)
@@ -115,6 +119,13 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     }
 
     public static void ClearLobbyTeams() { lobbyTeamRunner = null; lobbyTeams = null; lobbyBotSeed = 0; }
+
+    // The fill-bot seed the squad last deployed with, kept for the return to the hangar so the
+    // hangar shows the same bots (names and looks) the match had rather than drawing new ones.
+    // Host only, for this runner; a migration's new runner draws a new seed.
+    private static NetworkRunner partyBotRunner;
+    private static int partyBotSeed;
+    public static int PartyBotSeed(NetworkRunner source) => source != null && source == partyBotRunner && source.IsServer ? partyBotSeed : 0;
     private readonly InputCollector input = new InputCollector();
     private bool leaving;
     // The host left and this player is reconnecting to the new one (see OnHostMigration)

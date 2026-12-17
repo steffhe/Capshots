@@ -902,10 +902,27 @@ public sealed partial class LobbyShowcase
         }
     }
 
+    // Each row's plates share one height (the row's average), so a row's callsigns read as a line
+    // instead of stepping up and down with perspective and the back row's staggered drones
+    private readonly float[] plateRowSum = new float[8];
+    private readonly int[] plateRowCount = new int[8];
+
+    private float PlateRowY(int row) => plateRowCount[row] > 0 ? plateRowSum[row] / plateRowCount[row] : 0f;
+
     private void PositionCallsigns()
     {
         if (callsigns == null) return;
         Rect region = DisplayRegion;
+        System.Array.Clear(plateRowSum, 0, plateRowSum.Length);
+        System.Array.Clear(plateRowCount, 0, plateRowCount.Length);
+        for (int i = 0; i < callsigns.Length; i++)
+        {
+            if (!nameplates[i].gameObject.activeSelf) continue;
+            int row = Mathf.Clamp(slots[i].row, 0, plateRowSum.Length - 1);
+            plateRowSum[row] += row >= 1 && immersive ? BackPlateY(slots[i])
+                : view.WorldToViewportPoint(slots[i].pad.position + rig.TransformVector(new Vector3(0, .14f, -.85f))).y - .03f;
+            plateRowCount[row]++;
+        }
         for (int i = 0; i < callsigns.Length; i++)
         {
             Button plate = nameplates[i];
@@ -935,7 +952,7 @@ public sealed partial class LobbyShowcase
             float normalizedWidth = LobbyPresentationRules.NameplateWidth(region.width, inRow, width / pixels, .008f);
             width = normalizedWidth * pixels;
             float x = LobbyPresentationRules.NameplateCenter(region.xMin, region.width, inRow, rank, normalizedWidth, viewport.x);
-            float y = Mathf.Clamp(viewport.y - .03f, immersive ? .125f : .06f, immersive ? .68f : .22f);
+            float y = Mathf.Clamp(PlateRowY(Mathf.Clamp(slots[i].row, 0, plateRowSum.Length - 1)), immersive ? .125f : .06f, immersive ? .68f : .22f);
             // Plates of the rows behind sit above their drones (immersive) or one plate line per row
             // above the front row's band (portrait strip), clear of the rows ahead. Near the top,
             // each row keeps a plate line below the row behind it.
@@ -945,7 +962,7 @@ public sealed partial class LobbyShowcase
             {
                 float below = 60f * (LobbyShowcaseRules.RowCount(count) - 1 - row) / h;
                 float cap = region.yMax - 62f / h - below;
-                y = immersive ? Mathf.Clamp(BackPlateY(slots[i]), .125f, Mathf.Max(.125f, cap)) : y + 48f * row / h;
+                y = immersive ? Mathf.Clamp(PlateRowY(Mathf.Min(row, plateRowSum.Length - 1)), .125f, Mathf.Max(.125f, cap)) : y + 48f * row / h;
                 // Keep clickable back plates out from under the corner chat.
                 float halfWidth = width * .5f / pixels, halfHeight = 28f / h;
                 if (headingAvoid.width > 0f && x + halfWidth > headingAvoid.xMin && x - halfWidth < headingAvoid.xMax && y + halfHeight > headingAvoid.yMin)

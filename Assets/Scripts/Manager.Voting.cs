@@ -344,6 +344,8 @@ public partial class Manager
         // Preserve team assignments for immediate rematches; the next hangar instead gathers
         // everyone’s acknowledged preferences anew and balances them before deployment.
         NetworkSession.ClearLobbyTeams();
+        // The same fill bots on the next map and back in the hangar (NetworkSession.PartyBotSeed)
+        if (lobbyBotSeed != 0) NetworkSession.StageLobbyBots(Runner, lobbyBotSeed);
         if (direct && IsTeamMode)
         {
             var teams = new Dictionary<int, byte>();
