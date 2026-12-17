@@ -145,7 +145,7 @@ public partial class Manager
 
         int team = GetTeam(actor);
         string color = team >= 0 ? TeamHex(team) : (actor == LocalActor ? "#ffd84a" : "#dddddd");
-        ChatUI.AddMessage(name, color, message);
+        ChatUI.AddMessage(name, color, message, IsBotActor(actor));
         if (actor != LocalActor) GameSfx.Play2D(GameSfx.Chat, 0.025f);
     }
 
