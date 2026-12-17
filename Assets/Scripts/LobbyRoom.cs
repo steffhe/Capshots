@@ -212,7 +212,12 @@ public sealed partial class LobbyRoom : MonoBehaviour
             if (LobbyRules.IsNewerGeneration(epoch, generation)) generation = epoch;
             NetworkSession.ClearPartyReturn();
         }
-        if (IsHost) hostSetup = roster.settings.Copy();
+        if (IsHost)
+        {
+            hostSetup = roster.settings.Copy();
+            // Back from a match: the same fill bots as before it (Publish keeps a seed once set)
+            botSeed = NetworkSession.PartyBotSeed(source);
+        }
         GameSettings.HatChanged += ProfileChanged;
         GameSettings.FaceChanged += ProfileChanged;
         GameSettings.GunFinishChanged += ProfileChanged;
@@ -248,7 +253,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         MenuAudio.Create();
         GamePrewarmer.Begin(); // idempotent; shared assets already warm on the normal join path
         if (Setup != null && Setup.coop) StartCoroutine(GamePrewarmer.PrepareLobbyInfectedVisuals(this));
-        LoadingScreen.Hide(.15f);
+        // The loading screen stays until the hangar shows your drone (LobbyRoomUI reveals it)
     }
 
     private Member LocalProfile()

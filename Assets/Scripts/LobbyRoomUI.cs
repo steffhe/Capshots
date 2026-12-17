@@ -44,6 +44,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private CanvasGroup entrance, customizeHide;
     private bool customizeOpen;
     private float entranceAt;
+    private bool revealed;
     public static bool Typing
     {
         get {
@@ -188,7 +189,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         shell.anchorMin = shell.anchorMax = shell.pivot = new Vector2(.5f, .5f);
         entrance = shell.gameObject.AddComponent<CanvasGroup>();
         entranceAt = Time.unscaledTime;
-        entrance.alpha = GameSettings.ReducedMotion ? 1f : 0f;
+        // Hidden until the hangar is ready (LateUpdate), with or without the fade
+        entrance.alpha = 0f;
 
         header = UITheme.NewRect("Heading", shell);
         title = Label(header, "LOBBY", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.FontRole.Display);
@@ -772,7 +774,14 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void LateUpdate()
     {
         if (safe == null) return;
-        if (entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
+        // Lift the loading screen once the hangar shows your drone, then fade the panels in over it
+        if (!revealed && (stage == null || stage.StageReady))
+        {
+            revealed = true;
+            LoadingScreen.Hide(.1f);
+            entranceAt = Time.unscaledTime + .1f;
+        }
+        if (revealed && entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
         // Customize (opened from here) and the large lobby windows (LobbyHideBehind) hide the lobby
         // behind them until they close; small confirmations keep it visible under their dim.
         if (customizeOpen && !MenuDialog.IsOpen) customizeOpen = false;
