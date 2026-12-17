@@ -122,9 +122,10 @@ Shader "Capshots/GunStudio"
                 half3 reflectionLight = lerp(half3(1,1,1), saturate(illumination * 1.35h), _WorldGun);
                 half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness) * brushed;
                 // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
-                half3 h = normalize(keyDirection + v);
-                half power = exp2(10.0h * _Smoothness + 1.0h);
-                half highlight = pow(saturate(dot(n, h)), power) * min((power + 8.0h) * .035h, 6.0h) * saturate(dot(n, keyDirection));
+                // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
+                float3 h = normalize((float3)keyDirection + (float3)v);
+                float power = exp2(10.0 * _Smoothness + 1.0);
+                half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
                 half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
 
                 // An inset seam on the side panels. Fade below pixel size instead of shimmering.
