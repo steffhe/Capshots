@@ -21,6 +21,14 @@ public partial class Manager
     public const string PlatingWeaponName = "REACTIVE PLATING";
     // Host only: when each player's Reactive Plating can fire again (host-local, restarts after migration)
     private readonly Dictionary<PlayerRef, int> platingReadyTick = new Dictionary<PlayerRef, int>();
+    public const string OverkillWeaponName = "OVERKILL";
+    private struct MomentumState
+    {
+        public int hits;
+        public int lastTick;
+    }
+    // Host only: each player's machine gun hits in a row for Momentum (host-local, restarts after migration)
+    private readonly Dictionary<PlayerRef, MomentumState> momentum = new Dictionary<PlayerRef, MomentumState>();
 
     // Solo only: the one emergency self-revive of the run has been used
     [Networked] public NetworkBool SoloReviveUsed { get; set; }
@@ -93,7 +101,7 @@ public partial class Manager
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
         CoopRules.Offer(OutbreakWave, stats.Upgrades,
-            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed);
+            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed, HasWorkshop);
 
     private int LocalRerolls => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)
         ? CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave) : 0;
@@ -251,7 +259,7 @@ public partial class Manager
     // Kills that follow on from a hit by themselves (station arcs, Epic card arcs and pulses, Reactive
     // Plating, a blast the player set off) neither add to nor break the killer's Capshot Chain
     private static bool KeepsChain(string weapon) =>
-        weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName
+        weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName || weapon == OverkillWeaponName
         || weapon == PlatingWeaponName || weapon == OverloaderWeaponName;
 
     // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
@@ -377,13 +385,12 @@ public partial class Manager
     }
 
     // Host: damage against infected after the attacker's upgrades and stations (Cap Amplifier on gun
-    // capshots, the Overcharger's sustained machine gun fire)
-    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot)
+    // capshots, the Overcharger's sustained machine gun fire). Guns start weak (CoopRules.GunStartScale).
+    internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot, InfectedDrone target)
     {
         if (FacilityRules.IsUtilityWeapon(weapon)) return damage;
         damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
-        if (packed == 0) return damage;
         CoopUpgrade? form = null;
         switch (weapon)
         {
@@ -392,16 +399,60 @@ public partial class Manager
             case "Sniper Rifle": form = CoopUpgrade.PiercingFocus; break;
             case "Pistol": form = CoopUpgrade.QuickDraw; break;
         }
+        if (packed == 0 && !form.HasValue) return damage;
         bool teammateDowned = false;
+        Player body = null;
         foreach (Player player in Player.All)
         {
-            if (player != null && player.Owner != attacker && player.IsDowned) teammateDowned = true;
+            if (player == null) continue;
+            if (player.Owner == attacker) body = player;
+            else if (player.IsDowned) teammateDowned = true;
         }
-        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned);
+        CoopRules.HitContext hit = new CoopRules.HitContext { Headshot = headshot, Distance = float.MaxValue };
+        if (target != null)
+        {
+            int max = target.CombatMaxHealth;
+            hit.ToughTarget = target.Kind == InfectedKind.PatientZero || target.Elite != EliteAffix.None || CoopRules.IsElite(target.Kind)
+                || target.Kind == InfectedKind.Latcher || target.Kind == InfectedKind.Bloater;
+            hit.TargetUnhurt = target.Health >= max;
+            hit.TargetWeakened = target.Health * 2 < max;
+            if (body != null) hit.Distance = Vector3.Distance(body.transform.position, target.transform.position);
+        }
+        if (body != null && body.MaxHealthNow > 0) hit.LowHealth = body.Health < body.MaxHealthNow * CoopRules.BerserkerHealth;
+        if (form == CoopUpgrade.SustainedFire && CoopRules.Level(packed, CoopUpgrade.Momentum) > 0)
+        {
+            momentum.TryGetValue(attacker, out MomentumState state);
+            bool inRow = state.lastTick != 0 && (Runner.Tick.Raw - state.lastTick) * Runner.DeltaTime <= CoopRules.MomentumWindow;
+            hit.MomentumHits = inRow ? state.hits : 0;
+            momentum[attacker] = new MomentumState { hits = Mathf.Min(CoopRules.MomentumMaxHits, hit.MomentumHits + 1), lastTick = Runner.Tick.Raw };
+        }
+        int upgraded = CoopRules.Damage(damage, packed, form, weapon == PlasmaWeaponName, teammateDowned, hit);
         if (headshot && form.HasValue && CoopRules.Level(packed, CoopUpgrade.ChainReaction) > 0
             && StationRules.Level(CoopModsOf(attacker), CoopMod.CapAmplifier) > 0)
             upgraded = Mathf.RoundToInt(upgraded * 1.05f);
         return upgraded;
+    }
+
+    // Host, Overkill: damage past a gun elimination jumps to the nearest infected in range (its own
+    // hits use OverkillWeaponName, so they never jump again)
+    internal void Overkill(PlayerRef attacker, string weapon, int leftover, Vector3 position)
+    {
+        if (!HasStateAuthority || leftover <= 0 || CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.Overkill) <= 0) return;
+        if (!IsGunWeapon(weapon)) return;
+        InfectedDrone next = null;
+        float best = CoopRules.OverkillRange * CoopRules.OverkillRange;
+        foreach (InfectedDrone enemy in InfectedDrone.All)
+        {
+            if (enemy == null || enemy.IsDead) continue;
+            float distance = (enemy.transform.position - position).sqrMagnitude;
+            if (distance > best) continue;
+            best = distance;
+            next = enemy;
+        }
+        if (next == null) return;
+        Vector3 to = next.transform.position + Vector3.up;
+        RPC_ArcFx(position + Vector3.up, to);
+        next.TakeDamage(leftover, attacker, OverkillWeaponName, false, (to - position).normalized);
     }
 
     #endregion

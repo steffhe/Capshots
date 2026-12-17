@@ -18,7 +18,7 @@ public class UpgradeLook : MonoBehaviour
 {
     private static readonly Color CardGold = new Color(1f, 0.78f, 0.32f);
     private static readonly Color EpicLight = new Color(1f, 0.93f, 0.7f);
-    private const int MaxTier = 3, MaxMotes = 6, MaxCollars = 2;
+    private const int MaxTier = 3, MaxMotes = 6, MaxCollars = 3;
     private static int ModCount => StationRules.ModCount;
     private static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
 

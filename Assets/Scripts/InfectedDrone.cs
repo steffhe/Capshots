@@ -1653,7 +1653,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             }
             return false;
         }
-        damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot);
+        damage = match.CoopOutgoingDamage(attacker, weaponName, damage, headshot, this);
         bool snatched = weaponName == Manager.SnatchWeaponName;
         if (Shielded && !IsBoss) damage = InfectedRules.ShieldedDamage(damage);
         if (IsBoss)
@@ -1693,6 +1693,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             return false;
         }
         RPC_Death(bulletDirection, hitOffset, headshot, snatched);
+        if (!IsBoss) match.Overkill(attacker, weaponName, damage - before, transform.position);
         match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss, Elite != EliteAffix.None);
         if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
         else if (Kind == InfectedKind.Bloater) BileBurst();
