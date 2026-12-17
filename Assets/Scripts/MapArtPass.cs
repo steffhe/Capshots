@@ -4,7 +4,9 @@ using UnityEngine.SceneManagement;
 
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
-// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, Office's wing colours in
+// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, its streets, building, tower,
+// tree, interior and outskirts detail in MapArtPass.TestSiteDetail.cs, Downtown's street, surface,
+// window, door lamp, roof and planting detail in MapArtPass.DowntownPolish.cs, Office's wing colours in
 // MapArtPass.Office.cs, Containment 09's contact shading, floor wear and wall detail in
 // MapArtPass.ContainmentDetail.cs.
 public sealed partial class MapArtPass : SetDressing
@@ -268,6 +270,8 @@ public sealed partial class MapArtPass : SetDressing
             Vector3 p = new Vector3(x, .024f, z);
             if (Covered(p)) continue;
             Part(Batch(p), new Color(.57f, .62f, .64f), p, Quaternion.identity, new Vector3(.095f, .009f, 4.5f));
+            // A surface for the detail pass, so its gutters and patches keep off the line
+            AddSiteSlab(new Bounds(p, new Vector3(.095f, .009f, 4.5f)), Light, "Paint");
         }
     }
 
@@ -374,7 +378,9 @@ public sealed partial class MapArtPass : SetDressing
                 art.DowntownDetail(b, data.materials[b.material].name);
             }
             art.DowntownStreetDetail();
+            art.BuildDowntownPolish(data);
         }
+        if (office) art.BuildOfficeDetail(data);
         if (infected) art.BuildContainmentDetail(data);
         art.Finish();
     }
@@ -400,6 +406,7 @@ public sealed partial class MapArtPass : SetDressing
                 art.TestEquipment(t, n);
             }
             art.BuildTestSiteSectors();
+            art.BuildTestSiteDetail();
         }
         else if (scene.name == "Map 2")art.BuildOrbitTraffic();
         art.Finish();
@@ -464,7 +471,7 @@ public sealed partial class MapArtPass : SetDressing
     }
     private void Finish()
     {
-        foreach (var item in sectors) item.Value.Flush(this,"District art "+item.Key);
+        foreach (var item in sectors) item.Value.Flush(this, "District art " + item.Key, officeShadows);
         for (int i = 0; i < infection.Length; i++)
         {
             foreach (var entry in infection[i])
@@ -514,10 +521,12 @@ public sealed partial class MapArtPass : SetDressing
     }
     private void OnDestroy()
     {
+        ReleaseOfficeDetail();
         foreach (var batch in sectors.Values) batch.Release();
         foreach (var stage in infection) foreach (var batch in stage.Values) batch.Release();
         orbital.Release();
         sectorIdentity.Release();
+        ReleaseTestSiteDetail();
         ReleaseContainmentDetail();
     }
 }

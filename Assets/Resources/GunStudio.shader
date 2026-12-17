@@ -1,0 +1,144 @@
+Shader "Capshots/GunStudio"
+{
+    Properties
+    {
+        [MainColor] _BaseColor("Finish", Color) = (1,1,1,1)
+        _Metallic("Metallic", Range(0,1)) = 0
+        _Smoothness("Smoothness", Range(0,1)) = 0.5
+        _Panel("Inset panel", Float) = 0
+        _WorldGun("World lighting", Float) = 0
+        _Brush("Brushed finish", Float) = 0
+        [NoScaleOffset] _Studio("Studio", Cube) = "" {}
+    }
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
+        Pass
+        {
+            Name "GunStudio"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _BaseColor;
+                half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush;
+            CBUFFER_END
+            TEXTURECUBE(_Studio);
+            SAMPLER(sampler_Studio);
+
+            struct Input
+            {
+                float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct Output
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                half3 normalWS : TEXCOORD1;
+                float3 local : TEXCOORD2;
+                half3 fill : TEXCOORD3;
+                float4 shadowCoord : TEXCOORD4;
+            };
+            Output Vert(Input v)
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                Output o;
+                o.positionWS = TransformObjectToWorld(v.positionOS);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.local = v.positionOS;
+                o.fill = max(0.0h, SampleSH(o.normalWS));
+                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    o.fill += VertexLighting(o.positionWS, o.normalWS);
+                #endif
+                o.shadowCoord = GetShadowCoord(GetVertexPositionInputs(v.positionOS));
+                return o;
+            }
+            half4 Frag(Output i) : SV_Target
+            {
+                half3 n = normalize(i.normalWS);
+                half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                // Anchor the preview rig to the camera, including its reflection strips.
+                // Rotating a gun still moves highlights, turning the entire camera does not.
+                if (_WorldGun <= 0.5h)
+                {
+                    n = mul((float3x3)UNITY_MATRIX_V, n);
+                    v = mul((float3x3)UNITY_MATRIX_V, v);
+                }
+                half3 r = reflect(-v, n);
+                half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 3.5h).rgb;
+                // World guns receive scene shadows. A stable key keeps thumbnails, inspection
+                // and the camera gun readable even when the overlay has no usable shadow map.
+                half3 illumination;
+                half3 keyDirection = normalize(half3(-.48h, .76h, .44h));
+                half3 keyColor = half3(1.0h, .97h, .92h);
+                if (_WorldGun > 0.5h)
+                {
+                    #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                        Light key = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                    #else
+                        Light key = GetMainLight(i.shadowCoord);
+                    #endif
+                    keyDirection = key.direction;
+                    keyColor = key.color * (key.distanceAttenuation * key.shadowAttenuation);
+                    illumination = i.fill + keyColor * saturate(dot(n, keyDirection));
+                    #if defined(_ADDITIONAL_LIGHTS)
+                        InputData inputData = (InputData)0;
+                        inputData.positionWS = i.positionWS;
+                        inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                        uint count = GetAdditionalLightsCount();
+                        LIGHT_LOOP_BEGIN(count)
+                            Light lamp = GetAdditionalLight(lightIndex, i.positionWS);
+                            illumination += lamp.color * (lamp.distanceAttenuation * saturate(dot(n, lamp.direction)));
+                        LIGHT_LOOP_END
+                    #endif
+                    illumination = min(illumination, 1.65h);
+                }
+                else
+                {
+                    illumination = .46h + .18h * n.y + .42h * saturate(dot(n, keyDirection));
+                }
+
+                half facing = saturate(dot(n, v));
+                half rim = 1.0h - facing;
+                half fresnel = rim * rim * rim * rim * rim;
+                float grain = i.local.y * 360.0 + i.local.z * 7.0;
+                half brushed = 1.0h + _Brush * .045h * sin(grain) * saturate(1.0 - fwidth(grain) * .36);
+                half3 paint = _BaseColor.rgb;
+                half3 diffuse = paint * illumination;
+                half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
+                spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
+                half3 reflectionLight = lerp(half3(1,1,1), saturate(illumination * 1.35h), _WorldGun);
+                half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness) * brushed;
+                // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
+                // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
+                float3 h = normalize((float3)keyDirection + (float3)v);
+                float power = exp2(10.0 * _Smoothness + 1.0);
+                half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
+                half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
+
+                // An inset seam on the side panels. Fade below pixel size instead of shimmering.
+                float edge = max(abs(i.local.y), abs(i.local.z));
+                float width = max(fwidth(edge), 0.001);
+                half groove = 1 - smoothstep(0.009, 0.012 + width, abs(edge - 0.41));
+                surface *= 1 - _Panel * groove * saturate(1 - 9 * width) * 0.42h;
+                return half4(surface, 1);
+            }
+            ENDHLSL
+        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+    }
+    Fallback "Universal Render Pipeline/Lit"
+}

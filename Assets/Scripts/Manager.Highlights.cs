@@ -30,7 +30,7 @@ public partial class Manager
         public ObjectiveClip Objective;
         public int Score, Reason, Actor, Tick;
         public string Name;
-        public int Hat, Face, Team, Form;
+        public int Hat, Face, Team, Form, Finish;
     }
     private readonly List<HighlightCandidate> highlightCandidates = new List<HighlightCandidate>();
     private const int MaxHighlightCandidates = 8;
@@ -52,6 +52,7 @@ public partial class Manager
     [Networked] private int BestPlayActor { get; set; }
     [Networked] private int BestPlayHat { get; set; }
     [Networked] private int BestPlayFace { get; set; }
+    [Networked] private byte BestPlayFinish { get; set; }
     [Networked] private int BestPlayTeam { get; set; }
     [Networked] private int BestPlayForm { get; set; }
     private const float BestPlayIntroSeconds = 6f;
@@ -88,6 +89,7 @@ public partial class Manager
         BestPlayName = default;
         BestPlayHat = Hats.Cap;
         BestPlayFace = 0;
+        BestPlayFinish = 0;
         BestPlayTeam = -1;
         BestPlayForm = -1;
         HasFinalReplay = false;
@@ -127,6 +129,7 @@ public partial class Manager
         candidate.Team = GetTeam(candidate.Actor);
         candidate.Hat = IsGoldenCarrier(candidate.Actor) ? Hats.GoldenCap : GetPlayerHat(candidate.Actor);
         candidate.Face = GetPlayerFace(candidate.Actor);
+        candidate.Finish = GetGunFinish(candidate.Actor);
         candidate.Form = candidate.Combat != null ? candidate.Combat.GunForm : -1;
         if (candidate.Combat != null && candidate.Combat.Unarmed) candidate.Form = -2;
         if (candidate.Objective != null)
@@ -277,6 +280,7 @@ public partial class Manager
             BestPlayActor = candidate.Actor;
             BestPlayHat = candidate.Hat;
             BestPlayFace = candidate.Face;
+            BestPlayFinish = (byte)candidate.Finish;
             BestPlayTeam = candidate.Team;
             BestPlayForm = candidate.Form;
             if (candidate.Combat != null)

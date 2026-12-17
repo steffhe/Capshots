@@ -39,11 +39,11 @@ public sealed partial class MapArtPass
         foreach (var b in data.boxes)
         {
             if (!CdSolid(b)) continue;
-            ContactShading(b);
+            CdContactShading(b);
             string name = data.materials[b.material].name;
-            if (name.EndsWith("_wall") && b.size.y >= 2.5f) WallDetail(b);
+            if (name.EndsWith("_wall") && b.size.y >= 2.5f) CdWallDetail(b);
         }
-        FloorWear();
+        CdFloorWear();
         foreach (var area in cdAreas)
         {
             area.Value.Flush(this, "Containment detail " + area.Key);
@@ -70,7 +70,7 @@ public sealed partial class MapArtPass
 
     // ---------------------------------------------------------------- lookups
 
-    private static Color Dim(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
+    private static Color CdDim(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, 1f);
     private float CdRange(float a, float b) => a + (float)cdRandom.NextDouble() * (b - a);
     private static Vector2Int CdCell(float x, float z) => new Vector2Int(Mathf.FloorToInt(x / 8f), Mathf.FloorToInt(z / 8f));
 
@@ -86,7 +86,7 @@ public sealed partial class MapArtPass
         && cdData.materials[b.material].kind == OfficeMapData.MaterialKind.Opaque;
 
     // The area a point lies in (its zone's name), and the batch for it
-    private StaticGeometry AreaBatch(Vector3 p)
+    private StaticGeometry CdAreaBatch(Vector3 p)
     {
         string area = "outside";
         foreach (var zone in cdData.zones)
@@ -108,7 +108,7 @@ public sealed partial class MapArtPass
         return batch;
     }
 
-    private Color AreaAccent(Vector3 p)
+    private Color CdAreaAccent(Vector3 p)
     {
         foreach (var zone in cdData.zones)
         {
@@ -141,7 +141,7 @@ public sealed partial class MapArtPass
     }
 
     // The highest floor slab under a point whose top is near the given height, or -1
-    private int FloorAt(float x, float z, float y)
+    private int CdFloorAt(float x, float z, float y)
     {
         int best = -1; float top = float.MinValue;
         if (!cdSlabCells.TryGetValue(CdCell(x, z), out List<int> list)) return -1;
@@ -157,9 +157,9 @@ public sealed partial class MapArtPass
 
     // A flat rectangle (half sizes along q's x and z) lies on one floor material at one height, and no
     // paint, accent, hazard strip or other slab lies flat on the floor under it
-    private bool FloorClear(Vector3 c, Quaternion q, float hx, float hz, float y, out int slab)
+    private bool CdFloorClear(Vector3 c, Quaternion q, float hx, float hz, float y, out int slab)
     {
-        slab = FloorAt(c.x, c.z, y);
+        slab = CdFloorAt(c.x, c.z, y);
         if (slab < 0) return false;
         CdSlab s = cdSlabs[slab];
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
@@ -167,7 +167,7 @@ public sealed partial class MapArtPass
             for (int j = -1; j <= 1; j += 2)
             {
                 Vector3 p = c + q * new Vector3(i * hx, 0f, j * hz);
-                int other = FloorAt(p.x, p.z, y);
+                int other = CdFloorAt(p.x, p.z, y);
                 if (other < 0 || cdSlabs[other].material != s.material || Mathf.Abs(cdSlabs[other].bounds.max.y - s.bounds.max.y) > .001f) return false;
                 minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
             }
@@ -189,7 +189,7 @@ public sealed partial class MapArtPass
         return true;
     }
 
-    private bool PatchSpace(Vector3 c, float half)
+    private bool CdPatchSpace(Vector3 c, float half)
     {
         foreach (Vector4 a in cdPatches)
             if (Mathf.Abs(c.x - a.x) < a.z + half && Mathf.Abs(c.z - a.y) < a.z + half) return false;
@@ -199,14 +199,14 @@ public sealed partial class MapArtPass
 
     // ---------------------------------------------------------------- contact shading
 
-    private void ContactShading(OfficeMapData.Box b)
+    private void CdContactShading(OfficeMapData.Box b)
     {
         if (CdFloorMaterial(b.material) || b.size.y < .3f || Mathf.Min(b.size.x, b.size.z) < .12f) return;
         float bottom = b.center.y - b.size.y * .5f;
         // Most boxes (wall panels, fittings, upper parts) don't stand on a floor: skip them cheaply
         Vector3 e = b.Bounds.extents;
-        if (FloorAt(b.center.x + e.x + .3f, b.center.z, bottom) < 0 && FloorAt(b.center.x - e.x - .3f, b.center.z, bottom) < 0
-            && FloorAt(b.center.x, b.center.z + e.z + .3f, bottom) < 0 && FloorAt(b.center.x, b.center.z - e.z - .3f, bottom) < 0) return;
+        if (CdFloorAt(b.center.x + e.x + .3f, b.center.z, bottom) < 0 && CdFloorAt(b.center.x - e.x - .3f, b.center.z, bottom) < 0
+            && CdFloorAt(b.center.x, b.center.z + e.z + .3f, bottom) < 0 && CdFloorAt(b.center.x, b.center.z - e.z - .3f, bottom) < 0) return;
         for (int side = 0; side < 4; side++)
         {
             if (!Face(b, side, out Vector3 face, out Quaternion q, out float w)) continue;
@@ -217,15 +217,15 @@ public sealed partial class MapArtPass
                 // The end pieces reach round the corner, so neighbouring faces' bands meet
                 float from = -w * .5f + seg * i, to = from + seg;
                 bool start = i == 0, end = i == segments - 1;
-                ShadeBand(face, q, from, to, start, end, bottom, .7f, .84f, CdOuter);
-                ShadeBand(face, q, from, to, start, end, bottom, .26f, .68f, CdInner);
+                CdShadeBand(face, q, from, to, start, end, bottom, .7f, .84f, CdOuter);
+                CdShadeBand(face, q, from, to, start, end, bottom, .26f, .68f, CdInner);
             }
         }
     }
 
     // An end piece first tries to reach round the corner, then to stop at it, then to stop short of
     // whatever stands at the corner (a wall meeting this one)
-    private void ShadeBand(Vector3 face, Quaternion q, float from, float to, bool start, bool end, float bottom, float depth, float k, float layer)
+    private void CdShadeBand(Vector3 face, Quaternion q, float from, float to, bool start, bool end, float bottom, float depth, float k, float layer)
     {
         float[] reach = { depth, 0f, -depth };
         for (int a = start ? 0 : 1; a < (start ? 3 : 2); a++)
@@ -234,16 +234,16 @@ public sealed partial class MapArtPass
                 float lo = from - (start ? reach[a] : 0f), hi = to + (end ? reach[b] : 0f);
                 if (hi - lo < .3f) continue;
                 Vector3 c = face + q * new Vector3((lo + hi) * .5f, 0f, depth * .5f);
-                if (!FloorClear(c, q, (hi - lo) * .5f, depth * .5f, bottom, out int slab)) continue;
+                if (!CdFloorClear(c, q, (hi - lo) * .5f, depth * .5f, bottom, out int slab)) continue;
                 c.y = cdSlabs[slab].bounds.max.y + layer - CdSheet * .5f;
-                Part(AreaBatch(c), Dim(cdData.materials[cdSlabs[slab].material].color, k), c, q, new Vector3(hi - lo, CdSheet, depth));
+                Part(CdAreaBatch(c), CdDim(cdData.materials[cdSlabs[slab].material].color, k), c, q, new Vector3(hi - lo, CdSheet, depth));
                 return;
             }
     }
 
     // ---------------------------------------------------------------- floor wear
 
-    private void FloorWear()
+    private void CdFloorWear()
     {
         for (int s = 0; s < cdSlabs.Count; s++)
         {
@@ -257,9 +257,9 @@ public sealed partial class MapArtPass
                 float hx = scuff ? CdRange(.25f, .7f) : CdRange(.6f, 1.3f), hz = scuff ? CdRange(.12f, .3f) : CdRange(.5f, 1.1f);
                 Quaternion q = Quaternion.Euler(0f, scuff ? CdRange(0f, 180f) : (cdRandom.Next(2) * 90f), 0f);
                 var c = new Vector3(CdRange(b.min.x + 1f, b.max.x - 1f), b.max.y, CdRange(b.min.z + 1f, b.max.z - 1f));
-                if (FloorAt(c.x, c.z, b.max.y) != s || !FloorClear(c, q, hx, hz, b.max.y, out _) || !PatchSpace(c, Mathf.Max(hx, hz))) continue;
+                if (CdFloorAt(c.x, c.z, b.max.y) != s || !CdFloorClear(c, q, hx, hz, b.max.y, out _) || !CdPatchSpace(c, Mathf.Max(hx, hz))) continue;
                 c.y = b.max.y + CdWear - CdSheet * .5f;
-                Part(AreaBatch(c), scuff ? Dim(floor, .8f) : Dim(floor, 1.09f), c, q, new Vector3(hx * 2f, CdSheet, hz * 2f));
+                Part(CdAreaBatch(c), scuff ? CdDim(floor, .8f) : CdDim(floor, 1.09f), c, q, new Vector3(hx * 2f, CdSheet, hz * 2f));
             }
         }
     }
@@ -267,7 +267,7 @@ public sealed partial class MapArtPass
     // ---------------------------------------------------------------- walls
 
     // Whether the space in front of a wall face is free of anything else (out to depth)
-    private bool WallClear(Vector3 face, Quaternion q, float x, float y, float w, float h, float depth)
+    private bool CdWallClear(Vector3 face, Quaternion q, float x, float y, float w, float h, float depth)
     {
         for (int i = -1; i <= 1; i++)
             for (int j = -1; j <= 1; j++)
@@ -276,7 +276,7 @@ public sealed partial class MapArtPass
         return true;
     }
 
-    private void WallDetail(OfficeMapData.Box b)
+    private void CdWallDetail(OfficeMapData.Box b)
     {
         Color wall = cdData.materials[b.material].color;
         float bottom = b.center.y - b.size.y * .5f;
@@ -286,7 +286,7 @@ public sealed partial class MapArtPass
             if (!Face(b, side, out Vector3 face, out Quaternion q, out float w) || w < 1f) continue;
             // Only the room side: a floor slab at the wall's foot in front of it
             Vector3 front = face + q * new Vector3(0f, 0f, .6f);
-            int slab = FloorAt(front.x, front.z, bottom);
+            int slab = CdFloorAt(front.x, front.z, bottom);
             if (slab < 0) continue;
             float floorTop = cdSlabs[slab].bounds.max.y;
             float lift = floorTop - b.center.y;
@@ -298,21 +298,21 @@ public sealed partial class MapArtPass
             {
                 float x = -w * .5f + seg * (i + .5f);
                 Vector3 at = face + q * new Vector3(x, 0f, 0f);
-                StaticGeometry batch = AreaBatch(at + q * Vector3.forward * .5f);
+                StaticGeometry batch = CdAreaBatch(at + q * Vector3.forward * .5f);
 
                 // Skirting: a dark plinth, sunk 5 mm into the floor so it never floats
-                if (WallClear(face, q, x, lift + .08f, seg * .9f, .1f, .05f))
-                    Panel(batch, Dim(wall, .5f), face, q, x, lift + .065f, .0125f, seg + .002f, .14f, .025f);
+                if (CdWallClear(face, q, x, lift + .08f, seg * .9f, .1f, .05f))
+                    Panel(batch, CdDim(wall, .5f), face, q, x, lift + .065f, .0125f, seg + .002f, .14f, .025f);
 
                 // A vent grille near the floor every few metres
-                if ((seed + i) % 4 == 1 && seg > 1.2f && WallClear(face, q, x, lift + .45f, .8f, .4f, .08f))
+                if ((seed + i) % 4 == 1 && seg > 1.2f && CdWallClear(face, q, x, lift + .45f, .8f, .4f, .08f))
                 {
-                    Panel(batch, Dim(wall, .42f), face, q, x, lift + .45f, .012f, .74f, .36f, .024f);
+                    Panel(batch, CdDim(wall, .42f), face, q, x, lift + .45f, .012f, .74f, .36f, .024f);
                     for (int r = 0; r < 4; r++) Panel(batch, Deep, face, q, x, lift + .32f + r * .085f, .026f, .64f, .035f, .012f);
                 }
 
                 // Pipes, brackets and junction boxes high on the walls that leave room for them
-                if (b.size.y < 4.5f || !WallClear(face, q, x, pipeY, seg, .6f, .5f)) continue;
+                if (b.size.y < 4.5f || !CdWallClear(face, q, x, pipeY, seg, .6f, .5f)) continue;
                 Quaternion along = q * Quaternion.Euler(0f, 0f, 90f);
                 Part(batch, Steel, face + q * new Vector3(x, pipeY + .1f, .17f), along, new Vector3(.16f, seg * .5f, .16f), PrimitiveType.Cylinder);
                 Part(batch, Deep, face + q * new Vector3(x, pipeY - .14f, .13f), along, new Vector3(.1f, seg * .5f, .1f), PrimitiveType.Cylinder);
@@ -321,7 +321,7 @@ public sealed partial class MapArtPass
                 {
                     Panel(batch, Mist, face, q, x + seg * .2f, pipeY - .58f, .07f, .38f, .46f, .14f);
                     Panel(batch, Steel, face, q, x + seg * .2f, pipeY - .58f, .142f, .3f, .38f, .006f);
-                    Panel(batch, AreaAccent(at), face, q, x + seg * .2f, pipeY - .45f, .15f, .24f, .06f, .006f);
+                    Panel(batch, CdAreaAccent(at), face, q, x + seg * .2f, pipeY - .45f, .15f, .24f, .06f, .006f);
                     Part(batch, Deep, face + q * new Vector3(x + seg * .2f, pipeY - .29f, .07f), q, new Vector3(.05f, .12f, .05f), PrimitiveType.Cylinder);
                 }
             }

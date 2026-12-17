@@ -928,6 +928,7 @@ public partial class Launcher : MonoBehaviour
         tabCreate.SetActive(false);
         if (tabCoop != null) tabCoop.SetActive(false);
         if (tabFriends != null) tabFriends.SetActive(false);
+        if (careerPanel != null) careerPanel.gameObject.SetActive(false);
     }
 
     public void TabOpenMain()

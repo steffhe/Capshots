@@ -241,6 +241,7 @@ public partial class Manager
             Ping = 0,
             Hat = (byte)p.hat,
             Face = (byte)p.face,
+            GunFinish = (byte)GunFinishes.Valid(p.gunFinish),
         };
         Stats.Set(bot, stats);
         bots.Add(bot);

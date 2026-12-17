@@ -77,11 +77,13 @@ public sealed class GamePrewarmer : MonoBehaviour
         foreach (GunDesign.Shape shape in Enum.GetValues(typeof(GunDesign.Shape)))
         {
             Step(() => GunParts.MeshOf(shape));
+            Step(() => GunParts.WeaponMesh(shape));
             yield return null;
         }
         foreach (GunDesign.Finish finish in Enum.GetValues(typeof(GunDesign.Finish)))
         {
             Step(() => GunParts.MaterialOf(finish));
+            Step(() => GunParts.FinishMaterial(finish, GameSettings.GunFinish));
             yield return null;
         }
         Stage("COMBAT AUDIO");
@@ -333,6 +335,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         Mesh box = GunParts.MeshOf(GunDesign.Shape.Box);
         foreach (GunDesign.Finish finish in Enum.GetValues(typeof(GunDesign.Finish)))
             AddSample(box, GunParts.MaterialOf(finish));
+        AddSample(GunParts.WeaponMesh(GunDesign.Shape.Chamfer), GunParts.FinishMaterial(GunDesign.Finish.Graphite));
         AddSample(box, Resources.Load<Material>("ProtectionGhost"));
         AddSample(box, Resources.Load<Material>("MapGlow"));
         AddSample(box, HoverVisuals.RibbonMaterial());

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 // The front page's challenges card (under the profile card, top right, with an accent stripe and a
 // NEW badge the first time a day's set is shown): how
 // many are done, today's three daily challenges and this week's one with their progress and XP,
-// when they reset. Lifetime stats live in the career dialog.
+// when they reset. Lifetime stats live in the career panel.
 // Also the REJOIN card at the top of the column after a dropped connection (NetworkSession.PendingRejoin).
 // Menu only; the progress is counted in a match by Manager.Challenges.cs.
 public partial class Launcher
@@ -32,7 +32,7 @@ public partial class Launcher
         Image card = UITheme.NewImage("Challenges Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(card, false);
         challengesCard = card.rectTransform;
-        UITheme.Place(challengesCard, new Vector2(1f, 1f), new Vector2(-32f, -ChallengesTop), new Vector2(400f, height));
+        UITheme.Place(challengesCard, new Vector2(1f, 1f), new Vector2(-32f, -ChallengesTop), new Vector2(ProfileCardWidth, height));
 
         // An accent stripe down the left edge, so the card stands out from the menu
         Image stripe = UITheme.NewImage("Accent Stripe", challengesCard, UITheme.Accent, 2f);
@@ -47,11 +47,12 @@ public partial class Launcher
         challengesNewTag = UITheme.NewTag(challengesCard, "NEW", UITheme.Reward, UITheme.AccentInk, new Vector2(1f, 1f), new Vector2(-14f, 8f));
         challengesNewTag.gameObject.SetActive(false);
         challengeReset = UITheme.NewText("Resets", challengesCard, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
-        RowInset(challengeReset.rectTransform, 12f, 26f, 290f, 16f);
+        RowInset(challengeReset.rectTransform, 12f, 26f, ProfileCardWidth - 115f, 16f);
 
         challengeTitles = new Text[rows];
         challengeCounts = new Text[rows];
         challengeFills = new RectTransform[rows];
+        const float countLeft = ProfileCardWidth - 158f;
         for (int i = 0; i < rows; i++)
         {
             float top = ChallengeHeaderHeight + i * ChallengeRowHeight;
@@ -61,9 +62,10 @@ public partial class Launcher
             FitChallengeLine(title, 15);
             Text count = UITheme.NewText("Count", challengesCard, UITheme.MenuLabelSize, UITheme.MutedText, TextAnchor.MiddleRight);
             count.supportRichText = true;
-            RowInset(count.rectTransform, top + 23f, 22f, 236f, 16f);
+            RowInset(count.rectTransform, top + 23f, 22f, countLeft, 16f);
+            FitChallengeLine(count, 12);
             Image track = UITheme.NewImage("Track", challengesCard, UITheme.Track, 4f);
-            RowInset(track.rectTransform, top + 31f, 6f, 18f, 170f);
+            RowInset(track.rectTransform, top + 31f, 6f, 18f, ProfileCardWidth - countLeft + 12f);
             Image fill = UITheme.NewImage("Fill", track.transform, i < ChallengeRules.DailyCount ? UITheme.Accent : UITheme.Reward, 3f);
             UITheme.Stretch(fill.rectTransform);
             challengeTitles[i] = title;

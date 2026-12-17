@@ -1,22 +1,138 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// The meshes and materials the gun (GunModel) is built from. Every mesh is a unit shape, made once
-// and shared by every gun (each part is scaled to its size), so the gun costs no extra memory per
-// player and draws with six materials. Built in code like the hats and drone bodies: no model
-// files to import.
-// Your own gun in first person (and the kill replay's) is drawn by its own camera with its own set
-// of materials (ViewmodelMaterialOf): the same finishes, less mirror-like and a little self-lit, so
-// it never goes black in a dark corner or against a dark sky, and its panels keep their two tones.
+// One cached set per unlocked finish, shared across cameras. Team energy always uses DroneGlow.
 public static class GunParts
 {
     private static readonly Dictionary<GunDesign.Shape, Mesh> meshes = new Dictionary<GunDesign.Shape, Mesh>();
+    private static readonly Dictionary<(int, GunDesign.Finish, bool), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish, bool), Material>();
+    private static Cubemap studio;
+
+    // One row per GunFinishes ID: chassis (Graphite), mechanisms (Gunmetal), panels (Ceramic),
+    // accents such as rails, trigger and barrel (Steel), and grips (Rubber).
+    // Each surface is an sRGB colour with its metallic and smoothness; metals keep almost no diffuse.
+    private struct Surface
+    {
+        public int rgb;
+        public float metallic, smoothness;
+        public Surface(int rgb, float metallic, float smoothness) { this.rgb = rgb; this.metallic = metallic; this.smoothness = smoothness; }
+    }
+
+    private static readonly Surface[,] Surfaces =
+    {
+        // Titanium: bead-blasted grey alloy, polished titanium accents
+        { new Surface(0x4a5361, .85f, .50f), new Surface(0x6f7d8f, .95f, .66f), new Surface(0xbcc8d4, 0f, .60f), new Surface(0xa7b4c2, 1f, .74f), new Surface(0x24262b, 0f, .22f) },
+        // Onyx: polished black stone, dark chrome
+        { new Surface(0x15161b, .10f, .88f), new Surface(0x3d4450, .95f, .70f), new Surface(0x2a2e38, .05f, .84f), new Surface(0x5d6470, 1f, .82f), new Surface(0x121317, 0f, .32f) },
+        // Ceramic: white glaze, chrome mechanisms, matte bisque grips
+        { new Surface(0xe6e9ec, 0f, .90f), new Surface(0x9aa3ad, 1f, .80f), new Surface(0xb5bfc9, 0f, .86f), new Surface(0xd4dbe2, 1f, .86f), new Surface(0xcfd3d8, 0f, .45f) },
+        // Midnight: blue anodized aluminium
+        { new Surface(0x233968, .85f, .58f), new Surface(0x41609a, .95f, .70f), new Surface(0xb1c4dc, 0f, .62f), new Surface(0x8299c2, 1f, .76f), new Surface(0x1a2442, .20f, .32f) },
+        // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
+        { new Surface(0x9a5233, 1f, .52f), new Surface(0xd77a4c, 1f, .72f), new Surface(0xeb9b6c, 1f, .66f), new Surface(0xf2ad85, 1f, .82f), new Surface(0x5a3324, .70f, .40f) },
+        // Arctic: frosted ice-blue alloy, white panels
+        { new Surface(0x72afca, .85f, .56f), new Surface(0x5a90ac, .95f, .68f), new Surface(0xe7f4fa, 0f, .78f), new Surface(0xbfdeec, 1f, .80f), new Surface(0x3d6478, .20f, .34f) },
+        // Gold: satin gold body, mirror gold mechanisms and accents, antique gold grips
+        { new Surface(0xb88a2c, 1f, .60f), new Surface(0xf0b43a, 1f, .84f), new Surface(0xffd56a, 1f, .78f), new Surface(0xffd27c, 1f, .90f), new Surface(0x6e5120, .80f, .46f) }
+    };
+
+    // How strongly each finish shows brushed grain on its metals.
+    private static readonly float[] Brush = { .65f, .30f, .40f, .55f, 1f, .45f, .35f };
+
+    private static int Role(GunDesign.Finish finish)
+    {
+        switch (finish)
+        {
+            case GunDesign.Finish.Graphite: return 0;
+            case GunDesign.Finish.Gunmetal: return 1;
+            case GunDesign.Finish.Ceramic: return 2;
+            case GunDesign.Finish.Steel: return 3;
+            case GunDesign.Finish.Rubber: return 4;
+            default: return -1;
+        }
+    }
+
+    public static Color FinishColor(GunDesign.Finish finish, int skin = 0)
+    {
+        int role = Role(finish);
+        if (role < 0) return Color.white;
+        int rgb = Surfaces[GunFinishes.Valid(skin), role].rgb;
+        return new Color32((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
+    }
+
+    public static Material FinishMaterial(GunDesign.Finish finish, int skin = 0, bool world = false)
+    {
+        if (finish == GunDesign.Finish.Glow) return DroneBody.GlowMaterial;
+        skin = GunFinishes.Valid(skin);
+        var key = (skin, finish, world);
+        if (studioMaterials.TryGetValue(key, out Material material) && material != null) return material;
+        int role = Role(finish);
+        Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
+        float metallic = surface.metallic, smoothness = surface.smoothness;
+        Shader shader = Resources.Load<Shader>("GunStudio");
+        bool supported = shader != null && shader.isSupported;
+        material = supported ? new Material(shader) : new Material(DroneBody.ShellMaterial);
+        material.name = "Gun " + GunFinishes.Name(skin) + " " + finish;
+        material.enableInstancing = true;
+        material.SetColor("_BaseColor", FinishColor(finish, skin));
+        material.SetFloat("_Metallic", supported ? metallic : metallic * .55f);
+        material.SetFloat("_Smoothness", smoothness);
+        if (supported)
+        {
+            if (studio == null) studio = BuildStudio();
+            material.SetTexture("_Studio", studio);
+            material.SetFloat("_WorldGun", world ? 1f : 0f);
+            material.SetFloat("_Brush", metallic * Brush[skin]);
+            material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
+        }
+        studioMaterials[key] = material;
+        return material;
+    }
+
+    // Bake a soft box above the gun, two strip lights and a dark horizon once. No scene captures.
+    private static Cubemap BuildStudio()
+    {
+        const int size = 32;
+        Cubemap cube = new Cubemap(size, TextureFormat.RGBA32, true)
+        {
+            name = "Gun studio", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
+        };
+        Color[] pixels = new Color[size * size];
+        for (int face = 0; face < 6; face++)
+        {
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + .5f) * 2f / size - 1f, v = (y + .5f) * 2f / size - 1f;
+                Vector3 d;
+                switch ((CubemapFace)face)
+                {
+                    case CubemapFace.PositiveX: d = new Vector3(1, -v, -u); break;
+                    case CubemapFace.NegativeX: d = new Vector3(-1, -v, u); break;
+                    case CubemapFace.PositiveY: d = new Vector3(u, 1, v); break;
+                    case CubemapFace.NegativeY: d = new Vector3(u, -1, -v); break;
+                    case CubemapFace.PositiveZ: d = new Vector3(u, -v, 1); break;
+                    default: d = new Vector3(-u, -v, -1); break;
+                }
+                d.Normalize();
+                float top = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.48f, .85f, d.y));
+                float strip = Mathf.Clamp01(1f - Mathf.Abs(d.y - .18f + .24f * d.x) * 9f);
+                float bounce = Mathf.Clamp01(1f - Mathf.Abs(d.y + .54f) * 5f);
+                pixels[y * size + x] = Color.white * (.19f + .8f * top + .61f * strip)
+                    + new Color(.21f, .29f, .38f) * bounce;
+            }
+            cube.SetPixels(pixels, (CubemapFace)face);
+        }
+        cube.Apply(true, true);
+        return cube;
+    }
+
+    // Legacy surfaces and primitives also used by map geometry, drones and utility props.
     private static readonly Dictionary<GunDesign.Finish, Material> materials = new Dictionary<GunDesign.Finish, Material>();
-    private static readonly Dictionary<GunDesign.Finish, Material> viewmodelMaterials = new Dictionary<GunDesign.Finish, Material>();
 
     #region Materials
 
-    // Base colours, for the materials and for the see-through spawn protection copy
+    // Original prop colours for non-weapon callers
     public static Color ColorOf(GunDesign.Finish finish)
     {
         switch (finish)
@@ -45,41 +161,6 @@ public static class GunParts
             default: material = Lit("Gun Rubber", ColorOf(finish), 0.12f, 0f); break;
         }
         materials[finish] = material;
-        return material;
-    }
-
-    // First-person lighting for the viewmodel: metal with no reflection probe to mirror reads black,
-    // so each finish is lifted, made less metallic (the scene's lights reach it as diffuse) and given
-    // a faint cool fill of its own. A copy of the drones' glow material, whose emissive shader
-    // variant every build keeps. The glowing parts stay on the shared glow material.
-    public static Material ViewmodelMaterialOf(GunDesign.Finish finish)
-    {
-        if (finish == GunDesign.Finish.Glow) return MaterialOf(finish);
-        if (viewmodelMaterials.TryGetValue(finish, out Material material) && material != null) return material;
-        float lift, metallic, smoothness, fill;
-        switch (finish)
-        {
-            case GunDesign.Finish.Graphite: lift = 2.1f; metallic = 0.25f; smoothness = 0.38f; fill = 0.55f; break;
-            case GunDesign.Finish.Gunmetal: lift = 1.9f; metallic = 0.55f; smoothness = 0.55f; fill = 0.5f; break;
-            case GunDesign.Finish.Steel: lift = 1.15f; metallic = 0.7f; smoothness = 0.6f; fill = 0.18f; break;
-            case GunDesign.Finish.Ceramic: lift = 1.1f; metallic = 0f; smoothness = 0.45f; fill = 0.14f; break;
-            default: lift = 2f; metallic = 0f; smoothness = 0.15f; fill = 0.5f; break;
-        }
-        Color baseColor = ColorOf(finish) * lift;
-        baseColor.a = 1f;
-        Color emission = baseColor * fill + new Color(0.006f, 0.008f, 0.012f);
-        material = DroneBody.GlowMaterial != null ? new Material(DroneBody.GlowMaterial) : Lit("Gun", baseColor, smoothness, metallic);
-        material.name = "Gun Viewmodel " + finish;
-        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", null);
-        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", baseColor);
-        if (material.HasProperty("_Color")) material.SetColor("_Color", baseColor);
-        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
-        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
-        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", emission);
-        material.EnableKeyword("_EMISSION");
-        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        material.enableInstancing = true;
-        viewmodelMaterials[finish] = material;
         return material;
     }
 
@@ -118,6 +199,19 @@ public static class GunParts
         return mesh;
     }
 
+    private static readonly Dictionary<GunDesign.Shape, Mesh> finished = new Dictionary<GunDesign.Shape, Mesh>();
+
+    public static Mesh WeaponMesh(GunDesign.Shape shape)
+    {
+        if (shape == GunDesign.Shape.Ring) return MeshOf(shape);
+        if (finished.TryGetValue(shape, out Mesh mesh) && mesh != null) return mesh;
+        if (shape == GunDesign.Shape.Chamfer) mesh = Prism("Receiver", Octagon(.16f), bevelEnds: true);
+        else if (shape == GunDesign.Shape.Cylinder) mesh = Prism("Barrel", Circle(16), true, true);
+        else mesh = Prism("Plate", Octagon(.055f), bevelEnds: true);
+        finished[shape] = mesh;
+        return mesh;
+    }
+
     // A unit square with its corners cut off by 'cut' (a share of the side), counter-clockwise
     private static Vector2[] Octagon(float cut)
     {
@@ -143,13 +237,14 @@ public static class GunParts
 
     // An outline (convex, counter-clockwise seen from the front, +z) extruded from z -0.5 to 0.5,
     // with both ends capped. Flat sides, or smooth ones for a cylinder.
-    private static Mesh Prism(string name, Vector2[] outline, bool smooth = false)
+    private static Mesh Prism(string name, Vector2[] outline, bool smooth = false, bool bevelEnds = false)
     {
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var triangles = new List<int>();
         int n = outline.Length;
 
+        float shoulder = bevelEnds ? .47f : .5f, inset = bevelEnds ? .92f : 1f;
         // Sides
         for (int i = 0; i < n; i++)
         {
@@ -166,13 +261,28 @@ public static class GunParts
                 n0 = n1 = new Vector3(edge.y, -edge.x, 0f).normalized;
             }
             int v = vertices.Count;
-            vertices.Add(new Vector3(p0.x, p0.y, -0.5f)); normals.Add(n0);
-            vertices.Add(new Vector3(p1.x, p1.y, -0.5f)); normals.Add(n1);
-            vertices.Add(new Vector3(p1.x, p1.y, 0.5f)); normals.Add(n1);
-            vertices.Add(new Vector3(p0.x, p0.y, 0.5f)); normals.Add(n0);
+            vertices.Add(new Vector3(p0.x, p0.y, -shoulder)); normals.Add(n0);
+            vertices.Add(new Vector3(p1.x, p1.y, -shoulder)); normals.Add(n1);
+            vertices.Add(new Vector3(p1.x, p1.y, shoulder)); normals.Add(n1);
+            vertices.Add(new Vector3(p0.x, p0.y, shoulder)); normals.Add(n0);
             // Facing outwards (Unity winds clockwise as seen from the front of a face)
             triangles.Add(v); triangles.Add(v + 1); triangles.Add(v + 2);
             triangles.Add(v); triangles.Add(v + 2); triangles.Add(v + 3);
+            if (!bevelEnds) continue;
+            // Bevel both ends without moving the fitting bounds.
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                Vector2 a = sign > 0 ? p0 : p1, b = sign > 0 ? p1 : p0;
+                int first = vertices.Count;
+                vertices.Add(new Vector3(a.x, a.y, sign * shoulder));
+                vertices.Add(new Vector3(b.x, b.y, sign * shoulder));
+                vertices.Add(new Vector3(b.x * inset, b.y * inset, sign * .5f));
+                vertices.Add(new Vector3(a.x * inset, a.y * inset, sign * .5f));
+                Vector3 bevel = Vector3.Cross(vertices[first + 1] - vertices[first], vertices[first + 2] - vertices[first]).normalized;
+                for (int j = 0; j < 4; j++) normals.Add(bevel);
+                triangles.Add(first); triangles.Add(first + 1); triangles.Add(first + 2);
+                triangles.Add(first); triangles.Add(first + 2); triangles.Add(first + 3);
+            }
         }
 
         // Caps: a fan from the middle, at the back (facing -z) and the front (facing +z)
@@ -184,7 +294,7 @@ public static class GunParts
             vertices.Add(new Vector3(0f, 0f, z)); normals.Add(normal);
             for (int i = 0; i < n; i++)
             {
-                vertices.Add(new Vector3(outline[i].x, outline[i].y, z));
+                vertices.Add(new Vector3(outline[i].x * inset, outline[i].y * inset, z));
                 normals.Add(normal);
             }
             for (int i = 0; i < n; i++)

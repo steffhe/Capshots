@@ -5,6 +5,8 @@ using UnityEngine;
 // faces of its full-height walls, so a screenshot shows which wing it was taken in. North teal, west
 // plum (with the narrow corridor down to the south wing), east amber, south green. Wing rectangles are
 // Tools/OfficeMap/layout.py's SLABS in world metres. Rooms, room numbers and signs don't change.
+// Skirting, wall items, desk props, ceiling fixtures, contact shading, the garden and the streets below
+// are in MapArtPass.OfficeDetail.cs.
 public sealed partial class MapArtPass
 {
     private static readonly Color[] WingColors =
