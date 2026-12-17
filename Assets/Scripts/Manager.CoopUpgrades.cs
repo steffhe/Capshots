@@ -132,6 +132,8 @@ public partial class Manager
         return availableResult;
     }
 
+    public int LocalFreePicks => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.FreePicks : 0;
+
     public int LocalScrap => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Scrap : 0;
 
     #region Host
@@ -185,6 +187,10 @@ public partial class Manager
     private bool rerollPending;
     private short rerollFrom;
     private float rerollAskedAt;
+    // Local: a free pick was taken with another pick still to come; the picker reopens with it
+    private bool pickPending;
+    private long pickFrom;
+    private float pickAskedAt;
 
     private void ChooseCoopUpgrade(PlayerRef player, byte upgrade)
     {
@@ -519,7 +525,17 @@ public partial class Manager
         // Cards close when the wave starts; the Workshop's modifications stay open while standing there
         if (upgradeDialog != null && ((upgradeDialogCards && OutbreakPhase != CoopPhase.Preparing) || (upgradeDialogMods && !LocalAtModWorkshop)))
             CloseUpgradePicker();
-        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = false; return; }
+        if (OutbreakPhase != CoopPhase.Preparing || State != GameState.Playing) { rerollPending = pickPending = false; return; }
+        if (pickPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats picked))
+        {
+            if (picked.Upgrades != pickFrom && upgradeDialog == null && !MenuDialog.IsOpen)
+            {
+                pickPending = false;
+                if (LocalUpgradeAvailable) OpenUpgradePicker();
+                else upgradeHintWave = -1; // the next pick is at a Workshop: say so again
+            }
+            else if (Time.unscaledTime - pickAskedAt > 3f) pickPending = false;
+        }
         if (rerollPending && Stats.TryGet(Runner.LocalPlayer, out PlayerStats rerolled))
         {
             if (rerolled.Rerolls != rerollFrom && upgradeDialog == null && !MenuDialog.IsOpen)
@@ -536,7 +552,8 @@ public partial class Manager
             upgradeHintWave = OutbreakWave;
             string key = TouchControls.UsingTouch ? "TAP UPGRADE"
                 : "PRESS " + KeyFor(GameInput.Ready);
-            ShowMessage(available ? $"UPGRADE READY  /  {key} TO CHOOSE" : "UPGRADE READY  /  VISIT THE WORKSHOP");
+            string ready = LocalFreePicks > 0 ? "FREE UPGRADE READY" : "UPGRADE READY";
+            ShowMessage(available ? $"{ready}  /  {key} TO CHOOSE" : $"{ready}  /  VISIT THE WORKSHOP");
         }
         if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
@@ -553,12 +570,17 @@ public partial class Manager
         List<CoopUpgrade> offer = pick ? OfferFor(stats) : new List<CoopUpgrade>();
         bool mods = LocalAtModWorkshop;
         if (offer.Count == 0 && !mods) return;
-        string message = offer.Count == 0
-            ? $"{stats.Scrap} SCRAP  /  "
-                + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : (IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES."))
-            : free
-            ? "BOSS REWARD: THIS PICK IS FREE. UPGRADES LAST FOR THIS RUN."
-            : $"{stats.Scrap} SCRAP  /  ONE PICK PER PREPARATION. UPGRADES LAST FOR THIS RUN.";
+        bool paidPickLeft = stats.UpgradeWave != OutbreakWave + 1;
+        string message = $"{stats.Scrap} SCRAP";
+        if (offer.Count == 0)
+            message += "  /  " + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION."
+                : IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES.");
+        else if (free)
+            message += $"  /  BOSS REWARD: THIS PICK COSTS NOTHING"
+                + (stats.FreePicks > 1 ? $" ({stats.FreePicks} FREE PICKS SAVED)" : "")
+                + (paidPickLeft ? (HasWorkshop ? ". YOUR PAID PICK STILL WAITS AT ANY WORKSHOP." : ". YOUR PAID PICK COMES RIGHT AFTER IT.") : ".");
+        else
+            message += "  /  BUY ONE CARD EACH PREPARATION. CARDS LAST THE WHOLE RUN AND COST MORE AS IT GOES ON.";
         string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
         upgradeDialogMods = mods;
@@ -567,23 +589,44 @@ public partial class Manager
         Pause pause = FindAnyObjectByType<Pause>();
         if (pause != null) pause.ShowUpgradeDialog(upgradeDialog);
         Button first = null;
+        if (offer.Count > 0)
+        {
+            string section = free ? $"<color={UITheme.Hex(UITheme.Success)}>FREE PICK</color>  ·  BOSS REWARD  ·  CHOOSE ONE"
+                : "UPGRADE CARDS  ·  CHOOSE ONE  ·  LASTS THE WHOLE RUN";
+            Text cardsHeading = UITheme.NewLabel(upgradeDialog.Content, section, UITheme.MenuBodySize - 6, UITheme.MutedText, TextAnchor.MiddleLeft, 30f);
+            cardsHeading.supportRichText = true;
+            UITheme.SetFont(cardsHeading, UITheme.FontRole.Data);
+        }
         foreach (CoopUpgrade upgrade in offer)
         {
             UpgradeDefinition definition = CoopRules.Definition(upgrade);
             int level = CoopRules.Level(stats.Upgrades, upgrade);
             int cost = free ? 0 : UpgradeCost(upgrade);
-            string price = free ? "FREE" : $"{cost} SCRAP";
+            bool affordable = stats.Scrap >= cost;
+            Color rarityColor = definition.Rarity == UpgradeRarity.Epic ? UITheme.Reward : definition.Rarity == UpgradeRarity.Rare ? UITheme.AccentText : UITheme.MutedText;
+            string price = free ? $"<color={UITheme.Hex(UITheme.Success)}>FREE</color>"
+                : affordable ? $"{cost} SCRAP" : $"<color={UITheme.Hex(UITheme.Opponent)}>{cost} SCRAP  ·  NEED {cost - stats.Scrap} MORE</color>";
+            string progress = definition.MaxLevel == 1 ? "NEW" : level == 0 ? $"NEW  ·  UP TO {definition.MaxLevel} LEVELS" : $"LEVEL {level} → {level + 1} OF {definition.MaxLevel}";
             string label = $"{definition.Name}  ·  {price}\n"
-                + $"<size={UITheme.MenuBodySize - 4}>{definition.Rarity.ToString().ToUpperInvariant()}  ·  LEVEL {level} → {level + 1}/{definition.MaxLevel}\n{definition.Description}</size>";
+                + $"<size={UITheme.MenuBodySize - 4}><color={UITheme.Hex(rarityColor)}>{definition.Rarity.ToString().ToUpperInvariant()}</color>  ·  {progress}\n{definition.Description}</size>";
             UITheme.ButtonStyle style = definition.Rarity == UpgradeRarity.Common ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary;
             CoopUpgrade choice = upgrade;
+            bool freeChoice = free;
             Button button = UITheme.NewButton(upgradeDialog.Content, label, style, () =>
             {
                 CloseUpgradePicker();
+                // Another pick follows this one (more saved free picks, or the paid pick after a free
+                // one): the picker reopens once the host has taken this one
+                if (freeChoice && (stats.FreePicks > 1 || paidPickLeft))
+                {
+                    pickPending = true;
+                    pickFrom = stats.Upgrades;
+                    pickAskedAt = Time.unscaledTime;
+                }
                 RPC_ChooseUpgrade((byte)choice);
             }, UITheme.MenuBodySize, 86f);
             Text text = button.GetComponentInChildren<Text>(true);
-            Image icon = UITheme.NewImage("Equipment icon", button.transform, UITheme.AccentText, 0f);
+            Image icon = UITheme.NewImage("Equipment icon", button.transform, rarityColor, 0f);
             icon.sprite = UITheme.EquipmentIcon((int)upgrade, false); icon.type = Image.Type.Simple; icon.raycastTarget = false;
             UITheme.Place(icon.rectTransform, new Vector2(0f,.5f), new Vector2(16f,0f), new Vector2(36f,36f));
             if (text != null)
@@ -593,7 +636,7 @@ public partial class Manager
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
             }
-            button.interactable = stats.Scrap >= cost;
+            button.interactable = affordable;
             if (first == null && button.interactable) first = button;
         }
         foreach (CoopUpgrade upgrade in offer)
@@ -601,6 +644,11 @@ public partial class Manager
             if (CoopRules.Definition(upgrade).Rarity != UpgradeRarity.Epic) continue;
             GameSfx.Play2D(GameSfx.EpicOffer, 0.05f);
             break;
+        }
+        if (offer.Count > 0 && free)
+        {
+            Text note = UITheme.NewLabel(upgradeDialog.Content, "REROLLS ARE FOR PAID PICKS", UITheme.MenuBodySize - 6, UITheme.MutedText, TextAnchor.MiddleCenter, 26f);
+            UITheme.SetFont(note, UITheme.FontRole.Data);
         }
         if (offer.Count > 0 && !free)
         {
