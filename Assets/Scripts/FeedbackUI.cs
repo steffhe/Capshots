@@ -437,7 +437,7 @@ public class FeedbackUI : MonoBehaviour
              (Tone(t, 1046.5f) + Tone(t, 1318.51f) * 0.6f + Tone(t, 1567.98f) * 0.35f) *
              Gate(t, 0.16f, 1f) * Decay(Mathf.Max(0f, t - 0.16f), 4.5f)) * 0.45f);
         levelUpClip = MakeLevelUpClip();
-        System.Func<float> hurtNoise = Rumble(3, .08f);
+        System.Func<float> hurtNoise = LowNoise(3, .08f);
         hurtClip = MakeClip("Hurt", 0.18f, t => (Tone(t, Mathf.Lerp(140f, 55f, t / 0.18f)) * 0.8f + hurtNoise() * 0.25f) * Decay(t, 18f));
     }
 
@@ -1862,7 +1862,7 @@ public class FeedbackUI : MonoBehaviour
         const float length = 1.1f;
         float phase = 0f;
         float lastT = 0f;
-        System.Func<float> thumpNoise = Rumble(7, .08f);
+        System.Func<float> thumpNoise = LowNoise(7, .08f);
         System.Random sparks = new System.Random(11);
         float[] crackleLow = new float[2];
         return MakeClip("Death", length, t =>
@@ -1954,7 +1954,7 @@ public class FeedbackUI : MonoBehaviour
 
     // Seeded noise through four one-pole low-passes (24 dB an octave, k 0.08 = about 600 Hz): a rumble with
     // no hiss, scaled back to roughly the loudness of full-band noise. One sample per call, for MakeClip.
-    private static System.Func<float> Rumble(int seed, float k)
+    private static System.Func<float> LowNoise(int seed, float k)
     {
         var rng = new System.Random(seed);
         var lows = new float[4];
