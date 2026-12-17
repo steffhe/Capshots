@@ -8,7 +8,8 @@ using UnityEngine.UI;
 // appear for three seconds after firing, from Weapon's host-confirmed reveal timer, with a ring pinging out
 // from them as they show up; a cap about to vanish flickers. No camera or
 // render texture: a few images on a canvas of their own, moved only while it's
-// shown. Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
+// shown. The map art is a per-floor raster of the static colliders (this floor's surfaces and walls strong,
+// ramps gold, a faint footprint of the other floors, UpdateMinimapTerrain). Hidden in the lobby warmup and the shooting range, and with the HUD while dead. Runs locally on
 // every peer, from Manager.Update; reads state only.
 public partial class Manager
 {
@@ -46,6 +47,12 @@ public partial class Manager
     private float minimapWorldSize;
     private int minimapDeck = int.MinValue;
     private const int TerrainResolution = 256;
+    // The map art: this floor's surfaces strong, walls and glass lighter, ramps gold, other floors a faint footprint
+    private static readonly Color32 MinimapFloor = new Color32(84, 112, 134, 205);
+    private static readonly Color32 MinimapWall = new Color32(158, 178, 192, 240);
+    private static readonly Color32 MinimapGlassPane = new Color32(103, 159, 174, 185);
+    private static readonly Color32 MinimapRamp = new Color32(240, 190, 90, 240);
+    private static readonly Color32 MinimapOtherFloor = new Color32(63, 83, 99, 70);
 
     // Every frame, from Update
     private void UpdateMinimap()
@@ -90,7 +97,9 @@ public partial class Manager
             bool downed = IsCoop && other.IsDowned;
             Color color = downed ? UITheme.Danger : teammate ? UITheme.HudAccent : UITheme.Opponent;
             string symbol = downed ? "+" : offset.y > 2.5f ? "↑" : offset.y < -2.5f ? "↓" : "";
-            Vector2 at = PlaceMinimapDot(used++, offset, yaw, half, color, false, symbol);
+            // Someone on another floor is dimmer, so a marker on your own floor reads first
+            if (symbol == "↑" || symbol == "↓") color.a = 0.75f;
+            Vector2 at = PlaceMinimapDot(used++, offset, yaw, half, color, false, symbol, !teammate);
             if (teammate) continue;
             minimapSeenNow.Add(other);
             if (!minimapSeenAt.TryGetValue(other, out float seenAt)) minimapSeenAt[other] = seenAt = Time.unscaledTime;
@@ -160,12 +169,16 @@ public partial class Manager
         if (!ping.gameObject.activeSelf) ping.gameObject.SetActive(true);
     }
 
-    private Vector2 PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap, string squadSymbol = "")
+    private Vector2 PlaceMinimapDot(int index, Vector3 offset, float yaw, float half, Color color, bool cap, string squadSymbol = "", bool enemy = false)
     {
         while (minimapDots.Count <= index)
         {
             Image created = UITheme.NewImage("Dot", minimapField, Color.white, MinimapDotSize * 0.5f);
             created.rectTransform.anchorMin = created.rectTransform.anchorMax = created.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            // A dark edge keeps a dot readable over a light floor as well as over dark space
+            Outline edge = created.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            edge.effectDistance = new Vector2(1f, -1f);
             minimapDots.Add(created);
             minimapSquadSymbols.Add(null);
         }
@@ -179,7 +192,7 @@ public partial class Manager
             if (!cap) UITheme.Round(dot, MinimapDotSize * 0.5f);
         }
         bool symbolVisible = !string.IsNullOrEmpty(squadSymbol);
-        float size = cap || symbolVisible ? MinimapDotSize + 4f : MinimapDotSize;
+        float size = (cap || symbolVisible ? MinimapDotSize + 4f : MinimapDotSize) + (enemy ? 2f : 0f);
         dot.rectTransform.sizeDelta = new Vector2(size, size);
         if (symbolVisible && minimapSquadSymbols[index] == null)
         {
@@ -277,19 +290,25 @@ public partial class Manager
         float unit = minimapWorldSize / TerrainResolution;
         Vector2 min = minimapWorldCenter - Vector2.one * minimapWorldSize * .5f;
         GlassDeck glass = minimapGlass != null ? new GlassDeck() : null;
-        // Walkable slabs first, then walls/cover and ramp indicators on top.
-        for (int pass = 0; pass < 2; pass++)
+        // Three passes: a faint footprint of every other floor (so the arena's silhouette never goes empty),
+        // this floor's walkable surfaces, then its walls, cover and ramps on top.
+        for (int pass = 0; pass < 3; pass++)
         for (int i = 0; i < minimapGeometry.Count; i++)
         {
             var b = minimapGeometry[i];
             Bounds bounds = b.Bounds;
-            bool slab = Mathf.Abs(b.pitch) < .1f && b.size.y < .8f && b.size.x > 1.8f && b.size.z > 1.8f;
             bool ramp = Mathf.Abs(b.pitch) > 1f;
-            bool onDeck = slab ? Mathf.Abs(bounds.max.y - floor) < 1.6f :
-                bounds.min.y < floor + 1.8f && bounds.max.y > floor + .25f;
-            if (!onDeck || (pass == 0) != slab) continue;
-            Color32 color = slab ? new Color32(63, 83, 99, 135) :
-                ramp ? new Color32(222, 177, 87, 225) : b.glass ? new Color32(103, 159, 174, 185) : new Color32(132, 151, 164, 220);
+            bool flat = Mathf.Abs(b.pitch) < .1f && b.size.x > 1.8f && b.size.z > 1.8f;
+            // A floor is a thin slab near this deck's height, or any broad solid whose top is level with it
+            // (a 3 m maintenance deck, a stair block): those used to vanish once you stood on them
+            bool surface = flat && (b.size.y < .8f ? Mathf.Abs(bounds.max.y - floor) < 1.6f : Mathf.Abs(bounds.max.y - floor) < .6f);
+            bool wall = !surface && (ramp ? bounds.min.y < floor + 1.5f && bounds.max.y > floor - 1.5f
+                : bounds.min.y < floor + 1.8f && bounds.max.y > floor + .25f);
+            bool footprint = flat && !surface && !wall;
+            int kind = footprint ? 0 : surface ? 1 : wall ? 2 : -1;
+            if (kind != pass) continue;
+            Color32 color = footprint ? MinimapOtherFloor : surface ? MinimapFloor :
+                ramp ? MinimapRamp : b.glass ? MinimapGlassPane : MinimapWall;
             int x0 = Mathf.Clamp(Mathf.FloorToInt((bounds.min.x - min.x) / unit), 0, TerrainResolution - 1);
             int x1 = Mathf.Clamp(Mathf.CeilToInt((bounds.max.x - min.x) / unit), 0, TerrainResolution - 1);
             int y0 = Mathf.Clamp(Mathf.FloorToInt((bounds.min.z - min.y) / unit), 0, TerrainResolution - 1);
@@ -403,10 +422,23 @@ public partial class Manager
         minimapPointLayer = UITheme.NewRect("Points", minimapField);
         UITheme.Stretch(minimapPointLayer);
 
-        // You: an arrow in the middle pointing the way you face
+        // Your facing: a faint line from the middle to the top (the map turns with your view, so ahead
+        // is always up), under the arrow
+        Image ahead = UITheme.NewImage("Facing", minimap, new Color(UITheme.HudText.r, UITheme.HudText.g, UITheme.HudText.b, 0.28f), 0f);
+        RectTransform aheadRect = ahead.rectTransform;
+        aheadRect.anchorMin = aheadRect.anchorMax = new Vector2(0.5f, 0.5f);
+        aheadRect.pivot = new Vector2(0.5f, 0f);
+        aheadRect.anchoredPosition = new Vector2(0f, 9f);
+        aheadRect.sizeDelta = new Vector2(2f, MinimapSize * 0.5f - MinimapDotSize - 9f);
+        ahead.raycastTarget = false;
+
+        // You: an arrow in the middle pointing the way you face, with a dark edge
         Image you = UITheme.NewImage("You", minimap, UITheme.HudText, 0f);
         you.sprite = ArrowSprite();
         you.type = Image.Type.Simple;
-        UITheme.Place(you.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+        Outline youEdge = you.gameObject.AddComponent<Outline>();
+        youEdge.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        youEdge.effectDistance = new Vector2(1f, -1f);
+        UITheme.Place(you.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(22f, 22f));
     }
 }
