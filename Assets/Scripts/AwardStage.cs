@@ -133,6 +133,8 @@ public class AwardStage : MonoBehaviour
             entries.Insert(0, first);
         }
         stage.Build(entries, template, canvas);
+        // The entrance starts as the stage fades in, not after it's already showing
+        stage.entranceStart = Time.unscaledTime;
         return stage;
     }
 
@@ -404,7 +406,6 @@ public class AwardStage : MonoBehaviour
     public IEnumerator Play(float until = -1f)
     {
         float start = Time.unscaledTime;
-        entranceStart = start;
         StartCoroutine(Fade(titleGroup, 0.4f));
         yield return new WaitForSecondsRealtime(IntroTime);
         for (int i = 0; i < drones.Count; i++)
