@@ -51,10 +51,13 @@ public class LobbyRulesTests
     {
         Assert.AreEqual(0f,LobbyPresentationRules.LaunchHeight(0f));
         Assert.Less(LobbyPresentationRules.LaunchHeight(1.5f),.55f);
-        Assert.AreEqual(.55f,LobbyPresentationRules.LaunchHeight(1.95f),.001f);
-        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.5f),6f);
-        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.8f,.18f),12f);
-        Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(3f,.18f));
+        Assert.AreEqual(.55f,LobbyPresentationRules.LaunchHeight(LobbyPresentationRules.LaunchBoostAt),.001f);
+        // Still on stage a second before the deadline, gone by the cover, before the deadline
+        Assert.Less(LobbyPresentationRules.LaunchHeight(2f,.18f),.55f);
+        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.7f),6f);
+        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.98f,.18f),12f);
+        Assert.Less(LobbyPresentationRules.LaunchCoverAt,3f);
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(3.2f,.18f));
         Assert.Greater(LobbyPresentationRules.LaunchThrust(2.1f),LobbyPresentationRules.LaunchThrust(.7f));
         float last=0;
         for(int i=0;i<=300;i++)
