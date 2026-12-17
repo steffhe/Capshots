@@ -31,7 +31,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     public int minPlayersToStart = 2;
     public int startCountdown = 5;
     internal const int DeploymentSeconds = 3;
+    // The start countdown card shows only its last seconds (3-2-1)
+    internal const int CountdownCardSeconds = 3;
     internal bool Deploying => Object != null && Object.IsValid && State == GameState.Deploying;
+    // The start countdown: warmup bodies get no spawn protection, so the only protection countdown is the
+    // one after FIGHT (the host respawns everyone when it ends)
+    internal bool CountingDown => Object != null && Object.IsValid && State == GameState.Starting;
 
     public GameObject mapcam;
 
@@ -277,7 +282,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         // Outbreak's last stand: your body stays down while the infected crowd round it
         if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
-        bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active);
+        bool intro = IntroCinematic && alive;
+        bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active) || intro;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
         // the map underneath (the camera only; its audio listener keeps running)
@@ -287,14 +293,16 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The final replays play while the local drone is still alive: its own camera (and the gun
         // overlay stacked on it) would otherwise draw the world again underneath the replay
         Camera localCamera = alive ? Player.Local.normalCam : null;
-        if (alive) Player.Local.ViewCovered = replayView != null;
-        if (localCamera != null && localCamera.enabled == (replayView != null)) localCamera.enabled = replayView == null;
+        bool viewCovered = replayView != null || intro;
+        if (alive) Player.Local.ViewCovered = viewCovered;
+        if (localCamera != null && localCamera.enabled == viewCovered) localCamera.enabled = !viewCovered;
         // The HUD goes away for the end of match banner and results
         bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
         bool showClock = activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
+        UpdateIntroHud();
         ChatUI.HideBotLines = matchEnded && (showingFinishView || activeAwardsStage != null || CinematicsPlaying);
         if (InRange) UpdateRangeHud();
         UpdateCapObjectiveView();
@@ -430,7 +438,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         RefreshLobbyPanel();
         // The start countdown's announcement (the lobby has its own in its panel)
         bool counting = !IsLobby && !matchEnded && (state == GameState.Starting || state == GameState.Deploying);
-        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", counting ? currentMatchTime : 0);
+        // One 3-2-1: the earlier seconds belong to the map intro (IntroBanner)
+        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", counting && currentMatchTime <= CountdownCardSeconds ? currentMatchTime : 0);
         if (timer == null) return;
 
         if (state == GameState.Waiting)
@@ -832,6 +841,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 {
                     MatchTime = startCountdown;
                     State = GameState.Starting;
+                    foreach (Player p in Player.All) if (p != null) p.EndSpawnProtection();
                 }
                 break;
 
@@ -1211,7 +1221,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 else if (previousState == GameState.Starting) ShowMessage("COUNTDOWN STOPPED");
                 break;
             case GameState.Starting:
-                ShowMessage("MATCH STARTING");
+                // A lobby warmup has no countdown card (its panel counts down): say so there only
+                if (IsLobby) ShowMessage("MATCH STARTING");
                 break;
             case GameState.Deploying:
                 ClearWarmupView();
@@ -1219,9 +1230,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 break;
             case GameState.Playing:
                 if (previousState == GameState.Starting) ClearWarmupView();
+                // The host replaced every warmup body: cut to the new spawn instead of showing the map camera
+                if (previousState == GameState.Starting && !IsLobby && ready) StartCoroutine(RevealMatchStart(Player.Local));
                 if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
-                    ShowMessage("FIGHT!");
+                    FeedbackUI.Fight();
                     GameSfx.Play2D(GameSfx.Go, 0.092f);
                     Summary.Reset();
                 }

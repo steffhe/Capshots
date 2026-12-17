@@ -98,7 +98,33 @@ public partial class Manager
         }
         RecordReplayFx(KillReplayClip.FxSpawn, player.PlayerId, spawn.position - Vector3.up, Vector3.zero, Runner.Tick.Raw);
         if (IsBot(player)) SpawnBot(player, spawn);
-        else Runner.Spawn(playerPrefabObject, spawn.position, spawn.rotation, player);
+        else Runner.Spawn(playerPrefabObject, spawn.position, InRange ? spawn.rotation : SpawnFacing(spawn), player);
+    }
+
+    // The way a fresh drone faces: the spawn point's own direction, unless a wall or cover is right in
+    // front of it, then the most open of eight directions round it (nearer the authored one on a tie),
+    // so nobody starts the match staring into a wall or down at a crate. Level, as Look starts at 0 pitch.
+    private const float SpawnClearView = 5f, SpawnViewProbe = 30f;
+
+    internal static Quaternion SpawnFacing(Transform spawn)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(spawn.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
+        forward.Normalize();
+        Vector3 eye = spawn.position + Vector3.up * 0.5f;
+        if (!Physics.Raycast(eye, forward, SpawnClearView, Player.WorldMask, QueryTriggerInteraction.Ignore))
+            return Quaternion.LookRotation(forward, Vector3.up);
+        Vector3 best = forward;
+        float bestScore = float.MinValue;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 direction = Quaternion.AngleAxis(i * 45f, Vector3.up) * forward;
+            float clear = Physics.Raycast(eye, direction, out RaycastHit hit, SpawnViewProbe, Player.WorldMask, QueryTriggerInteraction.Ignore)
+                ? hit.distance : SpawnViewProbe;
+            float score = clear - Mathf.Min(i, 8 - i) * 0.75f;
+            if (score > bestScore) { bestScore = score; best = direction; }
+        }
+        return Quaternion.LookRotation(best, Vector3.up);
     }
 
     // Short-lived host hints. A migrated host starts cold and sees the restored live bodies.
