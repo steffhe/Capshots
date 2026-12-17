@@ -1155,7 +1155,8 @@ public class HudFeedback : MonoBehaviour
             if (show)
             {
                 float k = Mathf.Clamp01(flashTime / (CapshotFlashTime * 0.4f));
-                flash.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1f, 1f - (1f - k) * (1f - k));
+                // The four-point star bursts out past its size and settles as it fades
+                flash.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.3f, 1.25f, 1f - (1f - k) * (1f - k)) * Mathf.Lerp(1f, 0.85f, Mathf.Clamp01((flashTime - CapshotFlashTime * 0.4f) / (CapshotFlashTime * 0.6f)));
                 flash.canvasRenderer.SetAlpha(1f - Mathf.Clamp01((flashTime - CapshotFlashTime * 0.4f) / (CapshotFlashTime * 0.6f)));
             }
             else flashTime = -1f;
@@ -1210,7 +1211,7 @@ public class HudFeedback : MonoBehaviour
             case HudRules.HitTier.Kill:
                 return new MarkStyle { color = UITheme.HudAccent, length = 14f, width = 3.5f, distance = 10f, drift = 7f, pop = 0.07f, hold = 0.3f, fade = 0.25f };
             case HudRules.HitTier.CapshotKill:
-                return new MarkStyle { color = UITheme.Capshot, length = 15f, width = 3.5f, distance = 11f, drift = 9f, pop = 0.08f, hold = 0.45f, fade = 0.3f };
+                return new MarkStyle { color = UITheme.Capshot, length = 21f, width = 3f, distance = 12f, drift = 11f, pop = 0.06f, hold = 0.45f, fade = 0.3f };
             default:
                 return new MarkStyle { color = Color.white, length = Mathf.Lerp(7f, 11f, strength), width = 2f, distance = 9f, drift = 0f, pop = 0.05f, hold = Mathf.Lerp(0.05f, 0.16f, strength), fade = 0.12f };
         }

@@ -69,16 +69,6 @@ public class BeamFade : MonoBehaviour
     internal bool SampleAge(float seconds)
     {
         float t = Mathf.Clamp01(seconds / duration);
-        // Holds a readable core early, then fades towards the end.
-        float left = 1f - t * t;
-        // The first frame always shows the exact ray. Later frames retract the tail, never
-        // move the impact point or suggest a projectile has hit something else.
-        beam.SetPosition(0, Vector3.LerpUnclamped(start, end, GunSatelliteLayout.TracerRetraction(form, t)));
-        beam.widthMultiplier = width * GunSatelliteLayout.TracerWidth(form, t);
-        Color c = color;
-        c.a *= left;
-        // A laser viewed almost edge-on can cover a large wedge of the near plane.
-        // Only soften its opacity, never change the recorded ray or impact.
         // Share the camera lookup across all active tracers in the same frame.
         if (cameraFrame != Time.frameCount)
         {
@@ -86,13 +76,30 @@ public class BeamFade : MonoBehaviour
             mainCamera = Camera.main;
         }
         Camera cam = mainCamera;
+        // How close the beam passes the camera, for beams that cross in front of or beside it; one that
+        // starts ahead of the camera (your own shot, or one flying away) never covers the view.
+        // Close beams are what hide a target, so they thin out, turn see-through and clear sooner; far
+        // ones are drawn a little thicker so they still read as the distance shrinks them.
+        float near = 1f, far = 0f;
         if (cam != null)
         {
             Vector3 ray = end - start;
-            float u = ray.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(cam.transform.position - start, ray) / ray.sqrMagnitude) : 0f;
-            float distance = Vector3.Distance(cam.transform.position, start + ray * u);
-            c.a *= Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(0.08f, 0.7f, distance));
+            float along = ray.sqrMagnitude > 0.0001f ? Vector3.Dot(cam.transform.position - start, ray) / ray.sqrMagnitude : 0f;
+            float distance = Vector3.Distance(cam.transform.position, start + ray * Mathf.Clamp01(along));
+            if (along > 0f) near = Mathf.InverseLerp(0.3f, 5f, distance);
+            far = Mathf.InverseLerp(8f, 40f, distance);
         }
+        // Holds a readable core early, then fades towards the end (sooner when close to the camera).
+        float faded = Mathf.Min(1f, t * Mathf.Lerp(1.7f, 1f, near));
+        float left = 1f - faded * faded;
+        // The first frame always shows the exact ray. Later frames retract the tail, never
+        // move the impact point or suggest a projectile has hit something else.
+        beam.SetPosition(0, Vector3.LerpUnclamped(start, end, GunSatelliteLayout.TracerRetraction(form, t)));
+        beam.widthMultiplier = width * GunSatelliteLayout.TracerWidth(form, t) * Mathf.Lerp(0.5f, 1f, near) * Mathf.Lerp(1f, 1.3f, far);
+        Color c = color;
+        // A laser viewed almost edge-on can cover a large wedge of the near plane.
+        // Only soften its opacity, never change the recorded ray or impact.
+        c.a *= left * Mathf.Lerp(0.2f, 1f, near);
         block.SetColor("_BaseColor", c);
         block.SetColor("_Color", c);
         beam.SetPropertyBlock(block);
