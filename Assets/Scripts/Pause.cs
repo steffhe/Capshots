@@ -230,7 +230,7 @@ public class Pause : MonoBehaviour
     // In a lobby (Manager.Lobby.cs), right under Resume: Ready for everyone, and for the host a
     // button that starts the match whoever is ready. Shown only while the lobby is on.
     private UnityEngine.UI.Text upgradeButtonLabel;
-    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, squadToolsButton, playersButton;
+    private GameObject readyButton, startButton, upgradeButton, doorButton, facilityMapButton, fieldJournalButton, briefingButton, squadToolsButton, playersButton;
     private UnityEngine.UI.Text readyLabel, doorLabel;
 
     private void AddLobbyButtons()
@@ -298,6 +298,15 @@ public class Pause : MonoBehaviour
             fieldJournalButton = journal.gameObject;
         }
 
+        // Containment 09: the operation briefing (Manager.ModeTips.cs), which plays as tips at the start
+        UnityEngine.UI.Button briefing = CopyMenuButton(buttons, "Briefing", resume.GetSiblingIndex() + 1, out var briefingLabel);
+        if (briefing != null)
+        {
+            briefingLabel.text = "BRIEFING";
+            briefing.onClick.AddListener(() => { if (Manager.Instance != null) Manager.Instance.OpenOperationBriefing(); });
+            briefingButton = briefing.gameObject;
+        }
+
         // Online: mute others' chat, and for the host remove a player (Manager.Moderation.cs)
         UnityEngine.UI.Button players = CopyMenuButton(buttons, "Players", resume.GetSiblingIndex() + 1, out var playersLabel);
         if (players != null)
@@ -354,6 +363,11 @@ public class Pause : MonoBehaviour
         {
             bool showJournal = m != null && m.CanOpenRunJournal;
             if (fieldJournalButton.activeSelf != showJournal) fieldJournalButton.SetActive(showJournal);
+        }
+        if (briefingButton != null)
+        {
+            bool showBriefing = m != null && m.CanOpenOperationBriefing;
+            if (briefingButton.activeSelf != showBriefing) briefingButton.SetActive(showBriefing);
         }
         if (readyButton != null)
         {

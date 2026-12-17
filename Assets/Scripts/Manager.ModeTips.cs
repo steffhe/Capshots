@@ -2,9 +2,11 @@
 // time, as tips with an illustration (after tips about the on-screen controls, the first time on touch) that stay up long enough to read) once the player has spawned and the map intro has had its moment. Which modes
 // have shown their tips is remembered in PlayerPrefs (a bit per MatchMode value), so they never repeat.
 // Settings can show them all again (ResetTips). Local only; the shooting range has its own tutorial
-// (Manager.Range.cs). Containment 09 adds an operation briefing (a one-screen card in the first
-// preparation of a player's first two runs, until NOT AGAIN) and the field guide (Core/FieldGuide): the
-// next step as a tip at each preparation until the player has finished an operation.
+// (Manager.Range.cs). Containment 09 adds an operation briefing (a few tips in the first preparation of
+// a player's first two runs, never blocking play; the full card opens from the pause menu's BRIEFING)
+// and the field guide (Core/FieldGuide): the next step as a tip at each preparation until the player
+// has finished an operation. Tips queue one after another (tipQueue), so mode tips, the briefing and
+// the guide never crowd each other out.
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,6 +27,10 @@ public partial class Manager
         PlayerPrefs.Save();
     }
 
+    // Tips waiting to show, one after another, and whether the queue is running
+    private readonly System.Collections.Generic.Queue<Tip> tipQueue = new System.Collections.Generic.Queue<Tip>();
+    private bool tipQueueRunning;
+
     // Times the operation briefing has shown; -1 once the player asked not to see it (or the guide) again
     private const string BriefingKey = "ContainmentBriefing";
     private const int BriefingRuns = 2;
@@ -41,7 +47,7 @@ public partial class Manager
         if (!IsCoop || !FacilityBalanceEnabled || InRange || state != GameState.Playing || Object == null || !Object.IsValid) return;
         if (promptWorkshop) guideWorkshopReached = true;
         if (OutbreakPhase != CoopPhase.Preparing || Player.Local == null || Player.Local.IsDead) return;
-        if (!briefingChecked && !MenuDialog.IsOpen)
+        if (!briefingChecked)
         {
             briefingChecked = true;
             int shown = PlayerPrefs.GetInt(BriefingKey, 0);
@@ -49,24 +55,39 @@ public partial class Manager
             {
                 PlayerPrefs.SetInt(BriefingKey, shown + 1);
                 PlayerPrefs.Save();
-                OpenOperationBriefing();
+                QueueTips(BriefingTips());
             }
         }
-        if (guidedWave == OutbreakWave || briefingDialog != null || !FieldGuideActive) return;
+        if (guidedWave == OutbreakWave || !FieldGuideActive) return;
         guidedWave = OutbreakWave;
         FieldGuide.Step step = FieldGuide.Next(OutbreakWave, OpenDoors, guideWorkshopReached || !HasWorkshop, PowerRestored,
             QuestRules.Count(QuestLogs), QuestRules.LogCount, QuestDecoded, QuestComplete, ExtractionStarted);
-        if (step != FieldGuide.Step.None) ShowTip(TipText("NEXT  ·  " + FieldGuide.Text(step)), UITheme.Sparkle);
+        if (step != FieldGuide.Step.None) QueueTips(new[] { new Tip("NEXT  ·  " + FieldGuide.Text(step), UITheme.Sparkle) });
     }
 
-    // The one-screen briefing: what the operation is and how its systems fit together
+    // The briefing as tips in play: the essentials, then where the full card is
+    private Tip[] BriefingTips()
+    {
+        return new[]
+        {
+            new Tip("CONTAINMENT 09  ·  NO WAVES: 13 OBJECTIVES IN THREE ACTS", UITheme.ThinRing),
+            new Tip("START EACH OBJECTIVE DURING A PREPARATION  ·  WAIT TOO LONG AND THE FACILITY ALARM SENDS THEM TO YOU", UITheme.Ring),
+            new Tip("THE TRACKER SHOWS YOUR NEXT STEP  ·  THE FULL BRIEFING IS IN THE PAUSE MENU", UITheme.Sparkle),
+        };
+    }
+
+    // In a Containment 09 operation: the pause menu's BRIEFING
+    public bool CanOpenOperationBriefing => IsCoop && FacilityBalanceEnabled && !InRange && state == GameState.Playing
+        && Object != null && Object.IsValid;
+
+    // The one-screen briefing (from the pause menu): what the operation is and how its systems fit together
     public void OpenOperationBriefing()
     {
-        if (briefingDialog != null) return;
+        if (briefingDialog != null || MenuDialog.IsOpen) return;
         briefingDialog = MenuDialog.Open("OPERATION BRIEFING  ·  CONTAINMENT 09",
             "NO WAVES: 13 OBJECTIVES IN THREE ACTS. START EACH ONE DURING A PREPARATION, OR THE FACILITY ALARM SENDS THEM TO YOU. THE TRACKER SHOWS YOUR NEXT STEP.",
             "GOT IT", UITheme.ButtonStyle.Primary, () => briefingDialog = null,
-            "NOT AGAIN", () =>
+            "HIDE GUIDE", () =>
             {
                 briefingDialog = null;
                 PlayerPrefs.SetInt(BriefingKey, -1);
@@ -113,7 +134,15 @@ public partial class Manager
         }
         if (tips.Count == 0) return;
         PlayerPrefs.Save();
-        StartCoroutine(ShowModeTips(tips.ToArray()));
+        QueueTips(tips.ToArray());
+    }
+
+    private void QueueTips(Tip[] tips)
+    {
+        foreach (Tip tip in tips) tipQueue.Enqueue(tip);
+        if (tipQueueRunning || tipQueue.Count == 0) return;
+        tipQueueRunning = true;
+        StartCoroutine(ShowQueuedTips());
     }
 
     private struct Tip
@@ -123,17 +152,23 @@ public partial class Manager
         public Tip(string text, Sprite icon) { this.text = text; this.icon = icon; }
     }
 
-    private IEnumerator ShowModeTips(Tip[] tips)
+    private IEnumerator ShowQueuedTips()
     {
         yield return new WaitForSecondsRealtime(ModeTipsDelay);
-        foreach (Tip tip in tips)
+        while (tipQueue.Count > 0)
         {
-            if (state != GameState.Playing || matchEnded) yield break;
+            if (state != GameState.Playing || matchEnded)
+            {
+                tipQueue.Clear();
+                break;
+            }
+            Tip tip = tipQueue.Dequeue();
             string text = TipText(tip.text);
             ShowTip(text, tip.icon);
             // The next one once this one has been read
             yield return new WaitForSecondsRealtime(PopupQueue.HoldSeconds(text, PopupQueue.Kind.Tip, false) + ModeTipsGap);
         }
+        tipQueueRunning = false;
     }
 
     // A tip's parts ("A  ·  B", "A / B") on lines of their own
