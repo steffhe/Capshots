@@ -58,6 +58,8 @@ public class HudFeedback : MonoBehaviour
     private float barRatio = 1f, chipRatio = 1f;
     private float chipHoldUntil;
     private float hitFlash, healPulse;
+    // Spawn protection tints the bar cyan (the shield's colour) while it lasts
+    private bool protectedTint;
 
     // The spawn shield's countdown, in the health panel's top right corner
     private RectTransform shield;
@@ -112,6 +114,11 @@ public class HudFeedback : MonoBehaviour
     private readonly List<Slot> slots = new List<Slot>();
     private int activeSlot = -1;
     private bool canSwitchForms = true;
+    // The form strip steps back while nothing is happening with it: full strength for a moment after a
+    // change of form (or while one is under way), then dimmed so it doesn't compete with the fight
+    private CanvasGroup stripGroup;
+    private float stripActiveUntil;
+    private const float StripActiveTime = 2.5f, StripIdleAlpha = 0.45f;
     private Gun[] shownLoadout;
     private string rawFormName;
     private float morphShown = -2f;
@@ -567,6 +574,11 @@ public class HudFeedback : MonoBehaviour
         HudFeedback hud = Instance;
         bool show = secondsLeft > 0f;
         if (hud.shield.gameObject.activeSelf != show) hud.shield.gameObject.SetActive(show);
+        if (hud.protectedTint != show)
+        {
+            hud.protectedTint = show;
+            SetColor(hud.barImage, hud.BarColor());
+        }
         if (!show) { hud.shieldTenths = -1; return; }
         hud.shieldFill.localScale = new Vector3(Mathf.Clamp01(secondsLeft / Mathf.Max(duration, 0.01f)), 1f, 1f);
         // Round up so an active shield always shows time remaining.
@@ -606,6 +618,7 @@ public class HudFeedback : MonoBehaviour
         {
             hud.activeSlot = active;
             hud.RefreshSlots();
+            hud.stripActiveUntil = Time.unscaledTime + StripActiveTime;
         }
         string name = loadout[active] != null ? loadout[active].gunName : "";
         if (!ReferenceEquals(name, hud.rawFormName))
@@ -794,7 +807,7 @@ public class HudFeedback : MonoBehaviour
         shownMax = maxHealth;
         barRatio = ratio;
         SetScaleX(bar, ratio);
-        SetColor(barImage, UITheme.HealthColor(ratio));
+        SetColor(barImage, BarColor());
         if (value != null)
         {
             value.text = health + $"<size={Mathf.RoundToInt(value.fontSize * 0.43f)}><color={UITheme.Hex(UITheme.HudMuted)}> / {maxHealth} HP</color></size>";
@@ -811,13 +824,15 @@ public class HudFeedback : MonoBehaviour
             chipImage.enabled = chipRatio > barRatio + 0.001f;
         }
         if (value == null) return;
-        Color healthColor = UITheme.HealthColor(barRatio);
+        Color healthColor = UITheme.HealthTextColor(barRatio);
         if (hitFlash > 0f || healPulse > 0f || value.rectTransform.localScale.x != 1f)
         {
             hitFlash = Mathf.Max(0f, hitFlash - dt / FlashTime);
             healPulse = Mathf.Max(0f, healPulse - dt / 0.4f);
             float f = hitFlash * hitFlash;
             float h = healPulse * healPulse;
+            // Regenerating: the bar glows a lighter mint on each step back up
+            SetColor(barImage, Color.Lerp(BarColor(), Color.Lerp(UITheme.HealthMint, Color.white, .45f), h));
             if (track != null) track.color = Color.Lerp(trackColor, TrackHit, f);
             value.color = Color.Lerp(healthColor, UITheme.Danger, f);
             value.rectTransform.localScale = DecorativeMotion ? Vector3.one * (1f + 0.08f * f + 0.04f * h) : Vector3.one;
@@ -829,6 +844,8 @@ public class HudFeedback : MonoBehaviour
     }
 
     #endregion
+
+    private Color BarColor() => protectedTint ? UITheme.Shield : UITheme.HealthColor(barRatio);
 
     #region Weapon
 
@@ -849,7 +866,7 @@ public class HudFeedback : MonoBehaviour
             shownCountColor = countColor;
             count.supportRichText = true;
             count.color = countColor;
-            count.text = shots.ToString("d2") + $"<size={Mathf.RoundToInt(count.fontSize * 0.45f)}><color={UITheme.Hex(UITheme.HudMuted)}> / " + full.ToString("d2") + "</color></size>";
+            count.text = shots.ToString("d2") + $"<size={Mathf.RoundToInt(count.fontSize * 0.38f)}><color={UITheme.Hex(UITheme.HudMuted)}> / " + full.ToString("d2") + "</color></size>";
         }
 
         // The meter
@@ -910,6 +927,7 @@ public class HudFeedback : MonoBehaviour
         {
             morphShown = morph;
             RefreshSlots();
+            stripActiveUntil = Time.unscaledTime + StripActiveTime;
         }
     }
 
@@ -929,6 +947,15 @@ public class HudFeedback : MonoBehaviour
         {
             bool show = slots.Count > 0 && !TouchControls.UsingTouch;
             if (strip.gameObject.activeSelf != show) strip.gameObject.SetActive(show);
+            if (stripGroup == null)
+            {
+                stripGroup = strip.GetComponent<CanvasGroup>();
+                if (stripGroup == null) stripGroup = strip.gameObject.AddComponent<CanvasGroup>();
+                stripGroup.interactable = stripGroup.blocksRaycasts = false;
+            }
+            float target = Time.unscaledTime < stripActiveUntil ? 1f : StripIdleAlpha;
+            if (stripGroup.alpha != target)
+                stripGroup.alpha = DecorativeMotion ? Mathf.MoveTowards(stripGroup.alpha, target, dt * 3f) : target;
         }
     }
 

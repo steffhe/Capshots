@@ -151,12 +151,12 @@ public class HudRulesTests
     }
 
     [TestCase(1f, HudRules.HealthState.Healthy)]
-    [TestCase(0.51f, HudRules.HealthState.Healthy)]
-    [TestCase(0.5f, HudRules.HealthState.Low)]
-    [TestCase(0.26f, HudRules.HealthState.Low)]
-    [TestCase(0.25f, HudRules.HealthState.Critical)]
+    [TestCase(0.6f, HudRules.HealthState.Healthy)]
+    [TestCase(0.59f, HudRules.HealthState.Low)]
+    [TestCase(0.3f, HudRules.HealthState.Low)]
+    [TestCase(0.29f, HudRules.HealthState.Critical)]
     [TestCase(0f, HudRules.HealthState.Critical)]
-    public void StateFor_UsesHalfAndQuarter(float ratio, HudRules.HealthState expected)
+    public void StateFor_UsesSixtyAndThirtyPercent(float ratio, HudRules.HealthState expected)
     {
         Assert.AreEqual(expected, HudRules.StateFor(ratio));
     }

@@ -180,6 +180,10 @@ public class ChatUI : MonoBehaviour
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.zero;
         rect.sizeDelta = new Vector2(600f, 22f);
         line.text = $"<color={senderColor}>{Escape(sender)}</color>: {Escape(message)}";
+        // An outline as well as the drop shadow, so a line reads over bright floors and sky
+        Outline outline = line.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, 0.7f);
+        outline.effectDistance = new Vector2(1f, -1f);
 
         // Fade with a CanvasGroup: changing the text colour's alpha wouldn't fade the
         // sender's name, which has its own colour tag
@@ -211,6 +215,8 @@ public class ChatUI : MonoBehaviour
         }
     }
 
+    private const float ChatSettleTime = 4f, ChatSettledAlpha = 0.75f;
+
     // Old messages fade out, but all of them show again while typing
     private void UpdateFading()
     {
@@ -219,7 +225,8 @@ public class ChatUI : MonoBehaviour
             // A bot's small talk over the cinematics would read as part of them; it doesn't come back later
             if (HideBotLines && entry.bot) entry.time = float.NegativeInfinity;
             float age = Time.time - entry.time;
-            float alpha = IsTyping ? 1f : Mathf.Clamp01(1f - (age - messageTime) / 1f);
+            // Full strength while new, settling back after a few seconds, then fading out
+            float alpha = IsTyping ? 1f : Mathf.Clamp01(1f - (age - messageTime) / 1f) * Mathf.Lerp(1f, ChatSettledAlpha, Mathf.Clamp01((age - ChatSettleTime) / 0.5f));
             if (!Mathf.Approximately(entry.group.alpha, alpha)) entry.group.alpha = alpha;
         }
     }

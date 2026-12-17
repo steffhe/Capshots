@@ -53,17 +53,25 @@ public static partial class UITheme
     public static readonly Color HealthFull = HudText;
     public static readonly Color HealthLow = Danger;
 
-    // White while healthy, amber from half health, red from a quarter: three clear states instead of a
-    // blend, so the colour alone says how worried to be (see HudRules.StateFor)
+    // The health bar: mint while healthy, amber below 60%, red below 30%: three clear states instead of
+    // a blend, so the colour alone says how worried to be (see HudRules.StateFor)
+    public static readonly Color HealthMint = new Color(0.459f, 0.875f, 0.792f);
     public static Color HealthColor(float ratio)
     {
         switch (HudRules.StateFor(ratio))
         {
             case HudRules.HealthState.Critical: return Danger;
             case HudRules.HealthState.Low: return Warning;
-            default: return HudText;
+            default: return HealthMint;
         }
     }
+
+    // The health number: white while healthy (the bar carries the mint), amber and red as the bar
+    public static Color HealthTextColor(float ratio) =>
+        HudRules.StateFor(ratio) == HudRules.HealthState.Healthy ? HudText : HealthColor(ratio);
+
+    // The clock's figures, larger than the other HUD values' captions so the time reads at a glance
+    public const int HudTimerSize = 40;
 
     #endregion
 
@@ -280,7 +288,7 @@ public static partial class UITheme
             Text text = timer.Find("Text")?.GetComponent<Text>();
             if (text != null)
             {
-                StyleText(text, HudClockSize, TextColor, TextAnchor.MiddleCenter);
+                StyleText(text, HudTimerSize, TextColor, TextAnchor.MiddleCenter);
                 SetFont(text, FontRole.Data);
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
                 Place(text.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(TimerSize.x, ScoreStripHeight));
