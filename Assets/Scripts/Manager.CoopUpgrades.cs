@@ -1,6 +1,6 @@
 // Outbreak run progression (Core/CoopRules). Host: scrap for eliminations (Capshot Chains, multi-kills,
 // elites, Patient Zero), validating each player's upgrade pick from their seeded three-card offer,
-// boss free picks, paid card rerolls, Chain Reaction bursts and the Epic cards' effects (Arc Capshot,
+// boss free picks, paid card rerolls, Chain Reaction lightning and the Epic cards' effects (Arc Capshot, Overkill,
 // Revive Pulse, Siphon Core, Reactive Plating), upgrade effects on damage against infected and the one solo
 // self-revive (drone modifications and the Weapon Overcharger: Manager.CoopStations.cs). Everyone: the upgrade picker (Ready key or the pause menu during preparation; at a
 // Workshop terminal on maps that have one, Manager.CoopMap.cs, where it is the Workshop menu: the
@@ -303,18 +303,31 @@ public partial class Manager
         if (HasStateAuthority) RPC_EmergencyRepaired(player);
     }
 
-    // Chain Reaction: a capshot elimination bursts and damages the infected around it
+    // Chain Reaction: lightning leaps from a capshot elimination to the nearest infected, then on from
+    // each one struck to the nearest not yet struck, within reach of the last
     private void ChainReaction(PlayerRef attacker, Vector3 position)
     {
-        RPC_ChainBurst(position);
-        float radius = CoopRules.ChainReactionRadius + StationRules.BurstRadiusBonus(CoopModsOf(attacker));
-        InfectedDrone[] nearby = InfectedDrone.All.ToArray();
-        foreach (InfectedDrone enemy in nearby)
+        float reach = CoopRules.ChainReactionRadius + StationRules.BurstRadiusBonus(CoopModsOf(attacker));
+        List<InfectedDrone> struck = new List<InfectedDrone>();
+        Vector3 from = position + Vector3.up;
+        for (int jump = 0; jump < CoopRules.ChainReactionJumps; jump++)
         {
-            if (enemy == null || enemy.IsDead) continue;
-            Vector3 offset = enemy.transform.position - position;
-            if (offset.sqrMagnitude > radius * radius) continue;
-            enemy.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, offset.normalized);
+            InfectedDrone next = null;
+            float best = reach * reach;
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+            {
+                if (enemy == null || enemy.IsDead || struck.Contains(enemy)) continue;
+                float distance = (enemy.transform.position + Vector3.up - from).sqrMagnitude;
+                if (distance > best) continue;
+                best = distance;
+                next = enemy;
+            }
+            if (next == null) break;
+            struck.Add(next);
+            Vector3 to = next.transform.position + Vector3.up;
+            RPC_LightningFx(from, to, (byte)LightningKind.Chain);
+            next.TakeDamage(CoopRules.ChainReactionDamage, attacker, ChainReactionWeaponName, false, (to - from).normalized);
+            from = to;
         }
     }
 
@@ -332,17 +345,21 @@ public partial class Manager
         {
             InfectedDrone enemy = targets[i];
             Vector3 to = enemy.transform.position + Vector3.up;
-            RPC_ArcFx(position + Vector3.up, to);
+            RPC_LightningFx(position + Vector3.up, to, (byte)LightningKind.Arc);
             enemy.TakeDamage(CoopRules.ArcDamage, attacker, ArcCapshotWeaponName, false, (to - position).normalized);
         }
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_ArcFx(Vector3 from, Vector3 to)
+    private enum LightningKind : byte { Chain, Arc, Overkill }
+
+    // Cosmetic: a jagged lightning bolt between two points (Chain Reaction, Arc Capshot, Overkill)
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    private void RPC_LightningFx(Vector3 from, Vector3 to, byte kind)
     {
-        KillSpark.Spawn(from, (to - from).normalized * 2f, UITheme.Capshot);
-        WarpFlash.Spawn(to - Vector3.up, UITheme.Capshot, false);
-        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.35f, 40f);
+        Color color = kind == (byte)LightningKind.Arc ? UITheme.Capshot : kind == (byte)LightningKind.Overkill ? new Color(0.75f, 0.4f, 1f) : new Color(0.6f, 0.85f, 1f);
+        LightningBolt.Spawn(from, to, color);
+        KillSpark.SpawnSmall(to, (to - from).normalized, color, 4);
+        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.4f, 40f, Random.Range(0.9f, 1.15f));
     }
 
     // Host, Siphon Core: an elimination restores a share of the attacker's health
@@ -451,7 +468,7 @@ public partial class Manager
         }
         if (next == null) return;
         Vector3 to = next.transform.position + Vector3.up;
-        RPC_ArcFx(position + Vector3.up, to);
+        RPC_LightningFx(position + Vector3.up, to, (byte)LightningKind.Overkill);
         next.TakeDamage(leftover, attacker, OverkillWeaponName, false, (to - position).normalized);
     }
 

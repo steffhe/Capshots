@@ -256,7 +256,10 @@ public static class CoopRules
     public const int PlatingDamage = 150;
     // Paid rerolls of the upgrade cards, per preparation
     public const int MaxRerolls = 3;
-    public const float ChainReactionRadius = 3.5f;
+    // Chain Reaction: lightning leaps from a capshot elimination to the nearest infected within this
+    // range of the last one struck, up to this many times
+    public const float ChainReactionRadius = 5f;
+    public const int ChainReactionJumps = 4;
     public const int ChainReactionDamage = 320;
     public const float EmergencyRepairHealth = 0.35f;
     // Sectioned maps (Containment 09): how close a survivor must be to buy a door or use a Workshop
@@ -289,7 +292,7 @@ public static class CoopRules
         new UpgradeDefinition("SLIDE BOOST", "Faster slides that last 40% longer.", UpgradeRarity.Common, 1),
         new UpgradeDefinition("FIELD MEDIC", "Revive teammates twice as fast.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("PLASMA SPECIALIST", "+35% grenade damage, 35% faster recharge.", UpgradeRarity.Rare, 1),
-        new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations release an energy burst.", UpgradeRarity.Rare, 1),
+        new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations fire lightning that leaps through up to 4 infected.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("ADAPTIVE CORE", "Changing weapon form restores 20% energy.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("EMERGENCY REPAIR", "Survive a lethal hit once per wave.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("LAST STAND", "+35% damage while a teammate is downed.", UpgradeRarity.Rare, 1),
