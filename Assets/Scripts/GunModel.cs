@@ -11,7 +11,8 @@ using UnityEngine;
 // stock), runs each form's energy behaviour, takes the core out while the cell is swapped (the core
 // is the cell: the clamps open wide, the keel slides open and the vents purge before it comes out; the
 // clamps snap shut and the core charges up after the fresh one goes in), and adds the glow flare and
-// dip of a change of form (GunMorph moves the parts). All views share the finish. Aiming dims the energy accents.
+// dip of a change of form (GunMorph moves the parts). All views share the finish, the prefab's iron sights and
+// scope tube included. Aiming dims the energy accents.
 // Purely cosmetic and worked out from state every machine already has: no network traffic.
 public class GunModel : MonoBehaviour
 {
@@ -20,6 +21,8 @@ public class GunModel : MonoBehaviour
     public const string CoreSlotName = "Core Slot";
     // The prefab blocks the rest of the game measures; their renderers are removed
     private static readonly string[] MeasuringBlocks = { "Body", "Grip", "Under", "Barrel" };
+    // The prefabs' plain metal materials, still on their sights and scope
+    private static readonly string[] PrefabMetals = { "Gun Metal", "Pistol" };
 
     // How brightly each kind of glowing part glows, times the player's colour
     // (raised after a first look in the game: the parts' lights read dim next to the floating pieces' 2.6)
@@ -52,6 +55,10 @@ public class GunModel : MonoBehaviour
     }
 
     private Item[] items;
+    // The prefab's iron sights and scope body (its metal blocks that aren't measuring blocks): they keep
+    // their meshes but wear the selected finish like the machined parts
+    private Renderer[] sightParts;
+    private GunDesign.Finish[] sightFinishes;
     private GunSatelliteLayout.Form form;
     private MaterialPropertyBlock block;
     private static Material ghostMaterial;
@@ -86,6 +93,13 @@ public class GunModel : MonoBehaviour
         return Vector3.zero;
     }
 
+    // A sight or scope part this model paints (Player leaves those out of its spawn-protection ghosting)
+    public bool Paints(Renderer r)
+    {
+        if (sightParts != null) foreach (Renderer part in sightParts) if (part == r) return true;
+        return false;
+    }
+
     public bool IsCollapsed(string name)
     {
         if (items == null) return true;
@@ -105,6 +119,22 @@ public class GunModel : MonoBehaviour
             Transform measured = design.Find(name);
             Renderer old = measured != null ? measured.GetComponent<Renderer>() : null;
             if (old != null) DestroyImmediate(old);
+        }
+
+        var sights = new System.Collections.Generic.List<Renderer>();
+        foreach (Renderer r in design.GetComponentsInChildren<Renderer>(true))
+        {
+            Material m = r.sharedMaterial;
+            if (r is MeshRenderer && r.sharedMaterials.Length == 1 && m != null && System.Array.IndexOf(PrefabMetals, m.name) >= 0) sights.Add(r);
+        }
+        sightParts = sights.ToArray();
+        sightFinishes = new GunDesign.Finish[sightParts.Length];
+        for (int i = 0; i < sightParts.Length; i++)
+        {
+            // The scope's tube in the chassis finish, the iron sights in the mechanisms'
+            sightFinishes[i] = sightParts[i].name.StartsWith("Scope") ? GunDesign.Finish.Graphite : GunDesign.Finish.Gunmetal;
+            sightParts[i].sharedMaterial = GunParts.FinishMaterial(sightFinishes[i]);
+            sightParts[i].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         }
 
         Transform group = new GameObject(GroupName).transform;
@@ -356,6 +386,9 @@ public class GunModel : MonoBehaviour
             }
             else if (ghosted) Paint(item.renderer, GunParts.FinishColor(item.part.finish, skin), Color.black, s.ghostAlpha);
         }
+        if (ghosted)
+            for (int i = 0; i < sightParts.Length; i++)
+                if (sightParts[i] != null) Paint(sightParts[i], GunParts.FinishColor(sightFinishes[i], skin), Color.black, s.ghostAlpha);
 
         // The small parts only on your own gun (and display guns): other players' are a few metres off
         if (s.detail != detailShown)
@@ -407,6 +440,14 @@ public class GunModel : MonoBehaviour
             item.renderer.lightProbeUsage = world ? UnityEngine.Rendering.LightProbeUsage.BlendProbes : UnityEngine.Rendering.LightProbeUsage.Off;
             item.renderer.sharedMaterial = ghosted ? ghostMaterial : GunParts.FinishMaterial(finish, skin, world);
             if (!ghosted && finish != GunDesign.Finish.Glow) item.renderer.SetPropertyBlock(null);
+        }
+        for (int i = 0; i < sightParts.Length; i++)
+        {
+            Renderer r = sightParts[i];
+            if (r == null) continue;
+            r.lightProbeUsage = world ? UnityEngine.Rendering.LightProbeUsage.BlendProbes : UnityEngine.Rendering.LightProbeUsage.Off;
+            r.sharedMaterial = ghosted ? ghostMaterial : GunParts.FinishMaterial(sightFinishes[i], skin, world);
+            if (!ghosted) r.SetPropertyBlock(null);
         }
     }
 
