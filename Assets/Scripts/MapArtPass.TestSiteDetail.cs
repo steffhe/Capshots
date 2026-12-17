@@ -85,6 +85,10 @@ public sealed partial class MapArtPass
     private readonly List<Matrix4x4> warmBulbs = new(), warnBulbs = new(), stripTubes = new();
     private readonly List<Mesh> siteGlowMeshes = new();
     private System.Random siteRandom;
+    // The plain ground under the map (Test Site's sand; Downtown's asphalt) and where it lies
+    private Rect siteArea = new Rect(-2f, -2f, 124f, 94f);
+    private Color siteBaseColor = TsSand;
+    private string siteBaseKind = "Sand";
     private static Mesh[] blobMeshes;
     private static Mesh coneMesh;
 
@@ -175,24 +179,29 @@ public sealed partial class MapArtPass
             if (m == null) continue;
             Color c = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : Color.gray;
             c.a = 1f;
-            int index = siteSlabs.Count;
-            siteSlabs.Add(new SiteSlab { bounds = b, color = c, kind = m.name.Replace(" (Instance)", "") });
-            Vector2Int lo = SlabCell(b.min.x, b.min.z), hi = SlabCell(b.max.x, b.max.z);
-            for (int x = lo.x; x <= hi.x; x++)
-                for (int z = lo.y; z <= hi.y; z++)
-                {
-                    var key = new Vector2Int(x, z);
-                    if (!slabCells.TryGetValue(key, out List<int> list)) slabCells[key] = list = new List<int>();
-                    list.Add(index);
-                }
+            AddSiteSlab(b, c, m.name.Replace(" (Instance)", ""));
         }
     }
 
-    // The visible surface at a point: the highest flat block over it, the plain ground (sand) inside
-    // the map, or -1 outside
+    private void AddSiteSlab(Bounds b, Color c, string kind)
+    {
+        int index = siteSlabs.Count;
+        siteSlabs.Add(new SiteSlab { bounds = b, color = c, kind = kind });
+        Vector2Int lo = SlabCell(b.min.x, b.min.z), hi = SlabCell(b.max.x, b.max.z);
+        for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++)
+            {
+                var key = new Vector2Int(x, z);
+                if (!slabCells.TryGetValue(key, out List<int> list)) slabCells[key] = list = new List<int>();
+                list.Add(index);
+            }
+    }
+
+    // The visible surface at a point: the highest flat block over it, the plain ground inside the
+    // map, or -1 outside
     private int SlabAt(float x, float z)
     {
-        bool inside = x > -2f && x < 122f && z > -2f && z < 92f;
+        bool inside = x > siteArea.xMin && x < siteArea.xMax && z > siteArea.yMin && z < siteArea.yMax;
         int best = inside ? BaseGround : -1;
         float top = inside ? 0f : float.MinValue;
         if (slabCells.TryGetValue(SlabCell(x, z), out List<int> list))
@@ -207,8 +216,8 @@ public sealed partial class MapArtPass
     }
 
     private float SlabTop(int s) => s >= 0 ? siteSlabs[s].bounds.max.y : 0f;
-    private Color SlabColor(int s) => s >= 0 ? siteSlabs[s].color : TsSand;
-    private string SlabKind(int s) => s >= 0 ? siteSlabs[s].kind : s == BaseGround ? "Sand" : "";
+    private Color SlabColor(int s) => s >= 0 ? siteSlabs[s].color : siteBaseColor;
+    private string SlabKind(int s) => s >= 0 ? siteSlabs[s].kind : s == BaseGround ? siteBaseKind : "";
 
     private bool Shadeable(int s)
     {
@@ -278,9 +287,13 @@ public sealed partial class MapArtPass
 
     // A flat piece lying on a surface, its top 'lift' above it
     private void GroundDecal(StaticGeometry batch, int slab, Vector3 c, Quaternion q, float sx, float sz, Color color, float lift, bool disc = false)
+        => TopDecal(batch, SlabTop(slab), c, q, sx, sz, color, lift, disc);
+
+    // A flat piece lying on any flat top at height 'top'
+    private static void TopDecal(StaticGeometry batch, float top, Vector3 c, Quaternion q, float sx, float sz, Color color, float lift, bool disc = false)
     {
         float h = lift + .002f;
-        var p = new Vector3(c.x, SlabTop(slab) + lift - h * .5f, c.z);
+        var p = new Vector3(c.x, top + lift - h * .5f, c.z);
         if (disc) Part(batch, color, p, q, new Vector3(sx, h * .5f, sz), PrimitiveType.Cylinder);
         else Part(batch, color, p, q, new Vector3(sx, h, sz));
     }
@@ -304,6 +317,12 @@ public sealed partial class MapArtPass
     // ---------------------------------------------------------------- streets
 
     private void StreetDetail()
+    {
+        Curbs();
+        StreetMarkings();
+    }
+
+    private void Curbs()
     {
         // Curbs: wherever a raised pavement or apron meets asphalt, a curb face, a lighter lip, a
         // darker gutter and every so often a storm drain
@@ -345,7 +364,10 @@ public sealed partial class MapArtPass
                 }
             }
         }
+    }
 
+    private void StreetMarkings()
+    {
         for (int half = 0; half < 2; half++)
         {
             bool turned = half == 1;

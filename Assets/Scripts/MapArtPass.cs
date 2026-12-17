@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
 // Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, its streets, building, tower,
-// tree, interior and outskirts detail in MapArtPass.TestSiteDetail.cs, Office's wing colours in
+// tree, interior and outskirts detail in MapArtPass.TestSiteDetail.cs, Downtown's street, surface,
+// window, door lamp, roof and planting detail in MapArtPass.DowntownPolish.cs, Office's wing colours in
 // MapArtPass.Office.cs.
 public sealed partial class MapArtPass : SetDressing
 {
@@ -268,6 +269,8 @@ public sealed partial class MapArtPass : SetDressing
             Vector3 p = new Vector3(x, .024f, z);
             if (Covered(p)) continue;
             Part(Batch(p), new Color(.57f, .62f, .64f), p, Quaternion.identity, new Vector3(.095f, .009f, 4.5f));
+            // A surface for the detail pass, so its gutters and patches keep off the line
+            AddSiteSlab(new Bounds(p, new Vector3(.095f, .009f, 4.5f)), Light, "Paint");
         }
     }
 
@@ -374,6 +377,7 @@ public sealed partial class MapArtPass : SetDressing
                 art.DowntownDetail(b, data.materials[b.material].name);
             }
             art.DowntownStreetDetail();
+            art.BuildDowntownPolish(data);
         }
         art.Finish();
     }
