@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
 // Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, Office's wing colours in
-// MapArtPass.Office.cs.
+// MapArtPass.Office.cs, Containment 09's contact shading, floor wear and wall detail in
+// MapArtPass.ContainmentDetail.cs.
 public sealed partial class MapArtPass : SetDressing
 {
     private static readonly Color Ink = new Color(.118f, .157f, .208f);
@@ -374,6 +375,7 @@ public sealed partial class MapArtPass : SetDressing
             }
             art.DowntownStreetDetail();
         }
+        if (infected) art.BuildContainmentDetail(data);
         art.Finish();
     }
 
@@ -500,6 +502,7 @@ public sealed partial class MapArtPass : SetDressing
             shownStage = stage;
             Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
             float range = Application.isMobilePlatform ? 42f : 65f;
+            if (cam != null) CullContainmentDetail(eye, range);
             for (int i = 0; i < infection.Length; i++)
             foreach (var entry in infection[i])
             {
@@ -515,5 +518,6 @@ public sealed partial class MapArtPass : SetDressing
         foreach (var stage in infection) foreach (var batch in stage.Values) batch.Release();
         orbital.Release();
         sectorIdentity.Release();
+        ReleaseContainmentDetail();
     }
 }
