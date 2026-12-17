@@ -25,6 +25,7 @@ public partial class Launcher
     private static bool updateChecked, updateDismissed;
     private static string updateVersion, updateUrl;
 
+    private const float UpdateBottom = 72f;
     private RectTransform updateBanner;
     private Text updateText;
 
@@ -89,7 +90,7 @@ public partial class Launcher
     {
         Image panel = UITheme.NewImage("Update Banner", chrome, UITheme.Panel, UITheme.ControlRadius);
         updateBanner = panel.rectTransform;
-        UITheme.Place(updateBanner, new Vector2(1f, 0f), new Vector2(-28f, 72f), new Vector2(440f, 60f));
+        UITheme.Place(updateBanner, new Vector2(1f, 0f), new Vector2(-32f, UpdateBottom), new Vector2(ProfileCardWidth, 60f));
 
         Image accent = UITheme.NewImage("Accent", updateBanner, UITheme.Reward, 0f);
         UITheme.Place(accent.rectTransform, new Vector2(0f, 0.5f), new Vector2(2f, 0f), new Vector2(4f, 44f));

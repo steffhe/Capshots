@@ -795,21 +795,24 @@ public partial class Launcher
         mobileHomeAnchor.position = menuChrome.TransformPoint(new Vector3(area.xMin + leftInset,
             area.yMax - MenuRules.MobileTopClearance - verticalInset, 0f));
 
-        // Keep the profile, next unlock and challenges together on the right, below the tabs.
-        float rightHeight = bodyHeight;
-        if (updateBanner != null && updateBanner.gameObject.activeSelf) rightHeight -= 88f;
-        float stackHeight = ChallengesTop - 24f + (challengesCard != null ? challengesCard.rect.height : 0f);
-        float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(ProfileCardWidth, stackHeight, columnWidth, rightHeight));
+        // All right-hand cards share the same edges and scale, including the optional bottom banner.
         float top = compact ? MenuRules.MobileTopClearance : 24f;
-        PlaceHomeCard(profileCard, top, rightFit, compact);
-        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, top + (UnlockChipTop - 24f) * rightFit, rightFit, compact);
-        PlaceHomeCard(challengesCard, top + (ChallengesTop - 24f) * rightFit, rightFit, compact);
+        float right = compact ? margin : 32f;
+        bool hasUpdate = updateBanner != null && updateBanner.gameObject.activeSelf;
+        float rightHeight = height - top - (hasUpdate ? UpdateBottom : MenuRules.MobileBottomClearance);
+        float stackHeight = ChallengesTop - 24f + (challengesCard != null ? challengesCard.rect.height : 0f);
+        if (hasUpdate) stackHeight += updateBanner.rect.height + 12f;
+        float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(ProfileCardWidth, stackHeight, columnWidth, rightHeight));
+        PlaceHomeCard(profileCard, right, -top, rightFit);
+        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, right, -top - (UnlockChipTop - 24f) * rightFit, rightFit);
+        PlaceHomeCard(challengesCard, right, -top - (ChallengesTop - 24f) * rightFit, rightFit);
+        if (hasUpdate) PlaceHomeCard(updateBanner, right, UpdateBottom, rightFit);
     }
 
-    private static void PlaceHomeCard(RectTransform card, float top, float fit, bool compact)
+    private static void PlaceHomeCard(RectTransform card, float right, float y, float fit)
     {
         if (card == null) return;
-        card.anchoredPosition = new Vector2(compact ? -MenuRules.MobileSideMargin : -32f, -top);
+        card.anchoredPosition = new Vector2(-right, y);
         card.localScale = new Vector3(fit, fit, 1f);
     }
 
