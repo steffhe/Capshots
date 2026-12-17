@@ -59,7 +59,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     // layout, text, thumbnail generation and button navigation entirely.
     private struct MemberView
     {
-        public int actor, connection, level, hat, face, team, preference, pose;
+        public int actor, connection, level, hat, face, gunFinish, team, preference, pose;
         public string name;
         public bool ready, registered, host, crouched;
         public MemberView(LobbyRoom.Member m)
@@ -69,6 +69,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             level = m.level;
             hat = m.hat;
             face = m.face;
+            gunFinish = m.gunFinish;
             team = m.team;
             preference = m.teamPreference;
             pose = m.poseRevision;
@@ -78,7 +79,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
             host = m.host;
             crouched = m.crouched;
         }
-        public bool Matches(LobbyRoom.Member m) => actor == m.actor && connection == m.connection && level == m.level && hat == m.hat && face == m.face && team == m.team && preference == m.teamPreference && name == m.name && ready == m.ready && registered == m.registered && host == m.host;
+        public bool Matches(LobbyRoom.Member m) => actor == m.actor && connection == m.connection && level == m.level && hat == m.hat && face == m.face && gunFinish == m.gunFinish && team == m.team && preference == m.teamPreference && name == m.name && ready == m.ready && registered == m.registered && host == m.host;
     }
     private Image mapImage, progressFill;
     private Text title, population, botPopulation, status, readyLabel, startLabel, codeLabel, modeLabel, mapLabel, settingsLabel, scanHint, youHeading;

@@ -209,23 +209,9 @@ public static class GameSettings
         }
     }
 
-    // The level the player was at when they last looked at their hats in Customize: hats unlocked
-    // since then are new (a NEW badge on the Customize button, and on their rows). 0 at first, so
-    // every unlocked hat starts out new.
-    private const string HatsSeenLevelKey = "hats.seenLevel";
-    public static int HatsSeenLevel
-    {
-        get => GetInt(HatsSeenLevelKey, 0);
-        set { SetInt(HatsSeenLevelKey, value); PlayerPrefs.Save(); }
-    }
-
-    // Older profiles used one checkpoint for both tabs. Snapshot it before either advances.
-    private const string FacesSeenKey = "faces.seenLevel";
-    public static int FacesSeenLevel
-    {
-        get => GetInt(FacesSeenKey, HatsSeenLevel);
-        set { SetInt(FacesSeenKey, value); PlayerPrefs.Save(); }
-    }
+    // Keep older saves' level checkpoints as a floor. New views record individual item IDs.
+    private static int LegacyHatLevel => GetInt("hats.seenLevel", 0);
+    private static int LegacyFaceLevel => GetInt("faces.seenLevel", LegacyHatLevel);
 
     public static int SeenFinishes
     {
@@ -235,54 +221,43 @@ public static class GameSettings
 
     public static int NewFinishes => GunFinishes.UnlockedMask(Launcher.myProfile.level) & ~SeenFinishes;
 
-    // (Faces unlock with levels too, so a new face counts as well, and so do earned exclusives)
-    public static bool HasNewHats => Hats.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level)
-        || Faces.AnyUnlockedBetween(FacesSeenLevel, Launcher.myProfile.level) || AnyNewExclusive
-        || NewFinishes != 0;
-
-    // The exclusive hats and faces (earned, not levelled: Hats.Earned, Faces.Earned) already looked at
-    // in Customize, saved as ",h37,f19," entries. An earned one not listed is new (the same NEW badges
-    // as a levelled unlock). Read once into a set, as HasNewHats is read every frame.
-    private const string SeenExclusivesKey = "cosmetics.seenExclusives";
-    private static System.Collections.Generic.HashSet<string> seenExclusives;
-    private static System.Collections.Generic.HashSet<string> SeenExclusives =>
-        seenExclusives ??= new System.Collections.Generic.HashSet<string>(PlayerPrefs.GetString(SeenExclusivesKey, "").Split(','));
-    private static readonly string[] hatKeys = new string[Hats.Count], faceKeys = new string[Faces.Count];
-    private static string HatKey(int hat) => hatKeys[hat] ??= "h" + hat;
-    private static string FaceKey(int face) => faceKeys[face] ??= "f" + face;
-
-    public static bool IsNewExclusiveHat(int hat) =>
-        Hats.IsExclusive(hat) && Hats.Earned(hat, Launcher.myProfile.outbreak) && !SeenExclusives.Contains(HatKey(hat));
-
-    public static bool IsNewExclusiveFace(int face) =>
-        Faces.IsExclusive(face) && Faces.Earned(face, Launcher.myProfile.outbreak) && !SeenExclusives.Contains(FaceKey(face));
-
-    private static bool AnyNewExclusive
+    public static bool HasNewHats
     {
         get
         {
-            for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) return true;
-            for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) return true;
+            if (NewFinishes != 0) return true;
+            for (int i = 0; i < Hats.Count; i++) if (IsNewHat(i)) return true;
+            for (int i = 0; i < Faces.Count; i++) if (IsNewFace(i)) return true;
             return false;
         }
     }
 
-    public static void MarkCosmeticsSeen(bool faces, int level)
+    // Reuse existing h37,f19 keys so previously acknowledged exclusive items stay read.
+    private const string SeenCosmeticsKey = "cosmetics.seenExclusives";
+    private static System.Collections.Generic.HashSet<string> seenCosmetics;
+    private static System.Collections.Generic.HashSet<string> SeenCosmetics =>
+        seenCosmetics ??= new System.Collections.Generic.HashSet<string>(PlayerPrefs.GetString(SeenCosmeticsKey, "").Split(','));
+    private static readonly string[] hatKeys = new string[Hats.Count], faceKeys = new string[Faces.Count];
+    private static string HatKey(int hat) => hatKeys[hat] ??= "h" + hat;
+    private static string FaceKey(int face) => faceKeys[face] ??= "f" + face;
+
+    public static bool IsNewHat(int hat) =>
+        (Hats.IsExclusive(hat) ? Hats.Earned(hat, Launcher.myProfile.outbreak)
+            : MenuRules.IsNew(Hats.UnlockLevel(hat), LegacyHatLevel, Launcher.myProfile.level))
+        && !SeenCosmetics.Contains(HatKey(hat));
+
+    public static bool IsNewFace(int face) =>
+        (Faces.IsExclusive(face) ? Faces.Earned(face, Launcher.myProfile.outbreak)
+            : MenuRules.IsNew(Faces.UnlockLevel(face), LegacyFaceLevel, Launcher.myProfile.level))
+        && !SeenCosmetics.Contains(FaceKey(face));
+
+    public static void MarkCosmeticsSeen(System.Collections.Generic.HashSet<int> hats, System.Collections.Generic.HashSet<int> faces)
     {
-        if (!PlayerPrefs.HasKey(FacesSeenKey)) SetInt(FacesSeenKey, FacesSeenLevel);
         bool changed = false;
-        if (faces)
-        {
-            if (level > FacesSeenLevel) FacesSeenLevel = level;
-            for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) changed |= SeenExclusives.Add(FaceKey(i));
-        }
-        else
-        {
-            if (level > HatsSeenLevel) HatsSeenLevel = level;
-            for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) changed |= SeenExclusives.Add(HatKey(i));
-        }
+        foreach (int hat in hats) changed |= SeenCosmetics.Add(HatKey(hat));
+        foreach (int face in faces) changed |= SeenCosmetics.Add(FaceKey(face));
         if (!changed) return;
-        PlayerPrefs.SetString(SeenExclusivesKey, "," + string.Join(",", SeenExclusives) + ",");
+        PlayerPrefs.SetString(SeenCosmeticsKey, "," + string.Join(",", SeenCosmetics) + ",");
         PlayerPrefs.Save();
     }
 

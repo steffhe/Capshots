@@ -9,7 +9,7 @@ using UnityEngine.UI;
 // the Customize tab in the main menu and the Customize button in the pause menu.
 // Hats and faces unlock as you level up (see Hats, Faces): every one is listed, the locked ones
 // dimmed with the level that unlocks them. A card shows whether it's equipped, NEW (unlocked since
-// their tab was last opened), locked or being previewed. In the main menu, pointing at a hat or
+// its card was last viewed), locked or being previewed. In the main menu, pointing at a hat or
 // face (or clicking a locked one) shows it on the player model, a locked hat as a see-through grey
 // preview; a locked one can never be equipped (MenuRules.CanEquip). Hat and face cards carry a small
 // picture of the item (CosmeticIcons), dimmed while locked. The weapon cards use the guns'
@@ -76,10 +76,8 @@ public class CustomizeMenu : MenuPanel
     private int previewedFace = -1;
     private int previewedWeapon = -1;
     // Keep each tab's NEW badges stable until the menu closes.
-    private int seenLevel, seenFaceLevel, acknowledgedTab = -1;
-    // The exclusive hats and faces earned since Customize was last opened, NEW this opening
-    private readonly HashSet<int> newExclusiveHats = new HashSet<int>();
-    private readonly HashSet<int> newExclusiveFaces = new HashSet<int>();
+    private readonly HashSet<int> newHats = new(), newFaces = new();
+    private readonly HashSet<int> displayedHats = new(), displayedFaces = new();
     // What was selected when the panel opened (its button), to go back to with a controller
     private Selectable returnTo;
     // In the main menu: a hint under the model saying it can be turned (see MenuScenery.Turnable)
@@ -207,25 +205,20 @@ public class CustomizeMenu : MenuPanel
         if (turnHint != null) turnHint.gameObject.SetActive(true);
         if (previewLabel != null) previewLabel.gameObject.SetActive(true);
         if (inspectButton != null) inspectButton.gameObject.SetActive(true);
-        seenLevel = GameSettings.HatsSeenLevel;
-        seenFaceLevel = GameSettings.FacesSeenLevel;
-        acknowledgedTab = iconQueueTab = -1;
+        iconQueueTab = -1;
         foreach (Card card in finishCards) card.imageFailures = 0;
-        // Exclusives earned since last time are NEW this time too
-        newExclusiveHats.Clear();
-        newExclusiveFaces.Clear();
-        for (int i = 0; i < Hats.Count; i++) if (GameSettings.IsNewExclusiveHat(i)) newExclusiveHats.Add(i);
-        for (int i = 0; i < Faces.Count; i++) if (GameSettings.IsNewExclusiveFace(i)) newExclusiveFaces.Add(i);
-        // Opens on the first tab with something new, else the one it was left on
-        int level = Launcher.myProfile.level;
+        newHats.Clear();
+        newFaces.Clear();
+        foreach (Card card in hatCards) if (GameSettings.IsNewHat(card.index)) newHats.Add(card.index);
+        foreach (Card card in faceCards) if (GameSettings.IsNewFace(card.index)) newFaces.Add(card.index);
         newFinishes = GameSettings.NewFinishes;
         if (newFinishes != 0)
         {
             currentTab = WeaponTab;
             finishes = true;
         }
-        else if (AnyNewHat(level)) currentTab = HatsTab;
-        else if (AnyNewFace(level)) currentTab = FacesTab;
+        else if (newHats.Count > 0) currentTab = HatsTab;
+        else if (newFaces.Count > 0) currentTab = FacesTab;
         ShowTab(currentTab);
         FitToScreen();
         FocusEquipped();
@@ -242,11 +235,6 @@ public class CustomizeMenu : MenuPanel
             if (finishes) FillFinishImage(viewport);
             return;
         }
-        if (acknowledgedTab != currentTab)
-        {
-            acknowledgedTab = currentTab;
-            GameSettings.MarkCosmeticsSeen(currentTab == FacesTab, Launcher.myProfile.level);
-        }
         Vector2 position = scroll.content.anchoredPosition, size = viewport.rect.size;
         if (iconQueueTab != currentTab || iconQueueFilter != cosmeticFilter ||
             (iconQueuePosition - position).sqrMagnitude > 4f || (iconQueueSize - size).sqrMagnitude > 1f)
@@ -259,8 +247,9 @@ public class CustomizeMenu : MenuPanel
             iconQueueSize = size;
             foreach (Card card in currentTab == FacesTab ? faceCards : hatCards)
             {
-                if (card.icon == null || card.icon.sprite != null || card.iconAttempted || !card.button.gameObject.activeInHierarchy) continue;
-                if (InView(card, viewport, CardHeight * .5f)) visibleIconQueue.Add(card);
+                if (card.icon == null || !card.button.gameObject.activeInHierarchy) continue;
+                if (card.icon.sprite != null) RecordVisibleCard(card, viewport);
+                else if (!card.iconAttempted && InView(card, viewport, CardHeight * .5f)) visibleIconQueue.Add(card);
             }
         }
         while (iconQueueIndex < visibleIconQueue.Count)
@@ -271,8 +260,17 @@ public class CustomizeMenu : MenuPanel
             Sprite sprite = currentTab == FacesTab ? CosmeticIcons.Face(next.index) : CosmeticIcons.Hat(next.index);
             next.icon.sprite = sprite;
             next.icon.enabled = sprite != null;
+            if (sprite != null) RecordVisibleCard(next, viewport);
             break;
         }
+    }
+
+    // A prefetched thumbnail outside the viewport must not consume its NEW badge.
+    private void RecordVisibleCard(Card card, RectTransform viewport)
+    {
+        bool face = currentTab == FacesTab;
+        if (!(face ? newFaces : newHats).Contains(card.index) || !InView(card, viewport, 0f)) return;
+        (face ? displayedFaces : displayedHats).Add(card.index);
     }
 
     private static bool InView(Card card, RectTransform viewport, float margin)
@@ -283,8 +281,11 @@ public class CustomizeMenu : MenuPanel
     }
 
     // Batch progress on exit so a row of new thumbnails doesn't save prefs every frame.
-    private void SaveDisplayedFinishes()
+    private void SaveDisplayedCosmetics()
     {
+        GameSettings.MarkCosmeticsSeen(displayedHats, displayedFaces);
+        displayedHats.Clear();
+        displayedFaces.Clear();
         if (displayedFinishes == 0) return;
         GameSettings.SeenFinishes |= displayedFinishes;
         displayedFinishes = 0;
@@ -292,7 +293,7 @@ public class CustomizeMenu : MenuPanel
 
     public override void Close()
     {
-        SaveDisplayedFinishes();
+        SaveDisplayedCosmetics();
         if (lobbyModal != null)
         {
             // All lobby exit paths use MenuDialog's guarded BeforeClose callback.
@@ -326,7 +327,7 @@ public class CustomizeMenu : MenuPanel
 
     private void FinishLobbyPreview()
     {
-        SaveDisplayedFinishes();
+        SaveDisplayedCosmetics();
         previewFinish = pinnedFinish = -1;
         if (lobbyPreviewEnded) return;
         lobbyPreviewEnded=true;
@@ -631,6 +632,7 @@ public class CustomizeMenu : MenuPanel
             {
                 cosmeticFilter = i;
                 Refresh();
+                Canvas.ForceUpdateCanvases();
                 iconQueueTab=-1;
                 ScrollRect scroll = pageScrolls[currentTab];
                 if (scroll != null) { scroll.StopMovement(); scroll.verticalNormalizedPosition = 1f; }
@@ -1009,24 +1011,24 @@ public class CustomizeMenu : MenuPanel
     {
         List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : finishes ? finishCards : gunCards;
         int equipped = currentTab == HatsTab ? GameSettings.Hat : currentTab == FacesTab ? GameSettings.Face : finishes ? GameSettings.GunFinish : StartingSlot();
-        if (currentTab == WeaponTab && finishes && newFinishes != 0)
+        // Keep filtered-out items unread. On reopening, move to the next visible unlock.
+        for (int i = cards.Count - 1; i >= 0; i--)
         {
-            // A controller and a pointer should both land on the newest unlock.
-            for (int i = finishCards.Count - 1; i >= 0; i--)
-            {
-                Card card = finishCards[i];
-                if ((newFinishes & (1 << card.index)) == 0) continue;
-                ScrollRect page = pageScrolls[WeaponTab];
-                page.StopMovement();
-                Canvas.ForceUpdateCanvases();
-                RectTransform rect = (RectTransform)card.button.transform;
-                float center = page.content.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).y;
-                float range = page.content.rect.height - page.viewport.rect.height;
-                float offset = page.content.rect.yMax - center - page.viewport.rect.height * .5f;
-                page.verticalNormalizedPosition = range > 0f ? 1f - Mathf.Clamp01(offset / range) : 1f;
-                MenuNavigation.Focus(card.button);
-                return;
-            }
+            Card card = cards[i];
+            bool fresh = currentTab == HatsTab ? newHats.Contains(card.index) :
+                currentTab == FacesTab ? newFaces.Contains(card.index) :
+                finishes && (newFinishes & (1 << card.index)) != 0;
+            if (!fresh || !card.button.gameObject.activeInHierarchy || !card.button.interactable) continue;
+            ScrollRect page = pageScrolls[currentTab];
+            page.StopMovement();
+            Canvas.ForceUpdateCanvases();
+            RectTransform rect = (RectTransform)card.button.transform;
+            float center = page.content.InverseTransformPoint(rect.TransformPoint(rect.rect.center)).y;
+            float range = page.content.rect.height - page.viewport.rect.height;
+            float offset = page.content.rect.yMax - center - page.viewport.rect.height * .5f;
+            page.verticalNormalizedPosition = range > 0f ? 1f - Mathf.Clamp01(offset / range) : 1f;
+            MenuNavigation.Focus(card.button);
+            return;
         }
         Selectable focus = filterButton != null && filterButton.gameObject.activeInHierarchy ? filterButton : null;
         foreach (Card card in cards)
@@ -1137,7 +1139,7 @@ public class CustomizeMenu : MenuPanel
 
     private void OnDisable()
     {
-        SaveDisplayedFinishes();
+        SaveDisplayedCosmetics();
         if (inMainMenu) MenuScenery.Turnable = false;
         GameSettings.HatChanged -= OnHatChanged;
         GameSettings.StartingGunChanged -= Refresh;
@@ -1167,22 +1169,22 @@ public class CustomizeMenu : MenuPanel
         bool fresh = newFinishes != 0;
         weaponsNew.gameObject.SetActive(fresh);
         finishesNew.gameObject.SetActive(fresh);
-        hatsNew.gameObject.SetActive(AnyNewHat(level));
-        facesNew.gameObject.SetActive(AnyNewFace(level));
+        hatsNew.gameObject.SetActive(newHats.Count > 0);
+        facesNew.gameObject.SetActive(newFaces.Count > 0);
 
         int worn = GameSettings.Hat;
         foreach (Card card in hatCards)
         {
             int unlock = Hats.UnlockLevel(card.index);
             bool unlocked = IsUnlocked(card.index);
-            ShowState(card, unlocked, card.index == worn, card.index == previewing, MenuRules.IsNew(unlock, seenLevel, level) || newExclusiveHats.Contains(card.index), unlock, Hats.Requirement(card.index));
+            ShowState(card, unlocked, card.index == worn, card.index == previewing, newHats.Contains(card.index), unlock, Hats.Requirement(card.index));
         }
         int face = GameSettings.Face;
         foreach (Card card in faceCards)
         {
             int unlock = Faces.UnlockLevel(card.index);
             bool unlocked = IsFaceUnlocked(card.index);
-            ShowState(card, unlocked, card.index == face, card.index == pinnedFace, MenuRules.IsNew(unlock, seenFaceLevel, level) || newExclusiveFaces.Contains(card.index), unlock, Faces.Requirement(card.index));
+            ShowState(card, unlocked, card.index == face, card.index == pinnedFace, newFaces.Contains(card.index), unlock, Faces.Requirement(card.index));
         }
         Weapon weapon = PlayerWeapon();
         int slot = StartingSlot();
@@ -1329,26 +1331,6 @@ public class CustomizeMenu : MenuPanel
         Text text = card.tag.GetComponentInChildren<Text>(true);
         if (text != null) text.color = ink;
         UITheme.SetTag(card.tag, label);
-    }
-
-    private bool AnyNewHat(int level)
-    {
-        if (newExclusiveHats.Count > 0) return true;
-        for (int i = 0; i < Hats.Count; i++)
-        {
-            if (MenuRules.IsNew(Hats.UnlockLevel(i), seenLevel, level)) return true;
-        }
-        return false;
-    }
-
-    private bool AnyNewFace(int level)
-    {
-        if (newExclusiveFaces.Count > 0) return true;
-        for (int i = 0; i < Faces.Count; i++)
-        {
-            if (MenuRules.IsNew(Faces.UnlockLevel(i), seenFaceLevel, level)) return true;
-        }
-        return false;
     }
 
     // The face that unlocks soonest after this level, or -1
