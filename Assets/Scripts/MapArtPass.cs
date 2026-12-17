@@ -4,7 +4,8 @@ using UnityEngine.SceneManagement;
 
 // A restrained scene-specific art pass. All added geometry is cosmetic, mounted to actual map
 // surfaces or located beyond the boundary. No floor collision, AI paths or objective anchors change.
-// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, Office's wing colours in
+// Test Site 07's sector colours and signs are in MapArtPass.TestSite.cs, its streets, building, tower,
+// tree, interior and outskirts detail in MapArtPass.TestSiteDetail.cs, Office's wing colours in
 // MapArtPass.Office.cs.
 public sealed partial class MapArtPass : SetDressing
 {
@@ -398,6 +399,7 @@ public sealed partial class MapArtPass : SetDressing
                 art.TestEquipment(t, n);
             }
             art.BuildTestSiteSectors();
+            art.BuildTestSiteDetail();
         }
         else if (scene.name == "Map 2")art.BuildOrbitTraffic();
         art.Finish();
@@ -515,5 +517,6 @@ public sealed partial class MapArtPass : SetDressing
         foreach (var stage in infection) foreach (var batch in stage.Values) batch.Release();
         orbital.Release();
         sectorIdentity.Release();
+        ReleaseTestSiteDetail();
     }
 }
