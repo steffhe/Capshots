@@ -203,6 +203,10 @@ public sealed partial class MapArtPass
     {
         if (CdFloorMaterial(b.material) || b.size.y < .3f || Mathf.Min(b.size.x, b.size.z) < .12f) return;
         float bottom = b.center.y - b.size.y * .5f;
+        // Most boxes (wall panels, fittings, upper parts) don't stand on a floor: skip them cheaply
+        Vector3 e = b.Bounds.extents;
+        if (FloorAt(b.center.x + e.x + .3f, b.center.z, bottom) < 0 && FloorAt(b.center.x - e.x - .3f, b.center.z, bottom) < 0
+            && FloorAt(b.center.x, b.center.z + e.z + .3f, bottom) < 0 && FloorAt(b.center.x, b.center.z - e.z - .3f, bottom) < 0) return;
         for (int side = 0; side < 4; side++)
         {
             if (!Face(b, side, out Vector3 face, out Quaternion q, out float w)) continue;
