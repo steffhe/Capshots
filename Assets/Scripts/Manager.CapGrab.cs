@@ -8,7 +8,8 @@ using UnityEngine;
 // own cap back denies it to them. Caps vanish after a while. The score is kept in the scoreboard's
 // kills (shown as CAPS), so the win checks, sorting and awards work unchanged.
 //
-// Every client shows its own copy of each cap; the host decides who gets it.
+// Every client shows its own copy of each cap; the host decides who gets it. The cap that wins the match
+// gets a short golden flourish on every client (WinningCapFlourish): a burst, a rising column and a chord.
 public partial class Manager
 {
     public const float CapLifetime = 15f;
@@ -27,6 +28,30 @@ public partial class Manager
     public string ScoreWord => IsGoldenCap ? "SECONDS" : IsCapHeist ? "CAPTURES" : IsCapGrab ? "CAPS" : IsDomination ? "POINTS" : "KILLS";
     // What a player's own score counts (Domination scores teams; players still count kills)
     public string PlayerScoreWord => IsDomination ? "KILLS" : ScoreWord;
+
+    // AUTO cap target (picked in the create tab or lobby settings): the host settles it from everyone in
+    // the match, players and bots (CapObjectiveRules.AutoCapTarget), until play starts; then it stays.
+    [Networked] private int SettledCapTarget { get; set; }
+    private bool autoCapTarget;
+
+    // Host, every tick
+    private void SettleCapTarget()
+    {
+        if (!autoCapTarget) return;
+        bool locked = (State == GameState.Playing || State == GameState.Ending) && SettledCapTarget > 0;
+        if (!locked)
+        {
+            int target = CapObjectiveRules.AutoCapTarget(Stats.Count);
+            if (SettledCapTarget != target) SettledCapTarget = target;
+        }
+        killcount = SettledCapTarget;
+    }
+
+    // Everyone, every frame: the host's settled target
+    private void FollowCapTarget()
+    {
+        if (autoCapTarget && Object != null && Object.IsValid && SettledCapTarget > 0) killcount = SettledCapTarget;
+    }
 
     private readonly Dictionary<int, CapPickup> caps = new Dictionary<int, CapPickup>();
     // Host only: when each cap vanishes
@@ -175,16 +200,14 @@ public partial class Manager
             if (counts && denied) CountModeStat(taker.Owner, ModeStat.Denies);
             if (done == null) done = new List<int>();
             done.Add(id);
-            RPC_CapTaken(id, taker.ActorId, cap.OwnerActor, denied, counts, aerial, assist, run);
+            bool winning = counts && !denied && HasKillLimit && (IsTeamMode ? HostTeamKills(GetTeam(taker.ActorId)) >= killcount :
+                Stats.TryGet(taker.Owner, out PlayerStats score) && score.Kills >= killcount);
+            RPC_CapTaken(id, taker.ActorId, cap.OwnerActor, denied, counts, aerial, assist, run, winning, at);
             if (InRange && !freeRange && rangeStep == RangeStep.CollectCap && !denied && taker.IsLocal) RangeCapCollected();
             if (counts && !denied)
             {
                 // A winning pickup should replay the shot which actually created that cap, not an unrelated later kill.
-                if (HasKillLimit && (IsTeamMode ? HostTeamKills(GetTeam(taker.ActorId)) >= killcount :
-                    Stats.TryGet(taker.Owner, out PlayerStats score) && score.Kills >= killcount))
-                {
-                    if (capReplays.TryGetValue(id, out KillReplayClip decisive)) lastKillReplay = decisive;
-                }
+                if (winning && capReplays.TryGetValue(id, out KillReplayClip decisive)) lastKillReplay = decisive;
                 ScoreCheck();
                 if (State == GameState.Ending) break;
             }
@@ -201,10 +224,12 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_CapTaken(int id, int takerActor, int ownerActor, NetworkBool denied, NetworkBool counts, NetworkBool aerial, int assist, int run)
+    private void RPC_CapTaken(int id, int takerActor, int ownerActor, NetworkBool denied, NetworkBool counts, NetworkBool aerial, int assist, int run,
+        NetworkBool winning, Vector3 at)
     {
         if (caps.TryGetValue(id, out CapPickup cap) && cap != null) cap.Collected(denied, aerial);
         caps.Remove(id);
+        if (winning) WinningCapFlourish(at);
 
         int me = LocalActor;
         // The host supplies the scoring flag so the match-winning pickup still pays its XP.
@@ -263,6 +288,31 @@ public partial class Manager
             FeedbackUI.AddKillFeedNote($"{ChatUI.Escape(GetPlayerName(takerActor))} SAVED YOUR CAP");
             GameSfx.Play2D(GameSfx.CapSaved, 0.038f);
         }
+    }
+
+    // Everyone: the match-winning cap's flourish where it was taken. Local visuals only.
+    private void WinningCapFlourish(Vector3 at)
+    {
+        CapshotBurst.Spawn(at, Vector3.up * 3f, UITheme.Capshot);
+        GameSfx.Play2D(GameSfx.WinningCap, 0.06f);
+        StartCoroutine(WinningCapColumn(at));
+    }
+
+    // A golden column shooting up from the pickup and fading over about a second
+    private System.Collections.IEnumerator WinningCapColumn(Vector3 at)
+    {
+        const float Rise = 0.25f, Hold = 1.1f;
+        BeaconPillar column = BeaconPillar.Create(null, at + Vector3.down * 0.6f, 14f, 0.35f, new Color(1f, 0.82f, 0.31f, 0.9f), 1.6f);
+        float start = Time.unscaledTime;
+        while (column != null)
+        {
+            float t = Time.unscaledTime - start;
+            if (t >= Hold) break;
+            column.SetRise(Mathf.Clamp01(t / Rise));
+            column.SetColor(new Color(1f, 0.82f, 0.31f, 0.9f), 1.6f * (1f - Mathf.InverseLerp(Rise, Hold, t)));
+            yield return null;
+        }
+        if (column != null) Destroy(column.gameObject);
     }
 
     // Players whose cap was grabbed while they were down: they look crestfallen when they respawn

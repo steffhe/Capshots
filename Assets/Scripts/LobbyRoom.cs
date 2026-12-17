@@ -87,7 +87,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     internal int RememberedTimeLimit => rememberedTimeLimit;
     internal void RememberEditorLimits(int score, int minutes)
     {
-        rememberedScoreLimit=LobbySetupRules.ClampLimit(score,false);
+        rememberedScoreLimit=LobbySetupRules.ClampLimit(score,false,true);
         rememberedTimeLimit=LobbySetupRules.ClampLimit(minutes,true);
     }
     private int settingsRevision;

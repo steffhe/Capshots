@@ -3,6 +3,14 @@ public static class CapObjectiveRules
 {
     public const int GoldenScoreToWin = 60;
     public const int HeistScoreToWin = 3;
+    // Cap Grab's AUTO cap target. A room sends it as "killcount" (a positive value is a target the host
+    // picked); the host settles the real target from the players and bots in the match until play starts.
+    public const int AutoTarget = -1;
+    // Shown and used until the host's first settled target arrives
+    public const int DefaultCapTarget = 10;
+    public static bool AllowsAutoTarget(int mode) => mode == 2 || mode == 4;
+    public static int AutoCapTarget(int participants) =>
+        participants <= 3 ? 5 : participants <= 6 ? 10 : participants <= 8 ? 15 : 20;
     public const float ReturnSeconds = 15f;
     public const float PickupRadius = 1.6f;
     public const float CaptureRadius = 2.5f;

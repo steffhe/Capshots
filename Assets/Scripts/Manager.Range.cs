@@ -675,7 +675,7 @@ public partial class Manager
             settings.Remove("practicelength");
             settings.Remove("practicekills");
             int skill = settings.TryGetValue("botskill", out var botSkill) ? (int)botSkill : BotLogic.Easy;
-            string goal = mode == (int)MatchMode.CapGrab && settings.ContainsKey("killcount")
+            string goal = mode == (int)MatchMode.CapGrab && settings.ContainsKey("killcount") && (int)settings["killcount"] > 0
                 ? $"COLLECT {(int)settings["killcount"]} CAPS TO WIN" : LoadingScreen.ModeName(mode);
             LoadingScreen.Show("PRACTICE VS BOTS", goal, BotLogic.SkillNames[Mathf.Clamp(skill, 0, BotLogic.SkillNames.Length - 1)]);
         }

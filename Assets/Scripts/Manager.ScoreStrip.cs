@@ -7,7 +7,9 @@ using UnityEngine.UI;
 // which the Manager moves out of the HUD and shows or hides as one group (up while waiting to respawn,
 // hidden during a kill cam, the results and the shooting range).
 //  - Team modes: your team left, the other team right, in team colours; "YOU'RE BLUE · FIRST TO 50 KILLS".
-//  - Free for all and Cap Grab: YOU against the LEADER, or the 2ND while you lead (HudRules.OpponentLabel).
+//  - Free for all and Cap Grab: YOU against the LEADER, or the 2ND while you lead (HudRules.OpponentLabel),
+//    named ("LEADER · RUNAR"); "YOU · 1ST" while you lead outright.
+//  - Match point (Manager.Cues): the goal line turns gold and says who needs how many more, gently pulsing.
 //  - Gun Game: the form each of you is on ("2/4"), and how many kills to the next form or the win.
 //  - A progress bar under each score only when there is a target (a kill or cap limit, Gun Game's
 //    ladder); a timed match without one shows "MOST KILLS WINS" and a short line in the side's colour.
@@ -123,23 +125,30 @@ public partial class Manager
             int mine = TeamKills(myTeam), theirs = TeamKills(otherTeam);
             FillSide(leftSide, TeamNames[myTeam], mine.ToString(), TeamColors[myTeam], mine, target);
             FillSide(rightSide, TeamNames[otherTeam], theirs.ToString(), TeamColors[otherTeam], theirs, target);
-            ScoreCues(mine, theirs, target);
-            goalLine = $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
+            ScoreCues(mine, theirs, target, TeamNames[otherTeam]);
+            goalLine = MatchPointLine(mine, theirs, target, TeamNames[otherTeam]) ??
+                $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
         }
         else
         {
             int mine = (myind >= 0 && playerInfo.Count > myind) ? playerInfo[myind].kills : 0;
-            int others = 0;
+            int others = 0, rival = -1;
             for (int i = 0; i < playerInfo.Count; i++)
             {
-                if (i != myind && playerInfo[i].kills > others) others = playerInfo[i].kills;
+                if (i != myind && (rival < 0 || playerInfo[i].kills > others))
+                {
+                    others = playerInfo[i].kills;
+                    rival = i;
+                }
             }
-            string opponent = HudRules.OpponentLabel(mine, others);
+            string rivalName = rival >= 0 ? ShortScoreName(playerInfo[rival].profile.username) : null;
+            string opponent = HudRules.OpponentLabel(mine, others) + (rivalName != null ? " · " + rivalName : "");
+            string you = mine > others && mine > 0 ? "YOU · 1ST" : "YOU";
 
             if (IsGunGame)
             {
                 string of = $"<size=18><color={UITheme.Hex(UITheme.HudMuted)}>/{GunGameRules.Steps}</color></size>";
-                FillSide(leftSide, "YOU", HudRules.GunGameForm(mine) + of, UITheme.HudAccent, mine, GunGameRules.KillsToWin);
+                FillSide(leftSide, you, HudRules.GunGameForm(mine) + of, UITheme.HudAccent, mine, GunGameRules.KillsToWin);
                 FillSide(rightSide, opponent, HudRules.GunGameForm(others) + of, UITheme.HudMuted, others, GunGameRules.KillsToWin);
                 int left = GunGameRules.KillsLeftOnStep(mine);
                 bool lastForm = GunGameRules.StepFor(mine) == GunGameRules.Ladder.Length - 1;
@@ -150,10 +159,10 @@ public partial class Manager
             }
             else
             {
-                FillSide(leftSide, "YOU", mine.ToString(), UITheme.HudAccent, mine, target);
+                FillSide(leftSide, you, mine.ToString(), UITheme.HudAccent, mine, target);
                 FillSide(rightSide, opponent, others.ToString(), UITheme.HudMuted, others, target);
-                ScoreCues(mine, others, target);
-                goalLine = goal;
+                ScoreCues(mine, others, target, rivalName, rival >= 0 ? playerInfo[rival].actor : -1);
+                goalLine = MatchPointLine(mine, others, target, rivalName) ?? goal;
             }
         }
 
@@ -162,6 +171,15 @@ public partial class Manager
             scoreGoal.text = goalLine;
             scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
         }
+    }
+
+    // A name short enough for a score side's caption (escaped for rich text)
+    private static string ShortScoreName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return null;
+        name = name.Trim().ToUpperInvariant();
+        if (name.Length > 10) name = name.Substring(0, 10).TrimEnd();
+        return ChatUI.Escape(name);
     }
 
     // The strip as one line for the pause menu's match summary ("YOU 7  ·  LEADER 9"), or null while
@@ -181,6 +199,13 @@ public partial class Manager
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         AnimateSide(leftSide, motion);
         AnimateSide(rightSide, motion);
+        // Match point: the gold goal line breathes
+        if (scoreGoal != null)
+        {
+            float pulse = matchPointShown && motion ? 1.03f + 0.03f * Mathf.Sin(Time.unscaledTime * 5f) : 1f;
+            scoreGoal.rectTransform.localScale = new Vector3(pulse, pulse, 1f);
+            if (scoreGoalBackdrop != null) scoreGoalBackdrop.rectTransform.localScale = scoreGoal.rectTransform.localScale;
+        }
     }
 
     internal Rect TouchScoreBounds => scorePanel != null ? Launcher.ScreenBounds(scorePanel) : default;

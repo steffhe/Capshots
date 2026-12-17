@@ -9,7 +9,9 @@ using UnityEngine;
 //  - The clock: two beeps and a callout at 1:00 and 0:30 left, a tick each second of the last ten, and
 //    ticks for the lobby's countdown (the countdown card's own ticks are FeedbackUI.Countdown's).
 //  - The score: a chime when you (or your team) take the lead and a lower one when you lose it, and a
-//    sting with a message when either side is a score from winning (90% of Domination's target).
+//    sting with a message when either side is a score from winning (90% of Domination's target): in free
+//    for all each rival reaching match point is named. While anyone is there, the score strip's goal line
+//    says who needs how many more (MatchPointLine).
 //  - The room: blips for players joining and leaving, and for ready changes in the lobby.
 //  - Every match map but Containment 09 (its own areas): one quiet ambience loop for the map (effects volume).
 // The shooting range has none of these.
@@ -19,7 +21,9 @@ public partial class Manager
     // 1 ahead, 0 level, -1 behind; LeadUnknown until the first reading of a live match
     private const int LeadUnknown = -2;
     private int leadState = LeadUnknown;
-    private bool matchPointUs, matchPointThem, finalStretch;
+    private bool matchPointUs, matchPointThem, finalStretch, matchPointShown;
+    // Free for all: the rivals already announced at match point this match
+    private readonly System.Collections.Generic.HashSet<int> matchPointRivals = new System.Collections.Generic.HashSet<int>();
     private int knownHumans = -1, knownReady = -1;
 
     // Each match map's own quiet ambience bed (Containment 09 has its per-area loops instead)
@@ -112,14 +116,46 @@ public partial class Manager
         }
     }
 
-    // From RefreshScoreStrip: your side's score, the best other side's, and the target (0 for none)
-    private void ScoreCues(int mine, int theirs, int target)
+    // The score a side is "at match point" from (0 for no target, or one too small to have one)
+    private int MatchPointFrom(int target) =>
+        target <= 1 ? 0 : IsDomination ? Mathf.CeilToInt(target * 0.9f) : target - 1;
+
+    private string ScoreUnit(int count)
+    {
+        string word = ScoreWord;
+        return count == 1 && word.EndsWith("S") ? word.Substring(0, word.Length - 1) : word;
+    }
+
+    // The score strip's goal line while either side is at match point (null otherwise): gold, and who
+    // needs how many more. rival is the other team's or leading rival's name.
+    private string MatchPointLine(int mine, int theirs, int target, string rival)
+    {
+        int near = MatchPointFrom(target);
+        bool live = state == GameState.Playing && !matchEnded && !InRange;
+        bool us = live && near > 0 && mine >= near && mine < target, them = live && near > 0 && theirs >= near && theirs < target;
+        matchPointShown = us || them;
+        if (!matchPointShown) return null;
+        string gold = UITheme.Hex(UITheme.Capshot);
+        string line;
+        if (us && them) line = IsDomination ? "BOTH SIDES NEARLY THERE" : $"NEXT {ScoreUnit(1)} WINS";
+        else if (us) line = (IsTeamMode ? "YOUR TEAM NEEDS " : "YOU NEED ") + $"{target - mine} MORE {ScoreUnit(target - mine)}";
+        else line = $"{rival ?? (IsTeamMode ? "THEY" : "THE LEADER")} NEEDS {target - theirs} MORE {ScoreUnit(target - theirs)}";
+        return $"<color={gold}>MATCH POINT</color>   ·   {line}";
+    }
+
+    // From RefreshScoreStrip: your side's score, the best other side's, and the target (0 for none);
+    // rivalName and rivalActor say who that other side is (rivalActor only in free for all)
+    private void ScoreCues(int mine, int theirs, int target, string rivalName = null, int rivalActor = -1)
     {
         bool live = state == GameState.Playing && !matchEnded && !InRange && (IsTeamMode || playerInfo.Count > 1);
         if (!live)
         {
             leadState = LeadUnknown;
-            if (state != GameState.Playing) matchPointUs = matchPointThem = finalStretch = false;
+            if (state != GameState.Playing)
+            {
+                matchPointUs = matchPointThem = finalStretch = false;
+                matchPointRivals.Clear();
+            }
             return;
         }
 
@@ -131,19 +167,24 @@ public partial class Manager
         }
         leadState = lead;
 
-        if (target <= 0) return;
-        int near = IsDomination ? Mathf.CeilToInt(target * 0.9f) : target - 1;
+        int near = MatchPointFrom(target);
+        if (near <= 0) return;
+        string one = ScoreUnit(1);
         if (!matchPointUs && mine >= near && mine < target)
         {
             matchPointUs = finalStretch = true;
-            GameSfx.Play2D(GameSfx.MatchPointUs, 0.053f);
-            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : "ONE MORE TO WIN", 1, true, sound: false, priority: HudAttention.Priority.High);
+            GameSfx.Play2D(GameSfx.MatchPointUs, 0.065f);
+            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : $"ONE MORE {one} TO WIN", 1, true, sound: false, priority: HudAttention.Priority.High);
         }
-        if (!matchPointThem && theirs >= near && theirs < target)
+        // Each rival in free for all, once; the other team once
+        bool newRival = IsTeamMode ? !matchPointThem : rivalActor >= 0 && !matchPointRivals.Contains(rivalActor);
+        if (newRival && theirs >= near && theirs < target)
         {
             matchPointThem = finalStretch = true;
-            GameSfx.Play2D(GameSfx.MatchPointThem, 0.04f);
-            FeedbackUI.Callout(IsTeamMode ? "ENEMY MATCH POINT" : "RIVAL AT MATCH POINT", IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : "ONE MORE AND THEY WIN", 0, false, sound: false, priority: HudAttention.Priority.High);
+            if (rivalActor >= 0) matchPointRivals.Add(rivalActor);
+            GameSfx.Play2D(GameSfx.MatchPointThem, 0.05f);
+            string who = IsTeamMode ? "ENEMY MATCH POINT" : rivalName != null ? rivalName + " AT MATCH POINT" : "RIVAL AT MATCH POINT";
+            FeedbackUI.Callout(who, IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : $"ONE MORE {one} AND THEY WIN", 0, false, sound: false, priority: HudAttention.Priority.High);
         }
     }
 

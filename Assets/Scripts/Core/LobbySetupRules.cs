@@ -13,11 +13,20 @@ public static class LobbySetupRules
     public static bool ValidTeam(int team) => team >= -1 && team <= 1;
     public static int BotLimit(bool coop, int capacity) => System.Math.Max(0, System.Math.Min(coop ? 3 : 7, capacity - 1));
     public static int TargetLimit(bool timed) => timed ? 20 : 50;
-    public static int ClampLimit(int value, bool timed) => System.Math.Max(1, System.Math.Min(TargetLimit(timed), value));
+    public const int DefaultScoreLimit = 20;
+    // A score limit of 0 is AUTO where the mode allows it (CapObjectiveRules.AutoCapTarget); elsewhere
+    // AUTO falls back to the default score limit
+    public static int ClampLimit(int value, bool timed, bool autoAllowed = false) =>
+        !timed && value <= 0 ? (autoAllowed ? 0 : DefaultScoreLimit) : System.Math.Max(1, System.Math.Min(TargetLimit(timed), value));
 
     // Independent score/time values survive toggles and fixed-objective mode changes.
-    public static int DraftLimit(bool timed, int score, int minutes, int fixedTarget)
-        => timed ? ClampLimit(minutes, true) : fixedTarget > 0 ? fixedTarget : ClampLimit(score, false);
+    public static int DraftLimit(bool timed, int score, int minutes, int fixedTarget, bool autoAllowed = false)
+        => timed ? ClampLimit(minutes, true) : fixedTarget > 0 ? fixedTarget : ClampLimit(score, false, autoAllowed);
+
+    // The room's "killcount" for a score limit (AUTO as CapObjectiveRules.AutoTarget), and back
+    public static int RoomTarget(int limit) => limit <= 0 ? CapObjectiveRules.AutoTarget : limit;
+    public static int LimitFromRoom(int killcount, bool autoAllowed) =>
+        killcount == CapObjectiveRules.AutoTarget ? (autoAllowed ? 0 : DefaultScoreLimit) : System.Math.Max(1, killcount);
 
     public static int ModeColumns(bool phone, float width) => phone || width < 780f ? 2 : 4;
 
