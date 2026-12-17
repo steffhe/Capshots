@@ -20,6 +20,7 @@ public partial class OrbitalPlatform
         // The Moon: 650 m out, 110 degrees round from the Earth, a little above the horizon
         Vector3 moonDir = (Quaternion.Euler(0f, 110f, 0f) * away * 0.95f + Vector3.up * 0.3f).normalized;
         Vector3 moon = centre + moonDir * 650f;
+        moonDirection = moonDir;
         const float moonRadius = 38f;
         var moonParts = new List<Matrix4x4> { Matrix4x4.TRS(moon, Quaternion.identity, Vector3.one * moonRadius * 2f) };
         var maria = new List<Matrix4x4>();
@@ -37,6 +38,7 @@ public partial class OrbitalPlatform
 
         // The ring station: 420 m out on the other side, tilted so the ring reads as an ellipse
         Vector3 stationDir = (Quaternion.Euler(0f, -75f, 0f) * away * 0.97f + Vector3.up * 0.2f).normalized;
+        stationDirection = stationDir;
         var station = new GameObject("Distant Ring Station").AddComponent<SetDressing>();
         station.transform.SetParent(transform, false);
         station.transform.SetPositionAndRotation(centre + stationDir * 420f, Quaternion.LookRotation(stationDir) * Quaternion.Euler(62f, 0f, 18f));
