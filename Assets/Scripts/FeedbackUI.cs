@@ -378,11 +378,12 @@ public class FeedbackUI : MonoBehaviour
         audioSource.spatialBlend = 0f;
 
         // Each note starts at its own zero crossing. Keep repeated hits short and
-        // reserve the upper octave for a confirmed Capshot.
-        hitClip = MakeClip("Hit", .08f, t => Chime(t, 0f, 1840f, 65f) * .58f +
-            Chime(t, 0f, 330f, 46f) * .37f + Chime(t, .008f, 660f, 80f) * .18f);
+        // reserve the upper octave for a confirmed Capshot. Every pitched cue uses equal-tempered notes
+        // of A minor / C major (the music's key), so cues that overlap each other or the music agree.
+        hitClip = MakeClip("Hit", .08f, t => Chime(t, 0f, 1760f, 65f) * .58f +
+            Chime(t, 0f, 329.63f, 46f) * .37f + Chime(t, .008f, 659.25f, 80f) * .18f);
         headshotClip = MakeClip("Headshot", .18f, t =>
-            Chime(t, 0f, 1479.98f, 40f) * .65f + Chime(t, .035f, 2217.46f, 27f) * .48f);
+            Chime(t, 0f, 1760f, 40f) * .65f + Chime(t, .035f, 2637.02f, 27f) * .48f);
         killClip = MakeClip("Kill", .35f, t => Resolve(t));
         // The kill, then the Capshot motif rung on bells (the same figure as the burst's pop). The variants
         // only change the strum and add chord tones (C, E, G), so any two of them, the pop and the A minor
@@ -401,23 +402,23 @@ public class FeedbackUI : MonoBehaviour
             CapshotBurst.Bell(t - .195f, 2637.02f, 5f) * .26f +
             Tone(t, 5274.04f) * Mathf.Clamp01((t - .2f) * 40f) * Decay(Mathf.Max(0f, t - .2f), 7f) * (.6f + .4f * Tone(t, 13f)) * .05f);
         // Short harmonies leave the initial confirmation audible even on simultaneous kills.
-        assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 660f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
-        doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1108.73f));
+        assistClip = MakeClip("Assist", .18f, t => Chime(t, 0f, 659.25f, 32f) * .5f + Chime(t, .045f, 880f, 25f) * .4f);
+        doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1046.5f));
         tripleClip = MakeClip("Triple Kill", .32f, t => ChainChord(t, 1318.51f));
         chainClip = MakeClip("Multi Kill", .32f, t => ChainChord(t, 1760f));
-        pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 660f, 20f) * .55f + Chime(t, .06f, 990f, 22f) * .39f);
+        pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 659.25f, 20f) * .55f + Chime(t, .06f, 987.77f, 22f) * .39f);
         // Each cap pickup has its own character, all rung on bells so they read as "cap" sounds:
-        // a coin-like ka-ching for a grab, rising runs for a chain, a whoosh up for a catch in the air,
+        // a coin-like ka-ching for a grab, rising runs up C major for a chain (towards the Capshot's C), a whoosh up for a catch in the air,
         // a sly zip for a steal and a muffled thud going down for a denial
         capClip = MakeClip("Cap Grab", .3f, t => Hiss(t, 0f, 260f) * .25f +
             CapshotBurst.Bell(t, 987.77f, 24f) * .34f + CapshotBurst.Bell(t - .055f, 1318.51f, 15f) * .38f);
-        streakClip = MakeClip("Cap Chain", .34f, t => CapshotBurst.Bell(t, 987.77f, 20f) * .32f +
-            CapshotBurst.Bell(t - .055f, 1244.51f, 18f) * .3f + CapshotBurst.Bell(t - .11f, 1479.98f, 13f) * .3f);
-        longChainClip = MakeClip("Cap Chain Four", .5f, t => CapshotBurst.Bell(t, 987.77f, 22f) * .3f +
-            CapshotBurst.Bell(t - .05f, 1244.51f, 20f) * .28f + CapshotBurst.Bell(t - .1f, 1479.98f, 18f) * .28f +
-            CapshotBurst.Bell(t - .15f, 1975.53f, 8f) * .3f + Tone(t, 3951f) * Mathf.Clamp01((t - .15f) * 30f) * Decay(Mathf.Max(0f, t - .15f), 9f) * (.5f + .5f * Tone(t, 14f)) * .08f);
+        streakClip = MakeClip("Cap Chain", .34f, t => CapshotBurst.Bell(t, 1046.5f, 20f) * .32f +
+            CapshotBurst.Bell(t - .055f, 1318.51f, 18f) * .3f + CapshotBurst.Bell(t - .11f, 1567.98f, 13f) * .3f);
+        longChainClip = MakeClip("Cap Chain Four", .5f, t => CapshotBurst.Bell(t, 1046.5f, 22f) * .3f +
+            CapshotBurst.Bell(t - .05f, 1318.51f, 20f) * .28f + CapshotBurst.Bell(t - .1f, 1567.98f, 18f) * .28f +
+            CapshotBurst.Bell(t - .15f, 2093f, 8f) * .3f + Tone(t, 4186.01f) * Mathf.Clamp01((t - .15f) * 30f) * Decay(Mathf.Max(0f, t - .15f), 9f) * (.5f + .5f * Tone(t, 14f)) * .08f);
         catchClip = MakeClip("Air Catch", .4f, t => Hiss(t, 0f, 0f) * Mathf.Clamp01(t / .08f) * Decay(Mathf.Max(0f, t - .08f), 30f) * .22f +
-            Tone(t, 660f + 2600f * Mathf.Min(t, .12f)) * Mathf.Min(1f, t / .01f) * Decay(t, 18f) * .2f +
+            Tone(t, 659.25f + 2600f * Mathf.Min(t, .12f)) * Mathf.Min(1f, t / .01f) * Decay(t, 18f) * .2f +
             CapshotBurst.Bell(t - .1f, 1318.51f, 12f) * .32f + CapshotBurst.Bell(t - .14f, 1975.53f, 12f) * .22f);
         stealClip = MakeClip("Cap Steal", .34f, t => Tone(t, 2400f - 9000f * Mathf.Min(t, .14f)) * Mathf.Min(1f, t / .004f) * Mathf.Clamp01((.12f - t) / .02f) * .18f +
             CapshotBurst.Bell(t - .12f, 880f, 22f) * .34f + CapshotBurst.Bell(t - .165f, 1760f, 14f) * .28f);
@@ -427,14 +428,17 @@ public class FeedbackUI : MonoBehaviour
             Tone(t, 110f) * Mathf.Clamp01((t - .06f) * 300f) * Decay(Mathf.Max(0f, t - .06f), 24f) * .4f +
             CapshotBurst.Bell(t - .06f, 1318.51f, 24f) * .26f + CapshotBurst.Bell(t - .11f, 880f, 20f) * .3f + CapshotBurst.Bell(t - .16f, 659.25f, 14f) * .34f);
         deathClip = MakeDeathClip();
-        // A dull knock: a shot that hit a spawn shield and did nothing
-        shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 420f) * 0.7f + Tone(t, 630f) * 0.3f) * Decay(t, 45f));
-        // A callout: three quick rising notes, then a held chord
+        // A dull knock: a shot that hit a spawn shield and did nothing (A4 and E5)
+        shieldClip = MakeClip("Shield", 0.09f, t => (Tone(t, 440f) * 0.7f + Tone(t, 659.25f) * 0.3f) * Decay(t, 45f));
+        // A callout: two quick rising notes (E5, G5), then a held C major chord. Each note fades in and out
+        // over a few milliseconds, so the steps don't click
         calloutClip = MakeClip("Callout", 0.7f, t =>
-            (Tone(t, 660f) * (t < 0.08f ? 1f : 0f) + Tone(t, 880f) * (t >= 0.08f && t < 0.16f ? 1f : 0f) +
-             (Tone(t, 1100f) + Tone(t, 1320f) * 0.6f + Tone(t, 1650f) * 0.35f) * (t >= 0.16f ? Decay(t - 0.16f, 4.5f) : 0f)) * 0.45f);
+            (Tone(t, 659.25f) * Gate(t, 0f, 0.08f) + Tone(t, 783.99f) * Gate(t, 0.08f, 0.16f) +
+             (Tone(t, 1046.5f) + Tone(t, 1318.51f) * 0.6f + Tone(t, 1567.98f) * 0.35f) *
+             Gate(t, 0.16f, 1f) * Decay(Mathf.Max(0f, t - 0.16f), 4.5f)) * 0.45f);
         levelUpClip = MakeLevelUpClip();
-        hurtClip = MakeClip("Hurt", 0.18f, t => (Tone(t, Mathf.Lerp(140f, 55f, t / 0.18f)) * 0.8f + Random.Range(-0.25f, 0.25f)) * Decay(t, 18f));
+        System.Func<float> hurtNoise = LowNoise(3, .08f);
+        hurtClip = MakeClip("Hurt", 0.18f, t => (Tone(t, Mathf.Lerp(140f, 55f, t / 0.18f)) * 0.8f + hurtNoise() * 0.25f) * Decay(t, 18f));
     }
 
     #endregion
@@ -1858,6 +1862,9 @@ public class FeedbackUI : MonoBehaviour
         const float length = 1.1f;
         float phase = 0f;
         float lastT = 0f;
+        System.Func<float> thumpNoise = LowNoise(7, .08f);
+        System.Random sparks = new System.Random(11);
+        float[] crackleLow = new float[2];
         return MakeClip("Death", length, t =>
         {
             float dt = t - lastT;
@@ -1869,11 +1876,14 @@ public class FeedbackUI : MonoBehaviour
             float buzz = Mathf.Sin(phase) * 0.6f + Mathf.Sin(phase * 2f) * 0.25f + Mathf.Sign(Mathf.Sin(phase * 3f)) * 0.08f;
             float downEnvelope = Mathf.Clamp01(t / 0.02f) * Mathf.Pow(1f - k, 1.4f);
 
-            // The hit: a low thump with a little noise, over in a tenth of a second
-            float thump = (Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(110f, 50f, Mathf.Clamp01(t / 0.12f)) * t) + Random.Range(-0.4f, 0.4f)) * Decay(t, 30f);
+            // The hit: a low thump with a little rumble, over in a tenth of a second
+            float thump = (Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(110f, 50f, Mathf.Clamp01(t / 0.12f)) * t) + thumpNoise() * 0.4f) * Decay(t, 30f);
 
-            // Static as the power goes, strongest in the middle
-            float crackle = Random.value < 0.02f ? Random.Range(-0.5f, 0.5f) * Mathf.Sin(Mathf.PI * k) : 0f;
+            // Static as the power goes, strongest in the middle: sparse clicks, softened so they pop, not hiss
+            float spark = sparks.NextDouble() < 0.02 ? ((float)sparks.NextDouble() - 0.5f) * Mathf.Sin(Mathf.PI * k) * 2.5f : 0f;
+            crackleLow[0] += (spark - crackleLow[0]) * 0.3f;
+            crackleLow[1] += (crackleLow[0] - crackleLow[1]) * 0.3f;
+            float crackle = crackleLow[1];
 
             return buzz * downEnvelope * 0.55f + thump * 0.9f + crackle;
         });
@@ -1938,6 +1948,23 @@ public class FeedbackUI : MonoBehaviour
         CapshotBurst.Bell(t - start, CapshotBurst.MotifNotes[0], 16f) * .22f +
         CapshotBurst.Bell(t - start - gap, CapshotBurst.MotifNotes[1], 16f) * .24f +
         CapshotBurst.Bell(t - start - gap * 2f, CapshotBurst.MotifNotes[2], lastDecay) * .3f;
+
+    // A note held from 'from' to 'to', faded in and out over 4 ms so it starts and stops without a click
+    private static float Gate(float t, float from, float to) => Mathf.Clamp01((t - from) * 250f) * Mathf.Clamp01((to - t) * 250f);
+
+    // Seeded noise through four one-pole low-passes (24 dB an octave, k 0.08 = about 600 Hz): a rumble with
+    // no hiss, scaled back to roughly the loudness of full-band noise. One sample per call, for MakeClip.
+    private static System.Func<float> LowNoise(int seed, float k)
+    {
+        var rng = new System.Random(seed);
+        var lows = new float[4];
+        return () =>
+        {
+            float x = (float)rng.NextDouble() * 2f - 1f;
+            for (int i = 0; i < 4; i++) x = lows[i] += (x - lows[i]) * k;
+            return x * 8f;
+        };
+    }
 
     // Stateless white noise from 'delay' (decay 0: held), for clicks and whooshes in the chime clips
     private static float Hiss(float t, float delay, float decay)
