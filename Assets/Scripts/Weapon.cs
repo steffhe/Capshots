@@ -1848,8 +1848,11 @@ public class Weapon : NetworkBehaviour
         float back = Mathf.Lerp(gun.kickback, gun.aimKickback >= 0f ? gun.aimKickback : gun.kickback * AimingModelKickScale, aim);
         model.Rotate(-tip, 0f, 0f);
         model.position -= model.forward * back;
-        // (the tilt cap leaves room for the sway of a fast turn)
-        model.localRotation = Quaternion.RotateTowards(Quaternion.identity, model.localRotation, Mathf.Max(tip * 2f, 12f));
+        // Only the upward tilt is capped (the cap leaves room for the sway of a fast turn), so the sideways
+        // sway Sway is easing isn't snapped back by a shot
+        Vector3 euler = model.localEulerAngles;
+        euler.x = Mathf.Max(Mathf.DeltaAngle(0f, euler.x), -Mathf.Max(tip * 2f, 12f));
+        model.localEulerAngles = euler;
         Transform mount = model.parent;
         if (mount != null)
             model.localPosition = mount.InverseTransformVector(Vector3.ClampMagnitude(mount.TransformVector(model.localPosition), back * 2f));
