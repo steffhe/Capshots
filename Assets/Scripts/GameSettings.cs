@@ -219,16 +219,26 @@ public static class GameSettings
         set { SetInt(HatsSeenLevelKey, value); PlayerPrefs.Save(); }
     }
 
-    public static int FinishesSeenLevel
+    // Older profiles used one checkpoint for both tabs. Snapshot it before either advances.
+    private const string FacesSeenKey = "faces.seenLevel";
+    public static int FacesSeenLevel
     {
-        get => GetInt("weapons.finishesSeen", 0);
-        set { SetInt("weapons.finishesSeen", value); PlayerPrefs.Save(); }
+        get => GetInt(FacesSeenKey, HatsSeenLevel);
+        set { SetInt(FacesSeenKey, value); PlayerPrefs.Save(); }
     }
+
+    public static int SeenFinishes
+    {
+        get => GetInt("weapons.seenFinishMask", GunFinishes.UnlockedMask(GetInt("weapons.finishesSeen", 0)));
+        set { SetInt("weapons.seenFinishMask", value); PlayerPrefs.Save(); }
+    }
+
+    public static int NewFinishes => GunFinishes.UnlockedMask(Launcher.myProfile.level) & ~SeenFinishes;
 
     // (Faces unlock with levels too, so a new face counts as well, and so do earned exclusives)
     public static bool HasNewHats => Hats.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level)
-        || Faces.AnyUnlockedBetween(HatsSeenLevel, Launcher.myProfile.level) || AnyNewExclusive
-        || GunFinishes.AnyUnlockedBetween(FinishesSeenLevel, Launcher.myProfile.level);
+        || Faces.AnyUnlockedBetween(FacesSeenLevel, Launcher.myProfile.level) || AnyNewExclusive
+        || NewFinishes != 0;
 
     // The exclusive hats and faces (earned, not levelled: Hats.Earned, Faces.Earned) already looked at
     // in Customize, saved as ",h37,f19," entries. An earned one not listed is new (the same NEW badges
@@ -257,12 +267,20 @@ public static class GameSettings
         }
     }
 
-    // Customize has been opened: every earned exclusive has now been seen
-    public static void MarkExclusivesSeen()
+    public static void MarkCosmeticsSeen(bool faces, int level)
     {
+        if (!PlayerPrefs.HasKey(FacesSeenKey)) SetInt(FacesSeenKey, FacesSeenLevel);
         bool changed = false;
-        for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) changed |= SeenExclusives.Add(HatKey(i));
-        for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) changed |= SeenExclusives.Add(FaceKey(i));
+        if (faces)
+        {
+            if (level > FacesSeenLevel) FacesSeenLevel = level;
+            for (int i = 0; i < Faces.Count; i++) if (IsNewExclusiveFace(i)) changed |= SeenExclusives.Add(FaceKey(i));
+        }
+        else
+        {
+            if (level > HatsSeenLevel) HatsSeenLevel = level;
+            for (int i = 0; i < Hats.Count; i++) if (IsNewExclusiveHat(i)) changed |= SeenExclusives.Add(HatKey(i));
+        }
         if (!changed) return;
         PlayerPrefs.SetString(SeenExclusivesKey, "," + string.Join(",", SeenExclusives) + ",");
         PlayerPrefs.Save();

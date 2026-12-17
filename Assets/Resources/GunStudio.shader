@@ -69,6 +69,13 @@ Shader "Capshots/GunStudio"
             {
                 half3 n = normalize(i.normalWS);
                 half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                // Anchor the preview rig to the camera, including its reflection strips.
+                // Rotating a gun still moves highlights, turning the entire camera does not.
+                if (_WorldGun <= 0.5h)
+                {
+                    n = mul((float3x3)UNITY_MATRIX_V, n);
+                    v = mul((float3x3)UNITY_MATRIX_V, v);
+                }
                 half3 r = reflect(-v, n);
                 half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 3.5h).rgb;
                 // World guns receive scene shadows. A stable key keeps thumbnails, inspection
@@ -96,8 +103,8 @@ Shader "Capshots/GunStudio"
                 }
                 else
                 {
-                    Light key = GetMainLight();
-                    illumination = .46h + .18h * n.y + .42h * saturate(key.color) * saturate(dot(n, key.direction));
+                    half3 keyDirection = normalize(half3(-.48h, .76h, .44h));
+                    illumination = .46h + .18h * n.y + .42h * saturate(dot(n, keyDirection));
                 }
 
                 half facing = saturate(dot(n, v));

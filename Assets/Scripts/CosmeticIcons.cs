@@ -33,7 +33,22 @@ public static class CosmeticIcons
         if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return null;
         int slot = Mathf.Clamp(weapon.PreferredStartingSlot, 0, weapon.loadout.Length - 1);
         Gun gun = weapon.loadout[slot];
-        if (gun == null || gun.prefab == null) return null;
+        if (gun == null) return null;
+        if (gun.prefab == null) return gun.image;
+        try
+        {
+            Texture rendered = RenderFinish(gun, id);
+            return rendered != null ? rendered : gun.image;
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("Weapon thumbnail unavailable: " + ex.Message);
+            return gun.image;
+        }
+    }
+
+    private static RenderTexture RenderFinish(Gun gun, int id)
+    {
         var key = (GunSatelliteLayout.FormOf(gun), GunFinishes.Valid(id));
         if (weapons.TryGetValue(key, out RenderTexture cached) && cached != null && cached.IsCreated()) return cached;
         if (cached != null) Object.Destroy(cached);
