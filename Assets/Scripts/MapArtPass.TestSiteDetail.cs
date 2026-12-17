@@ -25,8 +25,9 @@ public sealed partial class MapArtPass
 {
     private const int BaseGround = -2;
     // Stacking heights over a surface, so overlapping pieces never share a plane: colour variation,
-    // contact shading, joints and gutters, cracks and markings, then the layers of drains and manholes
-    private const float L1 = .006f, L2 = .012f, L3 = .018f, L4 = .024f, L5 = .03f, L6 = .036f;
+    // contact shading, joints and gutters, cracks and markings, then the layers of drains and manholes.
+    // 12 mm apart and 15 mm off the surface, so they hold apart in a WebGL (non-reversed) depth buffer
+    private const float L1 = .015f, L2 = .027f, L3 = .039f, L4 = .051f, L5 = .063f, L6 = .075f;
 
     private static readonly Color TsSand = new Color(.788f, .722f, .592f);
     private static readonly Color TsSandDark = new Color(.682f, .612f, .486f);
@@ -78,6 +79,7 @@ public sealed partial class MapArtPass
     private readonly List<SiteSlab> siteSlabs = new();
     private readonly Dictionary<Vector2Int, List<int>> slabCells = new();
     private readonly List<Vector4> siteAvoid = new(), sitePatches = new();
+    private readonly List<(Vector4 rect, float tone)> siteShades = new();
     private readonly Dictionary<string, List<Transform>> siteProps = new();
     private readonly StaticGeometry siteGround = new(), siteBuild = new(), siteFar = new();
     private readonly List<Matrix4x4> warmBulbs = new(), warnBulbs = new(), stripTubes = new();
@@ -112,7 +114,7 @@ public sealed partial class MapArtPass
         FlushGlow("Test Site lamps", PrimitiveType.Sphere, warmBulbs, TsWarmLamp);
         FlushGlow("Test Site warning lamps", PrimitiveType.Sphere, warnBulbs, TsWarnLamp);
         FlushGlow("Test Site strip lights", PrimitiveType.Cube, stripTubes, TsTube);
-        siteSlabs.Clear(); slabCells.Clear(); siteProps.Clear(); siteAvoid.Clear(); sitePatches.Clear();
+        siteSlabs.Clear(); slabCells.Clear(); siteProps.Clear(); siteAvoid.Clear(); sitePatches.Clear(); siteShades.Clear();
     }
 
     private void FlushGlow(string name, PrimitiveType type, List<Matrix4x4> placements, Color color)
@@ -242,6 +244,35 @@ public sealed partial class MapArtPass
                 Vector3 p = c + q * new Vector3(i * hx, 0f, j * hz);
                 if (SlabAt(p.x, p.z) != slab) return false;
             }
+        // No other surface at its height or above (a paint line, a raised pavement) anywhere under it,
+        // however thin: tested on the rectangle's bounding box
+        Vector3 ax = q * new Vector3(hx, 0f, 0f), az = q * new Vector3(0f, 0f, hz);
+        float ex = Mathf.Abs(ax.x) + Mathf.Abs(az.x), ez = Mathf.Abs(ax.z) + Mathf.Abs(az.z), top = SlabTop(slab) - .001f;
+        Vector2Int lo = SlabCell(c.x - ex, c.z - ez), hi = SlabCell(c.x + ex, c.z + ez);
+        for (int x = lo.x; x <= hi.x; x++)
+            for (int z = lo.y; z <= hi.y; z++)
+            {
+                if (!slabCells.TryGetValue(new Vector2Int(x, z), out List<int> list)) continue;
+                foreach (int i in list)
+                {
+                    if (i == slab) continue;
+                    Bounds b = siteSlabs[i].bounds;
+                    if (b.max.y >= top && b.min.x < c.x + ex - .005f && b.max.x > c.x - ex + .005f && b.min.z < c.z + ez - .005f && b.max.z > c.z - ez + .005f)
+                        return false;
+                }
+            }
+        return true;
+    }
+
+    // Contact shading of different tones on one plane must not overlap: reserve each piece's bounding
+    // box with its tone, and refuse a piece that overlaps one of another tone
+    private bool ShadeFree(Vector3 c, Quaternion q, float hx, float hz, float k)
+    {
+        Vector3 ax = q * new Vector3(hx, 0f, 0f), az = q * new Vector3(0f, 0f, hz);
+        float ex = Mathf.Abs(ax.x) + Mathf.Abs(az.x), ez = Mathf.Abs(ax.z) + Mathf.Abs(az.z);
+        foreach (var (rect, tone) in siteShades)
+            if (tone != k && Mathf.Abs(c.x - rect.x) < rect.z + ex - .01f && Mathf.Abs(c.z - rect.y) < rect.w + ez - .01f) return false;
+        siteShades.Add((new Vector4(c.x, c.z, ex, ez), k));
         return true;
     }
 
@@ -384,9 +415,9 @@ public sealed partial class MapArtPass
                     for (int k = 0; k < area / 140f; k++)
                     {
                         Vector3 c = RandomIn();
-                        float r = Rand(.35f, .75f);
-                        if (SameSlab(c, Quaternion.identity, r * .5f + .5f, r * .5f + .5f, out int at) && at == i)
-                            GroundDecal(siteGround, i, c, Quaternion.identity, r * Rand(1f, 1.5f), r, TsCrack, L3, true);
+                        float r = Rand(.35f, .75f), sx = r * Rand(1f, 1.5f);
+                        if (SameSlab(c, Quaternion.identity, sx * .5f + .4f, r * .5f + .4f, out int at) && at == i && PatchFree(c, sx * .5f))
+                            GroundDecal(siteGround, i, c, Quaternion.identity, sx, r, TsCrack, L1, true);
                     }
                     break;
                 case "Sidewalk":
@@ -410,9 +441,9 @@ public sealed partial class MapArtPass
                         for (int j = 0; j < blobs; j++)
                         {
                             Vector3 p = c + new Vector3(Rand(-1.2f, 1.2f), 0f, Rand(-1.2f, 1.2f));
-                            float r = Rand(.5f, 1.5f);
-                            if (SameSlab(p, Quaternion.identity, r * .4f, r * .4f, out int at) && at == i)
-                                GroundDecal(siteGround, i, p, Quaternion.identity, r, r * Rand(.7f, 1.1f), tone, L1, true);
+                            float r = Rand(.5f, 1.5f), sz = r * Rand(.7f, 1.1f);
+                            if (SameSlab(p, Quaternion.identity, r * .5f, sz * .5f, out int at) && at == i)
+                                GroundDecal(siteGround, i, p, Quaternion.identity, r, sz, tone, L1, true);
                         }
                         if (k % 2 == 0) Tufts(i, c);
                     }
@@ -421,9 +452,9 @@ public sealed partial class MapArtPass
                     for (int k = 0; k < area / 22f; k++)
                     {
                         Vector3 c = RandomIn();
-                        float r = Rand(.8f, 2f);
-                        if (SameSlab(c, Quaternion.identity, r * .4f, r * .4f, out int at) && at == i && PatchFree(c, r * .5f))
-                            GroundDecal(siteGround, i, c, Quaternion.identity, r, r * Rand(.6f, 1f), Shade(s.color, k % 2 == 0 ? .9f : 1.06f), L1, true);
+                        float r = Rand(.8f, 2f), sz = r * Rand(.6f, 1f);
+                        if (SameSlab(c, Quaternion.identity, r * .5f, sz * .5f, out int at) && at == i && PatchFree(c, r * .5f))
+                            GroundDecal(siteGround, i, c, Quaternion.identity, r, sz, Shade(s.color, k % 2 == 0 ? .9f : 1.06f), L1, true);
                         if (k % 3 == 0) Pebbles(i, c);
                     }
                     break;
@@ -466,7 +497,7 @@ public sealed partial class MapArtPass
                     float piece = Mathf.Min(1f, wTo - w);
                     Vector3 c = acrossX ? new Vector3(a, 0f, w + piece * .5f) : new Vector3(w + piece * .5f, 0f, a);
                     Quaternion q = acrossX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
-                    if (SlabAt(c.x, c.z) != slab || Avoided(c, .5f)) continue;
+                    if (!SameSlab(c, q, .015f, piece * .5f, out int at) || at != slab) continue;
                     GroundDecal(siteGround, slab, c, q, .03f, piece, color, L3);
                 }
         }
@@ -533,7 +564,7 @@ public sealed partial class MapArtPass
             foreach (Transform t in SiteProps(name))
             {
                 if (!Footprint(t, out Vector3 c, out Vector2 half, out Quaternion q)) continue;
-                if (SameSlab(c, q, half.x * .9f, half.y * .9f, out int s) && Shadeable(s) && SlabTop(s) < .2f)
+                if (SameSlab(c, q, half.x * .95f, half.y * .95f, out int s) && Shadeable(s) && SlabTop(s) < .2f && ShadeFree(c, q, half.x * .95f, half.y * .95f, .6f))
                     GroundDecal(siteGround, s, c, q, half.x * 1.9f, half.y * 1.9f, Shade(SlabColor(s), .6f), L2);
                 ShadeRing(c, q, half, .22f, 0f);
             }
@@ -558,7 +589,8 @@ public sealed partial class MapArtPass
 
     private void ShadeBand(Vector3 c, Quaternion r, float length, float width, float k)
     {
-        if (!SameSlab(c, r, length * .5f, width * .5f, out int slab) || SlabTop(slab) > .2f || !Shadeable(slab)) return;
+        if (!SameSlab(c, r, length * .5f, width * .5f, out int slab) || SlabTop(slab) > .2f || !Shadeable(slab) ||
+            !ShadeFree(c, r, length * .5f, width * .5f, k)) return;
         GroundDecal(siteGround, slab, c, r, length, width, Shade(SlabColor(slab), k), L2);
     }
 
@@ -699,10 +731,16 @@ public sealed partial class MapArtPass
         LocalPart(root, Steel, new Vector3(skylight.x, roof + .13f, skylight.y), new Vector3(1.6f, .26f, 1.2f));
         LocalPart(root, Deep, new Vector3(skylight.x, roof + .27f, skylight.y), new Vector3(1.4f, .04f, 1f));
         var roofRandom = new System.Random(style * 31 + Mathf.RoundToInt(root.position.x * 7f + root.position.z * 13f));
+        var placed = new List<Vector4>();
         for (int i = 0; i < 6; i++)
         {
             float x = 1.5f + (float)roofRandom.NextDouble() * (size.x - 3f), z = 1.5f + (float)roofRandom.NextDouble() * (size.y - 3f);
             float sx = 1f + (float)roofRandom.NextDouble() * 2.5f, sz = 1f + (float)roofRandom.NextDouble() * 2f;
+            bool overlaps = false;
+            foreach (Vector4 o in placed)
+                overlaps |= Mathf.Abs(x - o.x) < (sx + o.z) * .5f && Mathf.Abs(z - o.y) < (sz + o.w) * .5f;
+            if (overlaps) continue;
+            placed.Add(new Vector4(x, z, sx, sz));
             LocalPart(root, Shade(TsRoof, i % 2 == 0 ? .9f : 1.06f), new Vector3(x, roof + .004f, z), new Vector3(sx, .008f, sz));
         }
 
@@ -818,11 +856,8 @@ public sealed partial class MapArtPass
                 // Shade under the canopy
                 Vector3 c = t.position; c.y = 0f;
                 float r = (pine ? 1.4f : 1.7f) * Mathf.Abs(t.lossyScale.x);
-                if (SameSlab(c, Quaternion.identity, r * .6f, r * .6f, out int s) && Shadeable(s) && SlabTop(s) < .2f)
-                {
+                if (SameSlab(c, Quaternion.identity, r, r, out int s) && Shadeable(s) && SlabTop(s) < .2f && ShadeFree(c, Quaternion.identity, r, r, .78f))
                     GroundDecal(siteGround, s, c, Quaternion.identity, r * 2f, r * 2f, Shade(SlabColor(s), .78f), L2, true);
-                    siteAvoid.Add(new Vector4(c.x, c.z, r * .8f, r * .8f));
-                }
             }
     }
 
