@@ -155,7 +155,7 @@ public partial class Launcher
     {
         int needed = ProfileData.XpToNextLevel(myProfile.level);
         if (levelBadge != null) levelBadge.text = myProfile.level.ToString();
-        if (levelText != null) levelText.text = "LEVEL " + myProfile.level;
+        if (levelText != null) levelText.text = "VIEW PROFILE  ›";
         if (xpText != null) xpText.text = $"{myProfile.xp:N0} / {needed:N0} XP";
         if (xpFill != null) xpFill.anchorMax = new Vector2(Mathf.Max(0.02f, MenuRules.XpProgress(myProfile.xp, myProfile.level)), 1f);
         if (unlockText != null)
@@ -174,7 +174,7 @@ public partial class Launcher
             unlockText.resizeTextForBestFit = true;
             unlockText.resizeTextMinSize = 10;
             unlockText.resizeTextMaxSize = UITheme.MenuCaptionSize;
-            if (unlockChip != null) unlockChip.gameObject.SetActive(true);
+            if (unlockChip != null) unlockChip.gameObject.SetActive(OnHomeScreen);
         }
         RefreshChallengesCard();
     }

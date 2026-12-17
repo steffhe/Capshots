@@ -298,6 +298,7 @@ public partial class Launcher
     {
         if (usernameField != null) usernameField.SetTextWithoutNotify(myProfile.username);
         RefreshProfileCard();
+        if (careerPanel != null && careerPanel.gameObject.activeSelf) RefreshCareer();
     }
 
     // CloudProfile's one-time nudge for a guest with a few levels to lose
@@ -309,7 +310,7 @@ public partial class Launcher
 
     // Menu screens: -1 none (welcome, loading), 0 home, 1 Customize, 2 Settings, 3 the room list or
     // create tab (under PLAY), 4 the co-op tab, 5 the friends tab
-    private const int CoopScreen = 4, FriendsScreen = 5;
+    private const int CoopScreen = 4, FriendsScreen = 5, CareerScreen = 6;
     // The top bar's tabs, in order
     private const int PlayTab = 0, CoopTab = 1, CustomizeTab = 2, SettingsTab = 3, FriendsTab = 4;
 
@@ -322,6 +323,7 @@ public partial class Launcher
         if (welcome != null || LoadingScreen.Visible) return -1;
         if (customizeMenu != null && customizeMenu.IsOpen) return 1;
         if (settingsMenu != null && settingsMenu.IsOpen) return 2;
+        if (careerPanel != null && careerPanel.gameObject.activeSelf) return CareerScreen;
         if (tabMain != null && tabMain.activeSelf) return 0;
         if (tabCoop != null && tabCoop.activeSelf) return CoopScreen;
         if (tabFriends != null && tabFriends.activeSelf) return FriendsScreen;
@@ -336,7 +338,7 @@ public partial class Launcher
     private void OnTopNav(int tab)
     {
         int screen = MenuScreen();
-        if (tab == TabForScreen(screen) && screen != 3) return;
+        if (tab == TabForScreen(screen) && screen != 3 && screen != CareerScreen) return;
         if (customizeMenu != null && customizeMenu.IsOpen) customizeMenu.Close();
         if (settingsMenu != null && settingsMenu.IsOpen) settingsMenu.Close();
         if (tab == CoopTab)
@@ -378,6 +380,7 @@ public partial class Launcher
             // Down from the top bar goes into the open screen: Quick Play, or the first button of the
             // panel (Create, Join or Co-op: its map), which a controller starts on if nothing in it is asked for
             Selectable entry = home ? quickPlayButton
+                : screen == CareerScreen ? careerBack
                 : tabCoop != null && tabCoop.activeSelf && coopMapButton != null ? coopMapButton
                 : screen == FriendsScreen && friendsMenu != null ? friendsMenu.Entry : MenuNavigation.FirstOnScreen(menuChrome);
             foreach (Button b in topNav.Buttons)
@@ -535,24 +538,20 @@ public partial class Launcher
         Image cardImage = UITheme.NewImage("Profile Card", chrome, UITheme.Panel, UITheme.PanelRadius);
         UITheme.PanelChrome(cardImage, false);
         profileCard = cardImage.rectTransform;
-        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(400f, ProfileCardHeight));
+        UITheme.Place(profileCard, new Vector2(1f, 1f), new Vector2(-32f, -24f), new Vector2(ProfileCardWidth, ProfileCardHeight));
 
         Image badge = UITheme.NewImage("Badge", profileCard, UITheme.Accent, UITheme.ControlRadius);
-        UITheme.Place(badge.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(60f, 60f));
-        levelBadge = UITheme.NewText("Level", badge.transform, UITheme.MenuHeadingSize + 4, UITheme.AccentInk, TextAnchor.MiddleCenter);
+        UITheme.Place(badge.rectTransform, new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(70f, 70f));
+        levelBadge = UITheme.NewText("Level", badge.transform, 30, UITheme.AccentInk, TextAnchor.MiddleCenter);
         UITheme.SetFont(levelBadge, UITheme.FontRole.Data);
-        Button career = badge.gameObject.AddComponent<Button>();
-        careerButton = career;
-        career.targetGraphic = badge;
-        badge.raycastTarget = true;
-        career.onClick.AddListener(OpenCareer);
-        career.gameObject.AddComponent<MenuSoundHook>();
+        cardImage.raycastTarget = true;
+        careerButton = MiniButton(cardImage, OpenCareer);
+        careerButton.targetGraphic = cardImage;
 
         RectTransform content = UITheme.NewRect("Content", profileCard);
         UITheme.Stretch(content);
-        // The top 92 units, as before the lower rows were added
         content.anchorMin = new Vector2(0f, 1f);
-        content.offsetMin = new Vector2(92f, -80f);
+        content.offsetMin = new Vector2(102f, -88f);
         content.offsetMax = new Vector2(-16f, -10f);
 
         // The name reads as a name, not a form field: no box until pointed at or typed in
@@ -561,7 +560,7 @@ public partial class Launcher
         UITheme.Row(field, 0f, 34f);
         field.offsetMin = new Vector2(-8f, field.offsetMin.y);
         field.offsetMax = new Vector2(-40f, field.offsetMax.y);
-        UITheme.StyleInput(usernameField, "ENTER YOUR NAME", 22);
+        UITheme.StyleInput(usernameField, "ENTER YOUR NAME", 26);
         ColorBlock colors = usernameField.colors;
         colors.normalColor = new Color(1f, 1f, 1f, 0f);
         colors.highlightedColor = UITheme.Field;
@@ -571,8 +570,12 @@ public partial class Launcher
         // As long as everyone else will see it, and no tag brackets (TextRules)
         usernameField.characterLimit = TextRules.MaxNameLength;
         usernameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
+        // A click on the name opens the profile. The pencil enables direct editing.
+        CanvasGroup editHit = field.gameObject.AddComponent<CanvasGroup>();
+        editHit.blocksRaycasts = false;
         usernameField.onEndEdit.AddListener(_ =>
         {
+            editHit.blocksRaycasts = false;
             VerifyUsername();
             usernameField.text = myProfile.username;
             Data.SaveProfile(myProfile);
@@ -582,6 +585,7 @@ public partial class Launcher
         editNameButton = pencil;
         pencil.onClick.AddListener(() =>
         {
+            editHit.blocksRaycasts = true;
             usernameField.Select();
             usernameField.ActivateInputField();
         });
@@ -594,20 +598,20 @@ public partial class Launcher
         if (levelText != null)
         {
             levelText.transform.SetParent(content, false);
-            UITheme.StyleText(levelText, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.MiddleLeft);
-            UITheme.Row(levelText.rectTransform, 38f, 18f, 0f, 0.5f);
+            UITheme.StyleText(levelText, 15, UITheme.AccentText, TextAnchor.MiddleLeft);
+            UITheme.Row(levelText.rectTransform, 40f, 22f, 0f, 0.5f);
         }
 
         xpText = profile.Find("XP")?.GetComponent<Text>();
         if (xpText != null)
         {
             xpText.transform.SetParent(content, false);
-            UITheme.StyleText(xpText, UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleRight);
-            UITheme.Row(xpText.rectTransform, 38f, 18f, 0.5f, 1f);
+            UITheme.StyleText(xpText, 15, UITheme.MutedText, TextAnchor.MiddleRight);
+            UITheme.Row(xpText.rectTransform, 40f, 22f, 0.5f, 1f);
         }
 
         Image track = UITheme.NewImage("XP Bar", content, UITheme.Track, 3f);
-        UITheme.Row(track.rectTransform, 62f, 6f);
+        UITheme.Row(track.rectTransform, 68f, 8f);
         Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
         xpFill = fill.rectTransform;
         UITheme.Stretch(xpFill);
@@ -615,7 +619,7 @@ public partial class Launcher
 
         // The next unlock: a gold star (unlocks are gold) and the level
         unlockChip = UITheme.NewImage("Next Unlock", chrome, UITheme.Panel, UITheme.ControlRadius);
-        UITheme.Place(unlockChip.rectTransform, new Vector2(1f, 1f), new Vector2(-32f, -UnlockChipTop), new Vector2(400f, 34f));
+        UITheme.Place(unlockChip.rectTransform, new Vector2(1f, 1f), new Vector2(-32f, -UnlockChipTop), new Vector2(ProfileCardWidth, 34f));
         Image star = UITheme.NewImage("Star", unlockChip.transform, UITheme.Reward, 0f);
         star.sprite = UITheme.RewardStar;
         star.preserveAspect = true;
@@ -625,34 +629,17 @@ public partial class Launcher
         rewards.targetGraphic = unlockChip;
         rewards.navigation = new Navigation { mode = Navigation.Mode.None };
         unlockChip.raycastTarget = true;
-        rewards.onClick.AddListener(OpenCareer);
+        rewards.onClick.AddListener(OpenRewardTrack);
         rewards.gameObject.AddComponent<MenuSoundHook>();
         UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 
-    // A small square button with a pencil drawn on it, at the right of the name
-    private void OpenCareer()
+    private void OpenRewardTrack()
     {
-        LifetimeStats life = myProfile.stats;
-        MenuDialog dialog = MenuDialog.Open("PLAYER CAREER", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
-        Text identity = UITheme.NewLabel(dialog.Content, myProfile.username + "  /  LEVEL " + myProfile.level,
-            UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleCenter, 34f);
-        identity.supportRichText = false;
-        UITheme.NewLabel(dialog.Content, $"{myProfile.xp:N0} / {ProfileData.XpToNextLevel(myProfile.level):N0} XP",
-            UITheme.MenuBodySize, UITheme.AccentText, TextAnchor.MiddleCenter);
-        Image track = UITheme.NewImage("Career XP", dialog.Content, UITheme.Track, 3f);
-        UITheme.Size(track, 8f);
-        Image fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f);
-        UITheme.Stretch(fill.rectTransform);
-        fill.rectTransform.anchorMax = new Vector2(MenuRules.XpProgress(myProfile.xp, myProfile.level), 1f);
-        Text stats = UITheme.NewLabel(dialog.Content, $"MATCHES {life.matches}    WIN RATE {life.WinRate}    K/D {life.KillDeathRatio}    PLAYED {life.TimePlayed}",
-            UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.MiddleCenter, 36f);
-        stats.resizeTextForBestFit = true;
-        stats.resizeTextMinSize = 12;
-        stats.resizeTextMaxSize = UITheme.MenuLabelSize;
-        UITheme.NewLabel(dialog.Content, "LEVEL REWARD TRACK", UITheme.MenuLabelSize, UITheme.Reward);
+        MenuDialog dialog = MenuDialog.Open("LEVEL REWARDS", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+        UITheme.NewLabel(dialog.Content, "CURRENT LEVEL  " + myProfile.level, UITheme.MenuHeadingSize, UITheme.AccentText);
         RectTransform rewards = UITheme.NewRect("Reward Track", dialog.Content);
-        UITheme.Size(rewards, 300f);
+        UITheme.Size(rewards, 420f);
         ScrollRect scroll = UITheme.NewScroll(rewards, out RectTransform rows, UITheme.Space1, true);
         int finalLevel = Hats.UnlockLevel(Hats.GoldenCap);
         int[] hats = Hats.DisplayOrder();
@@ -731,6 +718,7 @@ public partial class Launcher
         if (joinPanel != null && tabRooms.activeInHierarchy) DockLeft(joinPanel);
         if (coopPanel != null && tabCoop.activeInHierarchy) DockLeft(coopPanel);
         if (friendsPanel != null && tabFriends.activeInHierarchy) DockLeft(friendsPanel);
+        if (screen == CareerScreen) DockCareer();
 
         // The rejoin offer runs out while the menu is open
         if (rejoinButton != null && rejoinButton.gameObject.activeSelf && NetworkSession.PendingRejoin == null)
@@ -776,7 +764,7 @@ public partial class Launcher
         float width = area.width, height = area.height;
         if (width <= 0f || height <= 0f) return;
         const float margin = MenuRules.MobileSideMargin;
-        bool compact = UITheme.IsPhone || width < 1500f;
+        bool compact = UITheme.IsPhone || width < 1540f;
         float brandWidth = compact ? Mathf.Min(180f, width * 0.19f) : 210f;
         if (mobileWordmark != null)
             UITheme.Place(mobileWordmark, new Vector2(0f, 1f), new Vector2(compact ? margin : 48f, compact ? -20f : -28f), new Vector2(brandWidth, 44f));
@@ -807,20 +795,24 @@ public partial class Launcher
         mobileHomeAnchor.position = menuChrome.TransformPoint(new Vector3(area.xMin + leftInset,
             area.yMax - MenuRules.MobileTopClearance - verticalInset, 0f));
 
-        // Keep the profile, next unlock and challenges together on the right, below the tabs.
-        float rightHeight = bodyHeight;
-        if (updateBanner != null && updateBanner.gameObject.activeSelf) rightHeight -= 88f;
+        // All right-hand cards share the same edges and scale, including the optional bottom banner.
+        float top = compact ? MenuRules.MobileTopClearance : 24f;
+        float right = compact ? margin : 32f;
+        bool hasUpdate = updateBanner != null && updateBanner.gameObject.activeSelf;
+        float rightHeight = height - top - (hasUpdate ? UpdateBottom : MenuRules.MobileBottomClearance);
         float stackHeight = ChallengesTop - 24f + (challengesCard != null ? challengesCard.rect.height : 0f);
-        float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(400f, stackHeight, columnWidth, rightHeight));
-        PlaceHomeCard(profileCard, compact ? 110f : 24f, rightFit, compact);
-        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, compact ? 110f + (UnlockChipTop - 24f) * rightFit : UnlockChipTop, rightFit, compact);
-        PlaceHomeCard(challengesCard, compact ? 110f + (ChallengesTop - 24f) * rightFit : ChallengesTop, rightFit, compact);
+        if (hasUpdate) stackHeight += updateBanner.rect.height + 12f;
+        float rightFit = Mathf.Max(0.01f, MenuRules.FitScale(ProfileCardWidth, stackHeight, columnWidth, rightHeight));
+        PlaceHomeCard(profileCard, right, -top, rightFit);
+        PlaceHomeCard(unlockChip != null ? unlockChip.rectTransform : null, right, -top - (UnlockChipTop - 24f) * rightFit, rightFit);
+        PlaceHomeCard(challengesCard, right, -top - (ChallengesTop - 24f) * rightFit, rightFit);
+        if (hasUpdate) PlaceHomeCard(updateBanner, right, UpdateBottom, rightFit);
     }
 
-    private static void PlaceHomeCard(RectTransform card, float top, float fit, bool compact)
+    private static void PlaceHomeCard(RectTransform card, float right, float y, float fit)
     {
         if (card == null) return;
-        card.anchoredPosition = new Vector2(compact ? -MenuRules.MobileSideMargin : -32f, -top);
+        card.anchoredPosition = new Vector2(-right, y);
         card.localScale = new Vector3(fit, fit, 1f);
     }
 
@@ -841,7 +833,7 @@ public partial class Launcher
         if (menuChrome == null || !menuChrome.gameObject.activeInHierarchy) return false;
         int screen = MenuScreen();
         if (screen == 1 && customizeMenu != null) return customizeMenu.TryGetDroneRegion(out region);
-        if (screen != 0 && screen != 3 && screen != CoopScreen && screen != FriendsScreen) return false;
+        if (screen != 0 && screen != 3 && screen != CoopScreen && screen != FriendsScreen && screen != CareerScreen) return false;
         Rect safe = ScreenBounds(menuChrome);
         float unit = menuChrome.rect.height > 0f ? safe.height / menuChrome.rect.height : 0f;
         if (unit <= 0f) return false;
@@ -864,7 +856,7 @@ public partial class Launcher
         }
         else
         {
-            RectTransform panel = screen == CoopScreen ? coopPanel : screen == FriendsScreen ? friendsPanel : tabCreate.activeInHierarchy ? createPanel : joinPanel;
+            RectTransform panel = screen == CareerScreen ? careerPanel : screen == CoopScreen ? coopPanel : screen == FriendsScreen ? friendsPanel : tabCreate.activeInHierarchy ? createPanel : joinPanel;
             if (panel == null) return false;
             left = ScreenBounds(panel).xMax + gap;
         }
