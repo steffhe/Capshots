@@ -197,7 +197,7 @@ public partial class Manager
         float scale = TouchControls.UsingTouch ? Mathf.Clamp(safe.width * 0.40f / (520f * unit), 0.35f, 0.9f) : 1f;
         strip.localScale = new Vector3(scale, scale, 1f);
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent,
-            new Vector2(safe.center.x, safe.yMax - 20f * unit), camera, out Vector3 world))
+            new Vector2(safe.center.x, safe.yMax - UITheme.ScoreStripTop * unit), camera, out Vector3 world))
             strip.position = world;
         if (scoreGoal != null)
         {

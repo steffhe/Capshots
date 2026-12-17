@@ -210,7 +210,7 @@ public partial class Manager
         Image card = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Capture Status", pointMarkerLayer, UITheme.HudAccent));
         captureStatus = card.rectTransform;
         captureAccent = captureStatus.Find("Accent").GetComponent<Image>();
-        // The second row under the crosshair, below the elimination card (objective cards go under it)
+        // The second row under the crosshair, below the elimination line (objective cards go under it on touch screens)
         UITheme.Place(captureStatus, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceSecondRow), new Vector2(CaptureCardWidth, CaptureCardHeight));
         captureStatus.pivot = new Vector2(0.5f, 1f);
         captureLabel = UITheme.CreateHudLabel(captureStatus, "Label", "", UITheme.HudCaptionSize + 2, UITheme.HudText, TextAnchor.MiddleCenter);

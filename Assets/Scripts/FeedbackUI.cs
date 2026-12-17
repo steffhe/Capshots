@@ -14,7 +14,8 @@ using UnityEngine.UI;
 //    Several can land in one frame (a shotgun or grenade catching two players), so they're merged and
 //    shown once a frame (LateUpdate): one marker for the strongest (HudFeedback.HitMarker) and one sound.
 //  - Kills: the kill sound, ring and Capshot stamp come with the host's hit confirmation (the tick of
-//    the kill), the elimination card under the crosshair with the kill feed message (the next tick).
+//    the kill), the elimination line under the crosshair ("ELIMINATED name +100 XP" on one slim plate)
+//    with the kill feed message (the next tick).
 //    A Capshot's victim and XP go in the Capshot stamp instead (HudFeedback), and the stamp takes
 //    priority: other kills while it shows join it rather than showing a card. If the confirmation
 //    can't arrive (the shooter's body was already gone: a trade, or a grenade thrown before dying) the
@@ -102,12 +103,12 @@ public class FeedbackUI : MonoBehaviour
     // When the last kill sound played (unscaled), so the kill feed's fallback never doubles it
     private float lastKillSoundAt = -10f;
 
-    // The elimination card under the crosshair for the local player's kills: ELIMINATED, the victims
+    // The elimination line under the crosshair for the local player's kills: ELIMINATED, the victims
     // (nearby kills stack, up to three names) and the XP
     private RectTransform eliminatedCard;
     private CanvasGroup eliminatedGroup;
     private Image eliminatedAccent;
-    private Text eliminatedHeading, eliminatedText, eliminatedXpText;
+    private Text eliminatedText;
     private string eliminatedNames = "";
     private int eliminatedCount, eliminatedXp;
     private bool eliminatedGold;
@@ -132,7 +133,7 @@ public class FeedbackUI : MonoBehaviour
     private int countdownShown = -1;
     private float countdownPop = -1f;
 
-    // Objective feedback ("CAP COLLECTED +1") under the elimination card
+    // Objective feedback ("CAP COLLECTED +1") beside your score
     private RectTransform objectiveCard;
     private CanvasGroup objectiveGroup;
     private Image objectiveAccent, objectiveIcon;
@@ -199,6 +200,8 @@ public class FeedbackUI : MonoBehaviour
     // The screen's top safe-area inset (and wide-screen margin), so callouts and the XP popup stay
     // under a phone's notch
     public static float TopInset { get; private set; }
+    // The safe area's left inset, in canvas units (for the objective card beside the score strip)
+    private static float leftInset;
 
     // Counts the local player's hits and damage taken, so announcements (the map intro) can step
     // aside once a fight starts
@@ -294,29 +297,27 @@ public class FeedbackUI : MonoBehaviour
         respawnFill = NewRespawnBar(deathCard);
         deathCard.gameObject.SetActive(false);
 
-        // The elimination card under the crosshair when the local player gets a kill
+        // The elimination line under the crosshair when the local player gets a kill: one slim plate,
+        // "ELIMINATED name  +100 XP", so the target stays visible over it
         Image eliminatedPanel = UITheme.NewAnnounceCard("Eliminated", root, UITheme.HudAccent);
         eliminatedCard = eliminatedPanel.rectTransform;
-        UITheme.Place(eliminatedCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceBelowCrosshair), new Vector2(260f, 92f));
+        UITheme.Place(eliminatedCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceBelowCrosshair), new Vector2(240f, UITheme.AnnounceLineHeight));
         eliminatedCard.pivot = new Vector2(0.5f, 1f);
         eliminatedAccent = eliminatedCard.Find("Accent").GetComponent<Image>();
         eliminatedGroup = eliminatedCard.gameObject.AddComponent<CanvasGroup>();
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
-        eliminatedHeading = CardText("Heading", eliminatedCard, 13, UITheme.HudMuted, 12f, 18f, true);
-        eliminatedHeading.text = "ELIMINATED";
-        eliminatedText = CardText("Victims", eliminatedCard, 26, UITheme.HudText, 30f, 32f, true);
-        UITheme.SetFont(eliminatedText, UITheme.FontRole.Display);
-        eliminatedXpText = CardText("XP", eliminatedCard, 18, UITheme.HudAccent, 62f, 22f, true);
+        eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedText.supportRichText = true;
         eliminatedText.resizeTextForBestFit = true;
-        eliminatedText.resizeTextMinSize = 15;
-        eliminatedText.resizeTextMaxSize = 26;
+        eliminatedText.resizeTextMinSize = 11;
+        eliminatedText.resizeTextMaxSize = 17;
         eliminatedCard.gameObject.SetActive(false);
 
-        // Objective feedback under the elimination card: "CAP COLLECTED", "+1", "TEAM SCORE"
+        // Objective feedback beside your score: "CAP COLLECTED", "+1", "TEAM SCORE" (PlaceObjectiveCard)
         Image objectivePanel = UITheme.NewAnnounceCard("Objective", root, UITheme.HudAccent);
         objectiveCard = objectivePanel.rectTransform;
         UITheme.Place(objectiveCard, new Vector2(0.5f, 0.5f), new Vector2(0f, -UITheme.AnnounceSecondRow), new Vector2(220f, 86f));
-        objectiveCard.pivot = new Vector2(0.5f, 1f);
+        PlaceObjectiveCard();
         objectiveAccent = objectiveCard.Find("Accent").GetComponent<Image>();
         objectiveIcon = UITheme.NewImage("Objective icon", objectiveCard, UITheme.HudAccent, 0f);
         objectiveIcon.preserveAspect = true;
@@ -663,7 +664,7 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // The host's kill feed says the local player got a kill. A Capshot names the victim and XP in the
-    // Capshot stamp; an ordinary kill joins a stamp still showing, or gets the elimination card under
+    // Capshot stamp; an ordinary kill joins a stamp still showing, or gets the elimination line under
     // the crosshair (nearby kills list their names and total XP together). The kill sound came with the
     // hit confirmation; it plays here only if that couldn't arrive because the local player's body is
     // gone (died in the same moment, or a grenade thrown before dying), and not twice in a row.
@@ -690,15 +691,15 @@ public class FeedbackUI : MonoBehaviour
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
         ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
-        ui.eliminatedHeading.text = ui.eliminatedCount == 1 ? "ELIMINATED" : $"ELIMINATED  ×{ui.eliminatedCount}";
-        ui.eliminatedText.text = ui.eliminatedNames + (ui.eliminatedCount > 3 ? $"  +{ui.eliminatedCount - 3}" : "");
-        ui.eliminatedXpText.text = ui.eliminatedXp > 0 ? $"+{ui.eliminatedXp} XP" : "";
         Color accent = ui.eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;
+        string heading = ui.eliminatedCount == 1 ? "ELIMINATED" : $"<color={UITheme.Hex(accent)}>ELIMINATED ×{ui.eliminatedCount}</color>";
+        if (ui.eliminatedCount == 1) heading = $"<color={UITheme.Hex(UITheme.HudMuted)}>{heading}</color>";
+        string more = ui.eliminatedCount > 3 ? $"  +{ui.eliminatedCount - 3}" : "";
+        string reward = ui.eliminatedXp > 0 ? $"   <color={UITheme.Hex(accent)}>+{ui.eliminatedXp} XP</color>" : "";
+        ui.eliminatedText.text = $"{heading}   {ui.eliminatedNames}{more}{reward}";
         ui.eliminatedAccent.color = accent;
-        ui.eliminatedXpText.color = accent;
-        ui.eliminatedHeading.color = ui.eliminatedCount > 1 ? accent : UITheme.HudMuted;
-        float width = Mathf.Clamp(ui.eliminatedText.preferredWidth + 56f, 240f, 600f);
-        ui.eliminatedCard.sizeDelta = new Vector2(width, ui.eliminatedXp > 0 ? 92f : 70f);
+        float width = Mathf.Clamp(ui.eliminatedText.preferredWidth + 40f, 200f, 640f);
+        ui.eliminatedCard.sizeDelta = new Vector2(width, UITheme.AnnounceLineHeight);
         ui.eliminatedTime = 0f;
         ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
         if (!stacking) ui.eliminatedGroup.alpha = 0f;
@@ -870,8 +871,8 @@ public class FeedbackUI : MonoBehaviour
         ui.countdownCard.gameObject.SetActive(true);
     }
 
-    // Objective feedback under the elimination card, such as "CAP COLLECTED" over "+1" over "TEAM
-    // SCORE". 'color' is the title and accent: blue for scoring, muted for a denial.
+    // Objective feedback beside your score (PlaceObjectiveCard), such as "CAP COLLECTED" over "+1" over
+    // "TEAM SCORE". 'color' is the title and accent: blue for scoring, muted for a denial.
     public static void Objective(string title, string value, string detail, Color color, Sprite icon = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
@@ -902,7 +903,7 @@ public class FeedbackUI : MonoBehaviour
         }
         ui.objectiveCard.sizeDelta = new Vector2(Mathf.Max(200f, width + (hasIcon ? 40f : 0f)), hasValue ? 86f : 58f);
         ui.objectiveTime = 0f;
-        ui.objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
+        ui.PlaceObjectiveCard();
         ui.objectiveGroup.alpha = 0f;
         ui.objectiveCard.gameObject.SetActive(true);
     }
@@ -1105,10 +1106,34 @@ public class FeedbackUI : MonoBehaviour
         if (countdownCard != null) countdownCard.anchoredPosition = new Vector2(0f, -CalloutTop - placedClearance - TopInset);
     }
 
-    // Below the crosshair, the objective card's top: the second row, or under the capture status while
-    // that shows (Manager.CaptureStatusHeight)
+    // Below the crosshair, the objective card's top on touch screens: the second row, or under the
+    // capture status while that shows (Manager.CaptureStatusHeight)
     private static float ObjectiveTop => UITheme.AnnounceSecondRow
         + (Manager.CaptureStatusHeight > 0f ? Manager.CaptureStatusHeight + UITheme.AnnounceRowGap : 0f);
+    // The gap between the objective card and the score strip's left (your) side
+    private const float ObjectiveScoreGap = 12f;
+
+    // Objective feedback sits beside your score, the left of the score strip, tops aligned, so a cap
+    // collected reads as the score going up and stays clear of the crosshair. On touch screens the
+    // strip shrinks and has the SCORE and pause buttons beside it, so the card stays under the crosshair.
+    private void PlaceObjectiveCard()
+    {
+        if (objectiveCard == null) return;
+        float x = UITheme.TimerSize.x * 0.5f + UITheme.ScoreSideWidth + ObjectiveScoreGap;
+        // A narrow window without room beside the strip also keeps it under the crosshair
+        RectTransform canvasRect = root.parent as RectTransform;
+        bool fits = canvasRect == null || x + objectiveCard.sizeDelta.x <= canvasRect.rect.width * 0.5f - leftInset - 20f;
+        if (TouchControls.UsingTouch || !fits)
+        {
+            objectiveCard.anchorMin = objectiveCard.anchorMax = new Vector2(0.5f, 0.5f);
+            objectiveCard.pivot = new Vector2(0.5f, 1f);
+            objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
+            return;
+        }
+        objectiveCard.anchorMin = objectiveCard.anchorMax = new Vector2(0.5f, 1f);
+        objectiveCard.pivot = new Vector2(1f, 1f);
+        objectiveCard.anchoredPosition = new Vector2(-x, -UITheme.ScoreStripTop - TopInset);
+    }
 
     private const float CapshotIconSize = 16f;
     private const float IconGap = 6f;
@@ -1425,6 +1450,7 @@ public class FeedbackUI : MonoBehaviour
         {
             HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
                 out float left, out float right, out float _, out float top);
+            leftInset = left;
             bool touch = TouchControls.UsingTouch;
             float safeWidth = canvasRect.rect.width - left - right;
             float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? safeWidth * 0.23f : safeWidth - 40f));
@@ -1593,7 +1619,7 @@ public class FeedbackUI : MonoBehaviour
             * Mathf.Lerp(0.85f, 1f, indicator.strength);
     }
 
-    // The elimination card: fades in settling from a touch larger, holds, fades
+    // The elimination line: fades in settling from a touch larger, holds, fades
     private void UpdateEliminated()
     {
         if (eliminatedTime < 0f) return;
@@ -1625,8 +1651,8 @@ public class FeedbackUI : MonoBehaviour
         if (objectiveTime >= 0f)
         {
             objectiveTime += Time.unscaledDeltaTime;
-            // Under the capture status while it shows (it can come and go while the card is up)
-            objectiveCard.anchoredPosition = new Vector2(0f, -ObjectiveTop);
+            // Follows the safe area, touch controls and the capture status while it's up
+            PlaceObjectiveCard();
             float k = Mathf.Clamp01(objectiveTime / 0.15f);
             objectiveCard.localScale = Vector3.one * (motion ? Mathf.Lerp(1.08f, 1f, k) : 1f);
             float pop = motion && pickupPoints > 0 ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(objectiveTime / .23f)) : 0f;
