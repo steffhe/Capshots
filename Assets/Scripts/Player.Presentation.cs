@@ -341,8 +341,9 @@ public partial class Player
     private const float SpawnRaiseTime = 0.4f;
 
     // The gun floats in front of you instead of bobbing with footsteps: a slow drift in a figure of eight,
-    // trailing a little behind your movement and tilting as you strafe. Much smaller while aiming. It's
-    // raised into view on spawning and carried lower, canted across the body, while sprinting.
+    // trailing a little behind your movement and tilting as you strafe, with inertia on landing, sliding,
+    // starting and stopping. Much smaller while aiming. It's raised into view on spawning and carried
+    // lower, canted across the body, while sprinting.
 
     private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
     {
@@ -369,9 +370,18 @@ public partial class Player
         // A new life: the gun comes up into view from below (not with reduced motion)
         float raise = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.time - spawnedAt) / SpawnRaiseTime);
 
+        // Inertia: the gun lags a change of the drone's velocity and springs back with a little
+        // overshoot, so it dips and nods on landing, swings on into a sudden stop, is shoved back
+        // by the burst into a slide and settles after it. Canted across the body while sliding.
+        Vector3 inertia = UpdateGunInertia(dt) * aimAdjust;
+        slideCant = Mathf.MoveTowards(slideCant, Sliding && !weapon.isAiming ? 1f : 0f, dt / (Sliding ? 0.12f : 0.2f));
+        float cant = Mathf.SmoothStep(0f, 1f, slideCant);
+
         Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * (cushion * aimAdjust)
-            + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise;
-        Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise, -14f * sprint, -hmove * 3f * aimAdjust + 10f * sprint);
+            + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise
+            + inertia + new Vector3(-0.012f, 0f, 0f) * cant;
+        Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise - inertia.y * 160f + inertia.z * 60f, inertia.x * 90f - 14f * sprint,
+            -hmove * 3f * aimAdjust + 10f * sprint - inertia.x * 140f + 9f * cant);
         if (raise > 0f)
         {
             // Straight to the raise's own curve, rather than easing after it
@@ -381,6 +391,23 @@ public partial class Player
         }
         weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(8f, dt));
         weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(6f, dt));
+    }
+
+    // The gun's inertia offset, along the body's axes: the eased velocity minus the current one
+    // (positive along a direction the drone just stopped moving in), sprung towards with overshoot.
+    // From the predicted velocity the local player already has: cosmetic only, nothing networked.
+    private Vector3 UpdateGunInertia(float dt)
+    {
+        Vector3 velocity = transform.InverseTransformDirection(Velocity);
+        easedVelocity = Vector3.Lerp(easedVelocity, velocity, LookRules.Ease(9f, dt));
+        Vector3 lag = easedVelocity - velocity;
+        float motion = GameSettings.ReducedMotion ? 0.4f : 1f;
+        Vector3 want = Vector3.ClampMagnitude(new Vector3(lag.x * 0.003f, lag.y * 0.0028f, lag.z * 0.0035f), 0.045f) * motion;
+        // A stiff spring, a touch under critical damping; capped steps keep it stable through a hitch
+        float step = Mathf.Min(dt, 1f / 30f);
+        gunInertiaSpeed += ((want - gunInertia) * 260f - gunInertiaSpeed * 20f) * step;
+        gunInertia += gunInertiaSpeed * step;
+        return gunInertia;
     }
 
     // Everyone sees a drone get hit (its shell flashes white and sparks fly) and, when it's badly

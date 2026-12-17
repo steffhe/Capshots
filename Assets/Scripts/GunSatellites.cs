@@ -273,9 +273,12 @@ public class GunSatellites : MonoBehaviour
         if (block == null || plates == null) return;
         bool repaint = shownGlow < 0f;
         shownGlow = glow;
+        // In first person the pieces are lifted to match the viewmodel materials (GunParts)
+        int layer = plates[0].gameObject.layer;
+        Color plate = layer == Layers.LocalGun || layer == Layers.ReplayGun ? plateColor * 1.9f : plateColor;
         for (int i = 0; i < Count; i++)
         {
-            if (repaint) Set(plates[i], plateColor, Color.black);
+            if (repaint) Set(plates[i], plate, Color.black);
             float pulse = form == GunSatelliteLayout.Form.Rail
                 ? GunSatelliteLayout.Kick(shotAge - i * 0.028f) * (1f - loose) : 0f;
             float emission = glow + 1.4f * pulse;

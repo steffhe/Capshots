@@ -5,7 +5,7 @@ using UnityEngine;
 // (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, bobbing
 // gently and trailing the gun a touch.
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
-// hand pulls the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
+// hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
 // And the grab (Weapon.Snatch, Grab): the free hand lunges out and back, punches forward for a shove,
 // or pulls the snatched cap back to the left of the gun and flips it. On Gun Game's unarmed step both
@@ -567,11 +567,13 @@ public class DroneHands : MonoBehaviour
         // Short bumps: the cell clicking home, and the tap on top
         float click = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - Inserted) / 0.07f));
         float tap = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - (Tap - 0.02f)) / 0.06f));
-        Quaternion rotation = Quaternion.Euler(-14f * tip - 5f * click + 4f * tap, 0f, 28f * tip);
+        // The spent cell yanked out of its latch tugs the gun down a touch
+        float yank = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - (ReachSlot + 0.02f)) / 0.08f));
+        Quaternion rotation = Quaternion.Euler(-14f * tip - 5f * click + 4f * tap + 4f * yank, 0f, 28f * tip);
 
         Vector3 pivot = localGrips[0];
         gunDesign.localRotation = rotation;
-        gunDesign.localPosition = pivot - rotation * pivot + Vector3.down * (0.04f * tip);
+        gunDesign.localPosition = pivot - rotation * pivot + Vector3.down * (0.04f * tip + 0.012f * yank);
     }
 
     // Where the free hand is while cooking a plasma grenade, in the gun's space: drawn back and up off

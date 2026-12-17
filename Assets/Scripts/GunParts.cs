@@ -3,12 +3,16 @@ using UnityEngine;
 
 // The meshes and materials the gun (GunModel) is built from. Every mesh is a unit shape, made once
 // and shared by every gun (each part is scaled to its size), so the gun costs no extra memory per
-// player and draws with five materials. Built in code like the hats and drone bodies: no model
+// player and draws with six materials. Built in code like the hats and drone bodies: no model
 // files to import.
+// Your own gun in first person (and the kill replay's) is drawn by its own camera with its own set
+// of materials (ViewmodelMaterialOf): the same finishes, less mirror-like and a little self-lit, so
+// it never goes black in a dark corner or against a dark sky, and its panels keep their two tones.
 public static class GunParts
 {
     private static readonly Dictionary<GunDesign.Shape, Mesh> meshes = new Dictionary<GunDesign.Shape, Mesh>();
     private static readonly Dictionary<GunDesign.Finish, Material> materials = new Dictionary<GunDesign.Finish, Material>();
+    private static readonly Dictionary<GunDesign.Finish, Material> viewmodelMaterials = new Dictionary<GunDesign.Finish, Material>();
 
     #region Materials
 
@@ -21,6 +25,7 @@ public static class GunParts
             case GunDesign.Finish.Gunmetal: return new Color(0.075f, 0.08f, 0.09f);
             case GunDesign.Finish.Steel: return new Color(0.42f, 0.44f, 0.47f);
             case GunDesign.Finish.Rubber: return new Color(0.03f, 0.03f, 0.032f);
+            case GunDesign.Finish.Ceramic: return new Color(0.5f, 0.52f, 0.55f);
             default: return Color.white;
         }
     }
@@ -36,9 +41,45 @@ public static class GunParts
             case GunDesign.Finish.Graphite: material = Lit("Gun Graphite", ColorOf(finish), 0.28f, 0.35f); break;
             case GunDesign.Finish.Gunmetal: material = Lit("Gun Gunmetal", ColorOf(finish), 0.5f, 0.92f); break;
             case GunDesign.Finish.Steel: material = Lit("Gun Steel", ColorOf(finish), 0.62f, 1f); break;
+            case GunDesign.Finish.Ceramic: material = Lit("Gun Ceramic", ColorOf(finish), 0.45f, 0f); break;
             default: material = Lit("Gun Rubber", ColorOf(finish), 0.12f, 0f); break;
         }
         materials[finish] = material;
+        return material;
+    }
+
+    // First-person lighting for the viewmodel: metal with no reflection probe to mirror reads black,
+    // so each finish is lifted, made less metallic (the scene's lights reach it as diffuse) and given
+    // a faint cool fill of its own. A copy of the drones' glow material, whose emissive shader
+    // variant every build keeps. The glowing parts stay on the shared glow material.
+    public static Material ViewmodelMaterialOf(GunDesign.Finish finish)
+    {
+        if (finish == GunDesign.Finish.Glow) return MaterialOf(finish);
+        if (viewmodelMaterials.TryGetValue(finish, out Material material) && material != null) return material;
+        float lift, metallic, smoothness, fill;
+        switch (finish)
+        {
+            case GunDesign.Finish.Graphite: lift = 2.1f; metallic = 0.25f; smoothness = 0.38f; fill = 0.55f; break;
+            case GunDesign.Finish.Gunmetal: lift = 1.9f; metallic = 0.55f; smoothness = 0.55f; fill = 0.5f; break;
+            case GunDesign.Finish.Steel: lift = 1.15f; metallic = 0.7f; smoothness = 0.6f; fill = 0.18f; break;
+            case GunDesign.Finish.Ceramic: lift = 1.1f; metallic = 0f; smoothness = 0.45f; fill = 0.14f; break;
+            default: lift = 2f; metallic = 0f; smoothness = 0.15f; fill = 0.5f; break;
+        }
+        Color baseColor = ColorOf(finish) * lift;
+        baseColor.a = 1f;
+        Color emission = baseColor * fill + new Color(0.006f, 0.008f, 0.012f);
+        material = DroneBody.GlowMaterial != null ? new Material(DroneBody.GlowMaterial) : Lit("Gun", baseColor, smoothness, metallic);
+        material.name = "Gun Viewmodel " + finish;
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", null);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", baseColor);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", baseColor);
+        if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+        if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
+        if (material.HasProperty("_EmissionColor")) material.SetColor("_EmissionColor", emission);
+        material.EnableKeyword("_EMISSION");
+        material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        material.enableInstancing = true;
+        viewmodelMaterials[finish] = material;
         return material;
     }
 

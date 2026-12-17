@@ -7,7 +7,7 @@ using UnityEngine;
 // was to where it goes and nothing pops in or out. A part a form doesn't use is collapsed (size 0)
 // into the receiver, where it extends from and retracts into.
 //
-// The shared core never changes: the receiver, built round an open window where the glowing energy
+// The shared core never changes: the receiver (with light panels on its front), built round an open window where the glowing energy
 // core sits between two clamps with two rings floating round it, the rear housing and cap, the
 // raked grip and the trigger guard. What changes per form:
 //  - Pistol: a short shroud, a stub of barrel and a floating muzzle ring; side fins on the rear housing.
@@ -42,6 +42,7 @@ public static class GunDesign
         Steel,    // brushed, light
         Rubber,   // dark, dull
         Glow,     // the player's (or team's) colour, glowing
+        Ceramic,  // the secondary colour: light grey, matte (panels and plates against the dark metal)
     }
 
     // How GunModel moves a part on top of where it sits
@@ -161,6 +162,12 @@ public static class GunDesign
         Add(parts, P("Receiver Front", Shape.Chamfer, Finish.Graphite, new Vector3(X, CentreY, 1.395f), new Vector3(0.14f, 0.218f, 0.13f)), true);
         Add(parts, P("Receiver Spine", Shape.Box, Finish.Graphite, new Vector3(X, 0.373f, 1.25f), new Vector3(0.12f, 0.048f, 0.16f)), true);
         Add(parts, P("Receiver Keel", Shape.Box, Finish.Graphite, new Vector3(X, 0.19f, 1.25f), new Vector3(0.12f, 0.022f, 0.16f)), true);
+        // Light inset panels on both sides of the receiver's front, between the energy lines and the rails
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Add(parts, P(s < 0 ? "Receiver Panel Left" : "Receiver Panel Right", Shape.Box, Finish.Ceramic,
+                new Vector3(X + s * 0.0715f, 0.30f, 1.395f), new Vector3(0.004f, 0.07f, 0.09f), side: s, detail: true), true);
+        }
         // A brushed steel strip along the top of the spine, where the sights' line runs
         Add(parts, P("Spine Plate", Shape.Box, Finish.Steel, new Vector3(X, 0.394f, 1.065f), new Vector3(0.06f, 0.008f, 0.17f), detail: true), true);
 
@@ -173,7 +180,7 @@ public static class GunDesign
 
         // The rear housing and its cap, with a glowing disc on the back
         Add(parts, P("Rear Housing", Shape.Chamfer, Finish.Graphite, new Vector3(X, 0.30f, 0.88f), new Vector3(0.12f, 0.19f, 0.16f)), true);
-        Add(parts, P("Rear Cap", Shape.Chamfer, Finish.Gunmetal, new Vector3(X, 0.30f, 0.785f), new Vector3(0.13f, 0.15f, 0.03f)), true);
+        Add(parts, P("Rear Cap", Shape.Chamfer, Finish.Ceramic, new Vector3(X, 0.30f, 0.785f), new Vector3(0.13f, 0.15f, 0.03f)), true);
         Add(parts, P("Rear Glow", Shape.Cylinder, Finish.Glow, new Vector3(X, 0.30f, 0.768f), new Vector3(0.05f, 0.05f, 0.006f), detail: true), true);
 
         // The grip, raked back, with a glowing strip down its back
@@ -232,7 +239,7 @@ public static class GunDesign
         for (int s = -1; s <= 1; s += 2)
         {
             Add(parts, P(s < 0 ? "Energy Line Left" : "Energy Line Right", Shape.Box, Finish.Glow,
-                new Vector3(X + s * lineX, lineY, (lineBack + lineFront) / 2f), new Vector3(0.008f, 0.016f, lineFront - lineBack), Motion.Line, s));
+                new Vector3(X + s * lineX, lineY, (lineBack + lineFront) / 2f), new Vector3(0.006f, 0.011f, lineFront - lineBack), Motion.Line, s));
         }
 
         // Rails: brushed steel down the upper sides, which the front assembly slides along
@@ -244,7 +251,7 @@ public static class GunDesign
                 new Vector3(X + s * railX, 0.365f, (0.97f + railFront) / 2f), new Vector3(0.011f, 0.014f, railFront - 0.97f), side: s, detail: true));
         }
 
-        // Side modules: floating plates with a glowing strip on each
+        // Side modules: floating plates in the secondary colour, with a glowing strip on each
         Vector3 module, moduleSize;
         float moduleX;
         switch (form)
@@ -257,7 +264,7 @@ public static class GunDesign
         for (int s = -1; s <= 1; s += 2)
         {
             Vector3 at = new Vector3(X + s * moduleX, module.y, module.z);
-            Add(parts, P(s < 0 ? "Side Module Left" : "Side Module Right", Shape.Chamfer, Finish.Gunmetal, at, moduleSize, Motion.SideModule, s));
+            Add(parts, P(s < 0 ? "Side Module Left" : "Side Module Right", Shape.Chamfer, Finish.Ceramic, at, moduleSize, Motion.SideModule, s));
             Add(parts, P(s < 0 ? "Side Glow Left" : "Side Glow Right", Shape.Box, Finish.Glow,
                 at + new Vector3(s * (moduleSize.x / 2f + 0.002f), 0f, 0f), new Vector3(0.004f, 0.03f, moduleSize.z * 0.8f), Motion.SideModule, s, detail: true));
         }
@@ -316,7 +323,7 @@ public static class GunDesign
         bool scope = form == GunSatelliteLayout.Form.Rail;
         if (scope)
         {
-            Add(parts, P("Scope Mount Rear", Shape.Box, Finish.Gunmetal, new Vector3(X, 0.4095f, 1.05f), new Vector3(0.05f, 0.025f, 0.04f)));
+            Add(parts, P("Scope Mount Rear", Shape.Box, Finish.Gunmetal, new Vector3(X, 0.4095f, 1.17f), new Vector3(0.05f, 0.025f, 0.04f)));
             Add(parts, P("Scope Mount Front", Shape.Box, Finish.Gunmetal, new Vector3(X, 0.4095f, 1.52f), new Vector3(0.05f, 0.025f, 0.04f)));
         }
         else
