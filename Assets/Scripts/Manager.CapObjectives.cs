@@ -180,6 +180,13 @@ public partial class Manager
         return (a - b).sqrMagnitude >= 36f;
     }
 
+    // Map 2's base A, Golden Cap and base B anchors in its Spawns group's frame (OrbitalPlatform keeps
+    // its floor detail clear of them)
+    internal static readonly Vector3[] OrbitCapAnchors =
+    {
+        new Vector3(-41.33f, -39.310703f, -19.85f), new Vector3(-23.13f, -39.310703f, 6.55f), new Vector3(-2.73f, -39f, 21.25f),
+    };
+
     // World-space anchors also identify the two ends for arenas without SpawnSide components.
     private bool PreferredCapSites(out Vector3 rawA, out Vector3 rawMiddle, out Vector3 rawB)
     {
@@ -202,9 +209,9 @@ public partial class Manager
                 if (frame == null) return false;
                 // About 7 m in from the far south-west and north-east spawn points, and the middle
                 // off the central one (Manager.Orbit.cs keeps added spawns 6 m from all three)
-                rawA = frame.TransformPoint(-41.33f, -39.310703f, -19.85f);
-                rawB = frame.TransformPoint(-2.73f, -39f, 21.25f);
-                rawMiddle = frame.TransformPoint(-23.13f, -39.310703f, 6.55f);
+                rawA = frame.TransformPoint(OrbitCapAnchors[0]);
+                rawB = frame.TransformPoint(OrbitCapAnchors[2]);
+                rawMiddle = frame.TransformPoint(OrbitCapAnchors[1]);
                 break;
             case "Test Site 07":
                 // Front of each spawn lot (spawns at z 5/10 and 80/85), 7.1 m from the nearest spawn

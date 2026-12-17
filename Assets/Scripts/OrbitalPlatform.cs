@@ -15,7 +15,9 @@ using UnityEngine.SceneManagement;
 // stay), per scene, because the materials are shared with other maps. MapLook builds scenery only.
 // Manager installs the separate solid maintenance routes (and the centre jump pad) on every peer before
 // navigation. The Moon and the distant ring station in the sky are in OrbitalPlatform.Views.cs; the
-// central command structure's jump pad and visual pass are in OrbitalPlatform.Centre.cs.
+// central command structure's jump pad and visual pass are in OrbitalPlatform.Centre.cs; the deck's
+// floor detail, contact plates, hull wall and crate detail, cable trays and distant satellites in
+// OrbitalPlatform.Detail.cs.
 public partial class OrbitalPlatform : SetDressing
 {
     // How far the deck reaches past the boundary walls
@@ -341,6 +343,7 @@ public partial class OrbitalPlatform : SetDressing
         BuildDish();
         BuildSpaceViews();
         BuildCentreDetail();
+        BuildDeckDetail();
     }
 
     // Purpose-built service equipment on the non-playable outer deck, not in firing lanes.
@@ -441,6 +444,7 @@ public partial class OrbitalPlatform : SetDressing
         serviceAssets.Release();
         foreach (Mesh mesh in reflectorMeshes)
             if (mesh != null) Destroy(mesh);
+        ReleaseDeckDetail();
     }
 
     private void Beam(string name, Vector3 from, Vector3 to, float width, Color color)
@@ -510,7 +514,7 @@ public partial class OrbitalPlatform : SetDressing
                 Material[] materials = r.sharedMaterials;
                 Bounds rb = r.bounds;
                 bool floor = grounds.Contains(r) || (rb.size.y < 0.5f && rb.size.x > arena.width * 0.5f && rb.size.z > arena.height * 0.5f);
-                bool changed = false, isCrate = false;
+                bool changed = false, isCrate = false, isHull = false;
                 for (int i = 0; i < materials.Length; i++)
                 {
                     Material m = materials[i];
@@ -519,7 +523,11 @@ public partial class OrbitalPlatform : SetDressing
                     // The floor itself (the cropped ground, GridBlue, and the arena's own Ground plane, GreyBlue):
                     // the steel deck, not a glowing lane line
                     if (floor || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
-                    else if (name.StartsWith("Concrete")) materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
+                    else if (name.StartsWith("Concrete"))
+                    {
+                        isHull = true;
+                        materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
+                    }
                     else if (name.StartsWith("GridOrange"))
                     {
                         isCrate = true;
@@ -536,6 +544,8 @@ public partial class OrbitalPlatform : SetDressing
                 }
                 if (!changed) continue;
                 r.sharedMaterials = materials;
+                if (isCrate) crateRenderers.Add(r);
+                else if (isHull) hullRenderers.Add(r);
                 if (isCrate)
                 {
                     crate++;

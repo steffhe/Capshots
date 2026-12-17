@@ -19,7 +19,7 @@ public partial class Manager
         new Vector2(-10.5f, 13.5f),
     };
     private static readonly Vector2 OrbitMiddle = new Vector2(8.65f, 25f);
-    private static readonly Vector2[] OrbitPoints = { new Vector2(-4f, 6f), new Vector2(6f, 28f), new Vector2(21.3f, 44f) };
+    internal static readonly Vector2[] OrbitPoints = { new Vector2(-4f, 6f), new Vector2(6f, 28f), new Vector2(21.3f, 44f) };
     private const float OrbitSpawnSpacing = 6f;
 
     private bool orbitLayoutInstalled;
