@@ -7,7 +7,8 @@ using UnityEngine.UI;
 
 // In-match text chat. Press the Chat key (T or Enter by default) to type, Enter to send,
 // Escape to cancel. Messages go to everyone in the room through the Manager.
-// Built at runtime, so no scene or prefab changes are needed.
+// Built at runtime, so no scene or prefab changes are needed. Bots' lines are hidden (and retired)
+// while the end-of-match replays and awards play (HideBotLines, set by the Manager).
 public class ChatUI : MonoBehaviour
 {
     public static ChatUI Instance { get; private set; }
@@ -18,6 +19,9 @@ public class ChatUI : MonoBehaviour
     public static int ClosedFrame { get; private set; } = -1;
 
     public const int MaxMessageLength = 120;
+
+    // Set every frame by the Manager while the end-of-match cinematics play
+    public static bool HideBotLines { get; set; }
 
     [Header("Chat")]
     public int maxMessages = 8;
@@ -35,6 +39,7 @@ public class ChatUI : MonoBehaviour
         public Text text;
         public CanvasGroup group;
         public float time;
+        public bool bot;
     }
     private readonly List<Entry> entries = new List<Entry>();
 
@@ -55,6 +60,7 @@ public class ChatUI : MonoBehaviour
     {
         Instance = this;
         IsTyping = false;
+        HideBotLines = false;
     }
 
     private void OnDestroy()
@@ -164,7 +170,7 @@ public class ChatUI : MonoBehaviour
     }
 
     // Adds a line to the log. sender is shown in senderColor (a hex colour like #ffffff).
-    public static void AddMessage(string sender, string senderColor, string message)
+    public static void AddMessage(string sender, string senderColor, string message, bool bot = false)
     {
         if (Instance == null) return;
         ChatUI chat = Instance;
@@ -181,7 +187,7 @@ public class ChatUI : MonoBehaviour
         group.interactable = false;
         group.blocksRaycasts = false;
 
-        chat.entries.Add(new Entry { text = line, group = group, time = Time.time });
+        chat.entries.Add(new Entry { text = line, group = group, time = Time.time, bot = bot });
         while (chat.entries.Count > chat.maxMessages)
         {
             Destroy(chat.entries[0].text.gameObject);
@@ -210,6 +216,8 @@ public class ChatUI : MonoBehaviour
     {
         foreach (Entry entry in entries)
         {
+            // A bot's small talk over the cinematics would read as part of them; it doesn't come back later
+            if (HideBotLines && entry.bot) entry.time = float.NegativeInfinity;
             float age = Time.time - entry.time;
             float alpha = IsTyping ? 1f : Mathf.Clamp01(1f - (age - messageTime) / 1f);
             if (!Mathf.Approximately(entry.group.alpha, alpha)) entry.group.alpha = alpha;

@@ -6,6 +6,9 @@ using UnityEngine.UI;
 
 // Objective clips capture the actual scoring event and bounded nearby combat context.
 // A bounded host-side candidate pool selects a separate, exceptional Play of the Game.
+// The final decisive cap collection is directed as a short sequence (CapCinematic): a wide shot of
+// the scorer and the victim, the elimination with the cap's flight slowed, tracking the scorer in,
+// the collection from a three-quarter angle, then a brief hero shot. Cosmetic, on every peer.
 public partial class Manager
 {
     private enum HighlightKind : byte { None, CapCollection, GoldenHold, HeistCapture, DominationHold }
@@ -62,7 +65,10 @@ public partial class Manager
     [Networked] private Vector3 BestObjectiveTarget { get; set; }
     [Networked, Capacity(KillReplayClip.HighlightFrameCount)] private NetworkArray<Vector4> BestObjectiveFrames => default;
 
-    private float HighlightDuration => FinalHighlightKind != 0 ? ObjectiveHighlightSeconds : 0f;
+    // The directed cap collection needs room for its slowed flight and hero shot
+    private const float CapCinematicSeconds = 6f;
+    private float HighlightDuration => FinalHighlightKind == (byte)HighlightKind.CapCollection ? CapCinematicSeconds :
+        FinalHighlightKind != 0 ? ObjectiveHighlightSeconds : 0f;
 
     private void ResetHighlights()
     {
@@ -391,10 +397,26 @@ public partial class Manager
             title: best ? BestPlayLabel(FinalBestPlayReason) : ObjectiveHighlightTitle(kind), tint: color, lower: true);
         float cameraYaw = frames[Mathf.Min(start, count - 1)].w;
         float easedDistance = -1f;
+        var cinematic = !best && kind == HighlightKind.CapCollection
+            ? new CapCinematic(frames, start, count, target, context, duration) : null;
         try
         {
             for (float elapsed = 0f; elapsed < duration && !SkipRequested; elapsed += Time.unscaledDeltaTime)
             {
+                if (cinematic != null)
+                {
+                    float tick = cinematic.TickAt(elapsed);
+                    float clipFrame = tick / KillReplayClip.SampleTicks;
+                    int sample = Mathf.Min(count - 2, Mathf.FloorToInt(clipFrame));
+                    Vector4 from = frames[sample], to = frames[sample + 1];
+                    Vector3 position = Vector3.Lerp(new Vector3(from.x, from.y, from.z), new Vector3(to.x, to.y, to.z), clipFrame - sample);
+                    if (drone != null) drone.SetPositionAndRotation(position,
+                        Quaternion.Euler(0f, Mathf.LerpAngle(from.w, to.w, clipFrame - sample), 0f));
+                    if (contextView != null) contextView.DrawContext(tick, tick / 40f + cinematic.AfterEnd(elapsed));
+                    cinematic.Frame(camera, elapsed, Time.unscaledDeltaTime);
+                    yield return null;
+                    continue;
+                }
                 float progress = Mathf.Clamp01(elapsed / duration);
                 float playFraction = best ? Mathf.Clamp01(elapsed / Mathf.Max(0.1f, duration - 1f)) :
                     Mathf.Min(1f, progress / 0.78f);
@@ -464,6 +486,175 @@ public partial class Manager
             if (mapListener != null) mapListener.enabled = false;
             if (localCamera != null) localCamera.SetActive(localCameraOn);
             objectiveReplayActive = false;
+        }
+    }
+
+    // Directs the final decisive cap collection on the map camera. The clip clock (ticks) is slowed
+    // around the cap's flight and the catch, then held for the hero shot; the camera cuts between
+    // shots and eases within them, pulling in at walls.
+    private sealed class CapCinematic
+    {
+        private const float SlowCapTicks = 24f, SlowCapSpeed = 0.35f;
+        private const float CatchTicks = 22f, CatchSpeed = 0.55f;
+        private const float CatchHold = 0.5f, HeroMin = 1.1f, AfterSpeed = 0.6f;
+        private readonly NetworkArray<Vector4> frames;
+        private readonly int count;
+        private readonly float startTick, endTick, dropTick = float.NaN, flightEnd;
+        private readonly Vector3 target, victim, landing;
+        private readonly float[] bounds, speeds;
+        private readonly float playEnd;
+        private int shot = -1;
+        private Vector3 eye, look, catchEye;
+        private float easedDistance = -1f;
+
+        public CapCinematic(NetworkArray<Vector4> frames, int start, int count, Vector3 target, KillReplayClip context, float duration)
+        {
+            this.frames = frames;
+            this.count = count;
+            this.target = target;
+            startTick = start * KillReplayClip.SampleTicks;
+            endTick = (count - 1) * KillReplayClip.SampleTicks;
+            // The decisive cap is the one collected at the very end of the clip
+            Vector3[] pickups = context != null ? context.Pickups : System.Array.Empty<Vector3>();
+            for (int i = 0; i + KillReplayClip.PickupStride <= pickups.Length; i += KillReplayClip.PickupStride)
+            {
+                Vector3 timing = pickups[i + 3];
+                int flags = (int)timing.z;
+                if ((flags & KillReplayClip.PickupCollected) == 0 || timing.y == KillReplayClip.PickupStillPresent ||
+                    timing.y < endTick - 2f || (flags & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) != 0) continue;
+                // Only an elimination inside the recorded window can be shown
+                if (timing.x < startTick - 8f || timing.x > endTick - 10f) continue;
+                dropTick = Mathf.Max(startTick, timing.x);
+                landing = pickups[i];
+                victim = pickups[i + 1];
+            }
+            bool drop = !float.IsNaN(dropTick);
+            flightEnd = drop ? Mathf.Min(dropTick + CapPickup.FlightTime * 40f, endTick - CatchTicks) : startTick;
+            float slowEnd = drop ? Mathf.Min(dropTick + SlowCapTicks, endTick - CatchTicks) : startTick;
+            float catchStart = Mathf.Max(slowEnd, endTick - CatchTicks);
+            bounds = new[] { startTick, drop ? dropTick : startTick, slowEnd, catchStart, endTick };
+            speeds = new[] { 1f, SlowCapSpeed, 1f, CatchSpeed };
+            float real = 0f;
+            for (int i = 0; i < speeds.Length; i++) real += Mathf.Max(0f, bounds[i + 1] - bounds[i]) / (40f * speeds[i]);
+            // Too long for the slot: play it all a little faster rather than lose the hero shot
+            float room = Mathf.Max(0.5f, duration - CatchHold - HeroMin);
+            if (real > room)
+            {
+                for (int i = 0; i < speeds.Length; i++) speeds[i] *= real / room;
+                real = room;
+            }
+            playEnd = real;
+        }
+
+        public float TickAt(float elapsed)
+        {
+            float tick = startTick;
+            for (int i = 0; i < speeds.Length; i++)
+            {
+                float span = Mathf.Max(0f, bounds[i + 1] - bounds[i]);
+                float seconds = span / (40f * speeds[i]);
+                if (elapsed < seconds) return bounds[i] + elapsed * 40f * speeds[i];
+                elapsed -= seconds;
+                tick = bounds[i + 1];
+            }
+            return Mathf.Min(tick, endTick);
+        }
+
+        // The collection's effects keep playing, slowed, over the hold and hero shot
+        public float AfterEnd(float elapsed) => Mathf.Max(0f, elapsed - playEnd) * AfterSpeed;
+
+        private Vector3 Scorer(float tick, out float yaw)
+        {
+            float frame = Mathf.Clamp(tick / KillReplayClip.SampleTicks, 0f, count - 1);
+            int at = Mathf.Min(count - 2, Mathf.FloorToInt(frame));
+            Vector4 a = frames[at], b = frames[at + 1];
+            yaw = Mathf.LerpAngle(a.w, b.w, frame - at);
+            return Vector3.Lerp(new Vector3(a.x, a.y, a.z), new Vector3(b.x, b.y, b.z), frame - at);
+        }
+
+        private Vector3 CapAt(float tick) => CapFlight.Position(victim, landing + Vector3.up * 0.3f, Vector3.zero, 2.2f,
+            Mathf.Clamp01((tick - dropTick) / (CapPickup.FlightTime * 40f)));
+
+        public void Frame(Camera camera, float elapsed, float dt)
+        {
+            float tick = TickAt(elapsed);
+            Vector3 scorer = Scorer(tick, out float yaw) + Vector3.up * 0.55f;
+            bool motion = HudFeedback.DecorativeMotion;
+            bool drop = !float.IsNaN(dropTick);
+            int next = elapsed >= playEnd + CatchHold ? 4 : tick >= endTick - CatchTicks ? 3 :
+                drop && tick < dropTick + 6f ? 0 : drop && tick < flightEnd ? 1 : 2;
+            Vector3 wantEye, wantLook;
+            float fov;
+            // Across the line from the scorer to the victim, so both read in one frame
+            Vector3 across = drop ? Vector3.ProjectOnPlane(victim - scorer, Vector3.up) : Vector3.zero;
+            Vector3 forward = across.sqrMagnitude > 0.01f ? across.normalized : Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, forward);
+            switch (next)
+            {
+                case 0:
+                {
+                    float spread = Mathf.Min(across.magnitude, 18f);
+                    wantLook = Vector3.Lerp(scorer, victim, 0.5f) + Vector3.up * 0.2f;
+                    wantEye = wantLook + side * (2.6f + spread * 0.55f) + Vector3.up * (1.5f + spread * 0.18f)
+                        - forward * (1.2f + spread * 0.3f);
+                    fov = 58f;
+                    break;
+                }
+                case 1:
+                    wantLook = Vector3.Lerp(CapAt(tick), victim, 0.25f);
+                    wantEye = wantLook + side * 4.4f + Vector3.up * 1.7f - forward * 2.4f;
+                    fov = 54f;
+                    break;
+                case 2:
+                    wantLook = drop ? Vector3.Lerp(scorer, landing + Vector3.up * 0.3f, 0.35f) : Vector3.Lerp(scorer, target + Vector3.up * 0.4f, 0.3f);
+                    wantEye = scorer + Quaternion.Euler(0f, yaw + 30f, 0f) * new Vector3(1.9f, 1.8f, -5.2f);
+                    fov = 60f;
+                    break;
+                case 3:
+                    // Fixed three-quarter camera ahead of the scorer, panning with it onto the cap
+                    if (shot != 3)
+                    {
+                        Scorer(endTick, out float catchYaw);
+                        catchEye = target + Vector3.up * 1.15f + Quaternion.Euler(0f, catchYaw + 140f, 0f) * Vector3.forward * 4.3f;
+                    }
+                    wantLook = Vector3.Lerp(scorer, target + Vector3.up * 0.4f, 0.4f);
+                    wantEye = catchEye;
+                    fov = Mathf.Lerp(52f, 47f, Mathf.InverseLerp(endTick - CatchTicks, endTick, tick));
+                    break;
+                default:
+                {
+                    // Hero shot: low and in front, drifting slowly round the winner
+                    float u = Mathf.Clamp01((elapsed - playEnd - CatchHold) / HeroMin);
+                    float angle = yaw + 160f + (motion ? 18f * u : 0f);
+                    wantLook = scorer + Vector3.up * 0.15f;
+                    wantEye = scorer + Vector3.up * 0.1f + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * Mathf.Lerp(3.2f, 2.7f, motion ? u : 0f);
+                    fov = 44f;
+                    break;
+                }
+            }
+            bool cut = shot < 0 || (next != shot && (next == 3 || next == 4));
+            shot = next;
+            if (cut)
+            {
+                eye = wantEye;
+                look = wantLook;
+                easedDistance = -1f;
+            }
+            else
+            {
+                eye = Vector3.Lerp(eye, wantEye, 1f - Mathf.Exp(-3.5f * dt));
+                look = Vector3.Lerp(look, wantLook, 1f - Mathf.Exp(-6f * dt));
+            }
+            Vector3 offset = eye - look;
+            if (offset.sqrMagnitude < 0.01f) offset = -forward;
+            float safe = offset.magnitude;
+            if (Physics.SphereCast(look, 0.2f, offset.normalized, out RaycastHit hit, safe,
+                Player.WorldMask, QueryTriggerInteraction.Ignore))
+                safe = Mathf.Max(0.3f, hit.distance - 0.12f);
+            easedDistance = easedDistance < 0f ? safe : Mathf.Min(safe,
+                Mathf.Lerp(easedDistance, safe, 1f - Mathf.Exp(-6f * dt)));
+            camera.transform.SetPositionAndRotation(look + offset.normalized * easedDistance, Quaternion.LookRotation(-offset));
+            camera.fieldOfView = cut ? fov : Mathf.Lerp(camera.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
         }
     }
 }

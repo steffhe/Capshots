@@ -287,6 +287,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
         bool showClock = activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
+        ChatUI.HideBotLines = matchEnded && (showingFinishView || activeAwardsStage != null || CinematicsPlaying);
         if (InRange) UpdateRangeHud();
         UpdateCapObjectiveView();
         UpdateDomination();
