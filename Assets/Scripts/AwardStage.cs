@@ -11,8 +11,8 @@ using UnityEngine.EventSystems;
 // the award. A player who won several gets one card listing them all. The cards come up one after
 // another, each drone popping in over its card.
 //
-// The drones stand on lit podiums (the first one's, the match winner's when they won an award, raised
-// in the middle) on a little stage of their own, in front of a dark backdrop with neon strips and a soft
+// The drones stand on lit podiums (with more than one winner the first one's, the match winner's when
+// they won an award outside team modes, is raised) on a little stage of their own, in front of a dark backdrop with neon strips and a soft
 // column of light behind each winner, lit by a spotlight each, with cyan, white and gold confetti
 // drifting down, built far above the map and filmed by a camera of its own (which eases in as the
 // screen opens) drawn over the map view, so nothing in the map gets in the way. Purely local
@@ -124,8 +124,9 @@ public class AwardStage : MonoBehaviour
     {
         AwardStage stage = new GameObject("Award Stage").AddComponent<AwardStage>();
         stage.transform.position = StageOrigin;
-        // The match winner, if they won an award, takes the raised first podium in the middle
-        int winner = entries.FindIndex(e => e.won);
+        // The match winner, if they won an award, takes the raised first podium. Not in team modes,
+        // where every member of the winning team counts as a winner
+        int winner = entries.FindIndex(e => e.won && !e.teamMode);
         if (winner > 0)
         {
             Entry first = entries[winner];
@@ -950,7 +951,7 @@ public class AwardStage : MonoBehaviour
             float width = PodiumWidth;
             for (int j = 0; j < drones.Count; j++)
                 if (j != i) width = Mathf.Min(width, Mathf.Abs(drones[j].home.x - drones[i].home.x) - Gap);
-            width = Mathf.Max(0.7f, width);
+            width = Mathf.Max(0.4f, width);
             drones[i].pedestal.localScale = new Vector3(width, 1f, width);
         }
     }
