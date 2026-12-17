@@ -126,12 +126,15 @@ public class FeedbackUI : MonoBehaviour
     private Coroutine deathRoutine;
     internal const float DeathCardWidth = 440f;
 
-    // The start countdown ("GET READY 3") in the callout's place
+    // The start countdown ("GET READY 3", its last three seconds) in the callout's place, then FIGHT!
     private RectTransform countdownCard;
     private CanvasGroup countdownGroup;
     private Text countdownCaption, countdownValue;
     private int countdownShown = -1;
     private float countdownPop = -1f;
+    // Time since FIGHT! went up on the countdown card, or below 0 when it isn't showing
+    private float fightAge = -1f;
+    private const float FightHold = 0.7f, FightFade = 0.3f;
 
     // Objective feedback ("CAP COLLECTED +1") beside your score
     private RectTransform objectiveCard;
@@ -366,12 +369,13 @@ public class FeedbackUI : MonoBehaviour
         // The start countdown in the same place (no callouts before the match counts)
         Image countdownPanel = UITheme.NewAnnounceCard("Countdown", root, UITheme.HudAccent);
         countdownCard = countdownPanel.rectTransform;
-        UITheme.Place(countdownCard, new Vector2(0.5f, 1f), new Vector2(0f, -CalloutTop), new Vector2(190f, 80f));
+        UITheme.Place(countdownCard, new Vector2(0.5f, 1f), new Vector2(0f, -CalloutTop), new Vector2(260f, 120f));
         UITheme.Place(countdownCard.Find("Accent") as RectTransform, new Vector2(0.5f, 0f), Vector2.zero, UITheme.AnnounceAccentSize);
         countdownGroup = countdownCard.gameObject.AddComponent<CanvasGroup>();
         countdownGroup.interactable = countdownGroup.blocksRaycasts = false;
-        countdownCaption = CardText("Caption", countdownCard, 14, UITheme.HudAccent, 12f, 20f, true);
-        countdownValue = CardText("Value", countdownCard, 36, UITheme.HudText, 32f, 40f, true);
+        countdownCaption = CardText("Caption", countdownCard, 15, UITheme.HudAccent, 12f, 20f, true);
+        countdownValue = CardText("Value", countdownCard, 64, UITheme.HudText, 32f, 78f, true);
+        countdownValue.horizontalOverflow = HorizontalWrapMode.Overflow;
         countdownCard.gameObject.SetActive(false);
 
         audioSource = gameObject.AddComponent<AudioSource>();
@@ -858,9 +862,12 @@ public class FeedbackUI : MonoBehaviour
         if (!show)
         {
             ui.countdownShown = -1;
-            ui.countdownCard.gameObject.SetActive(false);
+            // FIGHT! hides itself
+            if (ui.fightAge < 0f) ui.countdownCard.gameObject.SetActive(false);
             return;
         }
+        ui.fightAge = -1f;
+        ui.countdownValue.color = UITheme.HudText;
         ui.countdownCaption.text = caption;
         if (seconds == ui.countdownShown && ui.countdownCard.gameObject.activeSelf) return;
         ui.countdownShown = seconds;
@@ -868,6 +875,21 @@ public class FeedbackUI : MonoBehaviour
         // A tick each second, sharper for the last three
         ui.Play(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, seconds <= 3 ? 0.076f : 0.098f);
         ui.countdownPop = 0f;
+        ui.countdownCard.gameObject.SetActive(true);
+    }
+
+    // The countdown's end: FIGHT! pops on the countdown card, holds briefly and fades
+    public static void Fight()
+    {
+        if (Instance == null || Instance.combatSuppressed) return;
+        FeedbackUI ui = Instance;
+        ui.countdownShown = -1;
+        ui.countdownCaption.text = "";
+        ui.countdownValue.text = "FIGHT!";
+        ui.countdownValue.color = UITheme.HudAccent;
+        ui.countdownPop = 0f;
+        ui.fightAge = 0f;
+        ui.countdownGroup.alpha = 1f;
         ui.countdownCard.gameObject.SetActive(true);
     }
 
@@ -920,6 +942,8 @@ public class FeedbackUI : MonoBehaviour
         ui.objectiveCard.gameObject.SetActive(false);
         ui.countdownShown = -1;
         ui.countdownPop = -1f;
+        ui.fightAge = -1f;
+        ui.countdownGroup.alpha = 1f;
         ui.countdownCard.gameObject.SetActive(false);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
         ui.calloutRoutine = null;
@@ -1644,9 +1668,20 @@ public class FeedbackUI : MonoBehaviour
         {
             countdownPop += Time.unscaledDeltaTime;
             float k = Mathf.Clamp01(countdownPop / 0.18f);
-            countdownValue.rectTransform.localScale = Vector3.one * (motion ? Mathf.Lerp(1.3f, 1f, 1f - (1f - k) * (1f - k)) : 1f);
-            countdownGroup.alpha = 1f;
+            countdownValue.rectTransform.localScale = Vector3.one * (motion ? Mathf.Lerp(1.45f, 1f, 1f - (1f - k) * (1f - k)) : 1f);
+            if (fightAge < 0f) countdownGroup.alpha = 1f;
             if (k >= 1f) countdownPop = -1f;
+        }
+        if (fightAge >= 0f)
+        {
+            fightAge += Time.unscaledDeltaTime;
+            countdownGroup.alpha = 1f - Mathf.Clamp01((fightAge - FightHold) / FightFade);
+            if (fightAge >= FightHold + FightFade)
+            {
+                fightAge = -1f;
+                countdownGroup.alpha = 1f;
+                countdownCard.gameObject.SetActive(false);
+            }
         }
         if (objectiveTime >= 0f)
         {

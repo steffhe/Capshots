@@ -58,7 +58,7 @@ First-person roll follows lateral speed up to 1.05° or 1.5° while sliding. Lan
 - `maxHealth` 1000 (prefab). `[Networked] Health`.
 - `TakeDamage(damage, attacker, weaponName, headshot, bulletDirection, hitOffset)` is **host only** and returns whether it killed. Ignored while dead or spawn-protected.
 - Regeneration: after `regenDelay` (5 s) without damage, `regenPerSecond` (150) via a fractional `RegenBuffer`.
-- Spawn protection: `spawnProtectionTime` 3 s; firing ends it (`EndSpawnProtection`). The protected player sees a countdown and remaining-time bar above the health panel. Other players see a translucent drone inside a cyan field that follows its stance. A soft band rises across the field while protection is active. Reduced Motion keeps the field steady.
+- Spawn protection: `spawnProtectionTime` 3 s, none for warmup bodies during the start countdown (`Manager.CountingDown`); firing ends it (`EndSpawnProtection`). The protected player sees a countdown and remaining-time bar above the health panel. Other players see a translucent drone inside a cyan field that follows its stance. A soft band rises across the field while protection is active. Reduced Motion keeps the field steady.
 - Falling below `Manager.killHeight` (-25 by default) kills, even when protected (`CheckFellOut`).
 - Death is two-step: `Dead`/`DeathTick` set on the killing tick; `FinishDeath` on the next tick spawns the ragdoll and dropped cap, calls `Manager.PlayerKilled` and despawns the body. This allows trades.
 - Feedback: `RPC_Damaged` (victim's screen, `FeedbackUI`), `Weapon.RPC_HitConfirm` / `RPC_ShieldHit` (shooter). Bots get `BotBrain.OnDamaged` instead.

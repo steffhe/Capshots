@@ -410,7 +410,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
             ReviveProgress = 0f;
             ReviveTargetActor = -1;
             float deployment = manager != null && manager.Deploying ? Manager.DeploymentSeconds : 0f;
-            ProtectionTimer = spawnProtectionTime > 0f ? TickTimer.CreateFromSeconds(Runner, spawnProtectionTime + deployment) : TickTimer.None;
+            ProtectionTimer = spawnProtectionTime > 0f && (manager == null || !manager.CountingDown)
+                ? TickTimer.CreateFromSeconds(Runner, spawnProtectionTime + deployment) : TickTimer.None;
             // Bots aren't Fusion players, so they have no player object
             if (!IsBot) Runner.SetPlayerObject(Object.InputAuthority, Object);
             SetHitboxes(false);
