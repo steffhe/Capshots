@@ -137,6 +137,12 @@ public partial class Manager
             string finish = "NEW FINISH UNLOCKED: " + GunFinishes.Name(id);
             hats = hats == null ? finish : hats + "\n" + finish;
         }
+        for (int id = 1; id < DroneSkins.Count; id++)
+        {
+            if (DroneSkins.UnlockLevel(id) <= oldLevel || DroneSkins.UnlockLevel(id) > newLevel) continue;
+            string skin = "NEW DRONE SKIN UNLOCKED: " + DroneSkins.Name(id);
+            hats = hats == null ? skin : hats + "\n" + skin;
+        }
         if (names.Count == 0) return hats;
         string faces = (names.Count == 1 ? "NEW FACE UNLOCKED: " : "NEW FACES UNLOCKED: ") + string.Join(", ", names);
         return hats == null ? faces : hats + "\n" + faces;

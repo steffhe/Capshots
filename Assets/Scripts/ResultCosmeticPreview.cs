@@ -10,7 +10,7 @@ internal sealed class ResultCosmeticPreview : MonoBehaviour
     private Camera camera;
     private RenderTexture texture;
 
-    internal Texture Draw(int hat, int face)
+    internal Texture Draw(int hat, int face, int skin = 0)
     {
         if (rig != null)
         {
@@ -29,7 +29,7 @@ internal sealed class ResultCosmeticPreview : MonoBehaviour
         body.SetParent(rig.transform, false);
         body.localScale = new Vector3(0.85f, 0.42f, 0.85f);
         Destroy(body.GetComponent<Collider>());
-        DroneBody.Dress(body, head, PlayerCap.LogoColor, false, false, face);
+        DroneBody.Dress(body, head, PlayerCap.LogoColor, false, false, face, skin);
         PlayerCap.Attach(head, PlayerCap.LogoColor, false, hat);
 
         Light light = new GameObject("Preview Light").AddComponent<Light>();

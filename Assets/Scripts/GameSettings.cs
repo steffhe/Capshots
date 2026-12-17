@@ -68,6 +68,7 @@ public static class GameSettings
         HatChanged?.Invoke();
         FaceChanged?.Invoke();
         GunFinishChanged?.Invoke();
+        DroneSkinChanged?.Invoke();
     }
 
     #endregion
@@ -209,6 +210,25 @@ public static class GameSettings
         }
     }
 
+    // The drone's skin (DroneSkins): the main menu model, the lobby and your drone in a match change at once
+    public static event System.Action DroneSkinChanged;
+    public static int DroneSkin
+    {
+        get
+        {
+            var profile = Launcher.myProfile;
+            return profile == null ? 0 : DroneSkins.Wearable(profile.droneSkin, profile.level);
+        }
+        set
+        {
+            var profile = Launcher.myProfile;
+            if (profile == null || DroneSkins.Wearable(value, profile.level) != value || profile.droneSkin == value) return;
+            profile.droneSkin = value;
+            Data.SaveProfile(profile);
+            DroneSkinChanged?.Invoke();
+        }
+    }
+
     // Keep older saves' level checkpoints as a floor. New views record individual item IDs.
     private static int LegacyHatLevel => GetInt("hats.seenLevel", 0);
     private static int LegacyFaceLevel => GetInt("faces.seenLevel", LegacyHatLevel);
@@ -221,11 +241,20 @@ public static class GameSettings
 
     public static int NewFinishes => GunFinishes.UnlockedMask(Launcher.myProfile.level) & ~SeenFinishes;
 
+    // Skins already unlocked when skins arrived show as new once, so players find the tab
+    public static int SeenSkins
+    {
+        get => GetInt("drone.seenSkinMask", 0);
+        set { SetInt("drone.seenSkinMask", value); PlayerPrefs.Save(); }
+    }
+
+    public static int NewSkins => DroneSkins.UnlockedMask(Launcher.myProfile.level) & ~SeenSkins;
+
     public static bool HasNewHats
     {
         get
         {
-            if (NewFinishes != 0) return true;
+            if (NewFinishes != 0 || NewSkins != 0) return true;
             for (int i = 0; i < Hats.Count; i++) if (IsNewHat(i)) return true;
             for (int i = 0; i < Faces.Count; i++) if (IsNewFace(i)) return true;
             return false;

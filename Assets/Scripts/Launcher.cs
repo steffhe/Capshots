@@ -225,6 +225,9 @@ public partial class Launcher : MonoBehaviour
         DroneBody.DressSceneModels(PlayerCap.LogoColor, GameSettings.Face);
         // ...showing your face, and changing face when you pick another in Customize
         GameSettings.FaceChanged += DressMenuFace;
+        // ...in your drone skin
+        DressMenuSkin();
+        GameSettings.DroneSkinChanged += DressMenuSkin;
         ShowWordmark();
         ApplyStyle();
         BuildHome();
@@ -323,6 +326,7 @@ public partial class Launcher : MonoBehaviour
         menu.StopAllCoroutines();
         GameSettings.HatChanged-=menu.DressMenuModel;
         GameSettings.FaceChanged-=menu.DressMenuFace;
+        GameSettings.DroneSkinChanged-=menu.DressMenuSkin;
         Canvas canvas=menu.tabMain!=null?menu.tabMain.GetComponentInParent<Canvas>():null;
         menu.enabled=false;
         if(canvas!=null) canvas.gameObject.SetActive(false);
@@ -345,6 +349,9 @@ public partial class Launcher : MonoBehaviour
         GameSettings.HatChanged+=menu.DressMenuModel;
         GameSettings.FaceChanged-=menu.DressMenuFace;
         GameSettings.FaceChanged+=menu.DressMenuFace;
+        GameSettings.DroneSkinChanged-=menu.DressMenuSkin;
+        GameSettings.DroneSkinChanged+=menu.DressMenuSkin;
+        menu.DressMenuSkin();
         menu.TabOpenMain();
         LoadingScreen.Hide();
         return true;
@@ -357,6 +364,7 @@ public partial class Launcher : MonoBehaviour
         if (MenuNavigation.Home == quickPlayButton) MenuNavigation.Home = null;
         GameSettings.HatChanged -= DressMenuModel;
         GameSettings.FaceChanged -= DressMenuFace;
+        GameSettings.DroneSkinChanged -= DressMenuSkin;
     }
 
     // Puts the hat picked in Customize on the menu's player model
@@ -378,6 +386,19 @@ public partial class Launcher : MonoBehaviour
             if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null || t.parent == null) continue;
             DroneBody drone = t.parent.GetComponent<DroneBody>();
             if (drone != null) drone.SetFace(face, locked);
+        }
+    }
+
+    private void DressMenuSkin() => PreviewSkin(GameSettings.DroneSkin);
+
+    // Puts a drone skin on the menu's player model: the one worn, or one being looked at in Customize
+    public static void PreviewSkin(int skin)
+    {
+        foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null || t.parent == null) continue;
+            DroneBody drone = t.parent.GetComponent<DroneBody>();
+            if (drone != null) drone.SetSkin(skin);
         }
     }
 

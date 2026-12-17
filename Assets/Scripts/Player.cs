@@ -140,6 +140,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     // The hat the caps are (see Hats)
     private int wornHat = -1;
     private int wornFace = -1;
+    private int wornSkin = -1;
     private DroneBody[] drones = new DroneBody[0];
     private DroneHands hands;
     // The hand orbs, for the grab animation (Weapon.Snatch)
@@ -919,6 +920,24 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     {
         if (IsLocal && !IsBot) return GameSettings.Face;
         return manager != null ? manager.GetPlayerFace(ActorId) : Faces.Classic;
+    }
+
+    // The drone skin this player wears: your own pick, or the one the host has for everyone else
+    internal int WornSkin()
+    {
+        if (IsLocal && !IsBot) return GameSettings.DroneSkin;
+        return manager != null ? manager.GetDroneSkin(ActorId) : 0;
+    }
+
+    // Changes the skin when it changes: a new pick in the pause menu, or the host's list arriving after
+    // this player spawned. See-through parts go back to their materials first, so the swap sticks.
+    private void RefreshSkin()
+    {
+        int skin = WornSkin();
+        if (skin == wornSkin) return;
+        wornSkin = skin;
+        if (ghosted != null) EndGhost();
+        foreach (DroneBody drone in drones) if (drone != null) drone.SetSkin(skin);
     }
 
     // A happy face for a moment, after a kill (seen by everyone)

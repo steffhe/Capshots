@@ -46,7 +46,7 @@ public class DeadPlayer : MonoBehaviour
     private readonly List<(Collider[] First, Collider[] Second)> liveIgnored = new();
 
     internal static DeadPlayer Acquire(Vector3 position, Quaternion rotation, Color accent, bool teamMode,
-        int hat, bool headshot, bool allowPool)
+        int hat, bool headshot, bool allowPool, int skin = 0)
     {
         DeadPlayer dead = null;
         if (allowPool)
@@ -71,13 +71,13 @@ public class DeadPlayer : MonoBehaviour
             dead.pooledHat = hat;
             dead.pooledHeadshot = headshot;
             if (allowPool) dead.Prepare(accent, teamMode);
-            else dead.Dress(accent, teamMode);
+            else dead.Dress(accent, teamMode, skin);
         }
         dead.transform.SetPositionAndRotation(position, rotation);
         dead.gameObject.SetActive(true);
         if (dead.prepared)
         {
-            dead.Dress(accent, teamMode);
+            dead.Dress(accent, teamMode, skin);
             if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
         }
         return dead;
@@ -86,7 +86,7 @@ public class DeadPlayer : MonoBehaviour
     // Replay bodies never enter the live pool. Store inactive assembled bodies in the map
     // scene; move them to an isolated physics scene before detaching the head/cap.
     internal static DeadPlayer AcquireReplay(Scene home, Scene simulation, Vector3 position, Quaternion rotation,
-        Color accent, bool teamMode, int hat, bool headshot)
+        Color accent, bool teamMode, int hat, bool headshot, int skin = 0)
     {
         DeadPlayer dead = null;
         for (int i = replayIdle.Count-1; i >= 0; i--)
@@ -106,7 +106,7 @@ public class DeadPlayer : MonoBehaviour
         SceneManager.MoveGameObjectToScene(dead.gameObject,simulation);
         dead.transform.SetPositionAndRotation(position,rotation);
         dead.gameObject.SetActive(true);
-        dead.Dress(accent,teamMode);
+        dead.Dress(accent,teamMode,skin);
         if (dead.headHat != null) dead.headHat.GetComponent<PlayerCap>().SetColor(accent);
         return dead;
     }
@@ -304,7 +304,7 @@ public class DeadPlayer : MonoBehaviour
 
     // Makes the body and head look like the player's drone, switched off (eyes shut, lights out).
     // Call before Launch, which takes the head off.
-    public DroneBody Dress(Color accent, bool teamMode)
+    public DroneBody Dress(Color accent, bool teamMode, int skin = 0)
     {
         SphereCollider headCollider = GetComponentInChildren<SphereCollider>();
         CapsuleCollider bodyCollider = GetComponentInChildren<CapsuleCollider>();
@@ -316,7 +316,7 @@ public class DeadPlayer : MonoBehaviour
                 if (headCollider == null || filter.transform != headCollider.transform) { bodyMesh = filter; break; }
         }
         if (bodyMesh == null) return null;
-        return DroneBody.Dress(bodyMesh.transform, headCollider != null ? headCollider.transform : null, accent, teamMode, true);
+        return DroneBody.Dress(bodyMesh.transform, headCollider != null ? headCollider.transform : null, accent, teamMode, true, -1, skin);
     }
 
     // Outbreak's infected, instead of Dress (before Launch): the body and head (and their colliders)

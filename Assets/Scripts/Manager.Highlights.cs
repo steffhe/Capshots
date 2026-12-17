@@ -383,9 +383,12 @@ public partial class Manager
         if (context != null) context.Killer = actor;
         KillReplayView contextView = context != null && context.Samples == count
             ? KillReplayView.CreateContext(root.transform, camera, context, playerPrefab) : null;
+        Transform scoringBody = null;
         Transform drone = contextView == null && actor >= 0 ? KillReplayView.BuildHighlightDrone(root.transform, "Scoring drone",
             team >= 0 && team <= 1 ? TeamColors[team] : PlayerCap.ColorFor(actor), team >= 0,
-            kind == HighlightKind.GoldenHold ? Hats.GoldenCap : hat, face, out _, out _) : null;
+            kind == HighlightKind.GoldenHold ? Hats.GoldenCap : hat, face, out scoringBody, out _) : null;
+        DroneBody scoringShell = scoringBody != null ? scoringBody.GetComponent<DroneBody>() : null;
+        if (scoringShell != null) scoringShell.SetSkin(GetDroneSkin(actor));
         Transform cap = null;
         // Only a carried Heist cap is needed as a fallback. Ground pickups use their recorded
         // incarnation and actual CapPickup renderer, never an invented generic hat at the score point.

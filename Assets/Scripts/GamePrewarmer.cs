@@ -188,7 +188,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         GameObject body = CopyVisual(bodySource, root.transform);
         GameObject head = CopyVisual(headSource, root.transform);
         DroneBody drone = null;
-        Step(() => drone = DroneBody.Dress(body.transform, head.transform, Color.white, face: GameSettings.Face));
+        Step(() => drone = DroneBody.Dress(body.transform, head.transform, Color.white, face: GameSettings.Face, skin: GameSettings.DroneSkin));
         yield return null;
         if (drone != null)
         {

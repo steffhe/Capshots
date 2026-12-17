@@ -254,6 +254,7 @@ public sealed partial class LobbyShowcase
                     SetLayer(slot.cap.transform);
                 }
             }
+            if (slot.shell != null) slot.shell.SetSkin(local ? CustomizeMenu.DisplaySkin : DroneSkins.Valid(member.droneSkin));
             if (slot.face != face || slot.faceLocked != lockedFace)
             {
                 slot.shell.SetFace(face, lockedFace);
@@ -876,6 +877,7 @@ public sealed partial class LobbyShowcase
             slot.shell.SetThrust(0f, 0f, reset: true);
             slot.shell.SetColor(PlayerCap.LogoColor, false);
             slot.shell.SetFace(GameSettings.Face);
+            slot.shell.SetSkin(GameSettings.DroneSkin);
             slot.shell.ResetDisplayReaction();
         }
         if (slot.gun != null)

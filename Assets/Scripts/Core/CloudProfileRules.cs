@@ -10,7 +10,7 @@ public static class ProfileMerge
 {
     // The choices a player makes rather than earns: the newest change wins (ProfileData.picksUtc)
     public static string Picks(ProfileData p) =>
-        p == null ? "" : $"{p.username}|{p.hat}|{p.face}|{p.gunFinish}|{p.xsens.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}|{p.ysens.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}";
+        p == null ? "" : $"{p.username}|{p.hat}|{p.face}|{p.gunFinish}|{p.droneSkin}|{p.xsens.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}|{p.ysens.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}";
 
     // Merges `from` into `into`. Progress only ever goes up, so nothing is lost and nothing is counted
     // twice: the further level and XP, the higher of every total, record and mastery count, any flag
@@ -26,6 +26,7 @@ public static class ProfileMerge
             into.hat = from.hat;
             into.face = from.face;
             into.gunFinish = GunFinishes.Valid(from.gunFinish);
+            into.droneSkin = DroneSkins.Valid(from.droneSkin);
             into.xsens = from.xsens;
             into.ysens = from.ysens;
         }

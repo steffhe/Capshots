@@ -15,6 +15,8 @@ using UnityEngine;
 //    also move all the time (spinning spirals, a sweeping scanner, bouncing bars: FaceIdle), only
 //    while the face screen is on screen.
 // Accents are the player's colour (the team colour in Team Deathmatch, which also tints the shell a bit).
+// Skins (DroneSkins, SetSkin) swap only the shell's and the metal trim's finish, colour and pattern; the
+// glowing parts and the coloured skirt always keep the player's or team's colour.
 // Only looks change: the capsule and sphere keep their colliders and hitboxes, their renderers are just
 // swapped for the drone's parts. None of the parts have colliders. Parts that share a material and a
 // colour and never move on their own are merged into one mesh each (Merge), to keep the draw calls down.
@@ -23,11 +25,9 @@ using UnityEngine;
 // whose colour animates (lights, rings, jets, eyes, the hit flash) keep property blocks.
 public class DroneBody : MonoBehaviour
 {
-    // Off-white shell, and how far it's tinted towards the team colour in Team Deathmatch
-    private static readonly Color ShellColor = new Color(0.93f, 0.94f, 0.96f);
+    // How far the skin's shell colour is tinted towards the team colour in team modes
     private const float TeamShellTint = 0.45f;
     private static readonly Color VisorColor = new Color(0.04f, 0.05f, 0.08f);
-    private static readonly Color TrimColor = new Color(0.22f, 0.24f, 0.28f);
     private static readonly Color BlushColor = new Color(1f, 0.45f, 0.6f);
     // How bright the glowing parts are (above 1 so the bloom picks them up)
     private const float EyeGlow = 2.2f;
@@ -45,6 +45,10 @@ public class DroneBody : MonoBehaviour
     private Renderer thruster;
     private bool dead;
     private Color accent;
+    private bool teamTinted, corruptedLook;
+    private int skin;
+    private Color shellColor = SkinColor(DroneSkins.LookOf(0).ShellRgb), trimColor = SkinColor(DroneSkins.LookOf(0).TrimRgb);
+    private readonly List<Renderer> trimParts = new List<Renderer>();
     private MaterialPropertyBlock block;
 
     private float nextBlink;
@@ -62,7 +66,7 @@ public class DroneBody : MonoBehaviour
     private float health = 1f;
     private bool flickering;
     private float nextDamageSpark;
-    private Color shellColorNow = ShellColor, eyeColor = Color.white;
+    private Color shellColorNow = SkinColor(DroneSkins.LookOf(0).ShellRgb), eyeColor = Color.white;
     private Transform collar;
     private readonly Renderer[] detachableArmor = new Renderer[2];
     private readonly Renderer[] exposedCore = new Renderer[2];
@@ -82,7 +86,8 @@ public class DroneBody : MonoBehaviour
     // Dresses a capsule body and the sphere head on (or above) it. Safe to call twice: the second call
     // only recolours. dead: a ragdoll, with glowing X-es for eyes and its other lights off.
     // face: the face to show (see Faces), or -1 to keep the one it has.
-    public static DroneBody Dress(Transform body, Transform head, Color accent, bool teamMode = false, bool dead = false, int face = -1)
+    // skin: the drone skin to wear (see DroneSkins), or -1 to keep the one it has.
+    public static DroneBody Dress(Transform body, Transform head, Color accent, bool teamMode = false, bool dead = false, int face = -1, int skin = -1)
     {
         if (body == null) return null;
         DroneBody drone = body.GetComponent<DroneBody>();
@@ -93,7 +98,38 @@ public class DroneBody : MonoBehaviour
         }
         drone.SetColor(accent, teamMode);
         if (face >= 0) drone.SetFace(face);
+        if (skin >= 0) drone.SetSkin(skin);
         return drone;
+    }
+
+    // Puts on a skin (DroneSkins): the shell and trim take its material, colour and pattern. Parts drawn
+    // see-through for the moment (spawn protection) keep their material; Player ends that first.
+    public void SetSkin(int id)
+    {
+        id = DroneSkins.Valid(id);
+        if (id == skin || shell == null) return;
+        skin = id;
+        DroneSkins.Look look = DroneSkins.LookOf(id);
+        shellColor = SkinColor(look.ShellRgb);
+        trimColor = SkinColor(look.TrimRgb);
+        Material shellSource = SkinShellMaterial(id), trimSource = SkinTrimMaterial(id);
+        foreach (Renderer r in shell) Swap(r, shellSource);
+        foreach (Renderer r in trimParts) Swap(r, trimSource);
+        SetColor(accent, teamTinted, corruptedLook);
+        foreach (Renderer r in trimParts) PaintSteady(r, trimColor);
+    }
+
+    private static void Swap(Renderer r, Material source)
+    {
+        if (r == null || r.sharedMaterials.Length != 1 || r.sharedMaterial == null || r.sharedMaterial.renderQueue >= 3000) return;
+        r.sharedMaterial = source;
+    }
+
+    private void PaintTrim(Renderer r)
+    {
+        if (r == null) return;
+        trimParts.Add(r);
+        PaintSteady(r, trimColor);
     }
 
     // Dresses every player model in the scene that isn't dressed yet, e.g. the main menu's player model
@@ -146,13 +182,15 @@ public class DroneBody : MonoBehaviour
     public void SetColor(Color color, bool teamMode, bool corrupted = false)
     {
         accent = color;
+        teamTinted = teamMode;
+        corruptedLook = corrupted;
         if (block == null) block = new MaterialPropertyBlock();
 
-        Color shellColor = corrupted
+        Color shellPaint = corrupted
             ? Color.Lerp(new Color(0.10f, 0.11f, 0.14f), color, 0.3f)
-            : teamMode ? Color.Lerp(ShellColor, color, TeamShellTint) : ShellColor;
-        shellColorNow = shellColor;
-        PaintSteady(shell, shellColor);
+            : teamMode ? Color.Lerp(shellColor, color, TeamShellTint) : shellColor;
+        shellColorNow = shellPaint;
+        PaintSteady(shell, shellPaint);
         PaintSteady(accents, Color.Lerp(color, Color.black, 0.1f));
         Paint(lights, color, dead ? Color.black : color * LightGlow);
         // Recolour without reviving disabled rings or losing the cinematic deployment load.
@@ -469,7 +507,7 @@ public class DroneBody : MonoBehaviour
                     Vector3.up * .020f, new Vector3(.085f, .012f, .085f))
             };
             rearBells[i] = Merge(pivot, "Vector bell", TrimMaterial, bell, true);
-            PaintSteady(rearBells[i], TrimColor);
+            PaintTrim(rearBells[i]);
             rearRings[i] = MeshPart(pivot, "Drive ion ring", NozzleRing(), GlowMaterial,
                 Vector3.down * .018f, Quaternion.identity, new Vector3(.105f, .018f, .105f), false);
             // Build the fixed pair from the very same meshes and neutral pose.
@@ -480,7 +518,7 @@ public class DroneBody : MonoBehaviour
             if (!dead) rearJets[i] = BuildJet(pivot, "Rear exhaust", Vector3.down * .030f, .062f, false);
         }
         simpleRearBell = Merge(drive, "Fixed rear bells", TrimMaterial, simpleBells, true);
-        PaintSteady(simpleRearBell, TrimColor);
+        PaintTrim(simpleRearBell);
         simpleRearRing = Merge(drive, "Fixed rear rings", GlowMaterial, simpleRings, false);
         shellList.Add(Merge(drive, "Rear drive shrouds", ShellMaterial, rearShrouds, true));
         if (!dead)
@@ -507,7 +545,7 @@ public class DroneBody : MonoBehaviour
         accents = accentList.ToArray();
         lights = lightList.ToArray();
         Renderer trimMerged = Merge(root, "Trim", TrimMaterial, trim, true);
-        PaintSteady(trimMerged, TrimColor);
+        PaintTrim(trimMerged);
         // Default to the merged neutral hardware until a visible detailed pose is needed.
         SetRearDetail(false);
         // Ragdolls retain the rings and nozzle hardware, with emission disabled in SetColor.
@@ -648,7 +686,7 @@ public class DroneBody : MonoBehaviour
             var fin = MeshPart(pivot, "Steering vane", chamfer, TrimMaterial,
                 new Vector3(side * 0.038f, 0f, -0.075f), Quaternion.Euler(0f, side * 10f, 0f),
                 new Vector3(0.08f, 0.041f, 0.20f));
-            PaintSteady(fin, TrimColor);
+            PaintTrim(fin);
             stabilizers[i] = pivot;
         }
     }
@@ -1773,6 +1811,109 @@ public class DroneBody : MonoBehaviour
             glowMaterial = asset != null ? asset : Lit("Drone Glow", 0.5f);
             return glowMaterial;
         }
+    }
+
+    internal static Color SkinColor(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
+
+    private static readonly Dictionary<int, Material> skinShells = new Dictionary<int, Material>(), skinTrims = new Dictionary<int, Material>();
+    private static readonly Dictionary<DroneSkins.Pattern, Texture2D> skinPatterns = new Dictionary<DroneSkins.Pattern, Texture2D>();
+
+    // Ceramic (0) is the shared ShellMaterial / TrimMaterial, so default drones batch with everything
+    // else that uses them; other skins get one shared material each
+    internal static Material SkinShellMaterial(int id)
+    {
+        id = DroneSkins.Valid(id);
+        if (id == 0) return ShellMaterial;
+        if (skinShells.TryGetValue(id, out Material material) && material != null) return material;
+        DroneSkins.Look look = DroneSkins.LookOf(id);
+        material = Lit("Drone Shell " + DroneSkins.Name(id), look.ShellSmoothness, look.ShellMetallic);
+        Texture2D pattern = SkinPattern(look.Pattern);
+        if (pattern != null && material.HasProperty("_BaseMap"))
+        {
+            material.SetTexture("_BaseMap", pattern);
+            material.SetTextureScale("_BaseMap", new Vector2(look.Tiling, look.Tiling));
+        }
+        return skinShells[id] = material;
+    }
+
+    internal static Material SkinTrimMaterial(int id)
+    {
+        id = DroneSkins.Valid(id);
+        if (id == 0) return TrimMaterial;
+        if (skinTrims.TryGetValue(id, out Material material) && material != null) return material;
+        DroneSkins.Look look = DroneSkins.LookOf(id);
+        return skinTrims[id] = Lit("Drone Trim " + DroneSkins.Name(id), look.TrimSmoothness, look.TrimMetallic);
+    }
+
+    private const float Sqrt3 = 1.7320508f;
+
+    // Grey patterns drawn in code, multiplied by the skin's shell colour (and the team tint)
+    internal static Texture2D SkinPattern(DroneSkins.Pattern pattern)
+    {
+        if (pattern == DroneSkins.Pattern.None) return null;
+        if (skinPatterns.TryGetValue(pattern, out Texture2D texture) && texture != null) return texture;
+        const int size = 128;
+        texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+        {
+            name = "Drone Skin " + pattern, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 2
+        };
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float u = x / (float)size, v = y / (float)size, value = 1f;
+            switch (pattern)
+            {
+                case DroneSkins.Pattern.Carbon:
+                {
+                    // 2x2 twill: tows alternate direction, each shaded across its width
+                    int cx = x / 16, cy = y / 16;
+                    bool warp = ((cx + cy) & 1) == 0;
+                    float across = warp ? (x % 16) / 15f : (y % 16) / 15f;
+                    value = (warp ? 0.62f : 0.9f) + 0.18f * Mathf.Sin(across * Mathf.PI);
+                    break;
+                }
+                case DroneSkins.Pattern.Camo:
+                {
+                    // Sums of whole-period waves, so the blotches wrap round the shell without a seam
+                    float t = 2f * Mathf.PI;
+                    float n = Mathf.Sin(t * (2f * u + v) + 1.3f) + Mathf.Sin(t * (u - 3f * v) + 4.1f) + 0.6f * Mathf.Sin(t * (5f * u + 2f * v) + 2.2f);
+                    float m = Mathf.Sin(t * (3f * u - 2f * v) + 0.7f) + Mathf.Sin(t * (u + 4f * v) + 5.3f);
+                    value = n > 0.9f ? 0.38f : m > 0.8f ? 0.62f : 1f;
+                    break;
+                }
+                case DroneSkins.Pattern.Hex:
+                {
+                    // Engraved lines where the nearest two centres of a triangular grid are equally far
+                    // (the hex cells' edges); four cells across and two double rows down, so it tiles
+                    Vector2 q = new Vector2(u * 4f, v * 2f * Sqrt3);
+                    float nearest = float.MaxValue, second = float.MaxValue;
+                    for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Vector2 centre = new Vector2(Mathf.Floor(q.x) + i + 0.5f * k, (Mathf.Floor(q.y / Sqrt3) + j + 0.5f * k) * Sqrt3);
+                        float d = (q - centre).sqrMagnitude;
+                        if (d < nearest) { second = nearest; nearest = d; }
+                        else if (d < second) second = d;
+                    }
+                    value = Mathf.Sqrt(second) - Mathf.Sqrt(nearest) < 0.07f ? 0.72f : 1f;
+                    break;
+                }
+                case DroneSkins.Pattern.Stripes:
+                {
+                    // Twin pinstripes four times round the shell, so one pair always faces the camera
+                    float band = Mathf.Repeat(u * 4f, 1f);
+                    value = (band > 0.44f && band < 0.48f) || (band > 0.52f && band < 0.56f) ? 0.32f : 1f;
+                    break;
+                }
+            }
+            byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(value) * 255f);
+            pixels[y * size + x] = new Color32(g, g, g, 255);
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(true, true);
+        return skinPatterns[pattern] = texture;
     }
 
     private static Material Lit(string name, float smoothness, float metallic = 0f)

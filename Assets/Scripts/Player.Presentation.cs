@@ -18,6 +18,7 @@ public partial class Player
         RefreshNameTag();
         RefreshHat();
         RefreshFace();
+        RefreshSkin();
         RefreshDamageVisuals();
 
         if (!IsLocal)
