@@ -11,8 +11,7 @@ using UnityEngine;
 // stock), runs each form's energy behaviour, takes the core out while the cell is swapped (the core
 // is the cell: the clamps open wide, the keel slides open and the vents purge before it comes out; the
 // clamps snap shut and the core charges up after the fresh one goes in), and adds the glow flare and
-// dip of a change of form (GunMorph moves the parts). In first person (the viewmodel and replay gun
-// layers) it uses GunParts' viewmodel materials and keeps the energy lines quieter.
+// dip of a change of form (GunMorph moves the parts). All views share the finish. Aiming dims the energy accents.
 // Purely cosmetic and worked out from state every machine already has: no network traffic.
 public class GunModel : MonoBehaviour
 {
@@ -28,6 +27,7 @@ public class GunModel : MonoBehaviour
 
     public struct State
     {
+        public int skin;
         public float lastShotTime; // Time.time of the last shot, or below 0 if none
         public float aim;          // 0 hip to 1 aiming down the sights
         public float reload;       // progress of the cell swap, 0 to 1, or below 0 when not swapping
@@ -53,7 +53,8 @@ public class GunModel : MonoBehaviour
     private GunSatelliteLayout.Form form;
     private MaterialPropertyBlock block;
     private static Material ghostMaterial;
-    private bool ghosted, detailShown = true, firstPerson;
+    private bool ghosted, detailShown = true;
+    private int skin;
     private float heat, seenShot = -1f, ringSpin, phase;
     private float formFireInterval = 0.6f;
 
@@ -117,9 +118,9 @@ public class GunModel : MonoBehaviour
             go.layer = layer;
             Transform t = go.transform;
             t.SetParent(group, false);
-            go.GetComponent<MeshFilter>().sharedMesh = GunParts.MeshOf(part.shape);
+            go.GetComponent<MeshFilter>().sharedMesh = GunParts.WeaponMesh(part.shape);
             MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = GunParts.MaterialOf(part.finish);
+            renderer.sharedMaterial = GunParts.FinishMaterial(part.finish);
             bool glows = part.finish == GunDesign.Finish.Glow;
             renderer.shadowCastingMode = glows || part.detail ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
             renderer.receiveShadows = !glows;
@@ -345,11 +346,10 @@ public class GunModel : MonoBehaviour
                 // First-person and replay viewmodels retain their energy accents without
                 // flooding the sight or nearby geometry with bloom.
                 float viewGlow = s.detail ? Mathf.Lerp(0.82f, 0.52f, Mathf.Clamp01(s.aim)) : 1f;
-                // In first person the long energy lines stay accents, not the brightest thing in view
-                if (firstPerson && item.part.motion == GunDesign.Motion.Line) viewGlow *= 0.6f;
+                if (item.part.motion == GunDesign.Motion.Line) viewGlow *= .8f;
                 Paint(item.renderer, s, Mathf.Min(glow * power * viewGlow, 5f));
             }
-            else if (ghosted) Paint(item.renderer, GunParts.ColorOf(item.part.finish), Color.black, s.ghostAlpha);
+            else if (ghosted) Paint(item.renderer, GunParts.FinishColor(item.part.finish, skin), Color.black, s.ghostAlpha);
         }
 
         // The small parts only on your own gun (and display guns): other players' are a few metres off
@@ -376,24 +376,22 @@ public class GunModel : MonoBehaviour
 
     private static float Phase(float from, float to, float t) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t));
 
-    // The gun's own materials (the viewmodel set in first person), or the see-through one while
+    // The selected materials, or the see-through one while
     // spawn protected
     private void UpdateMaterials(State s)
     {
-        int layer = gameObject.layer;
-        bool viewmodel = layer == Layers.LocalGun || layer == Layers.ReplayGun;
-        if (s.ghost == ghosted && viewmodel == firstPerson) return;
+        if (s.ghost == ghosted && s.skin == skin) return;
         if (s.ghost)
         {
             if (ghostMaterial == null) ghostMaterial = Resources.Load<Material>("ProtectionGhost");
             if (ghostMaterial == null) return;
         }
         ghosted = s.ghost;
-        firstPerson = viewmodel;
+        skin = s.skin;
         foreach (Item item in items)
         {
             GunDesign.Finish finish = item.part.finish;
-            item.renderer.sharedMaterial = ghosted ? ghostMaterial : firstPerson ? GunParts.ViewmodelMaterialOf(finish) : GunParts.MaterialOf(finish);
+            item.renderer.sharedMaterial = ghosted ? ghostMaterial : GunParts.FinishMaterial(finish, skin);
             if (!ghosted && finish != GunDesign.Finish.Glow) item.renderer.SetPropertyBlock(null);
         }
     }

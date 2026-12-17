@@ -111,7 +111,7 @@ The cell swap: the energy core is the cell. While `DroneHands` swaps it, the cla
 
 - **New:**
   - `Assets/Scripts/Core/GunDesign.cs`: every part, per form, with its shape, finish, motion and whether it's shared.
-  - `Assets/Scripts/GunParts.cs`: four unit meshes (box, bevelled prism, cylinder, ring) built once in code, and five materials (graphite, gunmetal, brushed steel, rubber, and light ceramic as the secondary colour on the side modules, rear cap and receiver panels) plus the drones' glow material, and first-person copies of them.
+  - `Assets/Scripts/GunParts.cs` builds shared beveled weapon meshes and finish materials. Props keep their original meshes and materials. See [weapon appearance](../gameplay/ui-audio-visuals.md) for the finish selection and lighting.
   - `Assets/Scripts/GunModel.cs`: builds the parts onto a gun, then floats and lights them.
 - **The receiver** is built round an open window. The core sits in it between two gunmetal clamps, with two glowing rings floating round it. Behind are the rear housing and a cap with a glowing disc; below are the raked rubber grip (with a glowing strip down its back), trigger and guard.
 - **Changed:** `Weapon.ShowGun`, `MenuScenery`, `MenuBattle` and `AwardStage` call `GunModel.Build` on every gun they make.

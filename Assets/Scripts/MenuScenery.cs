@@ -465,6 +465,7 @@ public class MenuScenery : MonoBehaviour
                 hands = DroneHands.AttachToDisplay(gunOwner, model, PlayerCap.LogoColor),
                 satellites = GunSatellites.AttachToDisplay(gunOwner, model, gun, PlayerCap.LogoColor)
             };
+            preview.satellites.FollowProfile = true;
             previewModels.Add(gun, preview);
         }
         heldForm = gun;

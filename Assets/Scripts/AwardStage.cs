@@ -28,6 +28,7 @@ public class AwardStage : MonoBehaviour
         public Color color;
         public int hat;
         public int face;
+        public int gunFinish;
         public bool teamMode, mine;
         // Won the match itself: beams (FaceMood.Win) rather than just looking pleased
         public bool won;
@@ -775,7 +776,11 @@ public class AwardStage : MonoBehaviour
             }
             DroneHands.AttachToDisplay(drone.root, gun, entry.color);
             GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
-            if (satellites != null) satellites.demoShots = false;
+            if (satellites != null)
+            {
+                satellites.DisplayFinish = entry.gunFinish;
+                satellites.demoShots = false;
+            }
             drone.satellites = satellites;
             if (entry.mine)
             {

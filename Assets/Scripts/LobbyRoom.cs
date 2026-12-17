@@ -27,7 +27,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         public int actor, connection;
         public string name;
-        public int level, hat, face;
+        public int level, hat, face, gunFinish;
         public bool registered, ready, host;
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
@@ -215,6 +215,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         if (IsHost) hostSetup = roster.settings.Copy();
         GameSettings.HatChanged += ProfileChanged;
         GameSettings.FaceChanged += ProfileChanged;
+        GameSettings.GunFinishChanged += ProfileChanged;
         localCard = PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag));
         Friends.Changed += FriendsChanged;
         Cursor.lockState = CursorLockMode.None;
@@ -258,6 +259,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             level = profile != null ? profile.level : 0,
             hat = GameSettings.Hat,
             face = GameSettings.Face,
+            gunFinish = GameSettings.GunFinish,
             teamPreference = NetworkSession.LobbyPreference(runner),
             card = localCard,
         };
@@ -496,11 +498,13 @@ public sealed partial class LobbyRoom : MonoBehaviour
         // Identity and progression remain fixed within one lobby visit. Subsequent registration
         // retries can update only cosmetics; unchanged profiles cause no broadcast.
         int hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
+        int gunFinish = GunFinishes.Wearable(request.gunFinish, member.level);
         int face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
         string card = PlayerCardRules.Clean(request.card);
-        if (!joining && member.hat == hat && member.face == face && member.card == card) return;
+        if (!joining && member.hat == hat && member.face == face && member.gunFinish == gunFinish && member.card == card) return;
         member.hat = hat;
         member.face = face;
+        member.gunFinish = gunFinish;
         member.card = card;
         member.registered = true;
         if (joining && member.host) member.ready = true; // initial host readiness only; later edits still reset it
@@ -516,7 +520,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         foreach (Member member in roster.members)
             if (member.actor == LocalActor)
-                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face && member.card == localCard;
+                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face && member.gunFinish == GameSettings.GunFinish && member.card == localCard;
         return false;
     }
 
@@ -989,6 +993,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         LogTraffic();
         GameSettings.HatChanged -= ProfileChanged;
         GameSettings.FaceChanged -= ProfileChanged;
+        GameSettings.GunFinishChanged -= ProfileChanged;
         Friends.Changed -= FriendsChanged;
         if (Current == this) Current = null;
     }

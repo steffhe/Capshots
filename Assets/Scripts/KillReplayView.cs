@@ -61,6 +61,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private sealed class HeldGun
     {
         public Transform Mount, Model, Anchor, Hip, Ads;
+        public int Finish;
         public LineRenderer BeamTemplate;
         public Gun Form;
         public GunMorph Morph;
@@ -368,6 +369,11 @@ internal sealed class KillReplayView : MonoBehaviour
         playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
         attacker = CreateMount(transform, Layers.ReplayGun, killerColor);
         defender = CreateMount(victim, 0, victimColor);
+        if (Manager.Instance != null)
+        {
+            attacker.Finish = Manager.Instance.GetGunFinish(clip.Killer);
+            defender.Finish = Manager.Instance.GetGunFinish(clip.Victim);
+        }
         attacker.Unarmed = clip.Unarmed;
         defender.Unarmed = Manager.Instance != null && Manager.Instance.GunGameUnarmed(clip.Victim);
         if (weapon != null) attacker.Clock.CellSwapTime = defender.Clock.CellSwapTime = weapon.CellSwapTime;
@@ -471,6 +477,7 @@ internal sealed class KillReplayView : MonoBehaviour
             while (extra.NextShot < clip.ExtraShotCount(e) &&
                 KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
             extra.Gun = CreateMount(extra.Root, 0, color);
+            if (manager != null) extra.Gun.Finish = manager.GetGunFinish(actor);
             extra.Gun.Mount.localPosition = victimMountPosition;
             extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
             if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
@@ -1160,6 +1167,7 @@ internal sealed class KillReplayView : MonoBehaviour
         GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
+        parts.DisplayFinish = held.Finish;
         // Gun Game's unarmed step (the killer's snatch, or a victim or bystander with no gun): only the hands show
         if (held.Unarmed)
         {

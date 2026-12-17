@@ -16,9 +16,11 @@ using UnityEngine;
 public class GunSatellites : MonoBehaviour
 {
     private const int Count = GunSatelliteLayout.Count;
-    // The pieces are made of the gun's own material (its Body's), in its own colour
-    private Color plateColor = new Color(0.075f, 0.08f, 0.09f);
-    private Material metal;
+    // Standalone displays receive a snapshot. The menu and local hangar follow live previews.
+    internal int DisplayFinish;
+    internal bool FollowProfile;
+    private int skin;
+    private Color plateColor;
     // While the player has spawn protection the pieces are see-through like the rest of them
     // (Player skips them and leaves it to this): Resources/ProtectionGhost, at Player.protectionAlpha
     private static Material ghostMaterial;
@@ -246,6 +248,7 @@ public class GunSatellites : MonoBehaviour
             piece.SetParent(transform, false);
             // The gun's material is set when fitted to a gun (FitTo)
             plates[i] = Part(piece, "Plate", DroneBody.ShellMaterial, Vector3.zero, Vector3.one);
+            plates[i].GetComponent<MeshFilter>().sharedMesh = GunParts.WeaponMesh(GunDesign.Shape.Chamfer);
             strips[i] = Part(piece, "Strip", DroneBody.GlowMaterial, new Vector3(0f, 0.5f + StripScale.y * 0.5f, 0f), StripScale);
             pieces[i] = piece;
             shownRotations[i] = fromRotations[i] = Quaternion.identity;
@@ -273,12 +276,9 @@ public class GunSatellites : MonoBehaviour
         if (block == null || plates == null) return;
         bool repaint = shownGlow < 0f;
         shownGlow = glow;
-        // In first person the pieces are lifted to match the viewmodel materials (GunParts)
-        int layer = plates[0].gameObject.layer;
-        Color plate = layer == Layers.LocalGun || layer == Layers.ReplayGun ? plateColor * 1.9f : plateColor;
         for (int i = 0; i < Count; i++)
         {
-            if (repaint) Set(plates[i], plate, Color.black);
+            if (repaint && plates[i].sharedMaterial == ghostMaterial) Set(plates[i], plateColor, Color.black);
             float pulse = form == GunSatelliteLayout.Form.Rail
                 ? GunSatelliteLayout.Kick(shotAge - i * 0.028f) * (1f - loose) : 0f;
             float emission = glow + 1.4f * pulse;
@@ -295,7 +295,7 @@ public class GunSatellites : MonoBehaviour
         bool ghost = player != null && player.IsProtected;
         if (ghost && ghostMaterial == null) ghostMaterial = Resources.Load<Material>("ProtectionGhost");
         if (ghostMaterial == null) ghost = false;
-        Material plate = ghost ? ghostMaterial : metal;
+        Material plate = ghost ? ghostMaterial : GunParts.FinishMaterial(GunDesign.Finish.Gunmetal, skin);
         Material strip = ghost ? ghostMaterial : DroneBody.GlowMaterial;
         if (plate == null || (plates[0].sharedMaterial == plate && strips[0].sharedMaterial == strip)) return;
 
@@ -303,6 +303,7 @@ public class GunSatellites : MonoBehaviour
         for (int i = 0; i < Count; i++)
         {
             plates[i].sharedMaterial = plate;
+            plates[i].SetPropertyBlock(null);
             strips[i].sharedMaterial = strip;
         }
         shownGlow = -1f; // repaint, with the new see-through-ness
@@ -376,23 +377,6 @@ public class GunSatellites : MonoBehaviour
         spinSpeed = RestSpin;
         spinDrive = 0f;
         previewMuzzle = weapon == null && gun != null ? gun.GetComponentInChildren<LineRenderer>(true)?.transform : null;
-
-        // Made of the same material as the gun: its Body's, else its first part's. Read from the
-        // gun's prefab, as the model itself may be drawn see-through (spawn protection) right now.
-        Gun shownGunForm = CurrentForm;
-        Transform source = shownGunForm != null && shownGunForm.prefab != null ? shownGunForm.prefab.transform.Find("Anchor/Design") : null;
-        if (source == null) source = design;
-        Transform bodyPart = source.Find("Body");
-        Renderer bodyRenderer = bodyPart != null ? bodyPart.GetComponent<Renderer>() : null;
-        if (bodyRenderer == null) bodyRenderer = source.GetComponentInChildren<MeshRenderer>(true);
-        Material gunMetal = bodyRenderer != null ? bodyRenderer.sharedMaterial : null;
-        if (gunMetal != null)
-        {
-            metal = gunMetal;
-            if (metal.HasProperty("_BaseColor")) plateColor = metal.GetColor("_BaseColor");
-            else if (metal.HasProperty("_Color")) plateColor = metal.GetColor("_Color");
-            shownGlow = -1f; // repaint in the gun's colour
-        }
 
         // The part the pieces stand in for is hidden (its copy retracting into the next form is too)
         string part = GunSatelliteLayout.ReplacedPart(form);
@@ -488,6 +472,15 @@ public class GunSatellites : MonoBehaviour
         float drift = shape.body.size.x * 0.5f;
 
         // Dimmer as the energy runs down, and almost dark while the cell is out
+        int selected = player != null && Manager.Instance != null
+            ? Manager.Instance.GetGunFinish(player.ActorId)
+            : FollowProfile ? CustomizeMenu.DisplayFinish : DisplayFinish;
+        if (selected != skin || plateColor.a == 0f)
+        {
+            skin = selected;
+            plateColor = GunParts.FinishColor(GunDesign.Finish.Gunmetal, skin);
+            shownGlow = -1f;
+        }
         ApplyMaterials();
         float power = 0.3f + 0.7f * EnergyFraction;
         if (form == GunSatelliteLayout.Form.Orbit) power *= Mathf.Lerp(0.75f, 1.25f, Mathf.InverseLerp(RestSpin, MaxSpin, spinSpeed));
@@ -567,6 +560,7 @@ public class GunSatellites : MonoBehaviour
         {
             model.Drive(new GunModel.State
             {
+                skin = this.skin,
                 lastShotTime = lastShot,
                 aim = aim,
                 reload = reload,

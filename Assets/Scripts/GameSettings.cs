@@ -67,6 +67,7 @@ public static class GameSettings
     {
         HatChanged?.Invoke();
         FaceChanged?.Invoke();
+        GunFinishChanged?.Invoke();
     }
 
     #endregion
@@ -189,6 +190,24 @@ public static class GameSettings
 
     // The main menu's player model, or your drone in a match, changes face at once
     public static event System.Action FaceChanged;
+
+    public static event System.Action GunFinishChanged;
+    public static int GunFinish
+    {
+        get
+        {
+            var profile = Launcher.myProfile;
+            return profile == null ? 0 : GunFinishes.Wearable(profile.gunFinish, profile.level);
+        }
+        set
+        {
+            var profile = Launcher.myProfile;
+            if (profile == null || GunFinishes.Wearable(value, profile.level) != value || profile.gunFinish == value) return;
+            profile.gunFinish = value;
+            Data.SaveProfile(profile);
+            GunFinishChanged?.Invoke();
+        }
+    }
 
     // The level the player was at when they last looked at their hats in Customize: hats unlocked
     // since then are new (a NEW badge on the Customize button, and on their rows). 0 at first, so
