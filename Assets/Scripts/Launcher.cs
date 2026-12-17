@@ -714,6 +714,7 @@ public partial class Launcher : MonoBehaviour
     private bool GunGamePicked => currentmode == (int)MatchMode.GunGame;
     // Domination is won at a fixed team score (DominationRules.ScoreToWin), so there's no number to pick either
     private bool DominationPicked => currentmode == (int)MatchMode.Domination;
+    private bool refreshingWinBy;
     private bool AutoTargetPicked => CapObjectiveRules.AllowsAutoTarget(currentmode);
     // The score to win as picked: 0 is AUTO in Cap Grab; other modes never get AUTO
     private int ScoreTarget => killsToWin > 0 || AutoTargetPicked ? killsToWin
@@ -734,10 +735,14 @@ public partial class Launcher : MonoBehaviour
         if (sliderRow != null) sliderRow.gameObject.SetActive(time || (!GunGamePicked && FixedObjectiveTarget == 0));
         Text label = sliderRow != null ? sliderRow.Find("Text")?.GetComponent<Text>() : null;
         if (label != null) label.text = time ? "MATCH LENGTH" : ScoreWord + " TO WIN";
-        // Without calling ChangeKillsToWinSlider, which would save the value under the other setting
+        // Without calling ChangeKillsToWinSlider, which would save the value under the other setting: a new
+        // range clamps the old value and fires the slider's change event, so it's ignored meanwhile
+        int shown = time ? matchMinutes : ScoreTarget;
+        refreshingWinBy = true;
         killsToWinSlider.minValue = !time && AutoTargetPicked ? 0 : 1;
         killsToWinSlider.maxValue = time ? MaxMatchMinutes : MaxKillsToWin;
-        killsToWinSlider.SetValueWithoutNotify(time ? matchMinutes : ScoreTarget);
+        killsToWinSlider.SetValueWithoutNotify(shown);
+        refreshingWinBy = false;
         RefreshKillsToWinText();
     }
 
@@ -900,6 +905,7 @@ public partial class Launcher : MonoBehaviour
     // The kills slider row: the kills to win, or the match length in minutes
     public void ChangeKillsToWinSlider(float value)
     {
+        if (refreshingWinBy) return;
         if (currentWinBy == WinByTime) matchMinutes = Mathf.RoundToInt(value);
         else killsToWin = Mathf.RoundToInt(value);
         RefreshKillsToWinText();
