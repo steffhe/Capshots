@@ -2,10 +2,11 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // The home page profile card's lower rows, under the badge, name and XP bar (Launcher.Home builds the
-// card): the worn cap and face (a shortcut to Customize), the friend tag (click to copy) and friends
+// card): the worn cap and face (a shortcut to Customize), the friend tag (click to copy; the worn drone
+// skin and gun finish without one) and friends
 // online (opens Friends), reached with a controller down from the badge and pencil, then the main gun, win rate and K/D, the last five results and the cloud
 // sync status. Also tints the level badge by tier (MenuRules.BadgeTier). Main menu only, local display;
-// refreshed from Update when what it shows changes. The full career panel opens to the left of the live drone.
+// refreshed from Update when what it shows changes. The full player profile (BuildCareer) opens to the left of the live drone.
 public partial class Launcher
 {
     private const float ProfileCardWidth = 448f, ProfileCardHeight = 188f;
@@ -24,7 +25,7 @@ public partial class Launcher
     private Button lookButton, tagButton, friendsOnlineButton;
     private Text tagText, friendsOnlineText, statsLine, syncText;
     private readonly Image[] formDots = new Image[LifetimeStats.RecentCount];
-    private int shownHat = -1, shownFace = -1, shownOnline = -2, shownSync = -1, shownTier = -1;
+    private int shownHat = -1, shownFace = -1, shownSkin = -1, shownFinish = -1, shownOnline = -2, shownSync = -1, shownTier = -1;
     private string shownTag, shownForm;
     private int shownMatches = -1, shownWins = -1, shownKills = -1, shownDeaths = -1;
     private float tagCopiedUntil;
@@ -180,11 +181,14 @@ public partial class Launcher
             badgeStar.enabled = tier == BadgeTierColors.Length - 1;
         }
 
-        bool lookChanged = GameSettings.Hat != shownHat || GameSettings.Face != shownFace;
+        bool lookChanged = GameSettings.Hat != shownHat || GameSettings.Face != shownFace
+            || GameSettings.DroneSkin != shownSkin || GameSettings.GunFinish != shownFinish;
         if (lookChanged)
         {
             shownHat = GameSettings.Hat;
             shownFace = GameSettings.Face;
+            shownSkin = GameSettings.DroneSkin;
+            shownFinish = GameSettings.GunFinish;
             lookHat.sprite = CosmeticIcons.Hat(shownHat);
             lookHat.enabled = lookHat.sprite != null;
             lookFace.sprite = CosmeticIcons.Face(shownFace);
@@ -204,7 +208,7 @@ public partial class Launcher
                 tagText.raycastTarget = hasTag;
                 WireProfileCardNavigation();
             }
-            tagText.text = !hasTag ? "CAP / " + Hats.Name(GameSettings.Hat).ToUpperInvariant()
+            tagText.text = !hasTag ? (DroneSkins.Name(shownSkin) + " SKIN  ·  " + GunFinishes.Name(shownFinish) + " GUN").ToUpperInvariant()
                 : TextRules.Escape(tag) + "  <color=" + UITheme.Hex(copied ? UITheme.Success : UITheme.AccentText) + ">" + (copied ? "COPIED" : "COPY") + "</color>";
         }
 
@@ -263,11 +267,17 @@ public partial class Launcher
 
     private RectTransform careerPanel, careerXp;
     private Button careerBack;
-    private Image careerBadge;
-    private Text careerLevel, careerName, careerProgress;
+    private Image careerBadge, careerBadgeStar;
+    private Text careerLevel, careerName, careerTier, careerXpText, careerRecord, careerRewardsLabel;
     private readonly Text[] careerNumbers = new Text[14];
+    private readonly Text[] careerDetails = new Text[4];
+    private readonly Image[] careerResultTiles = new Image[LifetimeStats.RecentCount];
     private readonly Text[] careerResults = new Text[LifetimeStats.RecentCount];
-    private readonly Text[] careerWeapons = new Text[4];
+    private readonly Image[] careerWeaponTiles = new Image[4];
+    private readonly Image[] careerMainTags = new Image[4];
+    private readonly Text[] careerWeaponLevels = new Text[4];
+    private readonly Text[] careerWeaponProgress = new Text[4];
+    private readonly RectTransform[] careerWeaponBars = new RectTransform[4];
 
     private void OpenCareer()
     {
@@ -294,130 +304,233 @@ public partial class Launcher
         }
     }
 
+    // The player profile, docked left of the live drone. Top to bottom: the tier badge, name, tier and
+    // friend tag, XP bar and the last five results; four headline numbers with a detail line each; the
+    // combat and objective totals; a tile per gun form with its mastery level and progress to the next
+    // (the main gun tagged); BACK, CUSTOMIZE and LEVEL REWARDS (which names the next reward's level).
     private void BuildCareer()
     {
+        const float Pad = 24f, Gap = 8f, Width = 760f;
+        const float Tile = (Width - 2f * Pad - 3f * Gap) / 4f;
         Image panel = UITheme.NewImage("Player Profile", tabCreate.transform.parent, UITheme.Panel, UITheme.PanelRadius);
         careerPanel = panel.rectTransform;
         careerPanel.SetSiblingIndex(tabCreate.transform.GetSiblingIndex() + 1);
-        careerPanel.sizeDelta = new Vector2(760f, 748f);
+        careerPanel.sizeDelta = new Vector2(Width, 748f);
         MakeDockedPanel(careerPanel);
         UITheme.PanelChrome(panel, false);
 
-        RectTransform Box(string title, float x, float y, float w, float h)
+        RectTransform Box(string title, RectTransform parent, float x, float y, float w, float h, Color color)
         {
-            Image box = UITheme.NewImage(title, careerPanel, UITheme.Surface, UITheme.ControlRadius);
+            Image box = UITheme.NewImage(title, parent, color, UITheme.ControlRadius);
             UITheme.Place(box.rectTransform, Vector2.up, new Vector2(x, -y), new Vector2(w, h));
             return box.rectTransform;
         }
 
-        Text Value(RectTransform parent, float top, float height, int size, TextAnchor alignment)
+        Text Value(RectTransform parent, float left, float right, float top, float height, int size, TextAnchor alignment)
         {
-            Text number = UITheme.TextBand(parent, "Value", "", size, UITheme.TextColor, 12f, 12f, top, height, alignment);
+            Text number = UITheme.TextBand(parent, "Value", "", size, UITheme.TextColor, left, right, top, height, alignment);
             UITheme.SetFont(number, UITheme.FontRole.Data);
             number.horizontalOverflow = HorizontalWrapMode.Wrap;
             number.resizeTextForBestFit = true;
-            number.resizeTextMinSize = 16;
+            number.resizeTextMinSize = 12;
             number.resizeTextMaxSize = size;
             return number;
         }
 
-        careerBadge = Box("Level", 24f, 24f, 86f, 86f).GetComponent<Image>();
-        careerLevel = Value(careerBadge.rectTransform, 0f, 86f, 42, TextAnchor.MiddleCenter);
+        Text Caption(RectTransform parent, string text, float left, float right, float top, float height, Color color, TextAnchor alignment = TextAnchor.MiddleLeft)
+        {
+            Text caption = UITheme.TextBand(parent, "Caption", text, UITheme.MenuCaptionSize, color, left, right, top, height, alignment);
+            UITheme.SetFont(caption, UITheme.FontRole.Data);
+            return caption;
+        }
+
+        // Header: badge, name, tier and tag, XP; recent results on the right
+        careerBadge = Box("Level", careerPanel, Pad, Pad, 92f, 92f, UITheme.Accent).GetComponent<Image>();
+        careerLevel = Value(careerBadge.rectTransform, 4f, 4f, 0f, 92f, 44, TextAnchor.MiddleCenter);
         careerLevel.color = UITheme.AccentInk;
-        careerName = UITheme.TextBand(careerPanel, "Name", "", 36, UITheme.TextColor, 128f, 252f, 16f, 50f);
+        careerBadgeStar = UITheme.NewImage("Golden Cap Star", careerBadge.transform, UITheme.AccentInk, 0f);
+        careerBadgeStar.sprite = UITheme.RewardStar;
+        careerBadgeStar.preserveAspect = true;
+        UITheme.Place(careerBadgeStar.rectTransform, new Vector2(1f, 1f), new Vector2(-5f, -5f), new Vector2(18f, 18f));
+
+        const float HeaderLeft = Pad + 92f + 18f, HeaderRight = Width - 536f + 18f;
+        careerName = UITheme.TextBand(careerPanel, "Name", "", 36, UITheme.TextColor, HeaderLeft, HeaderRight, Pad - 4f, 46f);
         careerName.supportRichText = false;
         careerName.horizontalOverflow = HorizontalWrapMode.Wrap;
         careerName.resizeTextForBestFit = true;
         careerName.resizeTextMinSize = 16;
         careerName.resizeTextMaxSize = 36;
-        careerProgress = UITheme.TextBand(careerPanel, "Progress", "", 19, UITheme.AccentText, 128f, 252f, 64f, 26f);
+        careerTier = UITheme.TextBand(careerPanel, "Tier", "", UITheme.MenuCaptionSize + 1, UITheme.MutedText, HeaderLeft, HeaderRight, Pad + 42f, 22f);
+        careerTier.supportRichText = true;
+        careerTier.horizontalOverflow = HorizontalWrapMode.Wrap;
+        careerTier.resizeTextForBestFit = true;
+        careerTier.resizeTextMinSize = 11;
+        careerTier.resizeTextMaxSize = UITheme.MenuCaptionSize + 1;
         Image track = UITheme.NewImage("XP", careerPanel, UITheme.Track, 4f);
-        UITheme.Place(track.rectTransform, Vector2.up, new Vector2(128f, -100f), new Vector2(380f, 9f));
+        UITheme.Place(track.rectTransform, Vector2.up, new Vector2(HeaderLeft, -(Pad + 72f)), new Vector2(Width - HeaderLeft - HeaderRight, 8f));
         careerXp = UITheme.NewImage("Progress", track.transform, UITheme.Accent, 4f).rectTransform;
         UITheme.Stretch(careerXp);
+        careerXpText = Caption(careerPanel, "", HeaderLeft, HeaderRight, Pad + 82f, 20f, UITheme.AccentText);
 
-        UITheme.TextBand(careerPanel, "Recent", "LAST 5 MATCHES", 17, UITheme.MutedText, 536f, 24f, 26f, 24f, TextAnchor.MiddleRight);
+        Caption(careerPanel, "LAST 5", 536f, Pad, Pad - 2f, 20f, UITheme.MutedText, TextAnchor.MiddleRight);
+        const float ResultSize = 36f;
         for (int i = 0; i < careerResults.Length; i++)
         {
-            RectTransform tile = Box("Result", 544f + 40f * i, 62f, 32f, 46f);
-            careerResults[i] = UITheme.TextBand(tile, "Result", "", 21, UITheme.TextColor, 0f, 0f, 0f, 46f, TextAnchor.MiddleCenter);
+            float x = Width - Pad - ResultSize - (careerResults.Length - 1 - i) * (ResultSize + 6f);
+            careerResultTiles[i] = Box("Result", careerPanel, x, Pad + 22f, ResultSize, ResultSize, UITheme.Surface).GetComponent<Image>();
+            careerResults[i] = UITheme.TextBand(careerResultTiles[i].transform, "Result", "", 20, UITheme.TextColor, 0f, 0f, 0f, ResultSize, TextAnchor.MiddleCenter);
+            UITheme.SetFont(careerResults[i], UITheme.FontRole.Data);
         }
+        careerRecord = Caption(careerPanel, "", 536f, Pad, Pad + 64f, 20f, UITheme.MutedText, TextAnchor.MiddleRight);
 
+        // Headline numbers
+        const float HighlightTop = 140f, HighlightHeight = 96f;
         string[] highlights = { "MATCHES", "WIN RATE", "K/D", "TIME PLAYED" };
         for (int i = 0; i < highlights.Length; i++)
         {
-            RectTransform tile = Box(highlights[i], 24f + i * 180f, 134f, 172f, 94f);
-            UITheme.TextBand(tile, "Label", highlights[i], 17, UITheme.AccentText, 4f, 4f, 10f, 24f, TextAnchor.MiddleCenter);
-            careerNumbers[i] = Value(tile, 34f, 48f, 34, TextAnchor.MiddleCenter);
+            RectTransform tile = Box(highlights[i], careerPanel, Pad + i * (Tile + Gap), HighlightTop, Tile, HighlightHeight, UITheme.Surface);
+            Caption(tile, highlights[i], 8f, 8f, 10f, 18f, UITheme.AccentText, TextAnchor.MiddleCenter);
+            careerNumbers[i] = Value(tile, 8f, 8f, 30f, 40f, 34, TextAnchor.MiddleCenter);
+            careerDetails[i] = Caption(tile, "", 8f, 8f, 70f, 18f, UITheme.MutedText, TextAnchor.MiddleCenter);
         }
 
+        // Totals, with hairlines between the rows
+        const float TotalsTop = 252f, RowHeight = 33f;
+        const float TotalsHeight = 42f + 5f * RowHeight + 8f;
         string[] totals = { "Eliminations", "Deaths", "Assists", "Capshots", "Best streak",
                             "Wins", "Caps grabbed", "Points captured", "Challenges completed", "Extractions" };
+        float half = (Width - 2f * Pad - Gap) / 2f;
         for (int column = 0; column < 2; column++)
         {
-            RectTransform group = Box(column == 0 ? "Combat" : "Objectives", 24f + 360f * column, 244f, 352f, 236f);
-            UITheme.TextBand(group, "Header", column == 0 ? "COMBAT" : "OBJECTIVES & WINS", 18, UITheme.AccentText, 16f, 16f, 10f, 28f);
+            RectTransform group = Box(column == 0 ? "Combat" : "Objectives", careerPanel, Pad + (half + Gap) * column, TotalsTop, half, TotalsHeight, UITheme.Surface);
+            Caption(group, column == 0 ? "COMBAT" : "OBJECTIVES & WINS", 16f, 16f, 12f, 22f, UITheme.AccentText);
             for (int row = 0; row < 5; row++)
             {
                 int index = column * 5 + row;
-                float top = 44f + row * 36f;
-                UITheme.TextBand(group, "Label", totals[index], 20, UITheme.MutedText, 16f, 110f, top, 34f);
-                Text number = Value(group, top, 34f, 22, TextAnchor.MiddleRight);
-                number.rectTransform.offsetMin = new Vector2(242f, number.rectTransform.offsetMin.y);
-                careerNumbers[4 + index] = number;
+                float top = 42f + row * RowHeight;
+                if (row > 0)
+                {
+                    Image line = UITheme.NewImage("Rule", group, UITheme.Hairline, 0f);
+                    UITheme.Row(line.rectTransform, top, 1f);
+                    line.rectTransform.offsetMin = new Vector2(16f, line.rectTransform.offsetMin.y);
+                    line.rectTransform.offsetMax = new Vector2(-16f, line.rectTransform.offsetMax.y);
+                }
+                UITheme.TextBand(group, "Label", totals[index], 19, UITheme.MutedText, 16f, 110f, top, RowHeight);
+                careerNumbers[4 + index] = Value(group, half - 120f, 16f, top, RowHeight, 21, TextAnchor.MiddleRight);
             }
         }
 
-        UITheme.TextBand(careerPanel, "Mastery", "WEAPON MASTERY", 19, UITheme.AccentText, 24f, 24f, 496f, 28f);
-        for (int i = 0; i < careerWeapons.Length; i++)
+        // Weapon mastery
+        const float MasteryTop = TotalsTop + TotalsHeight + 16f;
+        Caption(careerPanel, "WEAPON MASTERY", Pad, Pad, MasteryTop, 22f, UITheme.AccentText);
+        const float MasteryTileTop = MasteryTop + 28f, MasteryTileHeight = 126f;
+        for (int i = 0; i < careerWeaponTiles.Length; i++)
         {
             string name = WeaponMastery.Name(i);
-            RectTransform tile = Box(name, 24f + i * 180f, 534f, 172f, 112f);
-            Image icon = UITheme.NewImage("Gun", tile, UITheme.AccentText, 0f);
+            RectTransform tile = Box(name, careerPanel, Pad + i * (Tile + Gap), MasteryTileTop, Tile, MasteryTileHeight, UITheme.Surface);
+            careerWeaponTiles[i] = tile.GetComponent<Image>();
+            Image icon = UITheme.NewImage("Gun", tile, UITheme.TextColor, 0f);
             icon.sprite = FeedbackUI.WeaponIcon(name);
             icon.enabled = icon.sprite != null;
             icon.preserveAspect = true;
-            UITheme.Place(icon.rectTransform, new Vector2(.5f, 1f), new Vector2(0f, -9f), new Vector2(88f, 34f));
-            UITheme.TextBand(tile, "Form", name.ToUpperInvariant(), 17, UITheme.TextColor, 4f, 4f, 47f, 24f, TextAnchor.MiddleCenter);
-            careerWeapons[i] = Value(tile, 73f, 28f, 17, TextAnchor.MiddleCenter);
+            UITheme.Place(icon.rectTransform, new Vector2(.5f, 1f), new Vector2(0f, -10f), new Vector2(70f, 28f));
+            UITheme.TextBand(tile, "Form", name.ToUpperInvariant(), 16, UITheme.TextColor, 6f, 6f, 42f, 22f, TextAnchor.MiddleCenter);
+            careerWeaponLevels[i] = Caption(tile, "", 12f, 12f, 64f, 20f, UITheme.AccentText, TextAnchor.MiddleCenter);
+            Image bar = UITheme.NewImage("Mastery", tile, UITheme.Track, 3f);
+            UITheme.Row(bar.rectTransform, 90f, 6f);
+            bar.rectTransform.offsetMin = new Vector2(16f, bar.rectTransform.offsetMin.y);
+            bar.rectTransform.offsetMax = new Vector2(-16f, bar.rectTransform.offsetMax.y);
+            careerWeaponBars[i] = UITheme.NewImage("Fill", bar.transform, UITheme.Accent, 3f).rectTransform;
+            UITheme.Stretch(careerWeaponBars[i]);
+            careerWeaponProgress[i] = Caption(tile, "", 8f, 8f, 100f, 20f, UITheme.MutedText, TextAnchor.MiddleCenter);
+            careerMainTags[i] = UITheme.NewTag(tile, "MAIN", UITheme.Reward, UITheme.AccentInk, new Vector2(0f, 1f), new Vector2(6f, -6f));
         }
 
+        // Footer
+        float footer = (Width - 2f * Pad - 2f * Gap);
         careerBack = UITheme.NewButton(careerPanel, "BACK", UITheme.ButtonStyle.Secondary, TabOpenMain, 20);
+        Button customize = UITheme.NewButton(careerPanel, "CUSTOMIZE", UITheme.ButtonStyle.Secondary, () => OnTopNav(CustomizeTab), 20);
         Button rewards = UITheme.NewButton(careerPanel, "LEVEL REWARDS", UITheme.ButtonStyle.Primary, OpenRewardTrack, 20);
-        UITheme.Place((RectTransform)careerBack.transform, Vector2.zero, new Vector2(24f, 24f), new Vector2(220f, 56f));
-        UITheme.Place((RectTransform)rewards.transform, Vector2.right, new Vector2(-24f, 24f), new Vector2(476f, 56f));
+        careerRewardsLabel = rewards.GetComponentInChildren<Text>(true);
+        careerRewardsLabel.supportRichText = true;
+        careerRewardsLabel.resizeTextForBestFit = true;
+        careerRewardsLabel.resizeTextMinSize = 12;
+        careerRewardsLabel.resizeTextMaxSize = 20;
+        UITheme.Place((RectTransform)careerBack.transform, Vector2.zero, new Vector2(Pad, Pad), new Vector2(footer * .26f, 56f));
+        UITheme.Place((RectTransform)customize.transform, Vector2.zero, new Vector2(Pad + footer * .26f + Gap, Pad), new Vector2(footer * .3f, 56f));
+        UITheme.Place((RectTransform)rewards.transform, Vector2.right, new Vector2(-Pad, Pad), new Vector2(footer * .44f, 56f));
         Button up = topNav.Buttons[PlayTab];
-        careerBack.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnRight = rewards };
-        rewards.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnLeft = careerBack };
+        careerBack.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnRight = customize };
+        customize.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnLeft = careerBack, selectOnRight = rewards };
+        rewards.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = up, selectOnLeft = customize };
     }
 
     private void RefreshCareer()
     {
         LifetimeStats life = myProfile.stats ?? new LifetimeStats();
         int level = myProfile.level;
+        int tier = MenuRules.BadgeTier(level);
         careerName.text = myProfile.username;
-        careerBadge.color = BadgeTierColors[MenuRules.BadgeTier(level)];
+        careerBadge.color = BadgeTierColors[tier];
+        careerBadgeStar.enabled = tier == BadgeTierColors.Length - 1;
         careerLevel.text = level.ToString();
-        careerProgress.text = $"LEVEL {level}    {myProfile.xp:N0} / {ProfileData.XpToNextLevel(level):N0} XP";
+        string tag = Friends.MyTag;
+        careerTier.text = "<color=" + UITheme.Hex(BadgeTierColors[tier]) + ">" + MenuRules.BadgeTierName(tier) + "</color>"
+            + (string.IsNullOrEmpty(tag) ? "" : "   ·   " + TextRules.Escape(tag));
+        int needed = ProfileData.XpToNextLevel(level);
         careerXp.anchorMax = new Vector2(MenuRules.XpProgress(myProfile.xp, level), 1f);
+        careerXpText.text = needed > 0 ? $"LEVEL {level}   ·   {myProfile.xp:N0} / {needed:N0} XP TO LEVEL {level + 1}" : $"LEVEL {level}";
+
         string recent = life.recent ?? "";
+        int wins = 0, losses = 0;
         for (int i = 0; i < careerResults.Length; i++)
         {
             int at = recent.Length - careerResults.Length + i;
-            Text result = careerResults[i];
-            result.text = at < 0 ? "–" : recent[at].ToString();
-            result.color = at < 0 ? UITheme.MutedText : recent[at] == 'W' ? UITheme.Success : UITheme.Opponent;
+            bool played = at >= 0;
+            bool won = played && recent[at] == 'W';
+            if (played) { if (won) wins++; else losses++; }
+            careerResults[i].text = !played ? "–" : won ? "W" : "L";
+            careerResults[i].color = !played ? UITheme.MutedText : UITheme.AccentInk;
+            careerResultTiles[i].color = !played ? UITheme.Surface : won ? UITheme.Success : UITheme.Opponent;
         }
+        careerRecord.text = wins + losses == 0 ? "NO RESULTS YET" : $"{wins} WON  ·  {losses} LOST";
+
+        bool any = life.matches > 0;
         careerNumbers[0].text = life.matches.ToString("N0");
-        careerNumbers[1].text = life.matches > 0 ? life.WinRate : "–";
-        careerNumbers[2].text = life.matches > 0 || life.kills > 0 || life.deaths > 0 ? life.KillDeathRatio : "–";
+        careerDetails[0].text = any ? $"{life.wins:N0} WON  ·  {life.matches - life.wins:N0} LOST" : "PLAY A MATCH";
+        careerNumbers[1].text = any ? life.WinRate : "–";
+        careerDetails[1].text = any ? $"BEST STREAK {life.bestStreak:N0}" : "";
+        careerNumbers[2].text = any || life.kills > 0 || life.deaths > 0 ? life.KillDeathRatio : "–";
+        careerDetails[2].text = $"{life.kills:N0} K  ·  {life.deaths:N0} D";
         careerNumbers[3].text = life.TimePlayed;
+        careerDetails[3].text = any ? $"~{Mathf.Max(1, Mathf.RoundToInt(life.secondsPlayed / 60f / life.matches))}M PER MATCH" : "";
+
         var record = myProfile.outbreak;
         int extractions = record == null ? 0 : record.extractionCasual + record.extractionNormal + record.extractionHard + record.extractionNightmare;
         int[] totals = { life.kills, life.deaths, life.assists, life.capshots, life.bestStreak,
                          life.wins, life.capsGrabbed, life.pointsCaptured, life.challengesCompleted, extractions };
-        for (int i = 0; i < totals.Length; i++) careerNumbers[4 + i].text = totals[i].ToString("N0");
-        for (int i = 0; i < careerWeapons.Length; i++)
-            careerWeapons[i].text = $"LV {myProfile.Mastery.Level(i)}  ·  {myProfile.Mastery.Kills(i):N0} KILLS";
+        for (int i = 0; i < totals.Length; i++)
+        {
+            careerNumbers[4 + i].text = totals[i].ToString("N0");
+            careerNumbers[4 + i].color = totals[i] > 0 ? UITheme.TextColor : UITheme.MutedText;
+        }
+
+        int nextReward = NextRewardLevel(level);
+        careerRewardsLabel.text = nextReward < 0 ? "LEVEL REWARDS  ·  ALL EARNED" : $"LEVEL REWARDS  ·  NEXT AT LV {nextReward}";
+
+        WeaponMastery mastery = myProfile.Mastery;
+        int main = mastery.MainGun();
+        for (int i = 0; i < careerWeaponTiles.Length; i++)
+        {
+            int masteryLevel = mastery.Level(i);
+            string progress = mastery.Progress(i);
+            bool max = progress == "MAX";
+            careerWeaponLevels[i].text = $"LV {masteryLevel}   ·   {mastery.Kills(i):N0} KILLS";
+            careerWeaponBars[i].anchorMax = new Vector2(mastery.LevelProgress(i), 1f);
+            careerWeaponBars[i].GetComponent<Image>().color = max ? UITheme.Reward : UITheme.Accent;
+            careerWeaponProgress[i].text = max ? "MAX LEVEL" : progress.Replace("/", " / ") + $" TO LV {masteryLevel + 1}";
+            careerWeaponTiles[i].color = i == main ? UITheme.SurfaceAlt : UITheme.Surface;
+            careerMainTags[i].gameObject.SetActive(i == main);
+        }
     }
 }

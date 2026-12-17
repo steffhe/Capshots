@@ -7,7 +7,9 @@ using UnityEngine.UI;
 
 // How a match opens and closes for the local player:
 // - Intro: the loading screen fades away and a cinematic band brings in the mode, the map's name and
-//   the rules (stepping aside early if a fight starts).
+//   the rules over the map camera's opening pan, with the HUD held back (stepping aside early if a fight
+//   starts, and in time for the countdown's 3-2-1). When the countdown ends the view cuts through black
+//   to the fresh spawn and FIGHT! pops on the countdown card.
 // - Ending: clear the combat notifications, announce match completion on a cinematic band, replay the final elimination when available, then fade
 //   through the outcome banner and awards. Results and voting follow the host's tick deadlines.
 //   A majority of the humans can vote (Ready or the skip button) to cut straight to the results.
@@ -48,6 +50,15 @@ public partial class Manager
     #region Intro
 
     private Coroutine introRoutine;
+    // While the intro band is up the HUD and score strip fade out (Update applies it)
+    private bool introHoldsHud;
+    private float introHudAlpha = 1f;
+    private CanvasGroup hudIntroGroup, clockIntroGroup;
+    // The intro holds the view on the map camera's opening pan too (Update), until the band goes
+    private bool IntroCinematic => introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
+    private bool introCinematicShown;
+    // How long the map camera's opening pan runs when the intro holds the view
+    private const float IntroPanTime = 4.5f;
 
     private void PlayIntro()
     {
@@ -60,17 +71,28 @@ public partial class Manager
             GameSfx.Play2D(GameSfx.Alert, 0.024f);
             return;
         }
-        if (mapcam != null && Player.Local == null) mapcam.GetComponent<MapCamera>()?.ShowOpeningView(joinSpawnTime);
+        // The opening pan: while waiting to spawn, and before the match is played the whole intro long
+        bool cinematic = !IsCoop && state != GameState.Playing;
+        if (mapcam != null && (Player.Local == null || cinematic))
+            mapcam.GetComponent<MapCamera>()?.ShowOpeningView(cinematic ? Mathf.Max(joinSpawnTime, IntroPanTime) : joinSpawnTime);
         introRoutine = StartCoroutine(IntroBanner());
     }
 
+    // Whether the start countdown has reached its 3-2-1 card, which the intro band makes way for
+    private bool CountdownCardDue => state == GameState.Starting && !IsLobby && currentMatchTime <= CountdownCardSeconds;
+
     // A cinematic band across the screen: the mode as a blue heading, the map's name large, the goal
-    // and the rules under a divider. Holds about 3.5 s and fades, sooner once the local player hits or
-    // is hit, so it never sits over a fight.
+    // and the rules under a divider. Holds about 3 s and fades, sooner once the local player hits or
+    // is hit, so it never sits over a fight, or once the countdown's 3-2-1 is due.
     private IEnumerator IntroBanner()
     {
         int initialCombat = FeedbackUI.CombatEvents;
-        yield return new WaitForSecondsRealtime(0.8f);
+        yield return new WaitForSecondsRealtime(0.4f);
+        if (CountdownCardDue)
+        {
+            introRoutine = null;
+            yield break;
+        }
         if (state == GameState.Ending || FeedbackUI.CombatEvents != initialCombat)
         {
             introRoutine = null;
@@ -105,7 +127,8 @@ public partial class Manager
                     : "SECURE ROUTES  ·  UPGRADE YOUR DRONE  ·  SURVIVE TOGETHER";
             }
         }
-        RectTransform root = BuildMapIntro(heading, CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line);
+        RectTransform root = BuildMapIntro(heading, CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line,
+            location: IsCoop ? null : MapLocation(CurrentMapName()));
         if (facility)
         {
             line.color = UITheme.Warning;
@@ -113,11 +136,13 @@ public partial class Manager
             GameSfx.Play2D(GameSfx.PaChime, 0.25f);
         }
         group.alpha = 0f;
+        // Only before the match is played: a player joining a match in progress needs their HUD
+        introHoldsHud = !IsCoop && state != GameState.Playing;
 
         // Fade in with the text rising and the accent line growing, hold, fade out
         int combat = FeedbackUI.CombatEvents;
         bool motion = HudFeedback.DecorativeMotion;
-        for (float t = 0f; t < 1f && FeedbackUI.CombatEvents == combat && state != GameState.Ending; t += Time.unscaledDeltaTime / 0.5f)
+        for (float t = 0f; t < 1f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !CountdownCardDue && !IntroSkipped; t += Time.unscaledDeltaTime / 0.5f)
         {
             float e = Mathf.SmoothStep(0f, 1f, t);
             group.alpha = e;
@@ -128,6 +153,7 @@ public partial class Manager
         if (FeedbackUI.CombatEvents != combat || state == GameState.Ending)
         {
             Destroy(root.gameObject);
+            introHoldsHud = false;
             introRoutine = null;
             yield break;
         }
@@ -135,8 +161,10 @@ public partial class Manager
         content.anchoredPosition = Vector2.zero;
         line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
 
-        for (float t = 0f; t < 3.5f && FeedbackUI.CombatEvents == combat && state != GameState.Ending; t += Time.unscaledDeltaTime) yield return null;
-        float fade = FeedbackUI.CombatEvents == combat ? 0.6f : 0.25f;
+        for (float t = 0f; t < 3f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !CountdownCardDue && !IntroSkipped; t += Time.unscaledDeltaTime) yield return null;
+        bool early = FeedbackUI.CombatEvents != combat || CountdownCardDue || IntroSkipped;
+        introHoldsHud = false;
+        float fade = early ? 0.25f : 0.6f;
         for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / fade)
         {
             group.alpha = 1f - t;
@@ -146,10 +174,85 @@ public partial class Manager
         introRoutine = null;
     }
 
+    // Moving, jumping or firing while the intro holds the view hands it straight back
+    private bool IntroSkipped => introHoldsHud && Player.Local != null &&
+        (GameInput.MoveValue.sqrMagnitude > 0.04f || GameInput.Held(GameInput.Fire) || GameInput.Held(GameInput.Jump));
+
+    // Where each map is, for the intro's heading (null: none)
+    private static string MapLocation(string map)
+    {
+        switch (map)
+        {
+            case "Orbit": return "EARTH ORBIT  ·  SECTOR 01";
+            case "Downtown": return "CITY CENTRE  ·  SECTOR 02";
+            case "Lunar Outpost": return "LUNAR SURFACE  ·  SECTOR 03";
+            case "Office": return "CORPORATE TOWER  ·  SECTOR 04";
+            case "Test Site 07": return "PROVING GROUNDS  ·  SECTOR 07";
+            default: return null;
+        }
+    }
+
+    // The HUD and score strip fade out while the intro band holds them back and in after. Called from
+    // Update; only dims them (their own visibility rules still decide whether they show). When the
+    // intro has been holding the view on the map camera, the hand-back to the drone dips through black.
+    private void UpdateIntroHud()
+    {
+        bool cinematic = IntroCinematic && Player.Local != null;
+        if (introCinematicShown && !cinematic && Player.Local != null && state != GameState.Ending) StartCoroutine(IntroHandBack());
+        introCinematicShown = cinematic;
+        bool held = introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
+        if (!held) introHoldsHud = false;
+        float target = held ? 0f : 1f;
+        if (Mathf.Approximately(introHudAlpha, target) && (hudIntroGroup == null || Mathf.Approximately(hudIntroGroup.alpha, target))) return;
+        introHudAlpha = Mathf.MoveTowards(introHudAlpha, target, Time.unscaledDeltaTime / (held ? 0.2f : 0.35f));
+        if (hudIntroGroup == null && Hud != null) hudIntroGroup = IntroGroup(Hud);
+        if (clockIntroGroup == null && clock != null) clockIntroGroup = IntroGroup(clock);
+        if (hudIntroGroup != null) hudIntroGroup.alpha = introHudAlpha;
+        if (clockIntroGroup != null) clockIntroGroup.alpha = introHudAlpha;
+    }
+
+    private IEnumerator IntroHandBack()
+    {
+        if (MatchCanvas == null) yield break;
+        Image black = UITheme.NewImage("Intro Cut", MatchCanvas, Color.black, 0f);
+        UITheme.Stretch(black.rectTransform);
+        black.raycastTarget = false;
+        yield return FadeImage(black, 1f, 0f, 0.3f);
+        Destroy(black.gameObject);
+    }
+
+    private static CanvasGroup IntroGroup(GameObject target)
+    {
+        CanvasGroup group = target.GetComponent<CanvasGroup>();
+        if (group == null)
+        {
+            group = target.AddComponent<CanvasGroup>();
+            group.interactable = true;
+            group.blocksRaycasts = true;
+        }
+        return group;
+    }
+
+    // The countdown ended and the host replaced every warmup body: black until this machine's new body
+    // is in (instead of a frame of the map camera between the two), then fade in on the fresh spawn
+    private IEnumerator RevealMatchStart(Player previous)
+    {
+        if (MatchCanvas == null) yield break;
+        // The HUD comes back in after the cut, with the gun raised into view (Player's spawn raise)
+        introHudAlpha = 0f;
+        Image black = UITheme.NewImage("Match Start Cut", MatchCanvas, Color.black, 0f);
+        UITheme.Stretch(black.rectTransform);
+        black.raycastTarget = false;
+        float until = Time.unscaledTime + 2f;
+        while (state == GameState.Playing && Time.unscaledTime < until && (Player.Local == null || Player.Local == previous)) yield return null;
+        yield return FadeImage(black, 1f, 0f, 0.35f);
+        Destroy(black.gameObject);
+    }
+
     // The map intro's band (also used by the UI capture tool): the mode as a blue heading, the map's
     // name large, then the goal and the rules under a divider
     public static RectTransform BuildMapIntro(string modeName, string mapName, string goal, string rules,
-        out CanvasGroup group, out RectTransform content, out Image line, Transform parent = null)
+        out CanvasGroup group, out RectTransform content, out Image line, Transform parent = null, string location = null)
     {
         RectTransform root = NewLayer("Map Intro", new Vector2(0.5f, 0.66f), new Vector2(0f, 260f), parent);
         root.anchorMin = new Vector2(0f, 0.66f);
@@ -166,6 +269,11 @@ public partial class Manager
         UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 96f), UITheme.AnnounceAccentSize);
         Text heading = UITheme.NewAnnounceText("Mode", content, 20, UITheme.HudAccent, 72f, 1100f, true);
         heading.text = modeName.ToUpperInvariant();
+        if (!string.IsNullOrEmpty(location))
+        {
+            heading.supportRichText = true;
+            heading.text += $"<color={UITheme.Hex(UITheme.HudMuted)}>   /   {location}</color>";
+        }
         Text map = UITheme.NewAnnounceText("Map", content, 80, UITheme.HudText, 18f, 1180f, true);
         map.text = mapName.ToUpperInvariant();
         map.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -499,6 +607,7 @@ public partial class Manager
         leaderboard.gameObject.SetActive(false);
         if (introRoutine != null) StopCoroutine(introRoutine);
         introRoutine = null;
+        introHoldsHud = false;
         GameObject intro = GameObject.Find(HudPaths.MapIntro);
         if (intro != null) Destroy(intro);
         // The final stretch's music stops; the end music is made while everyone is frozen on the

@@ -634,49 +634,103 @@ public partial class Launcher
         UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 
+    // Every reward that unlocks at a level, as (kind, name): caps, faces, gun finishes and drone skins
+    private static List<(string kind, string name)> RewardsAt(int level)
+    {
+        var rewards = new List<(string, string)>();
+        foreach (int hat in Hats.DisplayOrder())
+            if (Hats.UnlockLevel(hat) == level) rewards.Add(("CAP", Hats.Name(hat)));
+        for (int face = 0; face < Faces.Count; face++)
+            if (Faces.UnlockLevel(face) == level) rewards.Add(("FACE", Faces.Name(face)));
+        for (int finish = 1; finish < GunFinishes.Count; finish++)
+            if (GunFinishes.UnlockLevel(finish) == level) rewards.Add(("FINISH", GunFinishes.Name(finish)));
+        for (int skin = 1; skin < DroneSkins.Count; skin++)
+            if (DroneSkins.UnlockLevel(skin) == level) rewards.Add(("SKIN", DroneSkins.Name(skin)));
+        return rewards;
+    }
+
+    // The next level above this one with any reward, or -1 once they're all earned
+    private static int NextRewardLevel(int level)
+    {
+        int finalLevel = Hats.UnlockLevel(Hats.GoldenCap);
+        for (int at = level + 1; at <= finalLevel; at++)
+            if (RewardsAt(at).Count > 0) return at;
+        return -1;
+    }
+
+    // The reward track: the current level and XP, then a row per level with rewards (caps, faces, gun
+    // finishes, drone skins, each named with its kind), earned rows in mint, the next one highlighted in
+    // gold, scrolled so the next reward is in view, and the Golden Cap at the end
     private void OpenRewardTrack()
     {
-        MenuDialog dialog = MenuDialog.Open("LEVEL REWARDS", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
-        UITheme.NewLabel(dialog.Content, "CURRENT LEVEL  " + myProfile.level, UITheme.MenuHeadingSize, UITheme.AccentText);
-        RectTransform rewards = UITheme.NewRect("Reward Track", dialog.Content);
-        UITheme.Size(rewards, 420f);
-        ScrollRect scroll = UITheme.NewScroll(rewards, out RectTransform rows, UITheme.Space1, true);
+        int current = myProfile.level, tier = MenuRules.BadgeTier(current);
         int finalLevel = Hats.UnlockLevel(Hats.GoldenCap);
-        int[] hats = Hats.DisplayOrder();
-        int currentRow = 0, rowIndex = 0;
+        int nextReward = NextRewardLevel(current);
+        MenuDialog dialog = MenuDialog.Open("LEVEL REWARDS", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+
+        RectTransform summary = UITheme.NewRect("Summary", dialog.Content);
+        UITheme.Size(summary, 58f);
+        Text levelLine = UITheme.TextBand(summary, "Level", $"LEVEL {current}   <color={UITheme.Hex(BadgeTierColors[tier])}>{MenuRules.BadgeTierName(tier)}</color>",
+            UITheme.MenuHeadingSize, UITheme.TextColor, 0f, 260f, 0f, 30f);
+        levelLine.supportRichText = true;
+        int needed = ProfileData.XpToNextLevel(current);
+        Text xpLine = UITheme.TextBand(summary, "XP", needed > 0 ? $"{myProfile.xp:N0} / {needed:N0} XP" : "", UITheme.MenuCaptionSize, UITheme.MutedText, 0f, 0f, 6f, 24f, TextAnchor.MiddleRight);
+        UITheme.SetFont(xpLine, UITheme.FontRole.Data);
+        Image track = UITheme.NewImage("XP Bar", summary, UITheme.Track, 3f);
+        UITheme.Row(track.rectTransform, 38f, 8f);
+        RectTransform fill = UITheme.NewImage("Fill", track.transform, UITheme.Accent, 3f).rectTransform;
+        UITheme.Stretch(fill);
+        fill.anchorMax = new Vector2(Mathf.Max(.02f, MenuRules.XpProgress(myProfile.xp, current)), 1f);
+
+        RectTransform rewards = UITheme.NewRect("Reward Track", dialog.Content);
+        UITheme.Size(rewards, 400f);
+        ScrollRect scroll = UITheme.NewScroll(rewards, out RectTransform rows, UITheme.Space1, true);
+        string muted = UITheme.Hex(UITheme.MutedText);
+        const float RowHeight = 48f;
+        int focusRow = 0, rowIndex = 0, earnedLevels = 0, rewardLevels = 0;
         for (int level = 0; level <= finalLevel; level++)
         {
-            var names = new List<string>();
-            foreach (int hat in hats)
-                if (Hats.UnlockLevel(hat) == level) names.Add(Hats.Name(hat));
-            for (int face = 0; face < Faces.Count; face++)
-                if (Faces.UnlockLevel(face) == level) names.Add(Faces.Name(face));
-            for (int finish = 1; finish < GunFinishes.Count; finish++)
-                if (GunFinishes.UnlockLevel(finish) == level) names.Add(GunFinishes.Name(finish) + " finish");
-            for (int skin = 1; skin < DroneSkins.Count; skin++)
-                if (DroneSkins.UnlockLevel(skin) == level) names.Add(DroneSkins.Name(skin) + " skin");
-            if (names.Count == 0) continue;
-            bool earned = level <= myProfile.level;
-            bool next = level == myProfile.level + 1;
-            if (earned) currentRow = rowIndex;
+            var items = RewardsAt(level);
+            if (items.Count == 0) continue;
+            bool earned = level <= current;
+            bool next = level == nextReward;
+            bool golden = level == finalLevel;
+            rewardLevels++;
+            if (earned) earnedLevels++;
+            if (next || (earned && nextReward < 0)) focusRow = rowIndex;
             rowIndex++;
-            Image reward = UITheme.NewImage("Level " + level, rows, next ? UITheme.Track : UITheme.Surface, UITheme.ControlRadius);
-            UITheme.Size(reward, 44f);
-            Text levelText = UITheme.TextBand(reward.transform, "Level", "LVL " + level, UITheme.MenuLabelSize,
-                level == finalLevel ? UITheme.Reward : earned ? UITheme.Success : UITheme.MutedText, 12f, 0f, 0f, 44f);
-            levelText.raycastTarget = false;
-            Text items = UITheme.TextBand(reward.transform, "Reward", string.Join(" · ", names), UITheme.MenuLabelSize,
-                level == finalLevel ? UITheme.Reward : UITheme.TextColor, 86f, 100f, 0f, 44f);
-            items.resizeTextForBestFit = true;
-            items.resizeTextMinSize = 10;
-            items.resizeTextMaxSize = UITheme.MenuLabelSize;
-            UITheme.TextBand(reward.transform, "Status", earned ? "EARNED" : next ? "NEXT" : "LOCKED", UITheme.MenuCaptionSize,
-                earned ? UITheme.Success : next ? UITheme.Reward : UITheme.MutedText, 0f, 12f, 0f, 44f, TextAnchor.MiddleRight);
+
+            Image row = UITheme.NewImage("Level " + level, rows, next ? UITheme.SurfaceAlt : UITheme.Surface, UITheme.ControlRadius);
+            UITheme.Size(row, RowHeight);
+            if (next || golden)
+            {
+                Image stripe = UITheme.NewImage("Stripe", row.transform, UITheme.Reward, 2f);
+                UITheme.Place(stripe.rectTransform, new Vector2(0f, .5f), new Vector2(0f, 0f), new Vector2(4f, RowHeight - 12f));
+            }
+            Color pillColor = golden ? UITheme.Reward : earned ? UITheme.Success : next ? UITheme.Reward : UITheme.Track;
+            Image pill = UITheme.NewImage("Level", row.transform, pillColor, UITheme.ControlRadius);
+            UITheme.Place(pill.rectTransform, new Vector2(0f, .5f), new Vector2(14f, 0f), new Vector2(64f, 28f));
+            Text pillText = UITheme.TextBand(pill.transform, "Text", "LV " + level, UITheme.MenuCaptionSize, earned || next || golden ? UITheme.AccentInk : UITheme.TextColor, 0f, 0f, 0f, 28f, TextAnchor.MiddleCenter);
+            UITheme.SetFont(pillText, UITheme.FontRole.Data);
+
+            var parts = new List<string>();
+            foreach (var (kind, name) in items)
+                parts.Add($"<color={muted}><size={UITheme.MenuCaptionSize - 1}>{kind}</size></color> {name.ToUpperInvariant()}");
+            Text names = UITheme.TextBand(row.transform, "Rewards", string.Join("     ", parts), UITheme.MenuLabelSize,
+                golden ? UITheme.Reward : earned ? UITheme.TextColor : next ? UITheme.TextColor : UITheme.MutedText, 92f, 96f, 0f, RowHeight);
+            names.supportRichText = true;
+            names.raycastTarget = false;
+            names.resizeTextForBestFit = true;
+            names.resizeTextMinSize = 10;
+            names.resizeTextMaxSize = UITheme.MenuLabelSize;
+            Text status = UITheme.TextBand(row.transform, "Status", earned ? "EARNED" : next ? "NEXT" : "LOCKED", UITheme.MenuCaptionSize,
+                earned ? UITheme.Success : next ? UITheme.Reward : UITheme.MutedText, 0f, 14f, 0f, RowHeight, TextAnchor.MiddleRight);
+            UITheme.SetFont(status, UITheme.FontRole.Data);
         }
         Canvas.ForceUpdateCanvases();
         float overflow = rows.rect.height - scroll.viewport.rect.height;
-        if (overflow > 0f) scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((currentRow - 2) * 48f / overflow);
-        UITheme.NewLabel(dialog.Content, "GOLDEN CAP  /  LEVEL " + finalLevel, UITheme.MenuLabelSize, UITheme.Reward);
+        if (overflow > 0f) scroll.verticalNormalizedPosition = 1f - Mathf.Clamp01((focusRow - 2) * (RowHeight + UITheme.Space1) / overflow);
+        UITheme.NewLabel(dialog.Content, $"{earnedLevels} OF {rewardLevels} REWARD LEVELS REACHED   ·   GOLDEN CAP AT LEVEL {finalLevel}", UITheme.MenuCaptionSize, UITheme.Reward);
     }
 
     private static Button PencilButton(RectTransform parent)

@@ -317,6 +317,9 @@ public sealed partial class LobbyShowcase
         {
             activeLaunchSerial = state.countdownSerial;
             deploymentAt = -1;
+            // Cancelled after the cover went up (the deployment didn't happen): show the hangar again
+            if (launchCovered && !state.deploying) LoadingScreen.Hide();
+            launchCovered = false;
             launchSoundPlayed = false;
             launchEnginePlayed = false;
             if (engineAudio != null) engineAudio.Stop();

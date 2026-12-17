@@ -115,6 +115,11 @@ public static class MenuRules
     public static int BadgeTier(int level) =>
         level >= Hats.UnlockLevel(Hats.GoldenCap) ? 4 : level >= 40 ? 3 : level >= 25 ? 2 : level >= 10 ? 1 : 0;
 
+    private static readonly string[] BadgeTierNames = { "ROOKIE", "BRONZE", "SILVER", "GOLD", "GOLDEN CAP" };
+
+    // The name of a BadgeTier, shown beside the level on the player profile
+    public static string BadgeTierName(int tier) => BadgeTierNames[System.Math.Max(0, System.Math.Min(BadgeTierNames.Length - 1, tier))];
+
     public static float XpProgress(int xp, int level)
     {
         int needed = ProfileData.XpToNextLevel(level);

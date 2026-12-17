@@ -820,7 +820,10 @@ public sealed partial class LobbyShowcase
             frameSize = Mathf.Max(frameSize, minimumFrameSize);
         if (view.orthographic) view.orthographicSize = frameSize;
         float fitDistance = frameSize / fitTangent;
-        float distance = view.orthographic ? 10f : fitDistance;
+        // The launch's camera move (LaunchDolly): in while the engines light, back as the drones boost
+        float launchDolly = deploymentAt >= 0f && !GameSettings.ReducedMotion && !previewing
+            ? LobbyPresentationRules.LaunchDolly(Time.unscaledTime - deploymentAt) : 1f;
+        float distance = view.orthographic ? 10f : fitDistance * launchDolly;
         float x = frameCenter.x, y = frameCenter.y;
         if (!GameSettings.ReducedMotion && !previewing && !cameraLeading && launchCount < 0) x += lastDrift;
         if ((!previewing || inspectionPart == 0) && !(dockedPreview && previewFrameLocked))

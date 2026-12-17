@@ -159,7 +159,7 @@ public partial class Manager
     private void SpawnBot(PlayerRef bot, Transform spawn)
     {
         if (Player.FindPlayer(bot) != null) return;
-        Runner.Spawn(playerPrefabObject, spawn.position, spawn.rotation, PlayerRef.None,
+        Runner.Spawn(playerPrefabObject, spawn.position, InRange ? spawn.rotation : SpawnFacing(spawn), PlayerRef.None,
             (runner, obj) => obj.GetComponent<Player>().BotId = bot);
     }
 }

@@ -195,29 +195,46 @@ public static class LobbyPresentationRules
     // Actor-based order is identical on each client, independent of local slot ordering.
     public static float LaunchStagger(int actor) => (Math.Max(0,actor)%4)*.06f;
 
-    public const float LaunchBoostAt = 1.95f;
+    // The launch follows the three second countdown: ignition (0-0.6 s, the platforms light), a slow
+    // hover rise on building thrust, then the boost in the last ~0.75 s so the drones leave the hangar
+    // as the countdown ends (not with a second still on the clock). Every machine covers the hangar
+    // with the loading screen at LaunchCoverAt, before the host's deployment and the scene load,
+    // so the empty hangar is never shown.
+    public const float LaunchBoostAt = 2.25f, LaunchBoostTime = .55f, LaunchCoverAt = 2.85f;
 
-    // Slow hover rise, then strong acceleration. Finish before the authoritative
-    // three second deadline, allowing a small stagger without delaying scene loads.
+    // Slow hover rise, then strong acceleration. Finish by the authoritative three second deadline,
+    // allowing a small stagger without delaying scene loads.
     public static float LaunchHeight(float elapsed, float stagger = 0f)
     {
         float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
-        if (t <= .55f) return 0f;
+        if (t <= .6f) return 0f;
         if (t <= LaunchBoostAt)
         {
-            float lift = (t-.55f)/1.4f;
+            float lift = (t-.6f)/(LaunchBoostAt-.6f);
             return .55f*lift*lift;
         }
-        float boost = Math.Max(0f, Math.Min(1f,(t-LaunchBoostAt)/.65f));
+        float boost = Math.Max(0f, Math.Min(1f,(t-LaunchBoostAt)/LaunchBoostTime));
         return .55f + 12f*boost*boost*boost;
     }
+
+    // The hangar camera during a launch, as a share of its framed distance: easing in a little while the
+    // engines light, then pulling back as the drones boost away. 1 outside a launch.
+    public static float LaunchDolly(float elapsed)
+    {
+        if (elapsed < 0f) return 1f;
+        float push = Smooth(Math.Min(1f, elapsed / 1.2f));
+        float pull = Smooth(Math.Max(0f, Math.Min(1f, (elapsed - (LaunchBoostAt - .5f)) / .9f)));
+        return 1f - .05f * push + .1f * pull;
+    }
+
+    private static float Smooth(float t) => t * t * (3f - 2f * t);
 
     public static float LaunchThrust(float elapsed, float stagger = 0f)
     {
         float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
         if (t < 0f) return 0f;
         if (t < LaunchBoostAt) return .15f + .5f*Math.Min(1f,t/LaunchBoostAt);
-        return Math.Max(0f, Math.Min(1f, (2.75f-t)/.15f));
+        return Math.Max(0f, Math.Min(1f, (LaunchBoostAt+LaunchBoostTime+.15f-t)/.15f));
     }
 
     public static float FooterActionWidth(float width, int actions, bool compact) =>
