@@ -15,9 +15,9 @@ using UnityEngine.UI;
 //  - beside the score strip's left (your) side: objective feedback such as a cap collected
 //    (FeedbackUI.PlaceObjectiveCard; under the crosshair's second row on touch screens);
 //  - top right: the kill feed;
-//  - just above the crosshair: the Capshot stamp (HudFeedback);
-//  - just below the crosshair: one elimination line, "ELIMINATED name +XP", plain or the Capshot's
-//    gold one (AnnounceBelowCrosshair, AnnounceLineHeight), then a second row (AnnounceSecondRow):
+//  - above the crosshair: Capshot victim names and the sparkle trio (HudFeedback);
+//  - below the crosshair: the Capshot title and XP or the ordinary elimination plate,
+//    followed by the second row (AnnounceSecondRow):
 //    Domination's capture status or the cap carrier status;
 //  - mode HUD under the score strip (Domination's A/B/C chips) pushes the top column down by its
 //    height (FeedbackUI.TopClearance), as does Outbreak's column (boss panel, facility PA card).
@@ -34,7 +34,7 @@ public static partial class UITheme
     public static readonly Vector2 AnnounceAccentSize = new Vector2(56f, 3f);
     // From the crosshair (the screen's centre), in canvas units
     public const float AnnounceBelowCrosshair = 64f;
-    // The one-line elimination plate under the crosshair (FeedbackUI, and the Capshot stamp's details)
+    // The one-line elimination plate under the crosshair (FeedbackUI)
     public const float AnnounceLineHeight = 34f;
     // The top of the second row under the crosshair: clear of the elimination line, and a gap
     public const float AnnounceSecondRow = AnnounceBelowCrosshair + AnnounceLineHeight + AnnounceRowGap;
