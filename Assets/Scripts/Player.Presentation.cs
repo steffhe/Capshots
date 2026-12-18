@@ -165,10 +165,7 @@ public partial class Player
             if (currentGun != null && currentGun.scopeViewmodelFov > 0f) scopeViewmodelFov = currentGun.scopeViewmodelFov;
             scopeModelBlend = Mathf.Lerp(scopeModelBlend, scoped ? 1f : 0f, LookRules.Ease(scoped ? 15f : 10f, t));
             if (scopeModelBlend < .001f) scopeModelBlend = 0f;
-            float hipTan = Mathf.Tan(viewmodelFov * .5f * Mathf.Deg2Rad);
-            float scopeTan = Mathf.Tan(scopeViewmodelFov * .5f * Mathf.Deg2Rad);
-            float tan = Mathf.Lerp(hipTan, scopeTan, Mathf.SmoothStep(0f, 1f, scopeModelBlend));
-            viewmodelCam.fieldOfView = 2f * Mathf.Atan(tan) * Mathf.Rad2Deg;
+            viewmodelCam.fieldOfView = LookRules.ScopeLens(viewmodelFov, scopeViewmodelFov, scopeModelBlend);
         }
     }
 
@@ -360,7 +357,9 @@ public partial class Player
         float dt = Time.deltaTime;
         // None at all through a scope: the gun is enlarged to the eye, so any drift is magnified
         Gun held = weapon.CurrentGun;
-        float aimAdjust = Mathf.Lerp(1f, held != null && held.scopeViewmodelFov > 0f ? 0f : .1f, SightBlend);
+        float seated = LookRules.SightPose(SightBlend);
+        float movement = GameSettings.ReducedMotion ? .3f : 1f;
+        float aimAdjust = Mathf.Lerp(1f, held != null && held.scopeViewmodelFov > 0f ? 0f : .06f, seated) * movement;
 
         hoverCounter += dt;
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
@@ -377,7 +376,7 @@ public partial class Player
         // Sprinting carries the gun lower and canted across the body, out of the way
         bool sprintPosed = isSprinting && !weapon.isAiming && !Sliding;
         sprintPose = Mathf.MoveTowards(sprintPose, sprintPosed ? 1f : 0f, dt / (sprintPosed ? 0.18f : 0.12f));
-        float sprint = Mathf.SmoothStep(0f, 1f, sprintPose);
+        float sprint = Mathf.SmoothStep(0f, 1f, sprintPose) * (1f - seated) * movement;
 
         // A new life: the gun comes up into view from below (not with reduced motion)
         float raise = GameSettings.ReducedMotion ? 0f : 1f - Mathf.SmoothStep(0f, 1f, (Time.time - spawnedAt) / SpawnRaiseTime);
@@ -387,7 +386,7 @@ public partial class Player
         // by the burst into a slide and settles after it. Canted across the body while sliding.
         Vector3 inertia = UpdateGunInertia(dt) * aimAdjust;
         slideCant = Mathf.MoveTowards(slideCant, Sliding && !weapon.isAiming ? 1f : 0f, dt / (Sliding ? 0.12f : 0.2f));
-        float cant = Mathf.SmoothStep(0f, 1f, slideCant);
+        float cant = Mathf.SmoothStep(0f, 1f, slideCant) * (1f - seated) * movement;
 
         Vector3 target = weaponParentCurrentPosition + (drift + trail) * aimAdjust + Vector3.up * (cushion * aimAdjust)
             + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise
@@ -401,8 +400,8 @@ public partial class Player
             weaponParent.localRotation = pose;
             return;
         }
-        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(8f, dt));
-        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(6f, dt));
+        weaponParent.localPosition = Vector3.Lerp(weaponParent.localPosition, target, LookRules.Ease(Mathf.Lerp(8f, 26f, seated), dt));
+        weaponParent.localRotation = Quaternion.Slerp(weaponParent.localRotation, pose, LookRules.Ease(Mathf.Lerp(6f, 26f, seated), dt));
     }
 
     // The gun's inertia offset, along the body's axes: the eased velocity minus the current one

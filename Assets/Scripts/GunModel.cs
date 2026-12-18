@@ -107,6 +107,43 @@ public class GunModel : MonoBehaviour
         return true;
     }
 
+    // Thin the machine gun's hood around the existing illuminated aiming point.
+    // The crossbars span the new inner width. The bottom stays seated on the rear riser.
+    private static void OpenRotarySight(Transform sights)
+    {
+        if (sights == null) return;
+        foreach (Transform piece in sights)
+        {
+            Vector3 size = piece.localScale;
+            switch (piece.name)
+            {
+                case "Ring Left":
+                case "Ring Right":
+                    size.x = .007f;
+                    break;
+                case "Ring Top":
+                case "Ring Bottom":
+                    size.x = .065f;
+                    size.y = .007f;
+                    break;
+                case "Front Ear Left":
+                case "Front Ear Right":
+                    size.x = .006f;
+                    break;
+                case "Front Post":
+                    size.x = .011f;
+                    piece.localPosition += Vector3.down * ((size.y - .048f) * .5f);
+                    size.y = .048f;
+                    break;
+                case "Front Dot":
+                    size.x = size.y = .013f;
+                    break;
+                default: continue;
+            }
+            piece.localScale = size;
+        }
+    }
+
     private void Create(Transform design)
     {
         block = new MaterialPropertyBlock();
@@ -121,6 +158,7 @@ public class GunModel : MonoBehaviour
             if (old != null) DestroyImmediate(old);
         }
 
+        if (form == GunSatelliteLayout.Form.Orbit) OpenRotarySight(design.Find("Sights"));
         var sights = new System.Collections.Generic.List<Renderer>();
         foreach (Renderer r in design.GetComponentsInChildren<Renderer>(true))
         {
