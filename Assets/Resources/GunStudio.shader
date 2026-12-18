@@ -106,6 +106,7 @@ Shader "Capshots/GunStudio"
                             Light lamp = GetAdditionalLight(lightIndex, i.positionWS);
                             illumination += lamp.color * (lamp.distanceAttenuation * saturate(dot(n, lamp.direction)));
                         LIGHT_LOOP_END
+                    #endif
                     illumination = min(illumination, 1.65h);
                 }
                 else
