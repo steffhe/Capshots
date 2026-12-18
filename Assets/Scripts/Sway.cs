@@ -51,14 +51,16 @@ public class Sway : MonoBehaviour
         }
 
         float steady = Mathf.Clamp01(Steadiness);
-        float amount = intensity * (1f - steady);
-        Quaternion xadj = Quaternion.AngleAxis(-amount * xMouse, Vector3.up);
-        Quaternion yadj = Quaternion.AngleAxis(amount * yMouse, Vector3.right);
+        float amount = intensity * (1f - steady) * (GameSettings.ReducedMotion ? .3f : 1f);
+        // Bound one-frame mouse spikes (e.g. pointer recapture) without altering Look input.
+        Vector2 tilt = Vector2.ClampMagnitude(new Vector2(xMouse, yMouse) * amount, 5f * (1f - steady));
+        Quaternion xadj = Quaternion.AngleAxis(-tilt.x, Vector3.up);
+        Quaternion yadj = Quaternion.AngleAxis(tilt.y, Vector3.right);
 
         Quaternion targetRotation = originRotation * xadj * yadj;
 
         //Rotate toward target rotation
-        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(smooth * (1f + 1.5f * steady), dt));
+        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(LookRules.SwayRate(smooth, steady), dt));
 
     }
 
