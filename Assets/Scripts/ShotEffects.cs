@@ -186,15 +186,16 @@ public class ShotEffects : MonoBehaviour
 
     // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour (a tight cone on
     // hard surfaces)
-    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default)
+    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default, bool scenery = false)
     {
-        Instance.Emit(point, normal, color, count, surface);
+        Instance.Emit(point, normal, color, count, surface, scenery);
     }
 
-    public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface)
+    public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface, bool scenery = false)
     {
         ShotEffects fx = this;
-        count = GameSettings.CosmeticCount(count);
+        bool reduced = GameSettings.ReducedMotion;
+        count = GameSettings.CosmeticCount(reduced ? (count + 1) / 2 : count);
         bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
         if (fx.sparkBlock == null) fx.sparkBlock = new MaterialPropertyBlock();
         Vector3 away = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
@@ -215,6 +216,8 @@ public class ShotEffects : MonoBehaviour
             fx.sparkBlock.SetColor("_Color", c);
             fx.sparkRenderers[i].SetPropertyBlock(fx.sparkBlock);
 
+            // Spend one slot on the point of contact. The rest carry the surface response.
+            bool contact = scenery && n == 0 && count > 1 && !dust;
             // Thin streaks flung off the surface in a cone, then falling
             float size = Random.Range(0.01f, 0.02f);
             fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : surface == Surface.Glass ? 2f : 3.5f));
@@ -223,6 +226,20 @@ public class ShotEffects : MonoBehaviour
             fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) :
                 surface == Surface.Glass ? Random.Range(1.5f, 4f) : Random.Range(2f, 5f));
             fx.sparkLife[i] = Random.Range(0.15f, 0.35f);
+            if (contact)
+            {
+                float diameter = surface == Surface.Metal ? .085f : .06f;
+                fx.sparkScale[i] = new Vector3(diameter, diameter, .012f);
+                direction = away;
+                fx.sparkVelocity[i] = Vector3.zero;
+                fx.sparkLife[i] = .085f;
+            }
+            else
+            {
+                if (surface == Surface.Glass) fx.sparkScale[i] = new Vector3(size * 1.6f, size * .4f, size * 2.8f);
+                if (surface == Surface.Metal) fx.sparkVelocity[i] *= 1.25f;
+                if (reduced) fx.sparkVelocity[i] *= .45f;
+            }
             fx.sparkAge[i] = 0f;
 
             spark.position = point + away * 0.02f;
@@ -362,9 +379,12 @@ public class ShotEffects : MonoBehaviour
                 continue;
             }
 
-            sparkVelocity[i] += Vector3.down * Gravity * dt;
-            spark.position += sparkVelocity[i] * dt;
-            if (sparkVelocity[i].sqrMagnitude > 0.01f) spark.rotation = Quaternion.LookRotation(sparkVelocity[i]);
+            if (sparkVelocity[i] != Vector3.zero)
+            {
+                spark.position += sparkVelocity[i] * dt + Vector3.down * (.5f * Gravity * dt * dt);
+                sparkVelocity[i] += Vector3.down * Gravity * dt;
+                if (sparkVelocity[i].sqrMagnitude > 0.01f) spark.rotation = Quaternion.LookRotation(sparkVelocity[i]);
+            }
             // Shrink as they burn out
             spark.localScale = sparkScale[i] * Mathf.Clamp01(left / 0.1f);
         }

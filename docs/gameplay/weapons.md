@@ -54,6 +54,10 @@ First-person and display guns use cached, recessed profiles on the receiver, sli
 
 Side lights follow their carrier's pivot through cell swaps. Muzzle and stock pieces share their respective idle phases. A shot sends a short pulse along the vents, sampled from shot age. Aiming attenuates the pulse and reduced motion removes it.
 
+Hard scenery impacts with spare sparks use one slot for a brief contact mark. Metal throws fast streaks, glass scatters thin chips and soft surfaces keep their dust. Ordinary drone destruction opens a segmented discharge around the debris. Capshots keep their own burst.
+
+Plasma trails use five tapered sections sampled from an 80 Hz visual history. Blast shells use a transparent rim without depth writes. Replay drone discharges follow clip time, including the slowed finish. With enough cosmetic density, the blast draws a short segmented ring using existing spark slots. Its radius is decorative. Reduced motion replaces the pulsing fuse with a steady charge cue, shortens the trail, suppresses both rings and softens the flashes.
+
 The form change lifts parts clear of the housing and seats them at the existing lock cue. Reduced motion shortens the lift and removes overshoot. The pistol has a short return, the machine gun offsets its two sides, the shotgun fans open during recharge and the sniper draws back along the rail. These strokes use shot age for replay sampling.
 
 Sensitivity tracks lens zoom through ADS entry and exit. Recoil damping integrates the coupled kick and recovery at the equivalent 60 Hz response. ADS kick reduction follows simulated aim progress and changing form resets the burst pattern. Shot cadence, damage, spread and transformation lock duration are unchanged.

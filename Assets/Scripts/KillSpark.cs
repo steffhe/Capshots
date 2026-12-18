@@ -37,7 +37,14 @@ public class KillSpark : MonoBehaviour
     public static void SpawnDestruction(Vector3 position, Vector3 push, Color color, Transform parent = null)
         => SpawnFull(position, push, color, parent, true);
 
-    private static void SpawnFull(Vector3 position, Vector3 push, Color color, Transform parent, bool destruction)
+    internal static KillSpark ReplayDestruction(Vector3 position, Vector3 push, Color color, Transform parent)
+    {
+        KillSpark spark = SpawnFull(position, push, color, parent, true);
+        spark.enabled = false;
+        return spark;
+    }
+
+    private static KillSpark SpawnFull(Vector3 position, Vector3 push, Color color, Transform parent, bool destruction)
     {
         KillSpark spark = parent == null ? Take(fullPool) : null;
         if (spark == null) spark = Create(false, parent == null);
@@ -45,6 +52,7 @@ public class KillSpark : MonoBehaviour
         spark.transform.position = position;
         spark.gameObject.SetActive(true);
         spark.Build(push, color, destruction);
+        return spark;
     }
 
     // Silent hit sparks come on every hit, so they're kept and reused: a finished one hides itself
@@ -126,7 +134,8 @@ public class KillSpark : MonoBehaviour
     }
 
     private bool[] alive;
-    private bool flashOn, arcBurst;
+    private bool flashOn, arcBurst, reduced;
+    private float flashPeak;
     private static MaterialPropertyBlock block;
 
     private void EnsureParts()
@@ -175,8 +184,10 @@ public class KillSpark : MonoBehaviour
 
         EnsureParts();
         flash.color = bright;
-        arcBurst = destruction && !GameSettings.ReducedMotion;
-        flash.intensity = flashIntensity;
+        reduced = GameSettings.ReducedMotion;
+        arcBurst = destruction && !reduced;
+        flashPeak = reduced ? flashIntensity * .35f : flashIntensity;
+        flash.intensity = flashPeak;
         flash.enabled = true;
         flashOn = true;
         if (zap)
@@ -188,7 +199,7 @@ public class KillSpark : MonoBehaviour
         Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
         // Spread across the incoming direction so the burst reads from the shooter's view.
         Quaternion plane = arcBurst ? Quaternion.FromToRotation(Vector3.forward, away) : Quaternion.identity;
-        int visibleCount = GameSettings.CosmeticCount(sparkCount, 2);
+        int visibleCount = GameSettings.CosmeticCount(reduced ? (sparkCount + 1) / 2 : sparkCount, Mathf.Min(2, sparkCount));
         for (int i = 0; i < sparks.Length; i++)
         {
             alive[i] = i < visibleCount;
@@ -220,16 +231,18 @@ public class KillSpark : MonoBehaviour
             float size = Random.Range(0.015f, 0.03f);
             scales[i] = new Vector3(size, size, size * 3f);
             Vector3 direction = (Random.onUnitSphere + away * 0.6f + Vector3.up * 0.5f).normalized;
-            velocities[i] = direction * Random.Range(2f, 5f);
+            velocities[i] = direction * Random.Range(2f, 5f) * (reduced ? .5f : 1f);
             lifetimes[i] = Random.Range(0.25f, 0.5f);
             if (arc)
             {
                 float angle = Mathf.PI * (i / 2) * 2f / ((visibleCount + 1) / 2);
                 direction = plane * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), -.18f).normalized;
                 spark.localPosition = direction * .09f;
-                velocities[i] = direction * 7f;
-                scales[i] = new Vector3(size, size, size * 7f);
-                lifetimes[i] = .19f;
+                // The discharge opens into coloured segments, leaving the centre clear for debris.
+                velocities[i] = direction;
+                direction = Vector3.Cross(away, direction).normalized;
+                scales[i] = new Vector3(size, size * 1.25f, size * 10f);
+                lifetimes[i] = .22f;
             }
             spark.rotation = Quaternion.LookRotation(direction);
             spark.localScale = scales[i];
@@ -239,16 +252,23 @@ public class KillSpark : MonoBehaviour
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
 
-    private void Update()
+    private void Update() => Advance(Time.deltaTime);
+
+    // The clip can start partway through a death or hold on the finishing frame.
+    internal void SampleReplay(float elapsed)
     {
-        float dt = Time.deltaTime;
+        if (elapsed > age) Advance(elapsed - age);
+    }
+
+    private void Advance(float dt)
+    {
         age += dt;
 
         if (flashOn)
         {
             // Flickers as it dies, like a short circuit
-            float flicker = Random.value < 0.3f ? 0.3f : 1f;
-            flash.intensity = Mathf.Lerp(flashIntensity, 0f, age / FlashTime) * flicker;
+            float flicker = !reduced && Random.value < 0.3f ? 0.3f : 1f;
+            flash.intensity = Mathf.Lerp(flashPeak, 0f, age / FlashTime) * flicker;
             if (age >= FlashTime) { flash.enabled = false; flashOn = false; }
         }
 
@@ -262,9 +282,15 @@ public class KillSpark : MonoBehaviour
             if (left <= 0f) { spark.gameObject.SetActive(false); alive[i] = false; continue; }
             anyLeft = true;
 
-            if (arcBurst && i % 2 == 0) velocities[i] *= Mathf.Exp(-8f * dt);
+            if (arcBurst && i % 2 == 0)
+            {
+                float remaining = left / lifetimes[i];
+                spark.localPosition = velocities[i] * (.09f + .67f * (1f - remaining * remaining));
+                spark.localScale = scales[i] * Mathf.Clamp01(remaining * 1.6f);
+                continue;
+            }
+            spark.position += velocities[i] * dt + Vector3.down * (.5f * Gravity * dt * dt);
             velocities[i] += Vector3.down * Gravity * dt;
-            spark.position += velocities[i] * dt;
             if (velocities[i].sqrMagnitude > 0.01f) spark.rotation = Quaternion.LookRotation(velocities[i]);
             // Shrink as they burn out
             spark.localScale = scales[i] * Mathf.Clamp01(left / 0.15f);
