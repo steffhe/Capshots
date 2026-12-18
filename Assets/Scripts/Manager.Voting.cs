@@ -381,7 +381,8 @@ public partial class Manager
             NextMapName = mapName;
         }
         NetworkSession.ExpectPartyTransition(Runner);
-        LoadingScreen.Show(direct ? "DEPLOYING SQUAD" : "RETURNING TO SQUAD HANGAR", mapName, LoadingScreen.ModeName((int)mode));
+        if (direct) LoadingScreen.Show("DEPLOYING SQUAD", mapName, LoadingScreen.ModeName((int)mode));
+        else LoadingScreen.ShowHangarReturn();
     }
 
     public void PreparePartyMigration()

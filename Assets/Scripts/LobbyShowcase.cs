@@ -220,6 +220,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private Vector3 weaponOffset = new Vector3(-.031f, .556f, 0), weaponScale = Vector3.one;
     private bool sharedScene, direct;
     public bool SharedScene => sharedScene;
+    internal bool LaunchCovered => launchCovered;
     private bool StageVisible => image != null && image.gameObject.activeInHierarchy && (direct || image.isActiveAndEnabled);
     private RenderTexture target;
     private Transform lowBody, lowHead;
@@ -243,11 +244,12 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     // e.g. a guest still waiting for the host to register them). Until then the lobby keeps the
     // loading screen up, so its panels never appear over an empty or half-built hangar.
     private const float StageReadyTimeout = 5f;
-    private bool firstFrameReady;
+    private bool firstFrameReady, buildingSquad;
+    private int lastBuildFrame;
 
     private void FinishStageFrame(UnityEngine.Rendering.ScriptableRenderContext context, Camera rendered)
     {
-        if (rendered != view || room == null || !hasStage || wasObscured) return;
+        if (rendered != view || room == null || !hasStage || wasObscured || buildingSquad) return;
         foreach (Slot slot in slots)
         {
             if (slot == null || !slot.local || slot.actor != room.LocalActor || slot.pendingArrival ||
@@ -272,6 +274,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     {
         PoseUsed = false; // Each lobby shows the key hint until its first action.
         stageStarted = Time.unscaledTime;
+        lastBuildFrame = Time.frameCount;
         UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += FinishStageFrame;
         room = source;
         outbreak = source.Setup != null && source.Setup.coop;
@@ -627,6 +630,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private void LateUpdate()
     {
         if (!hasStage || view == null) return;
+        // Always re-read the current page and roster. A join or departure may have reordered it.
+        if (buildingSquad && room != null && room.Active && lastBuildFrame != Time.frameCount)
+            Refresh(room.StageState, previousFirst, room.Capacity);
         // Your drone follows the skin picked or previewed in Customize at once
         foreach (Slot slot in slots)
             if (slot.local && slot.shell != null) slot.shell.SetSkin(CustomizeMenu.DisplaySkin);

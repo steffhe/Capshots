@@ -100,6 +100,11 @@ public class MenuScenery : MonoBehaviour
     private bool savedCameraEnabled, savedPostProcessing, savedShadows;
     private RenderTexture savedTarget;
     private MenuBattle savedBattle, battle;
+    private bool battleDeferred;
+
+    private static bool EnteringHangar => LobbyRoom.IsScene ||
+        NetworkSession.ExpectsMenuParty(NetworkSession.Runner) ||
+        NetworkSession.IsPartyTransitionPending(NetworkSession.Runner);
     private DepthOfField menuDof;
     private int liteQuality = int.MinValue;
     private bool savedBattleActive, savedModelActive;
@@ -377,7 +382,9 @@ public class MenuScenery : MonoBehaviour
         volume = CreateVolume(main);
 
         // A few bots fighting in the background, behind the model
-        battle = MenuBattle.Create(main, model);
+        // The hangar disables the background battle. Avoid building a second squad on return.
+        battleDeferred = EnteringHangar;
+        if (!battleDeferred) battle = MenuBattle.Create(main, model);
         ApplyLite();
         lobbyStageReady=true;
     }
@@ -550,7 +557,14 @@ public class MenuScenery : MonoBehaviour
 
     private void Update()
     {
-        if (QualitySettings.GetQualityLevel() != liteQuality) ApplyLite();
+        // The stage disables this component while it owns the camera. A warm exit restores it.
+        if (battleDeferred && stageOwner == null && !EnteringHangar && !LoadingScreen.Covering)
+        {
+            battleDeferred = false;
+            battle = MenuBattle.Create(menuCamera, model);
+            ApplyLite();
+        }
+        else if (QualitySettings.GetQualityLevel() != liteQuality) ApplyLite();
         float time = Time.unscaledTime;
         float dt = Time.unscaledDeltaTime;
 
