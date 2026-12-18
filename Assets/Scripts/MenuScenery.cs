@@ -15,20 +15,18 @@ using UnityEngine.Rendering.Universal;
 // that ignores aiming, turning, the hover glow and jet flames; pulled back at most half as far again).
 // Behind it, three bots fight
 // (MenuBattle). On phones and Low quality the bots and the soft focus are left out to save battery.
-[DefaultExecutionOrder(100)]
+[DefaultExecutionOrder(-100)] // LateUpdate fits after layout Update, before RotateTowards and DroneHands.
 public class MenuScenery : MonoBehaviour
 {
     // Camera drift: a slow figure-of-eight, plus a lean towards the mouse
     private const float DriftAmount = 0.12f;
     private const float DriftSpeed = 0.18f;
-    private const float ParallaxMove = 0.25f;
-    private const float ParallaxTurn = 1.5f;
+    private const float ParallaxMove = 0.11f;
+    private const float ParallaxTurn = 0.75f;
     // How far the fit may pull the camera back, as a share of its distance to the drone
     private const float MaxPullBack = 0.5f;
-    // On roomy desktop Home, Create/Join and Co-op screens, make the drone a focal point rather than a distant prop.
-    // Reserve the outer part of the measured display region for drift and the gun silhouette.
-    private const float HomeOccupancy = 0.96f;
-    private const float HomeClosestFactor = 0.40f;
+    // Never push the home camera closer than this fraction of its authored depth.
+    private const float HomeClosestFactor = 0.46f;
     // Outside Customize the gun's sphere counts at this share of its radius: the gun only swings
     // through a limited arc, so the full sphere left the drone itself small. It may overlap the
     // region's inset margin a little at extreme aims.
@@ -44,6 +42,7 @@ public class MenuScenery : MonoBehaviour
     private Vector3 fitOffset;
     private bool fitReady;
     private float fittedOrthoSize;
+    private float resumeOrthoSize;
     // 0 = full drone, 1 = cap, 2 = visor, 3 = weapon. Local inspection only.
     internal static int InspectionPart { get; set; }
     private Vector2 lean;
@@ -302,6 +301,7 @@ public class MenuScenery : MonoBehaviour
             if(camera.targetTexture==null && scenery.savedTarget==null && !GameSettings.ReducedMotion)
             {
                 scenery.resumeCameraPosition=camera.transform.position;
+                scenery.resumeOrthoSize = camera.orthographicSize;
                 scenery.resumeCameraRotation=camera.transform.rotation;
                 scenery.menuResumeAt=Time.unscaledTime;
             }
@@ -605,12 +605,6 @@ public class MenuScenery : MonoBehaviour
             Turn(dt);
             model.rotation = Quaternion.Euler(0f, modelYaw + turnYaw, 0f) * modelRotation;
             model.position = modelPosition + Vector3.up * (Mathf.Sin(time * 1.6f) * 0.012f * motion);
-            if(menuResumeAt>=0f && resumeModelValid && !GameSettings.ReducedMotion)
-            {
-                float t=Mathf.SmoothStep(0,1,Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f));
-                model.position=Vector3.Lerp(resumeModelPosition,model.position,t);
-                model.rotation=Quaternion.Slerp(resumeModelRotation,model.rotation,t);
-            }
         }
     }
 
@@ -625,23 +619,37 @@ public class MenuScenery : MonoBehaviour
         if (menuCamera == null || cam == null) return;
         Vector3 start = cam.position;
         Vector3 wanted = FitCorrection(out bool fitted);
-        cam.position = start;
-        if (!fitted) wanted = Vector3.zero;
-        float blend = GameSettings.ReducedMotion ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4f);
+        // A loading overlay can temporarily hide both columns. Hold the last fit until
+        // layout returns instead of zooming out and back in during the handoff.
+        if (!fitted && fitReady)
+        {
+            wanted = fitOffset;
+            if (menuCamera.orthographic) menuCamera.orthographicSize = fittedOrthoSize;
+        }
+        float blend = GameSettings.ReducedMotion || menuResumeAt >= 0f ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * 8f);
         fitOffset = fitReady ? Vector3.Lerp(fitOffset, wanted, blend) : wanted;
         if (menuCamera.orthographic)
         {
-            float desired = fitted ? menuCamera.orthographicSize : authoredOrthoSize;
+            float desired = menuCamera.orthographicSize;
             fittedOrthoSize = fitReady ? Mathf.Lerp(fittedOrthoSize, desired, blend) : desired;
             menuCamera.orthographicSize = fittedOrthoSize;
         }
-        fitReady = true;
+        fitReady |= fitted;
         cam.position = start + fitOffset;
         if(menuResumeAt>=0f)
         {
             float t=GameSettings.ReducedMotion?1f:Mathf.Clamp01((Time.unscaledTime-menuResumeAt)/.5f);
             float eased=Mathf.SmoothStep(0,1,t);
-            cam.position=Vector3.Lerp(resumeCameraPosition,cam.position,eased);
+            // Fit the destination first. Blending the model before the fit makes
+            // the returning camera chase an already interpolated position.
+            if (resumeModelValid && model != null)
+            {
+                model.position = Vector3.Lerp(resumeModelPosition, model.position, eased);
+                model.rotation = Quaternion.Slerp(resumeModelRotation, model.rotation, eased);
+            }
+            cam.position = Vector3.Lerp(resumeCameraPosition, cam.position, eased);
+            if (menuCamera.orthographic)
+                menuCamera.orthographicSize = Mathf.Lerp(resumeOrthoSize, menuCamera.orthographicSize, eased);
             cam.rotation=Quaternion.Slerp(resumeCameraRotation,cam.rotation,eased);
             if(t>=1f){menuResumeAt=-1f;resumeModelValid=false;}
         }
@@ -657,97 +665,80 @@ public class MenuScenery : MonoBehaviour
         if (region.width <= 0f || region.height <= 0f) return Vector3.zero;
         previewRenderers.Clear();
         model.GetComponentsInChildren<Renderer>(false, previewRenderers);
-        if (!MeasureModel(out Bounds local, 0, Turnable ? 1f : HeroGunReach)) return Vector3.zero;
+        bool turned = Turnable || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) > 1f;
+        if (!MeasureModel(out Bounds local, out float gunRadius, turned)) return Vector3.zero;
         Bounds focus = default;
-        bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, InspectionPart);
+        bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, out _, true, InspectionPart);
         if (inspect) local = focus;
-        // Turned round in Customize (or turning back): framed by the volume it sweeps as it turns, seen
-        // as if it weren't turned, so the camera holds still at every angle instead of chasing the outline
-        bool turned = Turnable || turnYaw != 0f;
         if (turned) local = SweptAroundAxis(local);
-        unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
 
-        Vector3 start = cam.position;
-        // Home, Create/Join and Co-op show a hero close-up when the measured free region permits it.
-        // Small touch screens keep their authored distance; all fits retain the near-plane
-        // and free-region safeguards below.
-        float depthAtStart = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
-        float maxPull = depthAtStart * MaxPullBack, pulled = 0f;
-        Rect safe = Screen.safeArea;
-        // Blend by viewport dimensions, not aspect ratio alone: a small landscape browser or
-        // phone should keep its original framing even when it has the same aspect as a monitor.
-        float homeZoom = !Turnable && !UITheme.IsPhone
-            ? Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.InverseLerp(540f, 900f, safe.height),
-                Mathf.InverseLerp(900f, 1440f, safe.width)))
-            : 0f;
-        if (inspect && ProjectBounds(local, out Rect initial, out _))
-        {
-            float occupancy = Mathf.Max(initial.width / region.width, initial.height / region.height);
-            if (occupancy < 0.82f)
-            {
-                float factor = Mathf.Clamp(occupancy / 0.82f, 0.68f, 1f);
-                if (menuCamera.orthographic) menuCamera.orthographicSize *= factor;
-                else cam.position += cam.forward * Mathf.Max(0f, depthAtStart * (1f - factor));
-            }
-        }
-        else if (homeZoom > 0f && ProjectBounds(local, out Rect homeInitial, out _))
-        {
-            float occupancy = Mathf.Max(homeInitial.width / region.width, homeInitial.height / region.height);
-            float factor = Mathf.Lerp(1f, Mathf.Clamp(occupancy / HomeOccupancy, HomeClosestFactor, 1f), homeZoom);
-            if (factor < 0.999f)
-            {
-                float previousSize = menuCamera.orthographicSize;
-                if (menuCamera.orthographic) menuCamera.orthographicSize *= factor;
-                else cam.position += cam.forward * Mathf.Max(0f, depthAtStart * (1f - factor));
-                // A close or oversized cosmetic must never cross the near plane.
-                if (!ProjectBounds(local, out _, out _))
-                {
-                    cam.position = start;
-                    if (menuCamera.orthographic) menuCamera.orthographicSize = previousSize;
-                }
-            }
-        }
-        for (int pass = 0; pass < 3; pass++)
-        {
-            if (!ProjectBounds(local, out Rect projected, out float farDepth)) return Vector3.zero;
-            float ratio = Mathf.Max(projected.width / region.width, projected.height / region.height);
-            if (ratio > 1f)
-            {
-                if (menuCamera.orthographic) menuCamera.orthographicSize *= ratio * 1.02f;
-                else
-                {
-                    float step = Mathf.Min(farDepth * (ratio - 1f) + 0.02f, Mathf.Max(0f, maxPull - pulled));
-                    pulled += step;
-                    cam.position -= cam.forward * step;
-                }
-                if (!ProjectBounds(local, out projected, out _)) return Vector3.zero;
-            }
+        // Measure each side of the free rectangle at unit depth. For a perspective
+        // camera the edges grow linearly with depth, including on off-centre panels.
+        bool ortho = menuCamera.orthographic;
+        Vector3 ScreenCorner(float x, float y) => cam.InverseTransformPoint(
+            menuCamera.ScreenToWorldPoint(new Vector3(x, y, 1f)));
+        Vector3 low = ScreenCorner(region.xMin, region.yMin);
+        Vector3 high = ScreenCorner(region.xMax, region.yMax);
+        if (high.x <= low.x || high.y <= low.y) return Vector3.zero;
+        Vector3 center = model.TransformPoint(local.center);
+        float depth = Vector3.Dot(center - cam.position, cam.forward);
+        if (depth <= menuCamera.nearClipPlane) return Vector3.zero;
 
-            Vector2 half = projected.size * 0.5f;
-            Vector2 target = new Vector2(
-                projected.width <= region.width ? Mathf.Clamp(projected.center.x, region.xMin + half.x, region.xMax - half.x) : region.center.x,
-                projected.height <= region.height ? Mathf.Clamp(projected.center.y, region.yMin + half.y, region.yMax - half.y) : region.center.y);
-            if (inspect) target = region.center;
-            else if (homeZoom > 0f)
-                target = Vector2.Lerp(target, region.center, homeZoom * 0.75f);
-            Vector2 delta = target - projected.center;
-            if (delta.sqrMagnitude < 0.25f && ratio <= 1f) break;
-            float depth = menuCamera.WorldToScreenPoint(model.TransformPoint(local.center)).z;
-            if (depth <= menuCamera.nearClipPlane) return Vector3.zero;
-            Vector3 from = menuCamera.ScreenToWorldPoint(new Vector3(projected.center.x, projected.center.y, depth));
-            Vector3 to = menuCamera.ScreenToWorldPoint(new Vector3(target.x, target.y, depth));
-            cam.position -= to - from;
+        float left = float.PositiveInfinity, right = float.NegativeInfinity;
+        float bottom = float.PositiveInfinity, top = float.NegativeInfinity;
+        float nearest = float.PositiveInfinity;
+        void Include(Vector3 world, float radius)
+        {
+            Vector3 p = cam.InverseTransformDirection(world - center);
+            float z = ortho ? 0f : p.z;
+            float Reach(float slope) => (ortho || radius == 0f) ? radius : radius * Mathf.Sqrt(1f + slope * slope);
+            left = Mathf.Min(left, p.x - low.x * z - Reach(low.x));
+            right = Mathf.Max(right, p.x - high.x * z + Reach(high.x));
+            bottom = Mathf.Min(bottom, p.y - low.y * z - Reach(low.y));
+            top = Mathf.Max(top, p.y - high.y * z + Reach(high.y));
+            nearest = Mathf.Min(nearest, p.z - radius);
         }
+
+        Quaternion unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = local.center + Vector3.Scale(local.extents,
+                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            Include(model.TransformPoint(unturn * corner), 0f);
+        }
+        // Fit the gun separately. A combined box invents wide corners at the
+        // front of the drone and pulls the camera back as the pointer moves.
+        if (!turned && gunRadius > 0f)
+        {
+            Include(gunHolder.position, gunRadius * HeroGunReach);
+            // Even an end-on barrel needs its full depth clear of the near plane.
+            float pivotDepth = Vector3.Dot(gunHolder.position - center, cam.forward);
+            nearest = Mathf.Min(nearest, pivotDepth - gunRadius);
+        }
+
+        float requiredSize = Mathf.Max((right - left) / (high.x - low.x), (top - bottom) / (high.y - low.y));
+        float initial = ortho ? 1f : depth;
+        float closest = inspect ? .68f : Turnable ? 1f : HomeClosestFactor;
+        float scale = Mathf.Clamp(requiredSize, initial * closest, initial * (1f + MaxPullBack));
+        if (ortho) menuCamera.orthographicSize *= scale;
+        else
+        {
+            scale = Mathf.Max(scale, menuCamera.nearClipPlane + .05f - nearest);
+            depth = scale;
+        }
+        // Split spare room equally on both sides, even when the weapon is asymmetric.
+        float xOffset = (left + right - (low.x + high.x) * scale) * .5f;
+        float yOffset = (bottom + top - (low.y + high.y) * scale) * .5f;
         fitted = true;
-        return cam.position - start;
+        return center - cam.position + cam.rotation * new Vector3(xOffset, yOffset, -depth);
     }
 
     // The drone's framing volume in the model's own space
-    private bool MeasureModel(out Bounds local, int part = 0, float gunReach = 1f)
+    private bool MeasureModel(out Bounds local, out float gunRadius, bool includeGun, int part = 0)
     {
         local = default;
         bool found = false;
-        float gunRadius = 0f;
+        gunRadius = 0f;
         Matrix4x4 worldToModel = model.worldToLocalMatrix;
         Vector3 gunPivot = gunHolder != null ? gunHolder.position : Vector3.zero;
         foreach (Renderer renderer in previewRenderers)
@@ -782,10 +773,10 @@ public class MenuScenery : MonoBehaviour
                 else local.Encapsulate(p);
             }
         }
-        if (gunRadius > 0f)
+        if (includeGun && gunRadius > 0f)
         {
             Vector3 pivot = model.InverseTransformPoint(gunHolder.position);
-            Bounds sphere = new Bounds(pivot, Vector3.one * (2f * gunRadius * gunReach / Mathf.Max(0.0001f, model.lossyScale.x)));
+            Bounds sphere = new Bounds(pivot, Vector3.one * (2f * gunRadius / Mathf.Max(0.0001f, model.lossyScale.x)));
             if (!found) { local = sphere; found = true; }
             else local.Encapsulate(sphere);
         }
@@ -799,13 +790,13 @@ public class MenuScenery : MonoBehaviour
         for (; t != null && t != model; t = t.parent)
         {
             string label = t.name;
+            // These animated siblings follow the weapon. Their current world poses
+            // would otherwise move the body bounds on every aim or demo shot.
+            if (label == "Drone Hands" || label == "Gun Satellites") return true;
             if (label == "Hover Glow" || label == "Lift Flame" || label == "Push Flames") return true;
         }
         return false;
     }
-
-    // Undoes the Customize turn when projecting the framing volume (FitCorrection)
-    private Quaternion unturn = Quaternion.identity;
 
     // The box round everything the volume covers at any turn about the model's upright axis (the model
     // stands upright, so turning it is a turn about its own up axis through its origin)
@@ -818,26 +809,6 @@ public class MenuScenery : MonoBehaviour
             radius = Mathf.Max(radius, corner.magnitude);
         }
         return new Bounds(new Vector3(0f, local.center.y, 0f), new Vector3(2f * radius, local.size.y, 2f * radius));
-    }
-
-    private bool ProjectBounds(Bounds local, out Rect projected, out float farDepth)
-    {
-        Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
-        Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
-        farDepth = 0f;
-        projected = default;
-        for (int i = 0; i < 8; i++)
-        {
-            Vector3 corner = local.center + Vector3.Scale(local.extents,
-                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-            Vector3 p = menuCamera.WorldToScreenPoint(model.TransformPoint(unturn * corner));
-            if (p.z <= menuCamera.nearClipPlane) return false;
-            min = Vector2.Min(min, new Vector2(p.x, p.y));
-            max = Vector2.Max(max, new Vector2(p.x, p.y));
-            farDepth = Mathf.Max(farDepth, p.z);
-        }
-        projected = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
-        return true;
     }
 
     // Turns the model round while Customize is open (see Turnable), or back to face the camera
