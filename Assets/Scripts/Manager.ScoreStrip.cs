@@ -125,7 +125,7 @@ public partial class Manager
             int mine = TeamKills(myTeam), theirs = TeamKills(otherTeam);
             FillSide(leftSide, TeamNames[myTeam], mine.ToString(), TeamColors[myTeam], mine, target);
             FillSide(rightSide, TeamNames[otherTeam], theirs.ToString(), TeamColors[otherTeam], theirs, target);
-            ScoreCues(mine, theirs, target, TeamNames[otherTeam]);
+            ScoreCues(mine, theirs, target);
             goalLine = MatchPointLine(mine, theirs, target, TeamNames[otherTeam]) ??
                 $"<color={TeamHex(myTeam)}>YOU'RE {TeamNames[myTeam]}</color>   ·   {goal}";
         }
@@ -161,7 +161,7 @@ public partial class Manager
             {
                 FillSide(leftSide, you, mine.ToString(), UITheme.HudAccent, mine, target);
                 FillSide(rightSide, opponent, others.ToString(), UITheme.Opponent, others, target);
-                ScoreCues(mine, others, target, rivalName, rival >= 0 ? playerInfo[rival].actor : -1);
+                ScoreCues(mine, others, target, rival >= 0 ? playerInfo[rival].actor : -1);
                 goalLine = MatchPointLine(mine, others, target, rivalName) ?? goal;
             }
         }

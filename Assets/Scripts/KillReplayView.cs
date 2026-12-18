@@ -1924,9 +1924,9 @@ internal sealed class KillReplayView : MonoBehaviour
                 // separate from the reconstructed attacker rig so effects and muzzle stay correct.
                 Vector3 focus = replayCap != null && replayCap.gameObject.activeSelf ? replayCap.Pivot.position : ragdoll.FocusPoint.position;
                 float blendToImpact = HudFeedback.DecorativeMotion
-                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.30f)) : 0f;
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.42f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
-                Vector3 cameraOffset = aim * new Vector3(1.1f, 0.45f, -1.4f) * blendToImpact;
+                Vector3 cameraOffset = aim * new Vector3(2.1f, 0.85f, -2.25f) * blendToImpact;
                 float distance = cameraOffset.magnitude;
                 if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, cameraOffset.normalized,
                     out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
@@ -1938,9 +1938,10 @@ internal sealed class KillReplayView : MonoBehaviour
                     Quaternion rotation = Quaternion.Slerp(aim, Quaternion.LookRotation(direction), blendToImpact);
                     replayCamera.transform.SetPositionAndRotation(position, rotation);
                     replayCamera.fieldOfView = Mathf.Lerp(replayCamera.fieldOfView, 68f, blendToImpact);
-                    bool thirdPerson = worldAttacker != null && blendToImpact > .25f &&
-                        Vector3.Distance(position, worldAttacker.Root.position) > 1.1f;
-                    if (gunCamera != null && (thirdPerson || worldAttacker == null && blendToImpact > .35f)) gunCamera.enabled = false;
+                    // Keep the reconstructed shooter hidden until the camera clears the cap and gun.
+                    bool thirdPerson = worldAttacker != null && cameraOffset.sqrMagnitude > 4f &&
+                        (position - worldAttacker.Root.position).sqrMagnitude > 4f;
+                    if (gunCamera != null && (thirdPerson || cameraOffset.sqrMagnitude > 0.36f || worldAttacker == null && blendToImpact > .35f)) gunCamera.enabled = false;
                     if (thirdPerson) worldAttacker.Root.gameObject.SetActive(true);
                 }
             }

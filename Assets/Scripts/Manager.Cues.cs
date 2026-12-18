@@ -9,8 +9,8 @@ using UnityEngine;
 //  - The clock: two beeps and a callout at 1:00 and 0:30 left, a tick each second of the last ten, and
 //    ticks for the lobby's countdown (the countdown card's own ticks are FeedbackUI.Countdown's).
 //  - The score: a chime when you (or your team) take the lead and a lower one when you lose it, and a
-//    sting with a message when either side is a score from winning (90% of Domination's target): in free
-//    for all each rival reaching match point is named. While anyone is there, the score strip's goal line
+//    sting when either side is a score from winning (90% of Domination's target): in free
+//    for all each rival triggers it once. While anyone is there, the score strip's goal line
 //    says who needs how many more (MatchPointLine).
 //  - The room: blips for players joining and leaving, and for ready changes in the lobby.
 //  - Every match map but Containment 09 (its own areas): one quiet ambience loop for the map (effects volume).
@@ -144,8 +144,7 @@ public partial class Manager
     }
 
     // From RefreshScoreStrip: your side's score, the best other side's, and the target (0 for none);
-    // rivalName and rivalActor say who that other side is (rivalActor only in free for all)
-    private void ScoreCues(int mine, int theirs, int target, string rivalName = null, int rivalActor = -1)
+    private void ScoreCues(int mine, int theirs, int target, int rivalActor = -1)
     {
         bool live = state == GameState.Playing && !matchEnded && !InRange && (IsTeamMode || playerInfo.Count > 1);
         if (!live)
@@ -169,12 +168,10 @@ public partial class Manager
 
         int near = MatchPointFrom(target);
         if (near <= 0) return;
-        string one = ScoreUnit(1);
         if (!matchPointUs && mine >= near && mine < target)
         {
             matchPointUs = finalStretch = true;
-            GameSfx.Play2D(GameSfx.MatchPointUs, 0.065f);
-            FeedbackUI.MatchPoint("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : $"ONE MORE {one} TO WIN", ours: true);
+            if (FeedbackUI.CanPlayMatchPoint) GameSfx.Play2D(GameSfx.MatchPointUs, 0.065f);
         }
         // Each rival in free for all, once; the other team once
         bool newRival = IsTeamMode ? !matchPointThem : rivalActor >= 0 && !matchPointRivals.Contains(rivalActor);
@@ -182,9 +179,7 @@ public partial class Manager
         {
             matchPointThem = finalStretch = true;
             if (rivalActor >= 0) matchPointRivals.Add(rivalActor);
-            GameSfx.Play2D(GameSfx.MatchPointThem, 0.05f);
-            string who = IsTeamMode ? "ENEMY MATCH POINT" : rivalName != null ? rivalName + " AT MATCH POINT" : "RIVAL AT MATCH POINT";
-            FeedbackUI.MatchPoint(who, IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : $"ONE MORE {one} AND THEY WIN", ours: false);
+            if (FeedbackUI.CanPlayMatchPoint) GameSfx.Play2D(GameSfx.MatchPointThem, 0.05f);
         }
     }
 
