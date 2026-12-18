@@ -157,17 +157,21 @@ public partial class Manager
             introRoutine = null;
             yield break;
         }
-        group.alpha = 1f;
-        content.anchoredPosition = Vector2.zero;
-        line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
+        if (!IntroSkipped && !CountdownCardDue)
+        {
+            group.alpha = 1f;
+            content.anchoredPosition = Vector2.zero;
+            line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
+        }
 
         for (float t = 0f; t < 3f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !CountdownCardDue && !IntroSkipped; t += Time.unscaledDeltaTime) yield return null;
         bool early = FeedbackUI.CombatEvents != combat || CountdownCardDue || IntroSkipped;
         introHoldsHud = false;
+        float initialAlpha = group.alpha;
         float fade = early ? 0.25f : 0.6f;
         for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / fade)
         {
-            group.alpha = 1f - t;
+            group.alpha = initialAlpha * (1f - t);
             yield return null;
         }
         Destroy(root.gameObject);
@@ -235,7 +239,9 @@ public partial class Manager
 
     // The countdown ended and the host replaced every warmup body: black until this machine's new body
     // is in (instead of a frame of the map camera between the two), then fade in on the fresh spawn
-    private IEnumerator RevealMatchStart(Player previous)
+    private int warmupBodyId;
+
+    private IEnumerator RevealMatchStart(int previousId)
     {
         if (MatchCanvas == null) yield break;
         // The HUD comes back in after the cut, with the gun raised into view (Player's spawn raise)
@@ -244,7 +250,8 @@ public partial class Manager
         UITheme.Stretch(black.rectTransform);
         black.raycastTarget = false;
         float until = Time.unscaledTime + 2f;
-        while (state == GameState.Playing && Time.unscaledTime < until && (Player.Local == null || Player.Local == previous)) yield return null;
+        while (state == GameState.Playing && Time.unscaledTime < until && (Player.Local == null || Player.Local.Object == null ||
+               !Player.Local.Object.IsValid || (previousId != 0 && (int)Player.Local.Object.Id.Raw == previousId))) yield return null;
         yield return FadeImage(black, 1f, 0f, 0.35f);
         Destroy(black.gameObject);
     }

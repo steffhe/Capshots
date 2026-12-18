@@ -3,6 +3,22 @@ using UnityEngine;
 
 public class HudRulesTests
 {
+    [TestCase(.42f)]
+    [TestCase(-.42f)]
+    public void OrbitRadar_ConnectsServiceStairsToTransferDeck(float stride)
+    {
+        var tread = new Vector3(3.4f, .2f, .42f);
+        Assert.IsTrue(HudRules.AdjacentTread(new Vector3(0f, .2f, stride), tread, tread));
+        Assert.IsFalse(HudRules.AdjacentTread(new Vector3(0f, .2f, 2f * stride), tread, tread));
+        Assert.IsFalse(HudRules.AdjacentTread(new Vector3(0f, 0f, stride), tread, tread));
+        float area = 0f;
+        float deck = HudRules.DeckHeight(1, 3f, 3.4f * 5.4f, ref area, 0f);
+        Assert.AreEqual(3f, deck);
+        Assert.AreEqual(3f, HudRules.DeckHeight(1, 2.4f, 5f, ref area, deck));
+        area = 0f;
+        Assert.AreEqual(7.38f, HudRules.DeckHeight(2, 7.38f, 80f, ref area, 6f));
+    }
+
     [TestCase(-4f, HudRules.FacilityDeck.Lower)]
     [TestCase(-1.6f, HudRules.FacilityDeck.Lower)]
     [TestCase(-1.5f, HudRules.FacilityDeck.Ground)]

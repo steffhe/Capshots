@@ -220,7 +220,8 @@ public class ShotEffects : MonoBehaviour
             fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : surface == Surface.Glass ? 2f : 3.5f));
             // Hard surfaces throw a tighter cone, a little faster, so a hit reads as a point; dust and glass stay loose
             Vector3 direction = (away + Random.insideUnitSphere * (dust || surface == Surface.Glass ? 0.9f : 0.55f)).normalized;
-            fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) : Random.Range(2f, 5f));
+            fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) :
+                surface == Surface.Glass ? Random.Range(1.5f, 4f) : Random.Range(2f, 5f));
             fx.sparkLife[i] = Random.Range(0.15f, 0.35f);
             fx.sparkAge[i] = 0f;
 

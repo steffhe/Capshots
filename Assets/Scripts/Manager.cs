@@ -143,6 +143,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GamePrewarmer.Begin();
         // Scene-local effect objects cannot be kept across map changes.
         StartCoroutine(GamePrewarmer.PrepareMapEffects(IsCoop));
+        if (GameSettings.ShowMinimap && !InRange) StartCoroutine(PrewarmMinimap());
         if (InRange) MatchMusic.PlayRange();
         // The map view directs itself around the map (see MapCamera)
         if (mapcam != null && !InRange)
@@ -282,6 +283,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool alive = Player.Local != null;
         // Outbreak's last stand: your body stays down while the infected crowd round it
         if (localDeadBody != null && CoopOverrun) localDeadBody.Hold();
+        // Capture during warmup, never in Render after Fusion may already have spawned the replacement.
+        if (state == GameState.Starting && State == GameState.Starting)
+            warmupBodyId = alive && Player.Local.Object != null && Player.Local.Object.IsValid ? (int)Player.Local.Object.Id.Raw : 0;
         bool intro = IntroCinematic && alive;
         bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active) || intro;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
@@ -1231,7 +1235,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             case GameState.Playing:
                 if (previousState == GameState.Starting) ClearWarmupView();
                 // The host replaced every warmup body: cut to the new spawn instead of showing the map camera
-                if (previousState == GameState.Starting && !IsLobby && ready) StartCoroutine(RevealMatchStart(Player.Local));
+                if (previousState == GameState.Starting && !IsLobby && ready) StartCoroutine(RevealMatchStart(warmupBodyId));
                 if (previousState == GameState.Starting || previousState == GameState.Deploying)
                 {
                     FeedbackUI.Fight();

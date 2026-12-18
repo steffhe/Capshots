@@ -56,7 +56,7 @@ public class LobbyRulesTests
         Assert.Less(LobbyPresentationRules.LaunchHeight(2f,.18f),.55f);
         Assert.Greater(LobbyPresentationRules.LaunchHeight(2.7f),6f);
         Assert.Greater(LobbyPresentationRules.LaunchHeight(2.98f,.18f),12f);
-        Assert.Less(LobbyPresentationRules.LaunchCoverAt,3f);
+        Assert.LessOrEqual(LobbyPresentationRules.LaunchCoverAt + .25f, 3f, "Loading fade must finish before scene handoff");
         Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(3.2f,.18f));
         Assert.Greater(LobbyPresentationRules.LaunchThrust(2.1f),LobbyPresentationRules.LaunchThrust(.7f));
         float last=0;

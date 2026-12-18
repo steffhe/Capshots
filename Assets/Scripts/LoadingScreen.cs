@@ -97,7 +97,7 @@ public class LoadingScreen : MonoBehaviour
         if (screen.restartButton != null) screen.restartButton.gameObject.SetActive(false);
         screen.RefreshTip();
         screen.shownAt = Time.unscaledTime;
-        screen.FadeTo(1f, FadeInTime);
+        if (!Visible) screen.FadeTo(1f, FadeInTime);
     }
 
     // Builds the overlay and its textures ahead of time, hidden, so the first Show doesn't stall

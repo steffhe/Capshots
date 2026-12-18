@@ -252,8 +252,12 @@ public static partial class UITheme
             StyleText(weaponLabel, HudLabelSize, HudAccent, TextAnchor.UpperLeft);
             SetFont(weaponLabel, FontRole.Data);
             weaponLabel.text = "";
-            weaponLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Place(weaponLabel.rectTransform, new Vector2(0f, 1f), new Vector2(HudPadding, -11f), new Vector2(220f, 24f));
+            weaponLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+            weaponLabel.verticalOverflow = VerticalWrapMode.Truncate;
+            Place(weaponLabel.rectTransform, new Vector2(0f, 1f), new Vector2(HudPadding, -11f), new Vector2(144f, 24f));
+            weaponLabel.resizeTextForBestFit = true;
+            weaponLabel.resizeTextMinSize = 12;
+            weaponLabel.resizeTextMaxSize = weaponLabel.fontSize;
         }
 
         // The gun forms: a strip of slots right above the weapon panel (HudFeedback fills it). The
@@ -290,8 +294,12 @@ public static partial class UITheme
             {
                 StyleText(text, HudTimerSize, TextColor, TextAnchor.MiddleCenter);
                 SetFont(text, FontRole.Data);
-                text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                Place(text.rectTransform, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(TimerSize.x, ScoreStripHeight));
+                text.resizeTextForBestFit = true;
+                text.resizeTextMinSize = 18;
+                text.resizeTextMaxSize = HudTimerSize;
+                text.horizontalOverflow = HorizontalWrapMode.Wrap;
+                text.verticalOverflow = VerticalWrapMode.Truncate;
+                Place(text.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -11f), new Vector2(TimerSize.x - 8f, 46f));
             }
         }
 
@@ -335,7 +343,7 @@ public static partial class UITheme
     }
 
     // The form strip's place above the weapon panel (from the panel's bottom) and its slots' height.
-    // The grenade sits above the strip (Weapon.BuildGrenadeIndicator).
+    // The plasma indicator shares the ammo panel header.
     public const float FormStripY = HudClusterHeight + HudGap;
     public const float FormSlotHeight = 52f;
     public const float GrenadeRowY = FormStripY + FormSlotHeight + HudGap;

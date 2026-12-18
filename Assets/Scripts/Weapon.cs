@@ -891,6 +891,7 @@ public class Weapon : NetworkBehaviour
             float hitDistance = 1000f;
 
             LagCompensatedHit hit;
+            bool shield = false;
             bool hitSomething = player.IsBot
                 ? BotRaycast(origin, bloom, mask, out hit)
                 : HumanRaycast(origin, bloom, mask, options, traceCombat, out hit, ref selfFallbacks, ref fallbackTicks);
@@ -904,6 +905,7 @@ public class Weapon : NetworkBehaviour
                 var hitRoot = hit.Hitbox != null ? hit.Hitbox.Root : null;
                 IDamageTarget target = hitRoot != null ? hitRoot.GetComponent<IDamageTarget>() : null;
                 Player survivor = target as Player;
+                shield = survivor != null && survivor.IsProtected;
                 if (target != null)
                 {
                     // No friendly fire: teammates are hit like scenery, minus the bullet hole
@@ -947,7 +949,7 @@ public class Weapon : NetworkBehaviour
 
             // Sound, muzzle flash and gun kick once per shot; a tracer for every pellet. The shooter's
             // own game draws its prediction, the host its real result; everyone else gets RPC_Shot.
-            if (HasInputAuthority || HasStateAuthority) PlayShotEffects(endPoint, hitNormal, hitWorld, p == 0, gun, surface);
+            if (HasInputAuthority || HasStateAuthority) PlayShotEffects(endPoint, shield ? -bloom : hitNormal, hitWorld, p == 0, gun, surface, shield);
         }
         if (HasStateAuthority) RPC_Shot((byte)Equipped, shotSeed, input.Pitch, input.Yaw, spread);
 
@@ -1218,7 +1220,13 @@ public class Weapon : NetworkBehaviour
 
         // Through a scope the view is zoomed in, so the same shake would look several times bigger
         float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(GameSettings.ScopeFov / GameSettings.Fov) : 1f;
-        look.FireKick(gun.shake * zoom, gun.fovPunch * zoom);
+        if (!GameSettings.ReducedMotion)
+        {
+            // Cosmetic impulse only. Keep the aiming recoil and scoped attenuation unchanged.
+            var form = GunSatelliteLayout.FormOf(gun);
+            float impulse = form == GunSatelliteLayout.Form.Fan ? 1.22f : form == GunSatelliteLayout.Form.Rail ? 1.15f : 1f;
+            look.FireKick(gun.shake * zoom * impulse, gun.fovPunch * zoom * impulse);
+        }
         Rumble.Shot(gun);
     }
 
@@ -1344,6 +1352,7 @@ public class Weapon : NetworkBehaviour
             Vector3 normal = Vector3.zero;
             ShotEffects.Surface surface = ShotEffects.Surface.Default;
             bool hitWorld = false;
+            bool shield = false;
             if (NearestEffectHit(origin, direction, mask, out RaycastHit hit))
             {
                 endPoint = hit.point;
@@ -1351,8 +1360,9 @@ public class Weapon : NetworkBehaviour
                 int layer = hit.collider.gameObject.layer;
                 hitWorld = layer != Layers.LocalPlayer && layer != Layers.RemotePlayer;
                 if (hitWorld) surface = ShotEffects.SurfaceAt(hit.collider, endPoint);
+                else if (hit.collider.GetComponentInParent<Player>() is Player struck) shield = struck.IsProtected;
             }
-            PlayShotEffects(endPoint, normal, hitWorld, p == 0, gun, surface);
+            PlayShotEffects(endPoint, shield ? -direction : normal, hitWorld, p == 0, gun, surface, shield);
         }
     }
 
@@ -1627,7 +1637,7 @@ public class Weapon : NetworkBehaviour
         line.receiveShadows = false;
     }
 
-    // The plasma grenade, a small panel above the form strip: a ring (filling as the next grenade
+    // The plasma grenade, the right end of the weapon header: a ring (filling as the next grenade
     // recharges) round a dot in the player's colour while one is carried, and PLASMA with a countdown
     // while recharging or cooking. The HUD outlives the body, so it's made once and reused.
     Image grenadeDot;
@@ -1645,9 +1655,7 @@ public class Weapon : NetworkBehaviour
         if (existing != null) holder = (RectTransform)existing;
         else
         {
-            Image panel = UITheme.NewImage("Grenade", ammo.transform, UITheme.HudSurface, UITheme.HudPanelRadius);
-            UITheme.StyleCombatPanel(panel);
-            holder = panel.rectTransform;
+            holder = UITheme.NewRect("Grenade", ammo.transform);
 
             Image ring = UITheme.NewImage("Ring", holder, UITheme.HudFaint, 0f);
             ring.sprite = UITheme.Ring;
@@ -1666,8 +1674,15 @@ public class Weapon : NetworkBehaviour
             label.rectTransform.offsetMin = new Vector2(42f, 0f);
             label.rectTransform.offsetMax = new Vector2(-10f, 0f);
         }
-        // Its own row above the form strip (UITheme.GrenadeRowY), right-aligned with the weapon panel
-        UITheme.Place(holder, new Vector2(1f, 0f), new Vector2(0f, UITheme.GrenadeRowY), UITheme.GrenadeSize);
+        // Keep the live fuse in the weapon header, independent of the idle form strip.
+        UITheme.Place(holder, Vector2.one, new Vector2(-6f, -8f), new Vector2(132f, 30f));
+        Text caption = holder.Find("Label")?.GetComponent<Text>();
+        if (caption != null)
+        {
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 11;
+            caption.resizeTextMaxSize = UITheme.HudCaptionSize;
+        }
         grenadeDot = holder.Find("Dot")?.GetComponent<Image>();
         grenadeRing = holder.Find("Ring")?.GetComponent<Image>();
         grenadeLabel = holder.Find("Label")?.GetComponent<Text>();
@@ -1776,7 +1791,7 @@ public class Weapon : NetworkBehaviour
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
     // pellets, which only add a beam and a mark.
     // 'gun' is the form that fired the shot, which may no longer be the one held
-    void PlayShotEffects(Vector3 endPoint, Vector3 hitNormal, bool hitWorld, bool first, Gun gun, ShotEffects.Surface surface)
+    void PlayShotEffects(Vector3 endPoint, Vector3 hitNormal, bool hitWorld, bool first, Gun gun, ShotEffects.Surface surface, bool shield = false)
     {
         ShotLine(endPoint, gun);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -1795,7 +1810,8 @@ public class Weapon : NetworkBehaviour
         // the drone where the beam ends. Only a look: the host's hit marker says whether it counted.
         else if (!hitWorld && hitNormal != Vector3.zero)
         {
-            ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), Mathf.Max(1, gun.impactSparks / 2));
+            ShotEffects.Sparks(endPoint, hitNormal, shield ? UITheme.Shield : ShotColor(),
+                shield && HudFeedback.DecorativeMotion ? Mathf.Clamp(gun.impactSparks, 3, 6) : Mathf.Max(1, gun.impactSparks / 2));
         }
 
         if (!first) return;
