@@ -354,7 +354,12 @@ public partial class Manager
             stageListener = MenuAudio.EnsureListener(activeAwardsStage.gameObject);
             MatchMusic.PlayHighlight();
             if (!TouchControls.UsingTouch) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
-            yield return activeAwardsStage.PlayHighlight(until);
+            if (BestObjectiveKind == 0 && localBestPlay == null)
+            {
+                float finish = Time.unscaledTime + (FinishViewDeadline.RemainingTime(Runner) ?? 0f);
+                yield return activeAwardsStage.PlayHighlight(until, finish, () => localBestPlay != null);
+            }
+            else yield return activeAwardsStage.PlayHighlight(until);
         }
         finally
         {
@@ -628,9 +633,10 @@ public partial class Manager
         // The extraction shot brings up its own result band as the shuttle clears the facility.
         DescribeResult(timeUp, out string kicker, out string title, out Color titleColor, out string subtitle);
         MenuAudio.MatchFinished(localOutcome);
-        string winningTitle = ResultWinner(SortPlayers(playerInfo));
-        string openingTitle = title == "VICTORY" || title == "TIED FOR 1ST" || winningTitle == null ? title : winningTitle;
-        string openingSubtitle = winningTitle != null && openingTitle == title ? winningTitle + "  ·  " + subtitle : subtitle;
+        string winningTitle = ResultWinner(SortPlayers(playerInfo))?.ToUpperInvariant();
+        bool announceWinner = winningTitle != null && title != "VICTORY" && title != "TIED FOR 1ST";
+        string openingTitle = announceWinner ? winningTitle : title;
+        string openingSubtitle = !announceWinner && winningTitle != null ? winningTitle + "  ·  " + subtitle : subtitle;
         bool coopVictory = IsCoop && OutbreakPhase == CoopPhase.Victory;
         RectTransform announcement;
         CanvasGroup introduction;
@@ -644,7 +650,7 @@ public partial class Manager
         }
         else
         {
-            announcement = BuildBanner(kicker, openingTitle, openingTitle == title ? titleColor : UITheme.Reward,
+            announcement = BuildBanner(kicker, openingTitle, announceWinner ? UITheme.Reward : titleColor,
                 openingSubtitle, out introduction, out _, out _);
             endVolume = CreateEndVolume();
             endVolume.weight = .65f;
@@ -676,27 +682,36 @@ public partial class Manager
             StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f, BannerRevealTime)));
             yield return WaitCinematic(hold);
         }
+        showingFinalPlay = false;
         Destroy(announcement.gameObject);
         if (endVolume != null) endVolume.weight = 0f;
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength);
-        if (objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
+        if (!SkipRequested && objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float replaySlot = Mathf.Min(replayLength, remaining - bestIntro - bestLength);
-        if (clip != null && replaySlot > 0.25f)
+        if (!SkipRequested && clip != null && replaySlot > 0.25f)
         {
             StartReplay(clip, true);
             yield return WaitCinematic(replaySlot);
-            StopReplay();
+            if (!SkipRequested && (bestLength > 0f || bestIntro > 0f)) StopReplay();
         }
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float introSlot = Mathf.Min(bestIntro, remaining - bestLength);
-        if (introSlot > 0.25f && BestPlayActor >= 0)
+        if (!SkipRequested && introSlot > 0.25f && BestPlayActor >= 0)
+        {
             yield return PlayBestPlayerIntro(introSlot);
+            // If the intro used the entire slot, keep its fade through the camera handoff.
+            if (SkipRequested || (FinishViewDeadline.RemainingTime(Runner) ?? 0f) <= .25f)
+            {
+                black = UITheme.NewImage("Highlight cut", MatchCanvas, Color.black, 0f);
+                UITheme.Stretch(black.rectTransform);
+            }
+        }
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float bestSlot = Mathf.Min(bestLength, remaining);
-        if (bestSlot > 0.25f)
+        if (black == null && !SkipRequested && bestSlot > 0.25f)
         {
             if (BestObjectiveKind != 0) yield return PlayObjectiveHighlight(bestSlot, true);
             else
@@ -707,15 +722,13 @@ public partial class Manager
                 while (localBestPlay == null && !SkipRequested && Time.unscaledTime < dataDeadline &&
                     (FinishViewDeadline.RemainingTime(Runner) ?? 0f) > 0.6f)
                     yield return null;
-                if (localBestPlay != null && end - Time.unscaledTime > 0.25f)
+                if (!SkipRequested && localBestPlay != null && end - Time.unscaledTime > 0.25f)
                 {
                     StartReplay(localBestPlay, true, BestPlayLabel(FinalBestPlayReason));
                     yield return WaitCinematic(Mathf.Max(0f, end - Time.unscaledTime));
-                    StopReplay();
                 }
             }
         }
-        showingFinalPlay = false;
 
         // The outcome has already been shown. Preserve the common tick deadline rather
         // than showing a second result banner after the Play of the Game.
@@ -731,6 +744,8 @@ public partial class Manager
         }
         black.raycastTarget = true;
 
+        // Keep the last replay camera alive until the world is covered.
+        StopReplay();
         showingFinishView = false;
         if (endVolume != null) endVolume.weight = 0f;
         DeathCam.End();
@@ -1013,22 +1028,27 @@ public partial class Manager
 
         Text kick = UITheme.NewText("Kicker", root, 22, UITheme.MutedText, TextAnchor.MiddleCenter);
         UITheme.SetFont(kick, UITheme.FontRole.Body);
-        UITheme.Row(kick.rectTransform, 28f, 28f);
+        UITheme.Row(kick.rectTransform, 28f, 28f, 24f, 24f);
         kick.text = kicker;
 
         titleText = UITheme.NewText("Title", root, 104, color, TextAnchor.MiddleCenter);
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
-        UITheme.Row(titleText.rectTransform, 58f, 120f);
+        UITheme.Row(titleText.rectTransform, 58f, 120f, 24f, 24f);
         titleText.text = title;
-        titleText.resizeTextForBestFit = true;
-        titleText.resizeTextMinSize = 42;
-        titleText.resizeTextMaxSize = 104;
         UITheme.AddShadow(titleText, 0.8f);
 
         Text sub = UITheme.NewText("Subtitle", root, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
         UITheme.SetFont(sub, UITheme.FontRole.Body);
-        UITheme.Row(sub.rectTransform, 178f, 32f);
+        UITheme.Row(sub.rectTransform, 178f, 32f, 24f, 24f);
         sub.text = subtitle;
+        foreach (Text line in new[] { kick, titleText, sub })
+        {
+            line.horizontalOverflow = HorizontalWrapMode.Wrap;
+            line.verticalOverflow = VerticalWrapMode.Truncate;
+            line.resizeTextForBestFit = true;
+            line.resizeTextMaxSize = line.fontSize;
+            line.resizeTextMinSize = line == titleText ? 22 : 12;
+        }
         return root;
     }
 
@@ -1102,6 +1122,7 @@ public partial class Manager
 
     #region Skipping the cinematics
 
+    private RectTransform skipArea;
     private Button skipButton;
     private int skipLabelState = -1;
 
@@ -1126,14 +1147,22 @@ public partial class Manager
         }
         if (skipButton == null)
         {
-            skipButton = UITheme.NewButton(MatchCanvas, "SKIP", UITheme.ButtonStyle.Secondary, SkipVote, 20, 46f);
+            skipArea = UITheme.NewSafeArea(MatchCanvas, "Cinematic controls");
+            skipButton = UITheme.NewButton(skipArea, "SKIP", UITheme.ButtonStyle.Secondary, SkipVote, 20, 46f);
             skipButton.name = "Skip Cinematics";
-            UITheme.Place((RectTransform)skipButton.transform, new Vector2(1f, 0f), new Vector2(-24f, 24f), new Vector2(300f, 46f));
+            RectTransform vote = (RectTransform)skipButton.transform;
+            vote.anchorMin = vote.anchorMax = vote.pivot = Vector2.right;
+            vote.anchoredPosition = new Vector2(-KillReplayView.VoteMargin, 8f);
+            skipLabelState = -1;
         }
+        RectTransform buttonRect = (RectTransform)skipButton.transform;
+        float width = Mathf.Clamp(skipArea.rect.width - 2f * KillReplayView.VoteMargin, 1f, KillReplayView.VoteWidth);
+        Vector2 size = new Vector2(width, 46f);
+        if (buttonRect.sizeDelta != size) buttonRect.sizeDelta = size;
         if (!skipButton.gameObject.activeSelf) skipButton.gameObject.SetActive(true);
         // Replays and the awards stage add their own UI to the canvas: stay on top of them
-        if (skipButton.transform.GetSiblingIndex() != skipButton.transform.parent.childCount - 1)
-            skipButton.transform.SetAsLastSibling();
+        if (skipArea.GetSiblingIndex() != skipArea.parent.childCount - 1)
+            skipArea.SetAsLastSibling();
         // Relabel only when something shown changes (no per-frame strings on WebGL)
         int labelState = (mySkipVote ? 1 : 0) | (TouchControls.UsingTouch ? 2 : 0) | (MenuNavigation.UsingGamepad ? 4 : 0) | (SkipVotes << 3) | (SkipNeeded << 11);
         if (labelState != skipLabelState)

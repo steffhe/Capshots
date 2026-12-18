@@ -366,13 +366,22 @@ public class AwardStage : MonoBehaviour
         gameObject.SetActive(false);
     }
 
-    public IEnumerator PlayHighlight(float until)
+    public IEnumerator PlayHighlight(float until, float fallbackUntil = 0f, System.Func<bool> clipReady = null)
     {
         float start = Time.unscaledTime;
         float duration = Mathf.Max(.01f, until - start);
+        float plannedEnd = until;
+        if (clipReady != null) until = Mathf.Max(until, fallbackUntil);
         GameSfx.Play2D(GameSfx.HighlightReveal, .14f);
         while (Time.unscaledTime < until && !Skip)
         {
+            // Keep posing if the replay never arrives. Allow a short network grace period,
+            // leaving time for the fade without pushing the shared finish deadline.
+            if (clipReady != null && Time.unscaledTime <= plannedEnd + .3f && clipReady())
+            {
+                until = Mathf.Min(until, Mathf.Max(plannedEnd, Time.unscaledTime + .2f));
+                clipReady = null;
+            }
             float age = Time.unscaledTime - start;
             float reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .65f));
             bool reduced = GameSettings.ReducedMotion;
@@ -382,7 +391,7 @@ public class AwardStage : MonoBehaviour
                 highlightRows[i].alpha = Mathf.SmoothStep(0f,1f,Mathf.Clamp01((age - (reduced ? 0f : i * .13f))/.25f));
             if (highlightFade != null)
             {
-                float alpha = Mathf.Max(1f-Mathf.Clamp01(age/.20f), Mathf.Clamp01((age-duration+.20f)/.20f));
+                float alpha = Mathf.Max(1f-Mathf.Clamp01(age/.20f), Mathf.Clamp01((Time.unscaledTime-until+.20f)/.20f));
                 highlightFade.color = new Color(.015f,.025f,.04f,alpha);
             }
             if (highlightWeapon != null && !reduced && highlightDrone != myDrone)

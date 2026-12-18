@@ -1769,6 +1769,7 @@ public class FeedbackUI : MonoBehaviour
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
         for (float t = 0f; t < pop + hold + fade; t += Time.deltaTime)
         {
+            if (KillReplayView.Showing) break;
             float scale = t < pop && motion ? Mathf.Lerp(1.12f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
             callout.localScale = Vector3.one * scale;
             calloutGroup.alpha = t < pop ? t / pop : t < pop + hold ? 1f : 1f - (t - pop - hold) / fade;

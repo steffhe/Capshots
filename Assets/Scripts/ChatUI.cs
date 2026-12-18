@@ -220,13 +220,14 @@ public class ChatUI : MonoBehaviour
     // Old messages fade out, but all of them show again while typing
     private void UpdateFading()
     {
+        bool hide = !IsTyping && (KillReplayView.Showing || (manager != null && manager.ShowingReplay));
         foreach (Entry entry in entries)
         {
             // A bot's small talk over the cinematics would read as part of them; it doesn't come back later
             if (HideBotLines && entry.bot) entry.time = float.NegativeInfinity;
             float age = Time.time - entry.time;
             // Full strength while new, settling back after a few seconds, then fading out
-            float alpha = IsTyping ? 1f : Mathf.Clamp01(1f - (age - messageTime) / 1f) * Mathf.Lerp(1f, ChatSettledAlpha, Mathf.Clamp01((age - ChatSettleTime) / 0.5f));
+            float alpha = hide ? 0f : IsTyping ? 1f : Mathf.Clamp01(1f - (age - messageTime) / 1f) * Mathf.Lerp(1f, ChatSettledAlpha, Mathf.Clamp01((age - ChatSettleTime) / 0.5f));
             if (!Mathf.Approximately(entry.group.alpha, alpha)) entry.group.alpha = alpha;
         }
     }
