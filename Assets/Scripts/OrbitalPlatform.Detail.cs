@@ -10,7 +10,7 @@ using UnityEngine;
 //    stands on the deck (walls, blocks, crates, the command structure, cabinets, the transfer decks)
 //  - the arena's hull walls and blocks: panel seams, storey grooves, kick plates, copings and hatches
 //    (thin walls share the command structure's WallDetail)
-//  - framed cargo and airlock lights aligned to imported boxes
+//  - freight doors, airlock ribs and transfer lane markings aligned to imported boxes
 //  - the outer deck: cable trays with clamps along the north and south edges, behind the railing
 //  - far out: a few satellites and drifting debris, kept clear of the Moon and the ring station
 // Floor pieces lie on the flat floor surfaces found at load and are skipped where they would cross a
@@ -59,6 +59,7 @@ public partial class OrbitalPlatform
 
         foreach (Standing s in standing) ContactPlates(s);
         MarkTransferApproaches(arena);
+        MarkTransferLanes(arena);
         ScatterFloor(arena);
         HullDetail();
         CrateDetail();
@@ -257,13 +258,14 @@ public partial class OrbitalPlatform
 
     // Lead in to the transfer stairs. Use the same exclusions as deck hardware, reserving
     // the full marking so it cannot end up half painted through a cap site or a lane strip.
+    private const float TransferApproach = TransferGap + TransferLength + (TransferRises - 1) * TransferTread + 2.4f;
+
     private void MarkTransferApproaches(Rect arena)
     {
         foreach (float x in new[] { PortTransfer, StarboardTransfer })
         for (int sign = -1; sign <= 1; sign += 2)
         {
-            float foot = TransferGap + TransferLength + (TransferRises - 1) * TransferTread;
-            Vector3 c = new Vector3(x, floor, TransferMid + sign * (foot + 2.4f));
+            Vector3 c = new Vector3(x, floor, TransferMid + sign * TransferApproach);
             Vector2 extent = new Vector2(1.52f, 1.18f);
             if (Overlaps(floorTaken, c, extent) || !OnFloor(arena, c, Quaternion.identity, extent.x, extent.y, out float top)) continue;
             floorTaken.Add(new Vector4(c.x, c.z, extent.x, extent.y));
@@ -274,6 +276,37 @@ public partial class OrbitalPlatform
                 for (int i = -1; i <= 1; i++)
                     FloorPiece(deckDetail, top, rail + Vector3.forward * (i * .74f), Quaternion.identity,
                         .14f, .54f, x == PortTransfer ? Cyan : Amber, D2);
+            }
+        }
+    }
+
+    // Broken guide strips lead from the open deck to the four transfer approaches.
+    // Repeat the landing's single/double code so the two sides read without colour.
+    private void MarkTransferLanes(Rect arena)
+    {
+        for (int flank = -1; flank <= 1; flank += 2)
+        {
+            float x = flank < 0 ? PortTransfer : StarboardTransfer;
+            Color lane = flank < 0 ? Cyan : Amber;
+            for (int end = -1; end <= 1; end += 2)
+            for (int section = 0; section < 8; section++)
+            {
+                Vector3 c = At(x - flank * (3.5f + section * 3.6f), 0f, TransferMid + end * TransferApproach);
+                Vector2 extent = new Vector2(1.65f, .41f);
+                if (Overlaps(floorTaken, c, extent) ||
+                    !OnFloor(arena, c, Quaternion.identity, extent.x, extent.y, out float top) ||
+                    Mathf.Abs(top - floor) > .01f) continue;
+
+                floorTaken.Add(new Vector4(c.x, c.z, extent.x, extent.y));
+                FloorPiece(deckDetail, top, c, Quaternion.identity, 3.18f, .32f, DeckContact, D1);
+                FloorPiece(deckDetail, top, c - Vector3.right * (flank * .32f), Quaternion.identity,
+                    2.32f, .12f, lane, D2);
+                int bars = flank < 0 ? 1 : 2;
+                for (int i = 0; i < bars; i++)
+                {
+                    Vector3 at = c + Vector3.right * (flank * (1.24f + (i - (bars - 1) * .5f) * .26f));
+                    FloorPiece(deckDetail, top, at, Quaternion.identity, bars == 1 ? .3f : .14f, .64f, lane, D2);
+                }
             }
         }
     }
@@ -448,7 +481,7 @@ public partial class OrbitalPlatform
             {
                 if (!box.enabled || box.isTrigger || !BoxFrame(box, out Quaternion turn, out Vector3 size)) continue;
                 Vector3 center = box.transform.TransformPoint(box.center);
-                if (tunnel) AirlockSection(center, turn, size);
+                if (tunnel) AirlockSection(center, turn, size, r.bounds.center);
                 else if (Mathf.Min(size.x, size.z) >= .7f && size.y >= .7f && size.x <= 8f && size.z <= 8f)
                     CargoModule(center, turn, size);
             }
@@ -476,8 +509,36 @@ public partial class OrbitalPlatform
                 new Vector3(.14f, size.y, .075f));
             Piece(HullDark, P(0f, half.y - .16f, .006f), face, new Vector3(w - .2f, .16f, .02f));
             AddBox(detailLamps, P(0f, half.y - .16f, .02f), face, new Vector3(w * .49f, .055f, .018f));
-            Piece(HullDark, P(0f, -.04f, .006f), face, new Vector3(.36f, .18f, .02f));
-            Piece(stripe, P(0f, -.04f, .021f), face, new Vector3(.23f, .06f, .02f));
+            // Large freight pods have a split door on the long faces and a
+            // louvred service panel on the ends. Keep both between the straps.
+            if (w >= 2.2f && size.y >= 1.8f)
+            {
+                float span = w - 1.04f;
+                float height = size.y - .83f;
+                Piece(HullDark, P(0f, -.04f, .006f), face, new Vector3(span, height, .02f));
+                if (w >= Mathf.Max(size.x, size.z))
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float mid = side * span * .25f;
+                        Piece(Hull, P(mid, -.04f, .021f), face, new Vector3(span * .5f - .08f, height - .12f, .016f));
+                        Piece(stripe, P(mid, height * .5f - .24f, .036f), face,
+                            new Vector3(span * .5f - .16f, .12f, .016f));
+                    }
+                }
+                else
+                {
+                    for (int row = -2; row <= 2; row++)
+                        Piece(Frame, P(0f, -.04f + row * height * .16f, .022f), face,
+                            new Vector3(span - .18f, height * .075f, .018f));
+                }
+                Piece(stripe, P(0f, -.04f, .046f), face, new Vector3(.38f, .13f, .018f));
+            }
+            else
+            {
+                Piece(HullDark, P(0f, -.04f, .006f), face, new Vector3(.36f, .18f, .02f));
+                Piece(stripe, P(0f, -.04f, .021f), face, new Vector3(.23f, .06f, .02f));
+            }
             if (size.y < 1.4f || w < 1.4f) continue;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -489,7 +550,7 @@ public partial class OrbitalPlatform
     }
 
     // The lintel and each jamb have separate boxes. Leave the opening clear.
-    private void AirlockSection(Vector3 center, Quaternion turn, Vector3 size)
+    private void AirlockSection(Vector3 center, Quaternion turn, Vector3 size, Vector3 tunnelCenter)
     {
         bool lintel = size.y < .5f;
         for (int side = -1; side <= 1; side += 2)
@@ -500,7 +561,26 @@ public partial class OrbitalPlatform
             if (lintel) AddBox(detailLamps, inset, turn, new Vector3(size.x * .72f, .08f, .018f));
             else hullDetail.Add(PrimitiveType.Cube, Amber, Matrix4x4.TRS(inset, turn, new Vector3(size.x * .6f, size.y * .66f, .02f)));
         }
-        if (!lintel) return;
+        if (!lintel)
+        {
+            // Only the outside of each jamb gets a thermal shield. The bore stays clear.
+            if (size.z < 2f || size.y < 1.4f) return;
+            float outward = Mathf.Sign(Vector3.Dot(center - tunnelCenter, turn * Vector3.right));
+            void Shield(Color tint, float y, float z, float offset, float h, float length)
+            {
+                Vector3 p = center + turn * new Vector3(outward * (size.x * .5f + offset), y, z);
+                hullDetail.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(p, turn, new Vector3(.024f, h, length)));
+            }
+
+            float bay = size.z / 3f;
+            for (int i = -1; i <= 1; i++)
+            {
+                Shield(Frame, 0f, i * bay, .006f, size.y - .34f, bay - .1f);
+                Shield(Hull, 0f, i * bay, .024f, size.y - .5f, bay - .26f);
+                Shield(Amber, size.y * .5f - .43f, i * bay, .042f, .14f, bay - .26f);
+            }
+            return;
+        }
         for (int i = -1; i <= 1; i++)
             AddBox(detailLamps, center + turn * new Vector3(0f, -size.y * .5f, i * size.z * .32f),
                 turn, new Vector3(size.x * .55f, .028f, .12f));

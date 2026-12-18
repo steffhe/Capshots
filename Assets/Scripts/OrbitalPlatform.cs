@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Proving Ground's orbital platform, built by MapLook when the map loads (its "orbit" look): the arena
+// Orbit's platform, built by MapLook when the map loads (its "orbit" look): the arena
 // becomes a deck in space. The arena is the rectangle of the map's see-through boundary walls
 // (BoundaryField). The huge ground plane under the map is cropped to the platform (a few metres past
 // the walls), keeping its material and baked lightmap; its collider is left whole, so walking and the
@@ -596,6 +596,13 @@ public partial class OrbitalPlatform : SetDressing
         {
             if (copy.HasProperty("_BaseMap")) copy.SetTexture("_BaseMap", null);
             if (copy.HasProperty("_MainTex")) copy.SetTexture("_MainTex", null);
+            // Starter Assets also draws the grid through emission and the normal map.
+            // Clear both on the panel copy only. The deck still uses the original pattern.
+            if (copy.HasProperty("_EmissionMap")) copy.SetTexture("_EmissionMap", null);
+            if (copy.HasProperty("_EmissionColor")) copy.SetColor("_EmissionColor", Color.black);
+            if (copy.HasProperty("_BumpMap")) copy.SetTexture("_BumpMap", null);
+            copy.DisableKeyword("_EMISSION");
+            copy.DisableKeyword("_NORMALMAP");
         }
         if (copy.HasProperty("_BaseColor")) copy.SetColor("_BaseColor", color);
         if (copy.HasProperty("_Color")) copy.SetColor("_Color", color);
