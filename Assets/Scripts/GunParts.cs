@@ -69,6 +69,12 @@ public static class GunParts
         int role = Role(finish);
         Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
         float metallic = surface.metallic, smoothness = surface.smoothness;
+        // Keep the skin's hue on the overmould but separate it from the polished chassis.
+        if (finish == GunDesign.Finish.Rubber)
+        {
+            metallic *= .22f;
+            smoothness = Mathf.Min(smoothness, .32f);
+        }
         material = StudioMaterial("Gun " + GunFinishes.Name(skin) + " " + finish, metallic, smoothness, world);
         bool supported = material != null;
         if (!supported)
@@ -81,6 +87,7 @@ public static class GunParts
         if (supported)
         {
             material.SetFloat("_Brush", metallic * Brush[skin]);
+            material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber ? 1f : 0f);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
         }
         studioMaterials[key] = material;
@@ -229,6 +236,62 @@ public static class GunParts
         return mesh;
     }
 
+    // Each pair is (axial position, radius multiplier). Cut into the unit envelope so
+    // sights, floating parts and morph endpoints still fit. No extra renderers or materials.
+    internal enum Cut { Receiver, Sleeve, Slide, Coupling, Barrel, Pump }
+    private static readonly Dictionary<Cut, Mesh> machined = new();
+
+    internal static Mesh CloseMesh(GunDesign.Part part, GunSatelliteLayout.Form form)
+    {
+        Cut cut;
+        switch (part.name)
+        {
+            case "Receiver Rear": cut = Cut.Receiver; break;
+            case "Shroud": cut = form == GunSatelliteLayout.Form.Tight ? Cut.Slide : Cut.Sleeve; break;
+            case "Spindle" when form == GunSatelliteLayout.Form.Rail: cut = Cut.Barrel; break;
+            case "Spindle" when form == GunSatelliteLayout.Form.Orbit: cut = Cut.Coupling; break;
+            case "Foregrip" when form == GunSatelliteLayout.Form.Fan: cut = Cut.Pump; break;
+            default: return WeaponMesh(part.shape);
+        }
+        return ProfileMesh(cut);
+    }
+
+    internal static Mesh ProfileMesh(Cut cut)
+    {
+        if (machined.TryGetValue(cut, out Mesh mesh) && mesh != null) return mesh;
+
+        var profile = new List<Vector2> { new Vector2(-.47f, 1f) };
+        void Recess(float z, float halfWidth, float depth)
+        {
+            profile.Add(new Vector2(z - halfWidth, 1f));
+            profile.Add(new Vector2(z - halfWidth * .55f, 1f - depth));
+            profile.Add(new Vector2(z + halfWidth * .55f, 1f - depth));
+            profile.Add(new Vector2(z + halfWidth, 1f));
+        }
+        switch (cut)
+        {
+            case Cut.Receiver: Recess(-.29f, .044f, .065f); break;
+            case Cut.Slide: Recess(.22f, .056f, .08f); break;
+            case Cut.Sleeve:
+                Recess(-.425f, .023f, .065f);
+                Recess(.385f, .024f, .07f);
+                break;
+            case Cut.Coupling: Recess(-.23f, .095f, .22f); break;
+            case Cut.Barrel:
+                Recess(-.23f, .026f, .18f);
+                Recess(.34f, .028f, .18f);
+                break;
+            case Cut.Pump:
+                for (int i = -2; i <= 2; i++) Recess(i * .16f, .045f, .13f);
+                break;
+        }
+        profile.Add(new Vector2(.47f, 1f));
+        bool round = cut == Cut.Barrel || cut == Cut.Coupling;
+        mesh = Prism("Machined " + cut, round ? Circle(16) : Octagon(.16f), round, true, profile);
+        machined[cut] = mesh;
+        return mesh;
+    }
+
     // A unit square with its corners cut off by 'cut' (a share of the side), counter-clockwise
     private static Vector2[] Octagon(float cut)
     {
@@ -254,12 +317,15 @@ public static class GunParts
 
     // An outline (convex, counter-clockwise seen from the front, +z) extruded from z -0.5 to 0.5,
     // with both ends capped. Flat sides, or smooth ones for a cylinder.
-    private static Mesh Prism(string name, Vector2[] outline, bool smooth = false, bool bevelEnds = false)
+    private static Mesh Prism(string name, Vector2[] outline, bool smooth = false, bool bevelEnds = false, List<Vector2> profile = null)
     {
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var triangles = new List<int>();
         int n = outline.Length;
+        // Four vertices per span and bevel, then two capped ends. Caps and bevels have no cavity.
+        int spans = profile == null ? 1 : profile.Count - 1;
+        Vector2[] cavity = profile == null ? null : new Vector2[4 * n * (spans + 2) + 2 * (n + 1)];
 
         float shoulder = bevelEnds ? .47f : .5f, inset = bevelEnds ? .92f : 1f;
         // Sides
@@ -277,14 +343,32 @@ public static class GunParts
                 Vector2 edge = p1 - p0;
                 n0 = n1 = new Vector3(edge.y, -edge.x, 0f).normalized;
             }
-            int v = vertices.Count;
-            vertices.Add(new Vector3(p0.x, p0.y, -shoulder)); normals.Add(n0);
-            vertices.Add(new Vector3(p1.x, p1.y, -shoulder)); normals.Add(n1);
-            vertices.Add(new Vector3(p1.x, p1.y, shoulder)); normals.Add(n1);
-            vertices.Add(new Vector3(p0.x, p0.y, shoulder)); normals.Add(n0);
-            // Facing outwards (Unity winds clockwise as seen from the front of a face)
-            triangles.Add(v); triangles.Add(v + 1); triangles.Add(v + 2);
-            triangles.Add(v); triangles.Add(v + 2); triangles.Add(v + 3);
+            for (int j = 0; j < spans; j++)
+            {
+                Vector2 from = profile == null ? new Vector2(-shoulder, 1f) : profile[j];
+                Vector2 to = profile == null ? new Vector2(shoulder, 1f) : profile[j + 1];
+                int v = vertices.Count;
+                if (cavity != null)
+                {
+                    cavity[v].x = cavity[v + 1].x = Mathf.Clamp01((1f - from.y) * 14f);
+                    cavity[v + 2].x = cavity[v + 3].x = Mathf.Clamp01((1f - to.y) * 14f);
+                }
+                vertices.Add(new Vector3(p0.x * from.y, p0.y * from.y, from.x));
+                vertices.Add(new Vector3(p1.x * from.y, p1.y * from.y, from.x));
+                vertices.Add(new Vector3(p1.x * to.y, p1.y * to.y, to.x));
+                vertices.Add(new Vector3(p0.x * to.y, p0.y * to.y, to.x));
+                Vector3 a = n0, b = n1;
+                if (from.y != to.y)
+                {
+                    // Preserve a smooth circumference on the turned collars and hard flats on the housing.
+                    float slope = (from.y - to.y) / (to.x - from.x);
+                    a = new Vector3(n0.x, n0.y, slope * (p0.x * n0.x + p0.y * n0.y)).normalized;
+                    b = new Vector3(n1.x, n1.y, slope * (p1.x * n1.x + p1.y * n1.y)).normalized;
+                }
+                normals.Add(a); normals.Add(b); normals.Add(b); normals.Add(a);
+                triangles.Add(v); triangles.Add(v + 1); triangles.Add(v + 2);
+                triangles.Add(v); triangles.Add(v + 2); triangles.Add(v + 3);
+            }
             if (!bevelEnds) continue;
             // Bevel both ends without moving the fitting bounds.
             for (int sign = -1; sign <= 1; sign += 2)
@@ -322,7 +406,7 @@ public static class GunParts
             }
         }
 
-        return Finish(name, vertices, normals, triangles);
+        return Finish(name, vertices, normals, triangles, cavity);
     }
 
     // A torus round z of unit outside diameter: 'tube' is the tube's radius (a share of the
@@ -361,11 +445,12 @@ public static class GunParts
         return Finish(name, vertices, normals, triangles);
     }
 
-    private static Mesh Finish(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
+    private static Mesh Finish(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector2[] cavity = null)
     {
         Mesh mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
+        if (cavity != null) mesh.uv4 = cavity;
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
         mesh.UploadMeshData(false);

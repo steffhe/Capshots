@@ -1180,6 +1180,7 @@ internal sealed class KillReplayView : MonoBehaviour
         GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
+        parts.ReplayViewer = replayCamera != null ? replayCamera.transform : null;
         held.Parts = parts;
         parts.DisplayFinish = held.Finish;
         // Gun Game's unarmed step (the killer's snatch, or a victim or bystander with no gun): only the hands show

@@ -8,6 +8,7 @@ Shader "Capshots/GunStudio"
         _Panel("Inset panel", Float) = 0
         _WorldGun("World lighting", Float) = 0
         _Brush("Brushed finish", Float) = 0
+        _Grip("Grip texture", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
         [HDR] _EmissionColor("Emission", Color) = (0,0,0,0)
     }
@@ -32,7 +33,7 @@ Shader "Capshots/GunStudio"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half4 _EmissionColor;
-                half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush;
+                half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip;
             CBUFFER_END
             TEXTURECUBE(_Studio);
             SAMPLER(sampler_Studio);
@@ -41,6 +42,7 @@ Shader "Capshots/GunStudio"
             {
                 float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 cavity : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Output
@@ -48,7 +50,7 @@ Shader "Capshots/GunStudio"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
-                float3 local : TEXCOORD2;
+                float4 local : TEXCOORD2;
                 half3 fill : TEXCOORD3;
                 float4 shadowCoord : TEXCOORD4;
             };
@@ -59,7 +61,7 @@ Shader "Capshots/GunStudio"
                 o.positionWS = TransformObjectToWorld(v.positionOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.local = v.positionOS;
+                o.local = float4(v.positionOS, saturate(v.cavity.x));
                 o.fill = max(0.0h, SampleSH(o.normalWS));
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     o.fill += VertexLighting(o.positionWS, o.normalWS);
@@ -135,6 +137,17 @@ Shader "Capshots/GunStudio"
                 float width = max(fwidth(edge), 0.001);
                 half groove = 1 - smoothstep(0.009, 0.012 + width, abs(edge - 0.41));
                 surface *= 1 - _Panel * groove * saturate(1 - 9 * width) * 0.42h;
+                // Darken recessed cuts without baking a second texture. Leave emissive strips alone.
+                surface *= 1.0h - .46h * i.local.w;
+                // Material-uniform branch keeps derivatives coherent on WebGL.
+                UNITY_BRANCH
+                if (_Grip > 0.0h)
+                {
+                    float tread = i.local.y * 15.0;
+                    float footprint = fwidth(tread);
+                    half ridge = 1.0h - smoothstep(.06, .18 + footprint, abs(frac(tread) - .5));
+                    surface *= 1.0h - .24h * ridge * saturate(1.0 - 2.5 * footprint);
+                }
                 return half4(surface + _EmissionColor.rgb, 1);
             }
             ENDHLSL
