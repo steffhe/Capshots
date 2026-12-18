@@ -50,6 +50,10 @@ In **Settings → Video → Copy Weapon Balance Report**, the host can copy up t
 
 ## Local combat presentation
 
+First-person and display guns use cached, recessed profiles on the receiver, slide or sleeve, rotary coupling, shotgun pump and sniper barrel. The parts keep their original bounds and share the existing finish materials. The studio shader reads recess depth from UV4 and fades the grip tread at distance. Remote guns use the standard body meshes, with simpler geometry at distance.
+
+Side lights follow their carrier's pivot through cell swaps. Muzzle and stock pieces share their respective idle phases. A shot sends a short pulse along the vents, sampled from shot age. Aiming attenuates the pulse and reduced motion removes it.
+
 The form change lifts parts clear of the housing and seats them at the existing lock cue. Reduced motion shortens the lift and removes overshoot. The pistol has a short return, the machine gun offsets its two sides, the shotgun fans open during recharge and the sniper draws back along the rail. These strokes use shot age for replay sampling.
 
 Sensitivity tracks lens zoom through ADS entry and exit. Recoil damping integrates the coupled kick and recovery at the equivalent 60 Hz response. ADS kick reduction follows simulated aim progress and changing form resets the burst pattern. Shot cadence, damage, spread and transformation lock duration are unchanged.
