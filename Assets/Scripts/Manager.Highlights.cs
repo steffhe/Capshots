@@ -511,6 +511,48 @@ public partial class Manager
         private readonly float[] bounds, speeds;
         private readonly float playEnd;
         private int shot = -1;
+        private static readonly float[] ViewAngles = { 0f, 60f, -60f, 120f, -120f, 180f };
+        private float angleOffset;
+
+        private static float Clearance(Vector3 origin, Vector3 direction, float distance)
+        {
+            return Physics.SphereCast(origin, 0.2f, direction, out RaycastHit hit, distance,
+                Player.WorldMask, QueryTriggerInteraction.Ignore)
+                ? Mathf.Max(0.05f, hit.distance - 0.12f) : distance;
+        }
+
+        // Hold a clear angle through the shot. Only search again when a wall crowds the subject.
+        private Vector3 ClearView(Vector3 offset, float dt)
+        {
+            float distance = offset.magnitude;
+            Vector3 direction = offset / distance;
+            Vector3 chosen = Quaternion.Euler(0f, angleOffset, 0f) * direction;
+            float safe = Clearance(look, chosen, distance);
+            float minimum = Mathf.Min(distance * 0.8f, 3.2f);
+            if (safe < minimum)
+            {
+                float bestAngle = angleOffset;
+                foreach (float angle in ViewAngles)
+                {
+                    if (angle == angleOffset) continue;
+                    Vector3 candidate = Quaternion.Euler(0f, angle, 0f) * direction;
+                    float room = Clearance(look, candidate, distance);
+                    if (room <= safe + 0.25f) continue;
+                    safe = room;
+                    chosen = candidate;
+                    bestAngle = angle;
+                    if (safe >= minimum) break;
+                }
+                if (bestAngle != angleOffset)
+                {
+                    angleOffset = bestAngle;
+                    easedDistance = -1f;
+                }
+            }
+            easedDistance = easedDistance < 0f ? safe : Mathf.Min(safe,
+                Mathf.Lerp(easedDistance, safe, 1f - Mathf.Exp(-6f * dt)));
+            return chosen * easedDistance;
+        }
         private Vector3 eye, look, catchEye;
         private float easedDistance = -1f;
 
@@ -600,9 +642,12 @@ public partial class Manager
             {
                 case 0:
                 {
-                    float spread = Mathf.Min(across.magnitude, 18f);
-                    wantLook = Vector3.Lerp(scorer, victim, 0.5f) + Vector3.up * 0.2f;
-                    wantEye = wantLook + side * (2.6f + spread * 0.55f) + Vector3.up * (1.5f + spread * 0.18f)
+                    // The victim position is recorded at the drop, not at the start of the approach.
+                    float reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(dropTick - 32f, dropTick, tick));
+                    Vector3 lead = Vector3.ClampMagnitude(victim - scorer, 12f) * reveal;
+                    float spread = lead.magnitude;
+                    wantLook = scorer + lead * 0.5f + Vector3.up * 0.2f;
+                    wantEye = wantLook + side * (4.2f + spread * 0.65f) + Vector3.up * (1.5f + spread * 0.18f)
                         - forward * (1.2f + spread * 0.3f);
                     fov = 58f;
                     break;
@@ -613,16 +658,19 @@ public partial class Manager
                     fov = 54f;
                     break;
                 case 2:
-                    wantLook = drop ? Vector3.Lerp(scorer, landing + Vector3.up * 0.3f, 0.35f) : Vector3.Lerp(scorer, target + Vector3.up * 0.4f, 0.3f);
+                {
+                    Vector3 pickup = drop ? landing + Vector3.up * 0.3f : target + Vector3.up * 0.4f;
+                    wantLook = scorer + Vector3.ClampMagnitude((pickup - scorer) * 0.35f, 1.6f);
                     wantEye = scorer + Quaternion.Euler(0f, yaw + 30f, 0f) * new Vector3(1.9f, 1.8f, -5.2f);
                     fov = 60f;
                     break;
+                }
                 case 3:
                     // Fixed three-quarter camera ahead of the scorer, panning with it onto the cap
                     if (shot != 3)
                     {
                         Scorer(endTick, out float catchYaw);
-                        catchEye = target + Vector3.up * 1.15f + Quaternion.Euler(0f, catchYaw + 140f, 0f) * Vector3.forward * 4.3f;
+                        catchEye = target + Vector3.up * 1.15f + Quaternion.Euler(0f, catchYaw + 45f, 0f) * Vector3.forward * 4.3f;
                     }
                     wantLook = Vector3.Lerp(scorer, target + Vector3.up * 0.4f, 0.4f);
                     wantEye = catchEye;
@@ -632,9 +680,9 @@ public partial class Manager
                 {
                     // Hero shot: low and in front, drifting slowly round the winner
                     float u = Mathf.Clamp01((elapsed - playEnd - CatchHold) / HeroMin);
-                    float angle = yaw + 160f + (motion ? 18f * u : 0f);
+                    float angle = yaw - 28f + (motion ? 18f * u : 0f);
                     wantLook = scorer + Vector3.up * 0.15f;
-                    wantEye = scorer + Vector3.up * 0.1f + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * Mathf.Lerp(3.2f, 2.7f, motion ? u : 0f);
+                    wantEye = scorer + Vector3.up * 0.1f + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * Mathf.Lerp(4.5f, 4f, motion ? u : 0f);
                     fov = 44f;
                     break;
                 }
@@ -643,6 +691,7 @@ public partial class Manager
             shot = next;
             if (cut)
             {
+                angleOffset = 0f;
                 eye = wantEye;
                 look = wantLook;
                 easedDistance = -1f;
@@ -654,13 +703,8 @@ public partial class Manager
             }
             Vector3 offset = eye - look;
             if (offset.sqrMagnitude < 0.01f) offset = -forward;
-            float safe = offset.magnitude;
-            if (Physics.SphereCast(look, 0.2f, offset.normalized, out RaycastHit hit, safe,
-                Player.WorldMask, QueryTriggerInteraction.Ignore))
-                safe = Mathf.Max(0.3f, hit.distance - 0.12f);
-            easedDistance = easedDistance < 0f ? safe : Mathf.Min(safe,
-                Mathf.Lerp(easedDistance, safe, 1f - Mathf.Exp(-6f * dt)));
-            camera.transform.SetPositionAndRotation(look + offset.normalized * easedDistance, Quaternion.LookRotation(-offset));
+            Vector3 view = ClearView(offset, dt);
+            camera.transform.SetPositionAndRotation(look + view, Quaternion.LookRotation(-view));
             camera.fieldOfView = cut ? fov : Mathf.Lerp(camera.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
         }
     }

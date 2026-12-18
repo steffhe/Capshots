@@ -1264,10 +1264,29 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     private string CurrentMapName()
     {
-        if (!string.IsNullOrEmpty(NextMapName)) return NextMapName;
-        string mapName = NetworkSession.MapName(NetworkSession.MatchProperties(Runner));
-        if (mapName != null) return mapName;
-        return SceneManager.GetActiveScene().name;
+        string mapName = NextMapName;
+        if (string.IsNullOrWhiteSpace(mapName))
+            mapName = NetworkSession.MapName(NetworkSession.MatchProperties(Runner));
+
+        // The intro can run before the session supplies a display name. Use this
+        // manager's scene, since the active scene can still be changing during deployment.
+        var scene = gameObject.scene;
+        string sceneName = scene.name;
+        if (!string.IsNullOrWhiteSpace(mapName) && mapName != sceneName) return mapName;
+        if (Launcher.Maps != null)
+        {
+            foreach (MapData map in Launcher.Maps)
+                if (map != null && map.scene == scene.buildIndex && !string.IsNullOrWhiteSpace(map.name) && map.name != sceneName)
+                    return map.name;
+        }
+
+        // Legacy scene filenames when the menu catalogue is unavailable.
+        switch (sceneName)
+        {
+            case "Map 2": return "Orbit";
+            case "Prototype": return "Lunar Outpost";
+            default: return sceneName;
+        }
     }
 
     // For the pause menu's match summary (local presentation only)

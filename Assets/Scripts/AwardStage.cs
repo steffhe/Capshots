@@ -12,7 +12,7 @@ using UnityEngine.EventSystems;
 // another, each drone popping in over its card.
 //
 // The drones stand on lit podiums (with more than one winner the first one's, the match winner's when
-// they won an award outside team modes, is raised) on a little stage of their own, in front of a dark backdrop with neon strips and a soft
+// they won an award outside team modes, is raised) on a little stage of their own, in front of a dark backdrop with a soft
 // column of light behind each winner, lit by a spotlight each, with cyan, white and gold confetti
 // drifting down, built far above the map and filmed by a camera of its own (which eases in as the
 // screen opens) drawn over the map view, so nothing in the map gets in the way. Purely local
@@ -230,7 +230,7 @@ public class AwardStage : MonoBehaviour
 
     private void BuildHighlightBackdrop(Entry entry, float floorY)
     {
-        Backdrop(new List<Entry> { entry }, floorY);
+        Backdrop(floorY);
         // Wide diagonal accents and a large translucent brand sparkle distinguish the hero
         // reveal from the multi-player awards stage without new materials or textures.
         for (int i = 0; i < 5; i++)
@@ -492,7 +492,7 @@ public class AwardStage : MonoBehaviour
         }
         SizePodiums();
         Floor(floor.y);
-        Backdrop(entries, floor.y);
+        Backdrop(floor.y);
         Confetti(floor.y);
         if (myDrone != null) BuildStageControls(screen);
         stageWidth = Screen.width; stageHeight = Screen.height;
@@ -502,32 +502,20 @@ public class AwardStage : MonoBehaviour
     private const float BackdropDistance = 4.5f;
     private static readonly Color BackdropColor = new Color(0.055f, 0.085f, 0.125f);
 
-    // Behind the stage: a dark wall with neon strips running along it in the winners' colours
-    private void Backdrop(List<Entry> entries, float floorY)
+    // Keep the silhouette clear as the camera moves past the podiums.
+    private void Backdrop(float floorY)
     {
         float wallZ = transform.position.z + BackdropDistance;
         Transform wall = Primitive(PrimitiveType.Cube, "Backdrop", transform);
         wall.position = new Vector3(transform.position.x, floorY + 6f, wallZ + 0.1f);
         wall.localScale = new Vector3(40f, 14f, 0.2f);
         Paint(wall, DroneBody.ShellMaterial, BackdropColor, Color.black);
-
-        // Neon strips: one low, one high, and a thin one between, each in turn of the winners' colours
-        float[] heights = { 0.5f, 3.9f, 4.15f };
-        float[] thickness = { 0.05f, 0.05f, 0.025f };
-        for (int i = 0; i < heights.Length; i++)
-        {
-            Color color = entries.Count > 0 ? entries[i % entries.Count].color : Color.white;
-            Transform strip = Primitive(PrimitiveType.Cube, "Neon", transform);
-            strip.position = new Vector3(transform.position.x, floorY + heights[i], wallZ - 0.02f);
-            strip.localScale = new Vector3(40f, thickness[i], 0.03f);
-            Paint(strip, DroneBody.GlowMaterial, Color.Lerp(BackdropColor, color, 0.25f), color * 0.25f);
-        }
     }
 
     // A spotlight from above and in front, making a pool of light round each drone
     private Transform Spotlight(Vector3 feet, Color color)
     {
-        Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 9f);
+        Light spot = NewLight("Spot", LightType.Spot, Color.Lerp(Color.white, color, 0.25f), 7f);
         spot.transform.position = feet + new Vector3(0f, 5f, -2.5f);
         spot.transform.rotation = Quaternion.LookRotation(feet + Vector3.up * 0.6f - spot.transform.position);
         spot.range = 12f;
@@ -958,7 +946,7 @@ public class AwardStage : MonoBehaviour
         foot.localScale = new Vector3(1.05f, 0.012f, 1.05f);
         Paint(foot, DroneBody.GlowMaterial, Color.Lerp(body, color, 0.6f), color * 0.5f);
 
-        Light glow = NewLight("Glow", LightType.Point, color, 1.4f);
+        Light glow = NewLight("Glow", LightType.Point, color, 1f);
         glow.transform.SetParent(root, false);
         glow.transform.localPosition = new Vector3(0f, height + 0.35f, -0.4f);
         glow.range = 2.5f;
@@ -969,7 +957,7 @@ public class AwardStage : MonoBehaviour
     // it glows round the drone without washing over it
     private Transform BackGlow(Vector3 stand, Color color)
     {
-        color.a = 0.4f;
+        color.a = 0.28f;
         BeaconPillar pillar = BeaconPillar.Create(transform, Vector3.zero, 3.4f, 0.26f, color, 0.5f);
         pillar.transform.position = stand + Vector3.forward * 1.5f;
         return pillar.transform;

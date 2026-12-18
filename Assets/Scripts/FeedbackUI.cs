@@ -181,7 +181,7 @@ public class FeedbackUI : MonoBehaviour
     {
         public string title, detail;
         public int stars;
-        public bool gold, sound, matchPoint;
+        public bool gold, sound;
         public Sprite icon;
         // A kill callout's own award sound, played when the card shows
         public AudioClip award;
@@ -620,19 +620,6 @@ public class FeedbackUI : MonoBehaviour
 
     private void LateUpdate()
     {
-        // A scoring event and the local death can arrive in either order in the same frame.
-        if (HideMatchPoint)
-        {
-            for (int i = heldCallouts.Count - 1; i >= 0; i--)
-                if (heldCallouts[i].matchPoint) heldCallouts.RemoveAt(i);
-            if (showingMatchPoint && calloutRoutine != null)
-            {
-                StopCoroutine(calloutRoutine);
-                calloutRoutine = null;
-                callout.gameObject.SetActive(false);
-                showingMatchPoint = false;
-            }
-        }
         if (pendingCap != null) Play(pendingCap, .154f);
         if (pendingAward != null) Play(pendingAward, .115f);
         else if (pendingCap == null && pendingAssist && !pendingHit && !pendingShield) Play(assistClip, .105f);
@@ -834,21 +821,10 @@ public class FeedbackUI : MonoBehaviour
             priority = priority, since = Time.unscaledTime });
     }
 
-    // The goal line persists through death. Never replay a missed match point after respawn.
-    private bool showingMatchPoint;
-    private bool HideMatchPoint => deathRoutine != null || Player.Local == null ||
-        (Manager.Instance != null && Manager.Instance.ShowingReplay);
-
-    internal static void MatchPoint(string title, string detail, bool ours)
-    {
-        FeedbackUI ui = Instance;
-        if (ui == null || ui.combatSuppressed || ui.HideMatchPoint) return;
-        ui.QueueCallout(new HeldCallout
-        {
-            title = title, detail = detail, stars = ours ? 1 : 0, gold = ours, matchPoint = true,
-            priority = HudAttention.Priority.High, since = Time.unscaledTime
-        });
-    }
+    // The score strip carries the message. A missed sting should never play on respawn.
+    internal static bool CanPlayMatchPoint => Instance != null && !Instance.combatSuppressed &&
+        Instance.deathRoutine == null && Player.Local != null && !KillReplayView.Showing &&
+        (Manager.Instance == null || !Manager.Instance.ShowingReplay);
 
     private void QueueCallout(HeldCallout held)
     {
@@ -906,7 +882,6 @@ public class FeedbackUI : MonoBehaviour
         Sprite icon = held.icon;
         // Small screens: a low-priority callout keeps just its title
         if (held.priority == HudAttention.Priority.Low && UITheme.IsPhone) detail = null;
-        showingMatchPoint = held.matchPoint;
         ui.calloutPriority = held.priority;
         Color accent = gold ? UITheme.Capshot : UITheme.HudAccent;
         ui.calloutAccent.color = accent;
