@@ -546,7 +546,7 @@ public partial class Manager
         void ScrollResults(int direction)
         {
             scroll.StopMovement();
-            int rows = Mathf.Max(1, Mathf.FloorToInt(viewport.rect.height / ScoreboardRowHeight) - 1);
+            int rows = Mathf.Max(1, Mathf.FloorToInt(viewport.rectTransform.rect.height / ScoreboardRowHeight) - 1);
             float delta = direction * rows * ScoreboardRowHeight;
             float limit = Mathf.Max(0f,content.rect.height-viewport.rectTransform.rect.height);
             content.anchoredPosition = new Vector2(0f,Mathf.Clamp(content.anchoredPosition.y+delta,0f,limit));
