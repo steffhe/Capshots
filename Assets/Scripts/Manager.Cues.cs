@@ -174,7 +174,7 @@ public partial class Manager
         {
             matchPointUs = finalStretch = true;
             GameSfx.Play2D(GameSfx.MatchPointUs, 0.065f);
-            FeedbackUI.Callout("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : $"ONE MORE {one} TO WIN", 1, true, sound: false, priority: HudAttention.Priority.High);
+            FeedbackUI.MatchPoint("MATCH POINT", IsDomination ? "NEARLY AT THE SCORE LIMIT" : $"ONE MORE {one} TO WIN", ours: true);
         }
         // Each rival in free for all, once; the other team once
         bool newRival = IsTeamMode ? !matchPointThem : rivalActor >= 0 && !matchPointRivals.Contains(rivalActor);
@@ -184,7 +184,7 @@ public partial class Manager
             if (rivalActor >= 0) matchPointRivals.Add(rivalActor);
             GameSfx.Play2D(GameSfx.MatchPointThem, 0.05f);
             string who = IsTeamMode ? "ENEMY MATCH POINT" : rivalName != null ? rivalName + " AT MATCH POINT" : "RIVAL AT MATCH POINT";
-            FeedbackUI.Callout(who, IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : $"ONE MORE {one} AND THEY WIN", 0, false, sound: false, priority: HudAttention.Priority.High);
+            FeedbackUI.MatchPoint(who, IsDomination ? "THEY'RE NEARLY AT THE LIMIT" : $"ONE MORE {one} AND THEY WIN", ours: false);
         }
     }
 

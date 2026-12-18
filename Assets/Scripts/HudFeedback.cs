@@ -60,6 +60,17 @@ public class HudFeedback : MonoBehaviour
 
     // The spawn shield's countdown, in the health panel's top right corner
     private RectTransform shield;
+
+    // Chat is a sibling of the scaled HUD. Measure the active panel in chat coordinates.
+    internal float ChatClearance(RectTransform chat)
+    {
+        if (bar == null || !bar.gameObject.activeInHierarchy) return 0f;
+        RectTransform panel = shield != null && shield.gameObject.activeInHierarchy
+            ? shield : bar.parent as RectTransform;
+        if (panel == null) return 0f;
+        Vector3 top = panel.TransformPoint(new Vector3(0f, panel.rect.yMax, 0f));
+        return chat.InverseTransformPoint(top).y - chat.rect.yMin + UITheme.HudGap;
+    }
     private Text shieldText;
     private RectTransform shieldFill;
     private int shieldTenths = -1;
