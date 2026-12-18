@@ -79,7 +79,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     public static readonly MatchSummary Summary = new MatchSummary();
     // Whether shots and kills count towards it now: only while the match is being played
     internal bool ShowingAwards => activeAwardsStage != null;
-    internal bool ShowingReplay => replayView != null || objectiveReplayActive || showingFinalPlay;
+    internal bool ShowingReplay => replayView != null || objectiveReplayActive || showingFinishView;
     public bool CountsForSummary => state == GameState.Playing && !matchEnded;
 
     #region Networked state
@@ -305,7 +305,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (alive) Player.Local.ViewCovered = viewCovered;
         if (localCamera != null && localCamera.enabled == viewCovered) localCamera.enabled = !viewCovered;
         // The HUD goes away for the end of match banner and results
-        bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
+        bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && !matchEnded;
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
         bool showClock = !MatchCountdown && activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
