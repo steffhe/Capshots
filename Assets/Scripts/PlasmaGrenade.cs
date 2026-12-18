@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // A plasma grenade as everyone sees it: a glowing ball of plasma in the thrower's colour (the team
-// colour in Team Deathmatch) held in a small dark cage, with a short glowing tail while it flies.
+// colour in Team Deathmatch) held in a small dark cage, with a tapered glowing trail while it flies.
 // It sticks to players only; walls and floors it bounces off. Once stuck it fizzles, pulses faster and
 // faster and swells until it goes off.
 // Purely cosmetic: every client flies its own copy along the same arc (Step, the same code the host
@@ -226,7 +226,7 @@ public class PlasmaGrenade : MonoBehaviour
             Paint(chargeSegments[i], color, color * CoreGlow);
         }
 
-        // A short glowing tail of fading blobs behind it in flight
+        // Tapered sections joined along the flight path
         tail = new Transform[TailLength];
         tailRenderers = new Renderer[TailLength];
         tailPositions = new Vector3[TailLength];
@@ -378,15 +378,24 @@ public class PlasmaGrenade : MonoBehaviour
 
     private void UpdateTail(Vector3 head, float dt)
     {
-        // Each blob chases the one in front of it, so the tail stretches out at speed and gathers in
-        // when it stops
-        float follow = 1f - Mathf.Exp(-dt * 28f);
+        // Stretch each existing section between consecutive samples. Bound the trail after
+        // a network correction or a skipped replay frame so it never bridges the arena.
+        bool reduced = GameSettings.ReducedMotion;
+        float follow = 1f - Mathf.Exp(-dt * (reduced ? 48f : 28f));
+        float limit = reduced ? .16f : .38f;
         Vector3 previous = head;
         for (int i = 0; i < TailLength; i++)
         {
-            tailPositions[i] = Vector3.Lerp(tailPositions[i], previous, follow);
+            Vector3 offset = Vector3.ClampMagnitude((tailPositions[i] - previous) * (1f - follow), limit);
+            if (stuck || velocity.sqrMagnitude <= 4f) offset = Vector3.zero;
+            tailPositions[i] = previous + offset;
+            Transform part = tail[i];
+            part.position = previous + offset * .5f;
+            float width = PlasmaGrenadeRules.Radius * Mathf.Lerp(1.2f, .3f, i / (float)(TailLength - 1));
+            float length = offset.magnitude;
+            if (length > .001f) part.rotation = Quaternion.LookRotation(offset);
+            part.localScale = new Vector3(width, width, length + width);
             previous = tailPositions[i];
-            if (tail[i] != null) tail[i].position = tailPositions[i];
         }
     }
 
@@ -414,8 +423,15 @@ public class PlasmaGrenade : MonoBehaviour
             hum.pitch = Mathf.Lerp(1f, 1.5f, t);
         }
 
-        // A slight crackle, like it can barely hold together
-        float flicker = Random.value < 0.08f ? 0.6f : 1f;
+        // Keep the fuse and charge segments readable without strobing in reduced motion.
+        bool reduced = GameSettings.ReducedMotion;
+        if (reduced)
+        {
+            pulse = stuck ? Mathf.Clamp01(stuckAge / stuckFuse) : PlasmaGrenadeRules.FuseProgress(fuseLeft);
+            swell = 1f + .15f * pulse;
+            intensity = 1.5f + pulse;
+        }
+        float flicker = !reduced && Random.value < 0.08f ? 0.6f : 1f;
         visual.localScale = Vector3.one * swell;
         glow.intensity = intensity * flicker;
         glow.range = 3.5f + swell * 1.5f;
@@ -424,7 +440,7 @@ public class PlasmaGrenade : MonoBehaviour
         float charge = stuck ? Mathf.Clamp01(stuckAge / stuckFuse) : PlasmaGrenadeRules.FuseProgress(fuseLeft);
         if (chargeRing != null)
         {
-            chargeRing.localRotation = Quaternion.Euler(0f, 0f, GameSettings.ReducedMotion ? 0f : age * 100f);
+            chargeRing.localRotation = Quaternion.Euler(0f, 0f, reduced ? 0f : age * 100f);
             for (int i = 0; i < chargeSegments.Length; i++)
             {
                 float fill = Mathf.Clamp01(charge * chargeSegments.Length - i);
@@ -447,7 +463,7 @@ public class PlasmaGrenade : MonoBehaviour
     #endregion
 }
 
-// The blast of a plasma grenade going off: a blinding flash and a bubble of plasma in the thrower's
+// The blast of a plasma grenade going off: a short flash and a bubble of plasma in the thrower's
 // colour that bursts outward and fades, a big spray of glowing sparks (white-hot and in the thrower's
 // colour) that arc out, skip off the floor and burn out, and a deep electric boom. Purely cosmetic.
 public class PlasmaBlast : MonoBehaviour
@@ -459,6 +475,8 @@ public class PlasmaBlast : MonoBehaviour
     private const int SparkCount = 90;
     private const float SparkGravity = 12f;
     private const float SparkGlow = 4f;
+    private int ringCount;
+    private float flashPeak;
 
     private Transform bubble;
     private Renderer bubbleRenderer;
@@ -527,12 +545,14 @@ public class PlasmaBlast : MonoBehaviour
         bubbleRenderer.enabled = true;
         bubbleRenderer.SetPropertyBlock(null);
         flash.color = Color.Lerp(color, Color.white, 0.3f);
-        flash.intensity = FlashIntensity;
+        flashPeak = GameSettings.ReducedMotion ? FlashIntensity * .35f : FlashIntensity;
+        flash.intensity = flashPeak;
         flash.enabled = true;
 
         if (Physics.Raycast(transform.position + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, 6f, PlasmaGrenade.WorldMask, QueryTriggerInteraction.Ignore))
             floorY = floor.point.y + 0.02f;
         BuildSparks();
+        UpdateBubble();
 
         if (replay) return;
         // Levels measured against the sniper shot: boom +1 dB, its crackle -7, stick -11, throw -15
@@ -547,7 +567,7 @@ public class PlasmaBlast : MonoBehaviour
             float distance = Vector3.Distance(local.transform.position, transform.position);
             float strength = Mathf.Clamp01(1f - distance / (PlasmaGrenadeRules.BlastRadius * 4f)) * 3f;
             Look look = local.GetComponent<Look>();
-            if (look != null && strength > 0.1f) look.Punch(strength);
+            if (!GameSettings.ReducedMotion && look != null && strength > 0.1f) look.Punch(strength);
             if (strength > 0.1f) Rumble.Pulse(Mathf.Clamp01(strength / 3f), Mathf.Clamp01(strength / 5f), 0.45f);
         }
     }
@@ -591,25 +611,42 @@ public class PlasmaBlast : MonoBehaviour
         Color hot = new Color(1f, 0.95f, 0.85f);
         Color bright = Color.Lerp(color, Color.white, 0.2f);
 
+        // Reserve part of the existing budget for a brief broken ring around the hot core.
+        bool reduced = GameSettings.ReducedMotion;
+        int count = GameSettings.CosmeticCount(reduced ? SparkCount / 3 : SparkCount);
+        ringCount = reduced || count < 24 ? 0 : Mathf.Min(16, count / 3);
         for (int i = 0; i < SparkCount; i++)
         {
             GameObject spark = sparks[i].gameObject;
+            if (i >= count) { spark.SetActive(false); continue; }
             spark.SetActive(true);
             spark.transform.localPosition = Random.insideUnitSphere * 0.2f;
 
             Renderer r = spark.GetComponent<Renderer>();
             r.sharedMaterial = DroneBody.GlowMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Color c = i % 3 == 0 ? bright : hot;
+            Color c = i < ringCount || i % 3 == 0 ? bright : hot;
             block.SetColor("_BaseColor", c);
             block.SetColor("_Color", c);
-            block.SetColor("_EmissionColor", c * SparkGlow);
+            block.SetColor("_EmissionColor", c * (reduced ? SparkGlow * .4f : SparkGlow));
             r.SetPropertyBlock(block);
+
+            if (i < ringCount)
+            {
+                float angle = i * (2f * Mathf.PI / ringCount);
+                Vector3 radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                sparkVelocities[i] = radial;
+                sparkLifetimes[i] = .28f;
+                spark.transform.localPosition = radial * .15f;
+                spark.transform.rotation = Quaternion.LookRotation(Vector3.Cross(Vector3.up, radial));
+                spark.transform.localScale = Vector3.one * .04f;
+                continue;
+            }
 
             bool ember = i % 9 == 0;
             Vector3 direction = (Random.onUnitSphere + Vector3.up * 0.35f).normalized;
             float speed = ember ? Random.Range(3f, 6f) : Random.Range(6f, 17f);
-            sparkVelocities[i] = direction * speed;
+            sparkVelocities[i] = direction * (reduced ? speed * .45f : speed);
             float size = ember ? Random.Range(0.05f, 0.08f) : Random.Range(0.02f, 0.04f);
             sparkScales[i] = ember ? Vector3.one * size : new Vector3(size, size, size * 4f);
             sparkLifetimes[i] = ember ? Random.Range(1f, 1.6f) : Random.Range(0.35f, 0.9f);
@@ -650,15 +687,16 @@ public class PlasmaBlast : MonoBehaviour
         float fade = 1f - t;
         bubbleRenderer.GetPropertyBlock(block);
         Color body = Color.Lerp(Color.white, color, Mathf.SmoothStep(0f, 1f, t * 3f));
-        body.a = fade * fade;
+        float brightness = GameSettings.ReducedMotion ? .4f : 1f;
+        body.a = fade * fade * brightness;
         block.SetColor("_BaseColor", body);
         block.SetColor("_Color", body);
-        block.SetColor("_EmissionColor", Color.Lerp(Color.white, color, Mathf.Min(1f, t * 2f)) * (6f * fade * fade));
+        block.SetColor("_EmissionColor", Color.Lerp(Color.white, color, Mathf.Min(1f, t * 2f)) * (6f * fade * fade * brightness));
         bubbleRenderer.SetPropertyBlock(block);
         // Gone near the end rather than hanging there as a dark ball
         bubbleRenderer.enabled = collapse > 0.01f;
 
-        if (flash != null) flash.intensity = FlashIntensity * Mathf.Pow(fade, 2f);
+        if (flash != null) flash.intensity = flashPeak * fade * fade;
 
         if (age < Duration) return false;
         bubble.gameObject.SetActive(false);
@@ -677,6 +715,15 @@ public class PlasmaBlast : MonoBehaviour
             float left = sparkLifetimes[i] - age;
             if (left <= 0f) { spark.gameObject.SetActive(false); continue; }
             anyLeft = true;
+
+            if (i < ringCount)
+            {
+                float remaining = left / sparkLifetimes[i];
+                float radius = Mathf.Lerp(.15f, PlasmaGrenadeRules.BlastRadius * .62f, 1f - remaining * remaining);
+                spark.localPosition = sparkVelocities[i] * radius + Vector3.up * .08f;
+                spark.localScale = new Vector3(.045f, .035f, radius * 4f / ringCount) * remaining;
+                continue;
+            }
 
             Vector3 v = sparkVelocities[i];
             v += Vector3.down * SparkGravity * dt;
