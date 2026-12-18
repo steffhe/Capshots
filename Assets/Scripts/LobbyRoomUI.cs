@@ -44,7 +44,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private CanvasGroup entrance, customizeHide;
     private bool customizeOpen;
     private float entranceAt;
-    private bool revealed;
+    private bool revealRequested, revealed;
     public static bool Typing
     {
         get {
@@ -187,7 +187,8 @@ public sealed class LobbyRoomUI : MonoBehaviour
         leftShade.raycastTarget = false;
         shell = UITheme.NewRect("Lobby layout", safe);
         shell.anchorMin = shell.anchorMax = shell.pivot = new Vector2(.5f, .5f);
-        entrance = shell.gameObject.AddComponent<CanvasGroup>();
+        // Landscape moves the nameplates out of the shell into canvasRoot.
+        entrance = canvasRoot.gameObject.AddComponent<CanvasGroup>();
         entranceAt = Time.unscaledTime;
         // Hidden until the hangar is ready (LateUpdate), with or without the fade
         entrance.alpha = 0f;
@@ -757,7 +758,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
 
     private void Update()
     {
-        if (room == null || !room.Active || MenuDialog.IsOpen || OptionPicker.Showing || Typing || LoadingScreen.Visible) return;
+        if (room == null || !room.Active || MenuDialog.IsOpen || OptionPicker.Showing || Typing || entrance == null || !entrance.interactable || LoadingScreen.Covering) return;
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
         bool back = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
         if (!back && !MenuNavigation.TakeBack()) return;
@@ -776,11 +777,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
     {
         if (safe == null) return;
         // Lift the loading screen once the hangar shows your drone, then fade the panels in over it
-        if (!revealed && (stage == null || stage.StageReady))
+        if (!revealRequested && (stage == null || stage.StageReady))
+        {
+            revealRequested = true;
+            if (!room.State.deploying && (stage == null || !stage.LaunchCovered) && LoadingScreen.Visible)
+                LoadingScreen.Hide();
+        }
+        if (revealRequested && !revealed && !LoadingScreen.Covering)
         {
             revealed = true;
-            LoadingScreen.Hide(.1f);
-            entranceAt = Time.unscaledTime + .1f;
+            entranceAt = Time.unscaledTime;
         }
         if (revealed && entrance != null && entrance.alpha < 1f) entrance.alpha = GameSettings.ReducedMotion ? 1f : Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.unscaledTime - entranceAt) / .24f));
         if (revealed && entrance != null && !entrance.interactable && entrance.alpha >= .99f)

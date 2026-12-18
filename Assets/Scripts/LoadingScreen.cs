@@ -83,6 +83,20 @@ public class LoadingScreen : MonoBehaviour
     // Showing or fading in (not fading out)
     public static bool Visible => instance != null && instance.gameObject.activeSelf && instance.group.blocksRaycasts && instance.fadingTo > 0f;
 
+    // Visible ends at the start of a fade-out. Hangar controls wait until it has actually finished.
+    internal static bool Covering => instance != null && instance.gameObject.activeSelf && instance.group.blocksRaycasts;
+
+    internal static void ShowHangarReturn()
+    {
+        // Fusion can replace the scene immediately. Cover the old view without a map thumbnail.
+        Show("RETURNING TO SQUAD HANGAR");
+        LoadingScreen screen = instance;
+        if (screen.restartRequired) return;
+        if (screen.fade != null) screen.StopCoroutine(screen.fade);
+        screen.fade = null;
+        screen.group.alpha = 1f;
+    }
+
     // Fades the overlay in with a status line ("JOINING MATCH") and, if known, the map and mode
     public static void Show(string status, string map = null, string mode = null)
     {
