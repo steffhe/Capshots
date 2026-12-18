@@ -178,19 +178,25 @@ public class GunModel : MonoBehaviour
             t.localPosition = item.position;
             t.localRotation = item.rotation;
             t.localScale = item.scale;
-            if (part.motion == GunDesign.Motion.SideModule && glows)
-            {
-                // GunDesign emits each strip immediately after its carrier. Give both the same
-                // drift and rotate the strip around the carrier when releasing the cell.
-                Item panel = items[i - 1];
-                item.phase = panel.phase;
-                item.panelOffset = item.position - panel.position;
-            }
             if (part.motion == GunDesign.Motion.Vent)
                 item.ventDelay = ventIndex++ * .018f;
             if (part.motion == GunDesign.Motion.Stock || part.motion == GunDesign.Motion.Muzzle)
                 item.phase = part.motion == GunDesign.Motion.Stock ? 0f : 1f;
             items[i] = item;
+        }
+
+        // Pair by side after construction so the design can reorder parts freely.
+        foreach (Item strip in items)
+        {
+            if (strip.part.motion != GunDesign.Motion.SideModule || strip.part.finish != GunDesign.Finish.Glow) continue;
+            foreach (Item panel in items)
+            {
+                if (panel.part.motion != GunDesign.Motion.SideModule || panel.part.finish == GunDesign.Finish.Glow ||
+                    panel.part.side != strip.part.side) continue;
+                strip.phase = panel.phase;
+                strip.panelOffset = strip.position - panel.position;
+                break;
+            }
         }
 
         // Where the cell swap's fresh cell goes in: the bottom of the core's window

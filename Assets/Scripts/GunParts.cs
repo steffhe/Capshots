@@ -238,7 +238,7 @@ public static class GunParts
 
     // Each pair is (axial position, radius multiplier). Cut into the unit envelope so
     // sights, floating parts and morph endpoints still fit. No extra renderers or materials.
-    private enum Cut { Receiver, Sleeve, Slide, Coupling, Barrel, Pump }
+    internal enum Cut { Receiver, Sleeve, Slide, Coupling, Barrel, Pump }
     private static readonly Dictionary<Cut, Mesh> machined = new();
 
     internal static Mesh CloseMesh(GunDesign.Part part, GunSatelliteLayout.Form form)
@@ -253,6 +253,11 @@ public static class GunParts
             case "Foregrip" when form == GunSatelliteLayout.Form.Fan: cut = Cut.Pump; break;
             default: return WeaponMesh(part.shape);
         }
+        return ProfileMesh(cut);
+    }
+
+    internal static Mesh ProfileMesh(Cut cut)
+    {
         if (machined.TryGetValue(cut, out Mesh mesh) && mesh != null) return mesh;
 
         var profile = new List<Vector2> { new Vector2(-.47f, 1f) };
@@ -281,16 +286,8 @@ public static class GunParts
                 break;
         }
         profile.Add(new Vector2(.47f, 1f));
-        bool round = part.shape == GunDesign.Shape.Cylinder;
+        bool round = cut == Cut.Barrel || cut == Cut.Coupling;
         mesh = Prism("Machined " + cut, round ? Circle(16) : Octagon(.16f), round, true, profile);
-        // Bake cavity shading once. UV4 is zero on the plain procedural meshes.
-        Vector3[] positions = mesh.vertices;
-        var cavity = new Vector2[positions.Length];
-        var depths = new Dictionary<float, float>();
-        foreach (Vector2 point in profile) depths[point.x] = Mathf.Clamp01((1f - point.y) * 14f);
-        for (int i = 0; i < positions.Length; i++)
-            if (depths.TryGetValue(positions[i].z, out float depth)) cavity[i].x = depth;
-        mesh.uv4 = cavity;
         machined[cut] = mesh;
         return mesh;
     }
@@ -326,6 +323,9 @@ public static class GunParts
         var normals = new List<Vector3>();
         var triangles = new List<int>();
         int n = outline.Length;
+        // Four vertices per span and bevel, then two capped ends. Caps and bevels have no cavity.
+        int spans = profile == null ? 1 : profile.Count - 1;
+        Vector2[] cavity = profile == null ? null : new Vector2[4 * n * (spans + 2) + 2 * (n + 1)];
 
         float shoulder = bevelEnds ? .47f : .5f, inset = bevelEnds ? .92f : 1f;
         // Sides
@@ -343,12 +343,16 @@ public static class GunParts
                 Vector2 edge = p1 - p0;
                 n0 = n1 = new Vector3(edge.y, -edge.x, 0f).normalized;
             }
-            int spans = profile == null ? 1 : profile.Count - 1;
             for (int j = 0; j < spans; j++)
             {
                 Vector2 from = profile == null ? new Vector2(-shoulder, 1f) : profile[j];
                 Vector2 to = profile == null ? new Vector2(shoulder, 1f) : profile[j + 1];
                 int v = vertices.Count;
+                if (cavity != null)
+                {
+                    cavity[v].x = cavity[v + 1].x = Mathf.Clamp01((1f - from.y) * 14f);
+                    cavity[v + 2].x = cavity[v + 3].x = Mathf.Clamp01((1f - to.y) * 14f);
+                }
                 vertices.Add(new Vector3(p0.x * from.y, p0.y * from.y, from.x));
                 vertices.Add(new Vector3(p1.x * from.y, p1.y * from.y, from.x));
                 vertices.Add(new Vector3(p1.x * to.y, p1.y * to.y, to.x));
@@ -402,7 +406,7 @@ public static class GunParts
             }
         }
 
-        return Finish(name, vertices, normals, triangles);
+        return Finish(name, vertices, normals, triangles, cavity);
     }
 
     // A torus round z of unit outside diameter: 'tube' is the tube's radius (a share of the
@@ -441,11 +445,12 @@ public static class GunParts
         return Finish(name, vertices, normals, triangles);
     }
 
-    private static Mesh Finish(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
+    private static Mesh Finish(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector2[] cavity = null)
     {
         Mesh mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
+        if (cavity != null) mesh.uv4 = cavity;
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
         mesh.UploadMeshData(false);

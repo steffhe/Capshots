@@ -139,11 +139,15 @@ Shader "Capshots/GunStudio"
                 surface *= 1 - _Panel * groove * saturate(1 - 9 * width) * 0.42h;
                 // Darken recessed cuts without baking a second texture. Leave emissive strips alone.
                 surface *= 1.0h - .46h * i.local.w;
-                // Fade the moulded tread before its ridges become subpixel.
-                float tread = i.local.y * 15.0;
-                float footprint = fwidth(tread);
-                half ridge = 1.0h - smoothstep(.06, .18 + footprint, abs(frac(tread) - .5));
-                surface *= 1.0h - _Grip * .24h * ridge * saturate(1.0 - 2.5 * footprint);
+                // Material-uniform branch keeps derivatives coherent on WebGL.
+                UNITY_BRANCH
+                if (_Grip > 0.0h)
+                {
+                    float tread = i.local.y * 15.0;
+                    float footprint = fwidth(tread);
+                    half ridge = 1.0h - smoothstep(.06, .18 + footprint, abs(frac(tread) - .5));
+                    surface *= 1.0h - .24h * ridge * saturate(1.0 - 2.5 * footprint);
+                }
                 return half4(surface + _EmissionColor.rgb, 1);
             }
             ENDHLSL

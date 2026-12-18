@@ -50,7 +50,7 @@ In **Settings → Video → Copy Weapon Balance Report**, the host can copy up t
 
 ## Local combat presentation
 
-First-person and display guns use cached, recessed profiles on the receiver, slide or sleeve, rotary coupling, shotgun pump and sniper barrel. The parts keep their original bounds and share the existing finish materials. The studio shader reads recess depth from UV4 and fades the grip tread at distance. Remote guns use the standard body meshes, with simpler geometry at distance.
+First-person and display guns use cached, recessed profiles on the receiver, slide or sleeve, rotary coupling, shotgun pump and sniper barrel. The parts keep their original bounds and share the existing finish materials. The prewarmer builds one profile per frame with recess depth in UV4 before upload. The studio shader evaluates tread only on grip materials and fades it at distance. Remote guns and replay bystanders use standard bodies, switching to simpler geometry beyond 12 m and back within 10 m of their local viewer or replay camera. The replay shooter keeps the first-person mesh.
 
 Side lights follow their carrier's pivot through cell swaps. Muzzle and stock pieces share their respective idle phases. A shot sends a short pulse along the vents, sampled from shot age. Aiming attenuates the pulse and reduced motion removes it.
 

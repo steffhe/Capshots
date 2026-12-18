@@ -91,6 +91,7 @@ public class GunSatellites : MonoBehaviour
     // Off when something else says when the display gun fires (the menu's background bots, MenuBattle)
     public bool demoShots = true;
     internal ReplayGunClock ReplayClock;
+    internal Transform ReplayViewer;
     private float Now => ReplayClock != null ? ReplayClock.Time : Time.time;
 
     // What drives the pieces: the player's gun in a match, or the display gun
@@ -483,11 +484,13 @@ public class GunSatellites : MonoBehaviour
         float loose = reload >= 0f ? Ease(0f, 0.15f, reload) * (1f - Ease(CellIn - 0.02f, CellIn + 0.03f, reload)) : 0f;
         float drift = shape.body.size.x * 0.5f;
 
-        // Remote guns switch meshes only at the thresholds. Keep replay and inspection meshes detailed.
+        // World guns switch at 12 m on the way out and 10 m on the way in, relative to their own viewer.
         Player local = Player.Local;
         worldGun = player != null ? player != local : ReplayClock != null && design.gameObject.layer != Layers.ReplayGun;
-        bool distant = worldGun && player != null && local != null &&
-            (player.transform.position - local.transform.position).sqrMagnitude > (simpleMesh ? 100f : 144f);
+        Transform viewer = ReplayClock != null ? ReplayViewer : local != null ? local.transform : null;
+        Transform subject = player != null ? player.transform : owner;
+        bool distant = worldGun && viewer != null && subject != null &&
+            (subject.position - viewer.position).sqrMagnitude > (simpleMesh ? 100f : 144f);
         if (distant != simpleMesh)
         {
             simpleMesh = distant;
@@ -595,7 +598,7 @@ public class GunSatellites : MonoBehaviour
                 ghost = player != null && player.IsProtected,
                 ghostAlpha = player != null ? player.protectionAlpha : 1f,
                 // Other players' guns leave out the small parts
-                detail = player == null || player == Player.Local,
+                detail = !worldGun,
             }, now, dt);
         }
     }
