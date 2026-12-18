@@ -308,7 +308,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && (!matchEnded || showingFinalPlay);
         if (Hud.activeSelf != showHud) Hud.SetActive(showHud);
         // The clock and score strip stay up while dead, but give way to the kill cam and the results
-        bool showClock = activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
+        bool showClock = !MatchCountdown && activeAwardsStage == null && !objectiveReplayActive && (!matchEnded || showingFinalPlay) && replayView == null && !InRange;
         if (clock != null && clock.activeSelf != showClock) clock.SetActive(showClock);
         UpdateIntroHud();
         ChatUI.HideBotLines = matchEnded && (showingFinishView || activeAwardsStage != null || CinematicsPlaying);
@@ -445,9 +445,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // The lobby's countdown line
         RefreshLobbyPanel();
         // The start countdown's announcement (the lobby has its own in its panel)
-        bool counting = !IsLobby && !matchEnded && (state == GameState.Starting || state == GameState.Deploying);
         // One 3-2-1: the earlier seconds belong to the map intro (IntroBanner)
-        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", counting && currentMatchTime <= CountdownCardSeconds ? currentMatchTime : 0);
+        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", CountdownCardDue ? currentMatchTime : 0);
         if (timer == null) return;
 
         if (state == GameState.Waiting)
