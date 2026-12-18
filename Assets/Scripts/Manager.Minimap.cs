@@ -52,7 +52,8 @@ public partial class Manager
     private static readonly Color32 MinimapWall = new Color32(158, 178, 192, 240);
     private static readonly Color32 MinimapGlassPane = new Color32(103, 159, 174, 185);
     private static readonly Color32 MinimapRamp = new Color32(240, 190, 90, 240);
-    private static readonly Color32 MinimapOtherFloor = new Color32(63, 83, 99, 70);
+    private static readonly Color32 MinimapOtherFloor = new Color32(69, 92, 112, 112);
+    private static readonly Color32 MinimapLowerCover = new Color32(117, 144, 165, 136);
 
     // Every frame, from Update
     private void UpdateMinimap()
@@ -404,9 +405,9 @@ public partial class Manager
         float unit = minimapWorldSize / TerrainResolution;
         Vector2 min = minimapWorldCenter - Vector2.one * minimapWorldSize * .5f;
         GlassDeck glass = minimapGlass != null ? new GlassDeck() : null;
-        // Four passes: a faint footprint of every other floor (so the arena's silhouette never goes empty),
+        // Draw other floors and lower cover first, then
         // this floor's walkable surfaces, then walls and cover, with connected ramps on top.
-        for (int pass = 0; pass < 4; pass++)
+        for (int pass = 0; pass < 5; pass++)
         for (int i = 0; i < minimapGeometry.Count; i++)
         {
             var b = minimapGeometry[i];
@@ -418,10 +419,12 @@ public partial class Manager
             bool surface = flat && (b.size.y < .8f ? Mathf.Abs(bounds.max.y - floor) < 1.6f : Mathf.Abs(bounds.max.y - floor) < .6f);
             bool wall = !surface && (ramp ? bounds.min.y < floor + 1.5f && bounds.max.y > floor - 1.5f
                 : bounds.min.y < floor + 1.8f && bounds.max.y > floor + .25f);
-            bool footprint = flat && !surface && !wall;
-            int kind = footprint ? 0 : surface ? 1 : wall ? (ramp ? 3 : 2) : -1;
+            // Thin walls and crates below the player give an otherwise uniform slab landmarks.
+            bool lowerCover = !b.glass && !ramp && bounds.max.y < floor && b.size.y >= .8f &&
+                Mathf.Max(b.size.x, b.size.z) >= 1.8f && Mathf.Min(b.size.x, b.size.z) <= 4f;
+            int kind = surface ? 2 : wall ? (ramp ? 4 : 3) : lowerCover ? 1 : flat ? 0 : -1;
             if (kind != pass) continue;
-            Color32 color = footprint ? MinimapOtherFloor : surface ? MinimapFloor :
+            Color32 color = kind == 0 ? MinimapOtherFloor : kind == 1 ? MinimapLowerCover : surface ? MinimapFloor :
                 ramp ? MinimapRamp : b.glass ? MinimapGlassPane : MinimapWall;
             int x0 = Mathf.Clamp(Mathf.FloorToInt((bounds.min.x - min.x) / unit), 0, TerrainResolution - 1);
             int x1 = Mathf.Clamp(Mathf.CeilToInt((bounds.max.x - min.x) / unit), 0, TerrainResolution - 1);

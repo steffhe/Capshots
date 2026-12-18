@@ -49,9 +49,6 @@ public class DroneHands : MonoBehaviour
     private int tintedTeamsVersion = -1;
     private Color tintedColor;
 
-    // The spent cell, flicked away: where it was let go and how it flies, in the player's space
-    private Vector3 tossStart, tossVelocity;
-
     // On a display model (the main menu) there's no Player or Weapon: the gun model is given
     private Transform owner;
     private GameObject displayGun;
@@ -517,6 +514,9 @@ public class DroneHands : MonoBehaviour
         float grab = GrabProgress();
         UpdateHeldCap();
 
+        // Keep the grip on the socket during extraction and insertion, even in a replay.
+        float contact = reload < 0f ? 0f : Ease(0f, ReachSlot, reload) * (1f - Ease(Tap, 1f, reload));
+        float follow = 1f - (1f - contact) * Mathf.Exp(-dt * 30f);
         for (int i = 0; i < 2; i++)
         {
             // In the gun's space, so the hands tip over with it
@@ -527,10 +527,10 @@ public class DroneHands : MonoBehaviour
             else if (i == 1 && throwing >= 0f) local = ThrowHand(throwing);
             Vector3 target = root.InverseTransformPoint(gunDesign.TransformPoint(local));
             // A gentle bob, each hand slightly out of step
-            target += Vector3.up * (Mathf.Sin(time * 2.4f + phase + i * 1.3f) * 0.008f);
+            target += Vector3.up * (Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact));
 
             // Snap there the first time, then trail just behind so they feel like they float
-            positions[i] = placed ? Vector3.Lerp(positions[i], target, 1f - Mathf.Exp(-dt * 30f)) : target;
+            positions[i] = placed ? Vector3.Lerp(positions[i], target, follow) : target;
             hands[i].position = root.TransformPoint(positions[i]);
             hands[i].rotation = gunDesign.rotation;
             // A shove lands with the palm: the hand swells as it hits
@@ -539,7 +539,7 @@ public class DroneHands : MonoBehaviour
         }
         placed = true;
 
-        UpdateCell(reload, root);
+        UpdateCell(reload);
     }
 
     #region Reload animation
@@ -563,17 +563,20 @@ public class DroneHands : MonoBehaviour
             return;
         }
 
-        float tip = Ease(0f, 0.14f, p) * (1f - Ease(0.84f, 0.98f, p));
-        // Short bumps: the cell clicking home, and the tap on top
-        float click = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - Inserted) / 0.07f));
-        float tap = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - (Tap - 0.02f)) / 0.06f));
-        // The spent cell yanked out of its latch tugs the gun down a touch
-        float yank = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - (ReachSlot + 0.02f)) / 0.08f));
-        Quaternion rotation = Quaternion.Euler(-14f * tip - 5f * click + 4f * tap + 4f * yank, 0f, 28f * tip);
-
+        // Present the socket, pull the receiver back to unlock it, then seat it on the
+        // insertion cue. Keep the supporting hand on the grip throughout the roll.
+        bool reduced = GameSettings.ReducedMotion;
+        float tip = Ease(0f, ReachSlot, p) * (1f - Ease(Back, 1f, p));
+        float open = Ease(ReachSlot, PulledOut, p) * (1f - Ease(Fetched, Inserted, p));
+        float click = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Inserted, Inserted + .09f, p));
+        float tap = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Tap, .98f, p));
+        float travel = reduced ? .35f : 1f;
+        Quaternion rotation = Quaternion.Euler((-12f * tip + 3f * open) * travel - 4f * click + 2f * tap,
+            -5f * open * travel, (26f * tip + 5f * open) * travel);
         Vector3 pivot = localGrips[0];
+        Vector3 offset = new Vector3(0f, -.04f * tip - .012f * open, -.035f * open) * travel;
         gunDesign.localRotation = rotation;
-        gunDesign.localPosition = pivot - rotation * pivot + Vector3.down * (0.04f * tip + 0.012f * yank);
+        gunDesign.localPosition = pivot - rotation * pivot + offset;
     }
 
     // Where the free hand is while cooking a plasma grenade, in the gun's space: drawn back and up off
@@ -772,16 +775,20 @@ public class DroneHands : MonoBehaviour
         if (p < ReachSlot) return Vector3.Lerp(rest, atSlot, Ease(0f, ReachSlot, p));
         if (p < PulledOut) return Vector3.Lerp(atSlot, pulled, Ease(ReachSlot, PulledOut, p));
         if (p < Fetched) return Vector3.Lerp(pulled, fetch, Ease(PulledOut, Fetched, p));
-        if (p < Inserted) return Vector3.Lerp(fetch, atSlot, Ease(Fetched, Inserted, p));
+        // Align below the socket before the final straight push.
+        const float aligned = Inserted - .045f;
+        Vector3 guide = atSlot + Vector3.down * .12f;
+        if (p < aligned) return Vector3.Lerp(fetch, guide, Ease(Fetched, aligned, p));
+        if (p < Inserted) return Vector3.Lerp(guide, atSlot, Ease(aligned, Inserted, p));
         if (p < Back) return Vector3.Lerp(atSlot, rest, Ease(Inserted + 0.04f, Back, p));
         if (p < Tap) return Vector3.Lerp(rest, tapTop, Ease(Back, Tap, p));
         return Vector3.Lerp(tapTop, rest, Ease(Tap, 1f, p));
     }
 
     // The energy cell: dim and spent coming out, then flicked away; bright and fresh going in
-    private void UpdateCell(float p, Transform root)
+    private void UpdateCell(float p)
     {
-        bool visible = p >= ReachSlot && p < Inserted + 0.03f;
+        bool visible = p >= ReachSlot && p < Inserted;
         if (cell.gameObject.activeSelf != visible) cell.gameObject.SetActive(visible);
         if (!visible) return;
 
@@ -791,31 +798,28 @@ public class DroneHands : MonoBehaviour
         float scale = 1f;
         bool spent = p < Fetched;
 
-        if (p < Flick)
-        {
-            cell.position = held;
-            cell.rotation = hand.rotation;
-            tossStart = root.InverseTransformPoint(held);
-            // Away from the player, out to the side and down
-            tossVelocity = root.InverseTransformDirection(-hand.right * 1.2f + Vector3.down * 0.4f + hand.forward * 0.3f);
-        }
+        cell.rotation = hand.rotation;
+        if (p < Flick) cell.position = held;
         else if (spent)
         {
-            // Flicked away, tumbling and shrinking to nothing
-            float t = (p - Flick) * (weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f);
-            Vector3 local = tossStart + tossVelocity * t + Vector3.down * (4.9f * t * t);
-            cell.position = root.TransformPoint(local);
-            cell.rotation = hand.rotation * Quaternion.Euler(t * 900f, 0f, t * 400f);
+            // Derive release from the authored pose. There may be no preceding sample,
+            // e.g. on a slow frame or when a killcam starts during ejection.
+            float seconds = weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f;
+            float t = (p - Flick) * seconds;
+            Vector3 origin = gunDesign.TransformPoint(ReloadHand(Flick)) + hand.up * (Size * .5f + .03f);
+            Vector3 velocity = -hand.right * 1.2f + Vector3.down * .4f + hand.forward * .3f;
+            bool reduced = GameSettings.ReducedMotion;
+            cell.position = origin + (velocity * t + Vector3.down * (4.9f * t * t)) * (reduced ? .35f : 1f);
+            if (!reduced) cell.rotation *= Quaternion.Euler(t * 900f, 0f, t * 400f);
             scale = 1f - Ease(Flick, Fetched, p);
         }
         else
         {
-            // The fresh cell, pushed up into the slot at the end
-            cell.rotation = hand.rotation;
-            float push = Ease(Inserted - 0.03f, Inserted + 0.03f, p);
-            Vector3 inSlot = gunDesign.TransformPoint(slot + Vector3.up * 0.04f);
+            // Hand off to GunModel's core on exactly the frame it becomes visible.
+            scale = Ease(Fetched, Fetched + .025f, p);
+            float push = Ease(Inserted - .04f, Inserted, p);
+            Vector3 inSlot = gunDesign.TransformPoint(slot + Vector3.up * (GunDesign.CoreDiameter * .5f + .03f));
             cell.position = Vector3.Lerp(held, inSlot, push);
-            scale = 1f - Ease(Inserted, Inserted + 0.03f, p);
         }
 
         cell.localScale = Vector3.one * Mathf.Max(0.001f, scale);

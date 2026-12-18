@@ -111,6 +111,20 @@ public class ChatUI : MonoBehaviour
         inputObject.SetActive(false);
     }
 
+    private void LateUpdate()
+    {
+        if (log == null || input == null) return;
+        HudFeedback hud = HudFeedback.Instance;
+        float clearance = hud != null ? hud.ChatClearance((RectTransform)transform) : 0f;
+        RectTransform box = (RectTransform)input.transform;
+        float y = Mathf.Max(192f, clearance);
+        if (!Mathf.Approximately(box.anchoredPosition.y, y))
+            box.anchoredPosition = new Vector2(20f, y);
+        float bottom = Mathf.Max(230f, box.gameObject.activeSelf ? y + box.rect.height + 6f : clearance);
+        if (!Mathf.Approximately(log.anchoredPosition.y, bottom))
+            log.anchoredPosition = new Vector2(20f, bottom);
+    }
+
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;

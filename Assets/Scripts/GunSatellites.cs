@@ -6,7 +6,7 @@ using UnityEngine;
 // the sniper rifle's barrel, the machine gun's rotary barrel, the shotgun's flared muzzle and pump,
 // the pistol's side panels. They move all the time (breathing, turning, spinning), react to every
 // shot and to aiming, trail the gun a touch as it moves, re-form into the next form's parts while
-// the gun transforms, dim as the energy runs down, and come loose and drift while the energy cell
+// the gun transforms, dim as the energy runs down, and fan apart while the energy cell
 // is swapped, snapping back as the fresh cell clicks in.
 // Everyone sees everyone's, so a player's form can be told from a distance. Added by Player at
 // runtime; purely cosmetic, driven by state every machine already has, so no network traffic.
@@ -31,7 +31,7 @@ public class GunSatellites : MonoBehaviour
     private static readonly Vector3 StripScale = new Vector3(0.4f, 0.16f, 0.86f);
     private const float Glow = 2.6f;
     // The share of a cell swap at which the fresh cell clicks in (DroneHands' Inserted)
-    private const float CellIn = 0.58f;
+    private const float CellIn = DroneHands.Inserted;
     // Seconds the pieces take to re-form into a new form's parts, and the stagger between pieces
     private const float ReformTime = 0.45f, ReformStagger = 0.025f;
     // How tightly the pieces follow the gun's own sway and kick (higher: less trailing). They trail
@@ -482,7 +482,10 @@ public class GunSatellites : MonoBehaviour
         // The cell swap: loose from when the spent cell comes out until the fresh one clicks in
         float reload = ReloadProgress;
         float loose = reload >= 0f ? Ease(0f, 0.15f, reload) * (1f - Ease(CellIn - 0.02f, CellIn + 0.03f, reload)) : 0f;
-        float drift = shape.body.size.x * 0.5f;
+        bool calmSwap = reload >= 0f && GameSettings.ReducedMotion;
+        float drift = shape.body.size.x * (calmSwap ? .16f : .5f);
+        float fan = calmSwap || reload < 0f ? 0f : Ease(DroneHands.ReachSlot, DroneHands.PulledOut, reload) *
+            (1f - Ease(DroneHands.Flick, CellIn - .025f, reload));
 
         // World guns switch at 12 m on the way out and 10 m on the way in, relative to their own viewer.
         Player local = Player.Local;
@@ -531,16 +534,11 @@ public class GunSatellites : MonoBehaviour
 
             if (loose > 0f)
             {
-                // Drift away from the gun and tumble: outwards from its centre line (with a little
-                // wander round it and along it), never back into it
-                float t = now + phase;
+                // Fan out along the guides and straighten before the clamps close.
                 Vector3 outward = Outward(position, i);
-                Vector3 round = new Vector3(-outward.y, outward.x, 0f);
-                Vector3 away = outward * (1f + 0.35f * Mathf.Sin(t * 1.7f + i * 2f))
-                    + round * (0.5f * Mathf.Sin(t * 1.3f + i * 3.1f))
-                    + Vector3.forward * (0.5f * Mathf.Sin(t * 1.1f + i));
-                position += away * (drift * loose);
-                rotation *= Quaternion.Euler(Mathf.Sin(t * 2.3f + i) * 50f * loose, Mathf.Sin(t * 1.9f + i * 2f) * 50f * loose, 0f);
+                position += outward * (drift * loose);
+                position.z -= drift * .55f * fan;
+                rotation *= Quaternion.Euler(-outward.y * 24f * fan, outward.x * 24f * fan, 0f);
                 // However it's turned, the whole piece stays out of the gun's body
                 position = Vector3.Lerp(position, ClearOfBody(position, size, i), loose);
             }

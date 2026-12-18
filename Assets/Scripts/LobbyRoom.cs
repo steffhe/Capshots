@@ -194,6 +194,9 @@ public sealed partial class LobbyRoom : MonoBehaviour
         }
     }
 
+    private static readonly Unity.Profiling.ProfilerMarker HangarBuildMarker =
+        new Unity.Profiling.ProfilerMarker("Capshots.Hangar.BuildUI");
+
     private void Initialize(NetworkRunner source)
     {
         runner = source;
@@ -249,7 +252,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         }
         Launcher.HideForParty();
         ui = gameObject.AddComponent<LobbyRoomUI>();
-        ui.Build(this);
+        using (HangarBuildMarker.Auto())
+            ui.Build(this);
         MenuAudio.Create();
         GamePrewarmer.Begin(); // idempotent; shared assets already warm on the normal join path
         if (Setup != null && Setup.coop) StartCoroutine(GamePrewarmer.PrepareLobbyInfectedVisuals(this));

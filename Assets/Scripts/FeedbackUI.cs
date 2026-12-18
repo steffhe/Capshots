@@ -110,6 +110,7 @@ public class FeedbackUI : MonoBehaviour
     private Image eliminatedAccent;
     private Text eliminatedText, eliminatedReward;
     private string latestEliminated;
+    private bool latestGold, clearEliminationLane;
     private float eliminationWidth = 640f;
     private string eliminatedNames = "", firstEliminated = "";
     private int eliminatedCount, eliminatedXp;
@@ -180,7 +181,7 @@ public class FeedbackUI : MonoBehaviour
     {
         public string title, detail;
         public int stars;
-        public bool gold, sound;
+        public bool gold, sound, matchPoint;
         public Sprite icon;
         // A kill callout's own award sound, played when the card shows
         public AudioClip award;
@@ -314,7 +315,7 @@ public class FeedbackUI : MonoBehaviour
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
         eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedText.supportRichText = true;
-        eliminatedReward = CardText("XP", eliminatedCard, 17, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedReward = CardText("XP", eliminatedCard, 19, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedReward.alignment = TextAnchor.MiddleRight;
         eliminatedCard.gameObject.SetActive(false);
 
@@ -460,7 +461,7 @@ public class FeedbackUI : MonoBehaviour
         FeedbackUI ui = Instance;
         ui.lastHurtAt = Time.unscaledTime;
 
-        float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .14f : .28f);
+        float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
         ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak);
 
         if (fromPosition.HasValue && viewerTransform != null)
@@ -619,6 +620,19 @@ public class FeedbackUI : MonoBehaviour
 
     private void LateUpdate()
     {
+        // A scoring event and the local death can arrive in either order in the same frame.
+        if (HideMatchPoint)
+        {
+            for (int i = heldCallouts.Count - 1; i >= 0; i--)
+                if (heldCallouts[i].matchPoint) heldCallouts.RemoveAt(i);
+            if (showingMatchPoint && calloutRoutine != null)
+            {
+                StopCoroutine(calloutRoutine);
+                calloutRoutine = null;
+                callout.gameObject.SetActive(false);
+                showingMatchPoint = false;
+            }
+        }
         if (pendingCap != null) Play(pendingCap, .154f);
         if (pendingAward != null) Play(pendingAward, .115f);
         else if (pendingCap == null && pendingAssist && !pendingHit && !pendingShield) Play(assistClip, .105f);
@@ -698,7 +712,9 @@ public class FeedbackUI : MonoBehaviour
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
         ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
-        ui.latestEliminated = coloured;
+        ui.latestEliminated = string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName;
+        ui.latestGold = capshot;
+        ui.clearEliminationLane = (stacking && ui.clearEliminationLane) || HudFeedback.SpreadReaches(UITheme.AnnounceBelowCrosshair);
         ui.LayoutElimination();
         ui.eliminatedTime = 0f;
         ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
@@ -715,24 +731,52 @@ public class FeedbackUI : MonoBehaviour
         eliminatedReward.color = accent;
         eliminatedReward.text = eliminatedXp > 0 ? $"+{eliminatedXp} XP" : "";
         float rewardWidth = eliminatedXp > 0 ? eliminatedReward.preferredWidth + 16f : 0f;
-        float room = Mathf.Max(1f, eliminationWidth - rewardWidth - 40f);
+        // Anchor the inner edge so the entrance pop expands away from the ticks.
+        // On narrow canvases keep the full width and use the space above the reticle.
+        bool side = clearEliminationLane && eliminationWidth >= 424f;
+        float limit = side ? eliminationWidth * .5f - 12f : eliminationWidth;
+        eliminatedCard.pivot = side ? Vector2.one : new Vector2(.5f, clearEliminationLane ? 0f : 1f);
+        eliminatedCard.anchoredPosition = clearEliminationLane && !side
+            ? new Vector2(0f, 152f)
+            : new Vector2(side ? -12f : 0f, -UITheme.AnnounceBelowCrosshair);
+        float room = Mathf.Max(1f, limit - rewardWidth - 40f);
+        eliminatedText.fontSize = 17;
         string heading = eliminatedCount == 1
             ? $"<color={UITheme.Hex(UITheme.HudMuted)}>ELIMINATED</color>"
             : $"<color={UITheme.Hex(accent)}>ELIMINATED ×{eliminatedCount}</color>";
         eliminatedText.text = $"{heading}   {eliminatedNames}";
         if (eliminatedCount > 3 || eliminatedText.preferredWidth > room)
         {
-            eliminatedText.text = $"{heading}   {latestEliminated}";
+            string latest = EliminationName(EliminatedNameLength);
+            eliminatedText.text = $"{heading}   {latest}";
             if (eliminatedText.preferredWidth > room)
-                eliminatedText.text = eliminatedCount > 1 ? $"{latestEliminated}  +{eliminatedCount - 1}" : latestEliminated;
+            {
+                string count = eliminatedCount > 1 ? $"  +{eliminatedCount - 1}" : "";
+                eliminatedText.text = latest + count;
+                if (eliminatedText.preferredWidth > room)
+                {
+                    eliminatedText.fontSize = 13;
+                    for (int length = Mathf.Min(EliminatedNameLength, latestEliminated.Length) - 1;
+                         length >= 3 && eliminatedText.preferredWidth > room; length--)
+                        eliminatedText.text = EliminationName(length) + count;
+                }
+            }
         }
 
         float labelWidth = Mathf.Max(1f, eliminatedText.preferredWidth);
-        float width = Mathf.Min(eliminationWidth, Mathf.Max(200f, labelWidth + rewardWidth + 40f));
+        float width = Mathf.Min(limit, Mathf.Max(200f, labelWidth + rewardWidth + 40f));
         eliminatedCard.sizeDelta = new Vector2(width, UITheme.AnnounceLineHeight);
         RectTransform label = eliminatedText.rectTransform;
         label.offsetMax = new Vector2(-16f - rewardWidth, label.offsetMax.y);
-        label.localScale = Vector3.one * Mathf.Min(1f, room / labelWidth);
+    }
+
+    // Cut the plain name first so rich-text tags are never split or left unclosed.
+    private string EliminationName(int length)
+    {
+        if (length < latestEliminated.Length && length > 3 && char.IsHighSurrogate(latestEliminated[length - 4]))
+            length--;
+        string name = TextRules.Escape(TextRules.Truncate(latestEliminated, length));
+        return latestGold ? $"<color={CapshotColor}>{name}</color>" : name;
     }
 
     // The stamp can open from either the confirmation or the feed. Transfer the card only once.
@@ -788,6 +832,22 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || Instance.combatSuppressed) return;
         Instance.QueueCallout(new HeldCallout { title = title, detail = detail, stars = stars, gold = gold, sound = sound, icon = icon,
             priority = priority, since = Time.unscaledTime });
+    }
+
+    // The goal line persists through death. Never replay a missed match point after respawn.
+    private bool showingMatchPoint;
+    private bool HideMatchPoint => deathRoutine != null || Player.Local == null ||
+        (Manager.Instance != null && Manager.Instance.ShowingReplay);
+
+    internal static void MatchPoint(string title, string detail, bool ours)
+    {
+        FeedbackUI ui = Instance;
+        if (ui == null || ui.combatSuppressed || ui.HideMatchPoint) return;
+        ui.QueueCallout(new HeldCallout
+        {
+            title = title, detail = detail, stars = ours ? 1 : 0, gold = ours, matchPoint = true,
+            priority = HudAttention.Priority.High, since = Time.unscaledTime
+        });
     }
 
     private void QueueCallout(HeldCallout held)
@@ -846,6 +906,7 @@ public class FeedbackUI : MonoBehaviour
         Sprite icon = held.icon;
         // Small screens: a low-priority callout keeps just its title
         if (held.priority == HudAttention.Priority.Low && UITheme.IsPhone) detail = null;
+        showingMatchPoint = held.matchPoint;
         ui.calloutPriority = held.priority;
         Color accent = gold ? UITheme.Capshot : UITheme.HudAccent;
         ui.calloutAccent.color = accent;
@@ -1092,7 +1153,7 @@ public class FeedbackUI : MonoBehaviour
     // The death screen until respawning. killerName is null when nobody else got the kill; then
     // 'headline' says what happened instead (a fall, your own grenade), or ELIMINATED. duration is the
     // time to the respawn, counted down under it.
-    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null)
+    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null, System.Func<float> remaining = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -1137,7 +1198,7 @@ public class FeedbackUI : MonoBehaviour
         }
 
         if (ui.deathRoutine != null) ui.StopCoroutine(ui.deathRoutine);
-        ui.deathRoutine = ui.StartCoroutine(ui.DeathText(duration));
+        ui.deathRoutine = ui.StartCoroutine(ui.DeathText(duration, remaining));
     }
 
     // Kept for callers of the old icon API; small Capshot indicators use the shared sparkle.
@@ -1565,7 +1626,12 @@ public class FeedbackUI : MonoBehaviour
                 Play(GameSfx.Heartbeat, 0.25f + 0.48f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
-            edge.a = lowHealthShown * (GameSettings.ReducedMotion ? .14f : .10f + .15f * beat);
+            // Both overlays use the same edge mask. Let a fresh hit take priority without
+            // stacking two full red layers when a low-health heartbeat peaks.
+            bool reduced = GameSettings.ReducedMotion;
+            float pulse = lowHealthShown * (reduced ? .11f : .08f + .11f * beat);
+            float edgeLimit = reduced ? .17f : .30f;
+            edge.a = Mathf.Min(pulse, Mathf.Max(0f, edgeLimit - flashAlpha) / (1f - flashAlpha));
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)
@@ -1715,6 +1781,12 @@ public class FeedbackUI : MonoBehaviour
             else eliminatedGroup.alpha = 0f;
             return;
         }
+        // Latch through recoil recovery and chained kills to avoid layout oscillation.
+        if (!clearEliminationLane && HudFeedback.SpreadReaches(UITheme.AnnounceBelowCrosshair))
+        {
+            clearEliminationLane = true;
+            LayoutElimination();
+        }
         eliminatedTime += Time.unscaledDeltaTime;
         float k = Mathf.Clamp01(eliminatedTime / 0.12f);
         eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(1.08f, 1f, k) : 1f);
@@ -1779,35 +1851,31 @@ public class FeedbackUI : MonoBehaviour
         calloutRoutine = null;
     }
 
-    // The death card, with the respawn counting down and filling along its bottom. The host respawns
-    // the player respawnTime after the death, so counted from here (when the kill feed arrived) it's a
-    // close estimate; at zero it says RESPAWNING until the body appears.
-    private IEnumerator DeathText(float duration)
+    // Keep reading the same clock as the killcam, even if the player skips it.
+    private IEnumerator DeathText(float duration, System.Func<float> remaining)
     {
         deathAge = 0f;
         deathGroup.alpha = 0f;
         deathCard.gameObject.SetActive(true);
         int shown = -1;
-        for (float left = duration; left > 0f; left -= Time.deltaTime)
+        float elapsed = 0f, wait = 0f;
+        Player previousBody = Player.Local;
+        do
         {
-            // Back early (the respawn came sooner than counted): the card goes with the new body
-            if (left < duration - 1f && Player.Local != null) break;
+            float left = remaining != null ? remaining() : Mathf.Max(0f, duration - elapsed);
             int seconds = HudRules.CountdownSeconds(left);
             if (seconds != shown)
             {
                 shown = seconds;
                 respawnText.text = RespawnCaption(seconds);
             }
-            AnimateDeathCard(1f - left / Mathf.Max(0.01f, duration));
+            AnimateDeathCard(1f - left / Mathf.Max(.01f, duration));
             yield return null;
-        }
-        if (Player.Local == null) respawnText.text = RespawnCaption(0);
-        // Gone once the body is back (or after a moment, if something holds the respawn up)
-        for (float wait = 0f; wait < 3f && Player.Local == null; wait += Time.deltaTime)
-        {
-            AnimateDeathCard(1f);
-            yield return null;
-        }
+            elapsed += Time.deltaTime;
+            // Allow the dead body to despawn before treating a local body as a respawn.
+            if (Player.Local != null && (Player.Local != previousBody || elapsed >= 1f || left <= 0f)) break;
+            wait = left > 0f ? 0f : wait + Time.deltaTime;
+        } while (wait < 3f);
         deathCard.gameObject.SetActive(false);
         deathRoutine = null;
     }

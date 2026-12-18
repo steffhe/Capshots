@@ -317,6 +317,7 @@ public class GunModel : MonoBehaviour
         // A change of form: a flare as the energy activates, dim while the parts move, a flash as
         // they lock, then settling at the new form's level
         float flare = MorphGlow(morphing ? morphT : 1f);
+        if (reduced) flare = Mathf.Lerp(1f, flare, .35f);
         // Dimmer as the energy runs down, and almost dark while the cell is out
         float power = (0.3f + 0.7f * Mathf.Clamp01(s.energy)) * Mathf.Lerp(1f, 0.15f, s.loose) * flare;
 
@@ -327,14 +328,14 @@ public class GunModel : MonoBehaviour
         // The core is the energy cell: out from when the hand reaches for it until the fresh one
         // clicks in, with a pop as it does
         bool coreOut = s.reload >= DroneHands.ReachSlot && s.reload < DroneHands.Inserted;
-        float corePop = s.reload >= DroneHands.Inserted ? 1f + 0.3f * (1f - Mathf.Clamp01((s.reload - DroneHands.Inserted) / 0.06f)) : 1f;
+        float corePop = !reduced && s.reload >= DroneHands.Inserted ? 1f + 0.18f * (1f - Mathf.Clamp01((s.reload - DroneHands.Inserted) / 0.06f)) : 1f;
         // The cell swap's mechanism: the clamps unlatch (open wide) and the keel slides open just before the
         // hand reaches the cell, and the vents purge as it comes out; at the click the clamps snap
         // shut past their seat and back, and the fresh core charges up while the rings spin up
         float r = s.reload;
         bool swapping = r >= 0f;
         float unlatch = swapping ? Phase(DroneHands.ReachSlot - 0.07f, DroneHands.ReachSlot - 0.01f, r) * (1f - Phase(DroneHands.Inserted - 0.01f, DroneHands.Inserted + 0.03f, r)) : 0f;
-        float snap = swapping ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((r - DroneHands.Inserted - 0.02f) / 0.06f)) : 0f;
+        float snap = swapping && !reduced ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((r - DroneHands.Inserted - 0.02f) / 0.06f)) : 0f;
         float purge = swapping && r < DroneHands.PulledOut ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(DroneHands.ReachSlot - 0.04f, DroneHands.PulledOut, r)) : 0f;
         float recharge = swapping && r >= DroneHands.Inserted ? Phase(DroneHands.Inserted, DroneHands.Back, r) : 1f;
         core *= Mathf.Lerp(0.3f, 1f, recharge);

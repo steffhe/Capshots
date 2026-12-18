@@ -11,8 +11,8 @@ using UnityEngine.SceneManagement;
 // a segmented service bus, rim lights, articulated truss arms with photovoltaic blankets, radiator panels, a docking arm with a parked
 // service vehicle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
-// renderers are moved onto satellite versions of their own materials (so textures and lightmaps
-// stay), per scene, because the materials are shared with other maps. MapLook builds scenery only.
+// renderers use scene-local material copies, keeping the deck grid and replacing the placeholder
+// grid on cargo and command panels. MapLook builds scenery only.
 // Manager installs the separate solid maintenance routes (and the centre jump pad) on every peer before
 // navigation. The Moon and the distant ring station in the sky are in OrbitalPlatform.Views.cs; the
 // central command structure's jump pad and visual pass are in OrbitalPlatform.Centre.cs; the deck's
@@ -36,7 +36,7 @@ public partial class OrbitalPlatform : SetDressing
     // The platform: the arena's rectangle plus the margin (x and z), and the deck's height
     private Rect deck;
     private float floor;
-    private readonly List<Mesh> reflectorMeshes = new List<Mesh>();
+    private readonly List<Mesh> ownedMeshes = new List<Mesh>();
     private readonly StaticGeometry serviceAssets = new StaticGeometry();
 
     // Called before navigation collection, independently of the cosmetic sky setup.
@@ -57,11 +57,16 @@ public partial class OrbitalPlatform : SetDressing
         }
     }
 
+    private const float PortTransfer = -26.8f, StarboardTransfer = 43.1f;
+    private const float TransferMid = 24.5f, TransferGap = 6.1f, TransferLength = 5.4f, TransferTread = .42f;
+    private const int TransferRises = 15;
+
     private void BuildMaintenance()
     {
-        const float mid = 24.5f, halfGap = 6.1f, length = 5.4f, width = 3.4f;
-        const int rises = 15;
-        const float rise = .2f, tread = .42f, height = rises * rise;
+        const float mid = TransferMid, halfGap = TransferGap, length = TransferLength, width = 3.4f;
+        const int rises = TransferRises;
+        var guideLights = new List<Matrix4x4>();
+        const float rise = .2f, tread = TransferTread, height = rises * rise;
         int ground = LayerMask.NameToLayer("Ground");
 
         void Panel(Vector3 at, Vector3 size, Color tint, float yaw = 0f)
@@ -78,7 +83,7 @@ public partial class OrbitalPlatform : SetDressing
 
         // The raised strip crosses the ground lane at right angles. Keep both
         // sides open below it so a missed jump never strands a pilot.
-        foreach (float x in new[] { -26.8f, 43.1f })
+        foreach (float x in new[] { PortTransfer, StarboardTransfer })
         foreach (int sign in new[] { -1, 1 })
         {
             Vector3 P(float offset, float y, float back) => new Vector3(x + offset, y, mid + sign * (halfGap + back));
@@ -89,8 +94,15 @@ public partial class OrbitalPlatform : SetDressing
                 float top = i * rise;
                 float back = length + (rises - i - .5f) * tread;
                 Solid("Service stair", P(0f, top / 2f, back), new Vector3(width, top, tread), Frame);
-                if (i % 3 == 1)
-                    Panel(P(0f, top + .009f, back + .15f), new Vector3(width - .18f, .012f, .08f), lane);
+                if (i % 3 != 1) continue;
+                Panel(P(0f, top + .009f, back + .15f), new Vector3(width - .18f, .012f, .08f), lane);
+                // Flush marker pairs on the approach side of the riser, below the tread.
+                for (int edge = -1; edge <= 1; edge += 2)
+                {
+                    Panel(P(edge * 1.34f, top - .1f, back + tread * .5f), new Vector3(.52f, .15f, .024f), HullDark);
+                    AddBox(guideLights, P(edge * 1.34f, top - .1f, back + tread * .5f + .016f),
+                        Quaternion.identity, new Vector3(.39f, .065f, .018f));
+                }
             }
             foreach (int side in new[] { -1, 1 })
             {
@@ -101,6 +113,17 @@ public partial class OrbitalPlatform : SetDressing
                     Panel(P(side * .36f, height + .012f, 1.16f + i * .78f),
                         new Vector3(.85f, .016f, .16f), Hull, -sign * side * 32f);
             }
+            // Bracket the landing. One broad bar to port, two narrow bars to starboard.
+            for (int edge = -1; edge <= 1; edge += 2)
+            {
+                Panel(P(edge * 1.18f, height + .012f, 3.72f), new Vector3(.12f, .016f, 1.42f), lane);
+                Panel(P(edge * .91f, height + .012f, 4.49f), new Vector3(.66f, .016f, .12f), lane);
+            }
+            int marks = x < 0f ? 1 : 2;
+            for (int mark = 0; mark < marks; mark++)
+                Panel(P((mark - (marks - 1) * .5f) * .36f, height + .012f, 3.72f),
+                    new Vector3(marks == 1 ? .34f : .18f, .016f, .94f), Hull);
+            AddBox(guideLights, P(0f, height - .37f, 2.7f), Quaternion.identity, new Vector3(1.8f, .024f, .14f));
             Panel(P(0f, height + .012f, .45f), new Vector3(2.85f, .016f, .14f), Amber);
             Panel(P(0f, height - .18f, -.012f), new Vector3(2.84f, .12f, .02f), lane);
         }
@@ -127,6 +150,8 @@ public partial class OrbitalPlatform : SetDressing
         Cabinet(34f, 26f, false, 1.55f);
         BuildCentrePad(ground);
         serviceAssets.Flush(this, "Maintenance hardware");
+        Renderer guides = Merged("Transfer stair and underpass lights", PrimitiveType.Cube, guideLights, WorkLight, true);
+        ownedMeshes.Add(guides.GetComponent<MeshFilter>().sharedMesh);
     }
 
     public static void Build(Scene scene)
@@ -424,7 +449,7 @@ public partial class OrbitalPlatform : SetDressing
     {
         const int rings = 6, sides = 32;
         Mesh mesh = ReflectorMesh(name, radius, depth, 0.12f, rings, sides);
-        reflectorMeshes.Add(mesh);
+        ownedMeshes.Add(mesh);
         Transform part = Part(name, PrimitiveType.Cube, center, rotation, Vector3.one, Hull);
         part.GetComponent<MeshFilter>().sharedMesh = mesh;
 
@@ -442,9 +467,12 @@ public partial class OrbitalPlatform : SetDressing
     private void OnDestroy()
     {
         serviceAssets.Release();
-        foreach (Mesh mesh in reflectorMeshes)
+        foreach (Mesh mesh in ownedMeshes)
             if (mesh != null) Destroy(mesh);
         ReleaseDeckDetail();
+        foreach (Material copy in restyled.Values)
+            if (copy != null) Destroy(copy);
+        restyled.Clear();
     }
 
     private void Beam(string name, Vector3 from, Vector3 to, float width, Color color)
@@ -492,19 +520,14 @@ public partial class OrbitalPlatform : SetDressing
         return part;
     }
 
-    // What each of the arena's materials becomes (by the material's name): the floor (the cropped
-    // ground and any other wide flat renderer, whatever its material) and GridWhite a darker steel deck (its grid stays as panel seams), the concrete walls and blocks white hull panelling, the crates
-    // white modules or gold foil in turn, and the floor's border strips glowing lane lines. Each is a
-    // copy of the original, so its texture, and a renderer's lightmap, are kept. The crates also get a
-    // band of cyan lights round them near the top.
-    private readonly Dictionary<Material, Material> restyled = new Dictionary<Material, Material>();
+    // Per-map finishes. A material can be used both on the floor and on imported equipment.
+    private readonly Dictionary<(Material source, string variant), Material> restyled = new();
     private static readonly Color DeckSteel = new Color(0.36f, 0.43f, 0.51f);
     private static readonly Color HullPanel = new Color(0.82f, 0.85f, 0.89f);
 
     private void RestyleArena(Scene scene, Rect arena, List<MeshRenderer> grounds)
     {
         int crate = 0;
-        var bands = new List<Matrix4x4>();
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             if (root.transform == transform || root.GetComponentInChildren<Manager>(true) != null) continue;
@@ -520,9 +543,16 @@ public partial class OrbitalPlatform : SetDressing
                     Material m = materials[i];
                     if (m == null) continue;
                     string name = m.name;
-                    // The floor itself (the cropped ground, GridBlue, and the arena's own Ground plane, GreyBlue):
-                    // the steel deck, not a glowing lane line
-                    if (floor || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                    // The stepped wall shares the floor grid material.
+                    if (!floor && name.StartsWith("GridWhite") && r.name.StartsWith("Wall_Prefab"))
+                    {
+                        materials[i] = Copy(m, HullPanel, .2f, .38f, "bulkhead", true);
+                        // The two halves have different heights. Keep the low half open above its edge.
+                        foreach (BoxCollider section in r.GetComponents<BoxCollider>())
+                            if (section.enabled && !section.isTrigger && SquareToWorld(section.transform.rotation))
+                                WallDetail(section.bounds, detailLamps);
+                    }
+                    else if (floor || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
                     else if (name.StartsWith("Concrete"))
                     {
                         isHull = true;
@@ -531,7 +561,10 @@ public partial class OrbitalPlatform : SetDressing
                     else if (name.StartsWith("GridOrange"))
                     {
                         isCrate = true;
-                        materials[i] = crate % 3 == 1 ? Copy(m, FoilGold, 0.85f, 0.6f, "foil") : Copy(m, HullPanel, 0.15f, 0.55f);
+                        bool tunnel = r.name.StartsWith("Tunnel");
+                        materials[i] = tunnel ? Copy(m, HullDark, .36f, .36f, "airlock", true)
+                            : crate % 3 == 1 ? Copy(m, FoilGold, .55f, .42f, "foil", true)
+                            : Copy(m, HullPanel, .2f, .38f, "cargo", true);
                     }
                     else if (name.StartsWith("Blue_Mat") || name.StartsWith("GridBlue") || name.StartsWith("GreyBlue"))
                     {
@@ -544,51 +577,32 @@ public partial class OrbitalPlatform : SetDressing
                 }
                 if (!changed) continue;
                 r.sharedMaterials = materials;
-                if (isCrate) crateRenderers.Add(r);
-                else if (isHull) hullRenderers.Add(r);
                 if (isCrate)
                 {
+                    crateRenderers.Add(r);
                     crate++;
-                    AddBand(r.bounds, r.transform.rotation, bands);
                 }
+                else if (isHull) hullRenderers.Add(r);
             }
         }
-        if (bands.Count > 0) Merged("Crate Lights", PrimitiveType.Cube, bands, Cyan, true);
     }
 
-    private Material Copy(Material original, Color color, float metallic, float smoothness, string variant = "")
+    private Material Copy(Material original, Color color, float metallic, float smoothness, string variant = "", bool clean = false)
     {
-        Material key = original;
-        if (variant.Length > 0)
-        {
-            // A second copy of the same original (the crates' foil): keyed by a marker copy
-            foreach (KeyValuePair<Material, Material> pair in restyled)
-                if (pair.Key.name == original.name + " " + variant) return pair.Value;
-            key = new Material(original) { name = original.name + " " + variant };
-        }
+        var key = (original, variant);
         if (restyled.TryGetValue(key, out Material copy)) return copy;
-        copy = new Material(original) { name = original.name + " (satellite" + (variant.Length > 0 ? " " + variant : "") + ")" };
-        copy.SetColor("_BaseColor", color);
-        copy.SetColor("_Color", color);
-        copy.SetFloat("_Metallic", metallic);
-        copy.SetFloat("_Smoothness", smoothness);
+        copy = new Material(original) { name = original.name + " (satellite " + variant + ")" };
+        if (clean)
+        {
+            if (copy.HasProperty("_BaseMap")) copy.SetTexture("_BaseMap", null);
+            if (copy.HasProperty("_MainTex")) copy.SetTexture("_MainTex", null);
+        }
+        if (copy.HasProperty("_BaseColor")) copy.SetColor("_BaseColor", color);
+        if (copy.HasProperty("_Color")) copy.SetColor("_Color", color);
+        if (copy.HasProperty("_Metallic")) copy.SetFloat("_Metallic", metallic);
+        if (copy.HasProperty("_Smoothness")) copy.SetFloat("_Smoothness", smoothness);
         restyled[key] = copy;
         return copy;
-    }
-
-    // A thin band of lights round a crate near its top: four strips just off its faces. Only for crates
-    // standing square to the world (their bounds are their shape); others are left plain.
-    private static void AddBand(Bounds b, Quaternion rotation, List<Matrix4x4> bands)
-    {
-        float yaw = rotation.eulerAngles.y;
-        if (Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Round(yaw / 90f) * 90f)) > 1f || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.x, 0f)) > 1f
-            || Mathf.Abs(Mathf.DeltaAngle(rotation.eulerAngles.z, 0f)) > 1f) return;
-        float y = b.min.y + b.size.y * 0.86f;
-        const float thick = 0.12f, out_ = 0.03f;
-        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.min.z - out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.center.x, y, b.max.z + out_), Quaternion.identity, new Vector3(b.size.x, thick, 0.04f)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.min.x - out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
-        bands.Add(Matrix4x4.TRS(new Vector3(b.max.x + out_, y, b.center.z), Quaternion.identity, new Vector3(0.04f, thick, b.size.z)));
     }
 
     #endregion

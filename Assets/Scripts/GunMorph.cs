@@ -54,7 +54,7 @@ public class GunMorph : MonoBehaviour
     //  1. energy activation (0 to 0.2): the core flares, nothing moves yet
     //  2. mechanical release (0.1 to 0.3): clamps open, modules and the front assembly lift away
     //  3. reconfiguration (0.2 to 0.8): every part slides to where the new form has it
-    //  4. mechanical lock (0.8 to 0.9): the parts overshoot a touch and seat, the lift closes up
+    //  4. mechanical lock (0.8 to 0.9): a short compression along each release axis
     //  5. energy stabilisation (0.9 to 1): the glow settles
     internal const float LockStart = 0.8f;
     private const float StagedStart = 0.2f, LiftStart = 0.1f, LiftEnd = 0.9f;
@@ -143,8 +143,6 @@ public class GunMorph : MonoBehaviour
                 if (newModel != null && t.parent != null && t.parent.name == GunModel.GroupName)
                 {
                     part.staged = true;
-                    part.start = StagedStart;
-                    part.end = LockStart;
                     // Lifts the way it sits in the new form, or in the old one if it's tucking away
                     part.release = !newModel.IsCollapsed(r.name) || oldModel == null ? newModel.ReleaseOf(r.name) : oldModel.ReleaseOf(r.name);
                 }
@@ -203,25 +201,29 @@ public class GunMorph : MonoBehaviour
 
     private void Apply(float t)
     {
-        // Break free quickly, travel clear of the housing, then seat on the lock cue.
+        // All machined parts share the same travel clock for live and recorded swaps.
         bool reduced = GameSettings.ReducedMotion;
-        float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LiftStart, .35f, t)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, LiftEnd, t)));
+        float travel = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(StagedStart, LockStart, t));
+        float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LiftStart, .30f, t)) *
+            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, LockStart, t)));
         if (reduced) lift *= .25f;
+        else if (t > LockStart && t < LiftEnd)
+        {
+            // Compress along the release axis on the lock cue, independent of barrel length.
+            float phase = Mathf.InverseLerp(LockStart, LiftEnd, t);
+            lift = -.06f * Mathf.Sin(Mathf.PI * phase);
+        }
         foreach (Part p in parts)
         {
             if (p.transform == null) continue;
-            float k = Mathf.InverseLerp(p.start, p.end, t);
             if (p.staged)
             {
-                // Overshoots a touch and settles: the lock
-                float eased = reduced ? Mathf.SmoothStep(0f, 1f, k) : EaseOutBack(k);
-                p.transform.localPosition = Vector3.LerpUnclamped(p.fromPosition, p.toPosition, eased) + p.release * lift;
-                p.transform.localRotation = Quaternion.SlerpUnclamped(p.fromRotation, p.toRotation, eased);
-                p.transform.localScale = Vector3.Max(Vector3.zero, Vector3.LerpUnclamped(p.fromScale, p.toScale, eased));
+                p.transform.localPosition = Vector3.Lerp(p.fromPosition, p.toPosition, travel) + p.release * lift;
+                p.transform.localRotation = Quaternion.Slerp(p.fromRotation, p.toRotation, travel);
+                p.transform.localScale = Vector3.Max(Vector3.zero, Vector3.Lerp(p.fromScale, p.toScale, travel));
                 continue;
             }
-            k = Mathf.SmoothStep(0f, 1f, k);
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(p.start, p.end, t));
             p.transform.localPosition = Vector3.LerpUnclamped(p.fromPosition, p.toPosition, k);
             p.transform.localRotation = Quaternion.Slerp(p.fromRotation, p.toRotation, k);
             p.transform.localScale = Vector3.LerpUnclamped(p.fromScale, p.toScale, k);
@@ -272,14 +274,6 @@ public class GunMorph : MonoBehaviour
         {
             Apply(Progress);
         }
-    }
-
-    // From 0 to 1 with a small overshoot past 1 just before the end
-    private static float EaseOutBack(float k)
-    {
-        const float c1 = 1.2f, c3 = c1 + 1f;
-        float m = k - 1f;
-        return 1f + c3 * m * m * m + c1 * m * m;
     }
 
     #region Design space

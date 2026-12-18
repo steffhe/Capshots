@@ -79,7 +79,8 @@ public partial class Manager
     }
 
     // Whether the start countdown has reached its 3-2-1 card, which the intro band makes way for
-    private bool CountdownCardDue => state == GameState.Starting && !IsLobby && currentMatchTime <= CountdownCardSeconds;
+    private bool MatchCountdown => !IsLobby && !matchEnded && (state == GameState.Starting || state == GameState.Deploying);
+    private bool CountdownCardDue => MatchCountdown && currentMatchTime <= CountdownCardSeconds;
 
     // A cinematic band across the screen: the mode as a blue heading, the map's name large, the goal
     // and the rules under a divider. Holds about 3 s and fades, sooner once the local player hits or
@@ -169,11 +170,12 @@ public partial class Manager
         introHoldsHud = false;
         float initialAlpha = group.alpha;
         float fade = early ? 0.25f : 0.6f;
-        for (float t = 0f; t < 1f && state != GameState.Ending; t += Time.unscaledDeltaTime / fade)
+        for (float t = 0f; t < 1f && state != GameState.Ending && !CountdownCardDue; t += Time.unscaledDeltaTime / fade)
         {
             group.alpha = initialAlpha * (1f - t);
             yield return null;
         }
+        group.alpha = 0f;
         Destroy(root.gameObject);
         introRoutine = null;
     }

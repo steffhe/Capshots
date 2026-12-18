@@ -86,6 +86,8 @@ public sealed partial class LobbyShowcase
     {
         if (!hasStage || state == null) return;
         bool samePage = previousFirst == first;
+        bool staging = !StageReady && LoadingScreen.Visible && state.countdown < 0 && !state.deploying;
+        buildingSquad = false;
         if (!samePage)
         {
             if (cameraLeading) FinishCameraLead();
@@ -206,6 +208,18 @@ public sealed partial class LobbyShowcase
             }
             if (slot.departingAt >= 0) ClearAvatar(slot);
             bool local = member.actor == room.LocalActor;
+            // Keep the borrowed local model immediate. Build at most one new remote model per
+            // covered frame, starting after the frame that constructed the stage and its UI.
+            if (staging && !local && slot.avatar == null)
+            {
+                if (lastBuildFrame == Time.frameCount)
+                {
+                    buildingSquad = true;
+                    nameplates[i].gameObject.SetActive(false);
+                    continue;
+                }
+                lastBuildFrame = Time.frameCount;
+            }
             if (local) localVisible = true;
             nameplates[i].interactable = state.countdown < 0 && !state.deploying;
             // The host deploys instead of readying up, so its plate carries HOST and no ready state.
@@ -286,7 +300,7 @@ public sealed partial class LobbyShowcase
                 slot.shownAimVelocity = Vector2.zero;
             }
             if (remeasure || !slot.fitValid) Measure(slot);
-            if (newArrival && samePage && framed && !local && !previewing && !GameSettings.ReducedMotion && state.countdown < 0 && !state.deploying)
+            if (newArrival && !staging && samePage && framed && !local && !previewing && !GameSettings.ReducedMotion && state.countdown < 0 && !state.deploying)
                 SetPendingArrival(slot, true);
             UpdatePad(slot, (slot.ready ? UITheme.Success : UITheme.Accent) * .75f, slot.ready ? UITheme.Success : UITheme.Accent);
         }
@@ -665,6 +679,9 @@ public sealed partial class LobbyShowcase
         if (room != null && room.Active) Refresh(room.StageState, Mathf.Max(0, previousFirst), room.Capacity);
     }
 
+    private static readonly Unity.Profiling.ProfilerMarker AvatarBuildMarker =
+        new Unity.Profiling.ProfilerMarker("Capshots.Hangar.BuildAvatar");
+
     private void BindAvatar(Slot slot, LobbyRoom.Member member, bool local, Color color)
     {
         if (slot.borrowed || (local && sharedScene && slot.avatar != null))
@@ -684,7 +701,8 @@ public sealed partial class LobbyShowcase
         }
         if (slot.avatar == null)
         {
-            BuildAvatar(slot, member, local, color);
+            using (AvatarBuildMarker.Auto())
+                BuildAvatar(slot, member, local, color);
             avatarBuilds++;
             return;
         }
