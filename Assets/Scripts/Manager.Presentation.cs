@@ -128,8 +128,9 @@ public partial class Manager
                     : "SECURE ROUTES  ·  UPGRADE YOUR DRONE  ·  SURVIVE TOGETHER";
             }
         }
-        RectTransform root = BuildMapIntro(heading, CurrentMapName(), goal, rules, out CanvasGroup group, out RectTransform content, out Image line,
-            location: IsCoop ? null : MapLocation(CurrentMapName()));
+        string mapName = CurrentMapName();
+        RectTransform root = BuildMapIntro(heading, mapName, goal, rules, out CanvasGroup group, out RectTransform content, out Image line,
+            location: IsCoop ? null : MapLocation(mapName));
         if (facility)
         {
             line.color = UITheme.Warning;
