@@ -182,6 +182,7 @@ public partial class OrbitalPlatform
             float thin = Mathf.Min(b.size.x, b.size.z);
             if (thin < .7f)
             {
+                Retint(r, HullPanel, .18f, .38f, "command wall");
                 WallDetail(b, trims);
                 walls.Add(b);
             }
@@ -212,7 +213,7 @@ public partial class OrbitalPlatform
     {
         Material[] materials = r.sharedMaterials;
         for (int i = 0; i < materials.Length; i++)
-            if (materials[i] != null) materials[i] = Copy(materials[i], color, metallic, smoothness, variant);
+            if (materials[i] != null) materials[i] = Copy(materials[i], color, metallic, smoothness, variant, true);
         r.sharedMaterials = materials;
     }
 
@@ -281,7 +282,8 @@ public partial class OrbitalPlatform
         Vector3 Size(float l, float h, float n) => alongX ? new Vector3(l, h, n) : new Vector3(n, h, l);
         Vector3 P(float l, float y, float n) => new Vector3(b.center.x, y, b.center.z) + (alongX ? new Vector3(l, 0f, n) : new Vector3(n, 0f, l));
 
-        Detail(Frame, P(0f, b.max.y + .04f, 0f), Size(length + .04f, .08f, thick + .08f));
+        // Wrap the lip around the existing edge so low cover keeps its sightline.
+        Detail(Frame, P(0f, b.max.y - .025f, 0f), Size(length + .02f, .08f, thick + .05f));
         if (b.size.y < 1.5f) return;
         int bays = Mathf.Max(1, Mathf.RoundToInt(length / 2.4f));
         foreach (int side in new[] { -1, 1 })
@@ -291,16 +293,28 @@ public partial class OrbitalPlatform
                 Detail(HullDark, P(-length * .5f + k * length / bays, b.center.y, face), Size(.06f, b.size.y - .16f, .014f));
             for (float y = b.min.y + 1.845f; y < b.max.y - .4f; y += 1.845f)
                 Detail(HullDark, P(0f, y, face), Size(length - .04f, .05f, .014f));
-            if (b.min.y < .1f)
+            // A continuous dark plinth ties the bays together. Keep the service cassettes
+            // inside individual panels so the command entrances stay open.
+            if (b.min.y <= floor + .1f && length > .6f)
             {
-                Detail(Frame, P(0f, .16f, face + side * .004f), Size(length - .02f, .32f, .02f));
-                if (b.size.y > 3f)
+                float baseY = Mathf.Max(floor, b.min.y);
+                Detail(HullDark, P(0f, baseY + .22f, face + side * .006f), Size(length - .04f, .44f, .024f));
+                Detail(Frame, P(0f, baseY + .49f, face + side * .006f), Size(length - .04f, .09f, .024f));
+                float span = length / bays;
+                if (span >= 1.55f && b.max.y >= baseY + 1.85f)
+                {
+                    Color code = b.center.x < deck.center.x ? Cyan : Amber;
                     for (int k = 0; k < bays; k += 2)
                     {
-                        float l = -length * .5f + (k + .5f) * length / bays;
-                        Detail(HullDark, P(l, 1.35f, face), Size(.72f, .9f, .02f));
-                        Detail(Amber, P(l + .22f, 1.9f, face), Size(.16f, .06f, .024f));
+                        float l = -length * .5f + (k + .5f) * span;
+                        float y = baseY + 1.16f;
+                        Detail(Frame, P(l, y, face + side * .007f), Size(.98f, .94f, .024f));
+                        Detail(HullDark, P(l, y, face + side * .021f), Size(.84f, .8f, .024f));
+                        for (int slat = -2; slat <= 1; slat++)
+                            Detail(Frame, P(l, y + slat * .12f, face + side * .035f), Size(.65f, .045f, .02f));
+                        Detail(code, P(l, y + .29f, face + side * .035f), Size(.65f, .08f, .02f));
                     }
+                }
             }
             if (b.max.y > 6f) trims.Add(Matrix4x4.TRS(P(0f, b.max.y - .2f, face + side * .01f), Quaternion.identity, Size(length - .02f, .14f, .03f)));
             // Light bars up both ends of the taller walls

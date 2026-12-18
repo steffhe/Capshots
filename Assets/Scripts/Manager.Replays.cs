@@ -332,11 +332,14 @@ public partial class Manager
 
     internal void LocalReplayBodySpawned(int body)
     {
+        if (localReplayBody != body) deathReplayRespawn = default;
         localReplayBody = body;
         if (pendingDeathReplay != null && pendingDeathReplay.VictimBody != body) pendingDeathReplay = null;
         if (!Ending && !MatchOver) StopReplay();
     }
     private TickTimer deathReplayRespawn;
+    private float estimatedRespawnAt;
+    private float DeathRespawnDuration => InRange ? .75f : respawnTime;
     private KillReplayView replayView;
     internal bool IsReplaying => replayView != null;
     internal bool HasPendingDeathReplay => pendingDeathReplay != null;
@@ -552,11 +555,18 @@ public partial class Manager
         Color killerColor = killerTeam >= 0 ? TeamColors[killerTeam] : PlayerCap.ColorFor(clip.Killer);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
             killerColor, color, team >= 0, clip.GoldenVictim ? Hats.GoldenCap : IsGoldenCap && GetPlayerHat(clip.Victim) == Hats.GoldenCap ? Hats.Cap : GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
-            final ? null : (System.Func<float>)DeathReplayRespawnSeconds, InRange ? 0.75f : respawnTime,
+            final ? null : (System.Func<float>)DeathReplayRespawnSeconds, DeathRespawnDuration,
             highlightLabel);
     }
 
-    private float DeathReplayRespawnSeconds() => deathReplayRespawn.RemainingTime(Runner) ?? 0f;
+    // Feed and clip may arrive in either order. Keep the host timer through a replay
+    // skip and discard it only when the local player gets a new body.
+    private float DeathReplayRespawnSeconds()
+    {
+        if (this != null && Object != null && Object.IsValid && deathReplayRespawn.IsRunning)
+            return Mathf.Max(0f, deathReplayRespawn.RemainingTime(Runner) ?? 0f);
+        return Mathf.Max(0f, estimatedRespawnAt - Time.time);
+    }
 
     private void StopReplay()
     {

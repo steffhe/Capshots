@@ -99,8 +99,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         OrbitalPlatform.InstallRoutes(gameObject.scene);
     }
 
+    private static readonly Unity.Profiling.ProfilerMarker ShutdownMarker =
+        new Unity.Profiling.ProfilerMarker("Capshots.Match.ManagerCleanup");
+
     private void OnDestroy()
     {
+        using var sample = ShutdownMarker.Auto();
         GamePrewarmer.CancelMapWarmup(this);
         ReleaseMinimapTerrain();
         GameInput.LookCaptured = false;
