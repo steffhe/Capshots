@@ -1,9 +1,8 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-// Turns this object (the main menu model's gun holder) to point at the mouse cursor: at the point
-// under it on the given plane. With a controller it points at the menu button that's selected
-// instead, turning smoothly from one to the next as the selection moves.
+// Aim the menu mount after MenuScenery fits the camera and before DroneHands poses the hands.
+[DefaultExecutionOrder(-50)]
 public class RotateTowards : MonoBehaviour
 {
     public float moveSpeed = 1f;
@@ -17,25 +16,13 @@ public class RotateTowards : MonoBehaviour
     private bool customizing;
     private float transitionAge = TransitionTime;
     private const float TransitionTime = 0.35f;
-    // The mesh's first normal, read once: Mesh.normals copies the array on every read
-    private bool hasMeshNormal;
-    private Vector3 meshNormal;
-
     private void Awake()
     {
         restingRotation = transform.localRotation;
-        // The plane is a mathematical aiming reference, not scenery. Leave its transform
-        // available for ray/plane intersection but never draw the helper in a wide camera.
+        // Hide the old scene aiming helper, including in wide camera views.
         if (plane != null)
             foreach (Renderer renderer in plane.GetComponentsInChildren<Renderer>(true))
                 renderer.enabled = false;
-        MeshFilter filter = GetComponent<MeshFilter>();
-        Mesh mesh = filter != null ? filter.sharedMesh : null;
-        if (mesh != null && mesh.vertexCount > 0 && mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal))
-        {
-            meshNormal = mesh.normals[0];
-            hasMeshNormal = true;
-        }
     }
 
     // The lobby owns the mount pose while it borrows the authored menu drone. Do not
@@ -57,7 +44,7 @@ public class RotateTowards : MonoBehaviour
         enabled=wasEnabled;
     }
 
-    void Update()
+    private void LateUpdate()
     {
         if (customizing != MenuScenery.Turnable)
         {
@@ -65,50 +52,51 @@ public class RotateTowards : MonoBehaviour
             transitionFrom = transform.localRotation;
             transitionAge = 0f;
         }
-        transitionAge += Time.unscaledDeltaTime;
+        transitionAge = GameSettings.ReducedMotion ? TransitionTime : transitionAge + Time.unscaledDeltaTime;
         if (customizing)
         {
             transform.localRotation = BlendPose(restingRotation);
             return;
         }
-        if (Camera.main == null || plane == null) return;
+        Camera camera = Camera.main;
+        if (camera == null) return;
 
         Vector2 screenPoint;
         bool smooth = false;
         if (MenuNavigation.UsingGamepad && SelectedOnScreen(out screenPoint))
         {
-            smooth = true;
+            smooth = !GameSettings.ReducedMotion;
         }
         else
         {
-            if (UnityEngine.InputSystem.Mouse.current == null) return;
-            screenPoint = UnityEngine.InputSystem.Mouse.current.position.ReadValue();
-        }
-
-        Ray cameraRay = Camera.main.ScreenPointToRay(screenPoint);
-
-        Vector3 normal = hasMeshNormal ? transform.TransformDirection(meshNormal) : plane.transform.position;
-
-        Plane groundPlane = new Plane(normal, plane.transform.position);
-        float rayLength;
-
-        if (groundPlane.Raycast(cameraRay, out rayLength))
-        {
-            Vector3 pointToLook = cameraRay.GetPoint(rayLength);
-            Debug.DrawLine(cameraRay.origin, pointToLook, Color.cyan);
-
-            Vector3 look = pointToLook - transform.position;
-            if (look.sqrMagnitude < 1e-6f) return;
-            Quaternion target = Quaternion.LookRotation(look);
-            if (transitionAge < TransitionTime)
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var touch = UnityEngine.InputSystem.Touchscreen.current;
+            screenPoint = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
+            if (mouse == null || Browser.LastPointerType == Browser.PointerTouch ||
+                (touch != null && touch.press.isPressed) || !camera.pixelRect.Contains(screenPoint))
             {
-                Quaternion localTarget = transform.parent != null ? Quaternion.Inverse(transform.parent.rotation) * target : target;
-                transform.localRotation = BlendPose(localTarget);
+                transform.localRotation = Quaternion.Slerp(transform.localRotation, restingRotation,
+                    GameSettings.ReducedMotion ? 1f : 1f - Mathf.Exp(-Time.unscaledDeltaTime * GamepadTurnSpeed));
+                return;
             }
-            else transform.rotation = smooth
-                ? Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * GamepadTurnSpeed))
-                : target;
         }
+
+        // A fixed world plane can end up behind the camera as the menu zooms.
+        // Keep the cursor target between the rendered camera and the mount.
+        float depth = camera.WorldToScreenPoint(transform.position).z;
+        if (depth <= camera.nearClipPlane) return;
+        float aimDepth = Mathf.Lerp(camera.nearClipPlane, depth, .58f);
+        Vector3 look = camera.ScreenToWorldPoint(new Vector3(screenPoint.x, screenPoint.y, aimDepth)) - transform.position;
+        if (look.sqrMagnitude < 1e-6f) return;
+        Quaternion target = Quaternion.LookRotation(look);
+        if (transitionAge < TransitionTime)
+        {
+            Quaternion localTarget = transform.parent != null ? Quaternion.Inverse(transform.parent.rotation) * target : target;
+            transform.localRotation = BlendPose(localTarget);
+        }
+        else transform.rotation = smooth
+            ? Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * GamepadTurnSpeed))
+            : target;
     }
 
     private Quaternion BlendPose(Quaternion target)

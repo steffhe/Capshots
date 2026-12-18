@@ -901,9 +901,15 @@ public partial class Launcher
         {
             if (mobileHomeAnchor == null) return false;
             left = ScreenBounds(mobileHomeAnchor).xMax + gap;
-            foreach (RectTransform card in new[] { profileCard, unlockChip != null ? unlockChip.rectTransform : null, challengesCard })
+            // Measured on every camera fit. Avoid allocating a card array each frame.
+            void ReserveCard(RectTransform card)
+            {
                 if (card != null && card.gameObject.activeInHierarchy)
                     right = Mathf.Min(right, ScreenBounds(card).xMin - gap);
+            }
+            ReserveCard(profileCard);
+            if (unlockChip != null) ReserveCard(unlockChip.rectTransform);
+            ReserveCard(challengesCard);
             if (updateBanner != null && updateBanner.gameObject.activeInHierarchy)
             {
                 Rect banner = ScreenBounds(updateBanner);
