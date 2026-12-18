@@ -109,7 +109,7 @@ public class FeedbackUI : MonoBehaviour
     private CanvasGroup eliminatedGroup;
     private Image eliminatedAccent;
     private Text eliminatedText;
-    private string eliminatedNames = "";
+    private string eliminatedNames = "", firstEliminated = "";
     private int eliminatedCount, eliminatedXp;
     private bool eliminatedGold;
     private float eliminatedTime = -1f;
@@ -689,7 +689,7 @@ public class FeedbackUI : MonoBehaviour
         string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, EliminatedNameLength));
         string coloured = capshot ? $"<color={CapshotColor}>{name}</color>" : name;
         bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold;
-        if (!stacking) ui.eliminatedNames = coloured;
+        if (!stacking) ui.eliminatedNames = ui.firstEliminated = coloured;
         else if (ui.eliminatedCount < 3)
             ui.eliminatedNames += $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured;
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
@@ -711,13 +711,19 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // The stamp can open from either the confirmation or the feed. Transfer the card only once.
-    internal static void TakeEliminations(out string names, out int count, out int xp)
+    internal static void TakeEliminations(out string names, out string first, out int count, out int xp)
     {
-        names = "";
+        names = first = "";
         count = xp = 0;
         FeedbackUI ui = Instance;
-        if (ui == null || ui.eliminatedTime < 0f || ui.eliminatedTime >= EliminatedHold) return;
+        if (ui == null || ui.eliminatedTime < 0f) return;
+        if (ui.eliminatedTime >= EliminatedHold)
+        {
+            ui.HideEliminated();
+            return;
+        }
         names = ui.eliminatedNames;
+        first = ui.firstEliminated;
         count = ui.eliminatedCount;
         xp = ui.eliminatedXp;
         ui.HideEliminated();
@@ -1647,10 +1653,12 @@ public class FeedbackUI : MonoBehaviour
     private void UpdateEliminated()
     {
         if (eliminatedTime < 0f) return;
-        // A Capshot landed while the card showed: the stamp has the screen
+        // Kills after the stacking deadline wait at age zero through the stamp's fade.
+        // A new stamp can still take the pending names and XP before this line opens.
         if (HudFeedback.CapshotShowing)
         {
-            HideEliminated();
+            if (eliminatedTime >= EliminatedHold) HideEliminated();
+            else eliminatedGroup.alpha = 0f;
             return;
         }
         eliminatedTime += Time.unscaledDeltaTime;

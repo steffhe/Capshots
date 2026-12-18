@@ -7,6 +7,45 @@ public class GunDesignTests
     private static IEnumerable<GunSatelliteLayout.Form> Forms => GunDesign.Forms;
 
     [Test]
+    public void CloseMeshes_UseSixCachedUnitProfilesWithValidNormalsAndRecesses()
+    {
+        // Runtime mesh builders are in Assembly-CSharp, outside the Core assembly.
+        var runtime = System.Type.GetType("GunParts, Assembly-CSharp", true);
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        var build = runtime.GetMethod("ProfileMesh", flags);
+        var select = runtime.GetMethod("CloseMesh", flags);
+        Assert.NotNull(build);
+        Assert.NotNull(select);
+        var profiles = new HashSet<Mesh>();
+        foreach (object cut in System.Enum.GetValues(build.GetParameters()[0].ParameterType))
+        {
+            var mesh = (Mesh)build.Invoke(null, new[] { cut });
+            Assert.IsTrue(profiles.Add(mesh), cut.ToString());
+            Assert.AreSame(mesh, build.Invoke(null, new[] { cut }));
+            Assert.Less(mesh.bounds.center.sqrMagnitude, 1e-8f);
+            Assert.Less((mesh.bounds.size - Vector3.one).sqrMagnitude, 1e-8f);
+            var normals = mesh.normals;
+            var recess = mesh.uv4;
+            Assert.AreEqual(mesh.vertexCount, normals.Length);
+            Assert.AreEqual(mesh.vertexCount, recess.Length);
+            bool recessed = false;
+            for (int i = 0; i < normals.Length; i++)
+            {
+                Assert.AreEqual(1f, normals[i].sqrMagnitude, .001f);
+                Assert.That(recess[i].x, Is.InRange(0f, 1f));
+                recessed |= recess[i].x > .5f;
+            }
+            Assert.IsTrue(recessed, cut.ToString());
+        }
+        Assert.AreEqual(6, profiles.Count);
+        foreach (var form in Forms)
+            foreach (var part in GunDesign.For(form))
+                if (!part.Collapsed && part.finish != GunDesign.Finish.Glow)
+                    profiles.Remove((Mesh)select.Invoke(null, new object[] { part, form }));
+        Assert.IsEmpty(profiles, "Every prewarmed profile should be used by a weapon form");
+    }
+
+    [Test]
     public void EveryFormHasTheSamePartsInTheSameOrder()
     {
         GunDesign.Part[] first = GunDesign.For(GunSatelliteLayout.Form.Tight);

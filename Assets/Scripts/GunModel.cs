@@ -52,6 +52,8 @@ public class GunModel : MonoBehaviour
         public Vector3 position, scale;
         public Quaternion rotation;
         public float phase;
+        public Vector3 panelOffset;
+        public float ventDelay;
     }
 
     private Item[] items;
@@ -107,6 +109,43 @@ public class GunModel : MonoBehaviour
         return true;
     }
 
+    // Thin the machine gun's hood around the existing illuminated aiming point.
+    // The crossbars span the new inner width. The bottom stays seated on the rear riser.
+    private static void OpenRotarySight(Transform sights)
+    {
+        if (sights == null) return;
+        foreach (Transform piece in sights)
+        {
+            Vector3 size = piece.localScale;
+            switch (piece.name)
+            {
+                case "Ring Left":
+                case "Ring Right":
+                    size.x = .007f;
+                    break;
+                case "Ring Top":
+                case "Ring Bottom":
+                    size.x = .065f;
+                    size.y = .007f;
+                    break;
+                case "Front Ear Left":
+                case "Front Ear Right":
+                    size.x = .006f;
+                    break;
+                case "Front Post":
+                    size.x = .011f;
+                    piece.localPosition += Vector3.down * ((size.y - .048f) * .5f);
+                    size.y = .048f;
+                    break;
+                case "Front Dot":
+                    size.x = size.y = .013f;
+                    break;
+                default: continue;
+            }
+            piece.localScale = size;
+        }
+    }
+
     private void Create(Transform design)
     {
         block = new MaterialPropertyBlock();
@@ -121,6 +160,7 @@ public class GunModel : MonoBehaviour
             if (old != null) DestroyImmediate(old);
         }
 
+        if (form == GunSatelliteLayout.Form.Orbit) OpenRotarySight(design.Find("Sights"));
         var sights = new System.Collections.Generic.List<Renderer>();
         foreach (Renderer r in design.GetComponentsInChildren<Renderer>(true))
         {
@@ -144,6 +184,7 @@ public class GunModel : MonoBehaviour
 
         GunDesign.Part[] parts = GunDesign.For(form);
         items = new Item[parts.Length];
+        int ventIndex = 0;
         for (int i = 0; i < parts.Length; i++)
         {
             GunDesign.Part part = parts[i];
@@ -152,7 +193,7 @@ public class GunModel : MonoBehaviour
             Transform t = go.transform;
             t.SetParent(group, false);
             MeshFilter mesh = go.GetComponent<MeshFilter>();
-            mesh.sharedMesh = part.finish == GunDesign.Finish.Glow ? GunParts.MeshOf(part.shape) : GunParts.WeaponMesh(part.shape);
+            mesh.sharedMesh = part.finish == GunDesign.Finish.Glow ? GunParts.MeshOf(part.shape) : GunParts.CloseMesh(part, form);
             MeshRenderer renderer = go.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = GunParts.FinishMaterial(part.finish);
             bool glows = part.finish == GunDesign.Finish.Glow;
@@ -175,7 +216,25 @@ public class GunModel : MonoBehaviour
             t.localPosition = item.position;
             t.localRotation = item.rotation;
             t.localScale = item.scale;
+            if (part.motion == GunDesign.Motion.Vent)
+                item.ventDelay = ventIndex++ * .018f;
+            if (part.motion == GunDesign.Motion.Stock || part.motion == GunDesign.Motion.Muzzle)
+                item.phase = part.motion == GunDesign.Motion.Stock ? 0f : 1f;
             items[i] = item;
+        }
+
+        // Pair by side after construction so the design can reorder parts freely.
+        foreach (Item strip in items)
+        {
+            if (strip.part.motion != GunDesign.Motion.SideModule || strip.part.finish != GunDesign.Finish.Glow) continue;
+            foreach (Item panel in items)
+            {
+                if (panel.part.motion != GunDesign.Motion.SideModule || panel.part.finish == GunDesign.Finish.Glow ||
+                    panel.part.side != strip.part.side) continue;
+                strip.phase = panel.phase;
+                strip.panelOffset = strip.position - panel.position;
+                break;
+            }
         }
 
         // Where the cell swap's fresh cell goes in: the bottom of the core's window
@@ -221,7 +280,8 @@ public class GunModel : MonoBehaviour
         // independent animation timers. Leave the simulated shot origin unchanged.
         float travel = Mathf.Clamp01(shotAge / formFireInterval);
         float returnStroke = travel < 1f ? Mathf.Sin(Mathf.PI * travel) : 0f;
-        float motionScale = GameSettings.ReducedMotion ? .35f : 1f;
+        bool reduced = GameSettings.ReducedMotion;
+        float motionScale = reduced ? .35f : 1f;
 
         // Each form's energy: the core's brightness, the vents' and the channels'
         float core, vents, lines;
@@ -321,7 +381,12 @@ public class GunModel : MonoBehaviour
                     position.x += item.part.side * drift;
                     position.y += Mathf.Sin(idle * 1.3f + item.phase) * 0.002f - 0.02f * s.loose;
                     // Tipped away from the gun (top edge outwards), never into it
-                    if (s.loose > 0f) rotation *= Quaternion.Euler(Mathf.Sin(idle * 2.3f + item.phase) * 30f * s.loose, 0f, -item.part.side * 15f * s.loose);
+                    if (s.loose > 0f)
+                    {
+                        Quaternion tilt = Quaternion.Euler(Mathf.Sin(idle * 2.3f + item.phase) * 30f * s.loose, 0f, -item.part.side * 15f * s.loose);
+                        position += tilt * item.panelOffset - item.panelOffset;
+                        rotation *= tilt;
+                    }
                     if (item.part.finish == GunDesign.Finish.Glow) glow = ModuleGlow * (1f + 0.8f * kick);
                     break;
                 }
@@ -362,7 +427,10 @@ public class GunModel : MonoBehaviour
                     if (item.part.finish == GunDesign.Finish.Glow) glow = TrimGlow;
                     break;
                 case GunDesign.Motion.Vent:
-                    glow = VentGlow * vents;
+                    // A short wave travels to the muzzle, then the usual thermal glow remains.
+                    float pulse = s.detail && !morphing && !swapping && !reduced
+                        ? GunSatelliteLayout.Kick(shotAge - item.ventDelay) : 0f;
+                    glow = VentGlow * (vents + .48f * pulse * (1f - s.aim));
                     break;
                 case GunDesign.Motion.Line:
                     glow = LineGlow * lines;
@@ -418,12 +486,13 @@ public class GunModel : MonoBehaviour
     // spawn protected
     private void UpdateMaterials(State s)
     {
-        if (s.simple != simple)
+        if (s.simple != simple || s.detail != detailShown)
         {
             simple = s.simple;
             foreach (Item item in items)
                 if (item.part.finish != GunDesign.Finish.Glow)
-                    item.mesh.sharedMesh = simple ? GunParts.MeshOf(item.part.shape) : GunParts.WeaponMesh(item.part.shape);
+                    item.mesh.sharedMesh = simple ? GunParts.MeshOf(item.part.shape) :
+                        s.detail ? GunParts.CloseMesh(item.part, form) : GunParts.WeaponMesh(item.part.shape);
         }
         if (s.ghost == ghosted && s.skin == skin && s.world == world) return;
         if (s.ghost)

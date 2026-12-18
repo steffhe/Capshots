@@ -80,6 +80,11 @@ public sealed class GamePrewarmer : MonoBehaviour
             Step(() => GunParts.WeaponMesh(shape));
             yield return null;
         }
+        foreach (GunParts.Cut cut in Enum.GetValues(typeof(GunParts.Cut)))
+        {
+            Step(() => GunParts.ProfileMesh(cut));
+            yield return null;
+        }
         foreach (GunDesign.Finish finish in Enum.GetValues(typeof(GunDesign.Finish)))
         {
             Step(() => GunParts.MaterialOf(finish));

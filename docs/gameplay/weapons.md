@@ -50,6 +50,10 @@ In **Settings → Video → Copy Weapon Balance Report**, the host can copy up t
 
 ## Local combat presentation
 
+First-person and display guns use cached, recessed profiles on the receiver, slide or sleeve, rotary coupling, shotgun pump and sniper barrel. The parts keep their original bounds and share the existing finish materials. The prewarmer builds one profile per frame with recess depth in UV4 before upload. The studio shader evaluates tread only on grip materials and fades it at distance. Remote guns and replay bystanders use standard bodies, switching to simpler geometry beyond 12 m and back within 10 m of their local viewer or replay camera. The replay shooter keeps the first-person mesh.
+
+Side lights follow their carrier's pivot through cell swaps. Muzzle and stock pieces share their respective idle phases. A shot sends a short pulse along the vents, sampled from shot age. Aiming attenuates the pulse and reduced motion removes it.
+
 Hard scenery impacts with spare sparks use one slot for a brief contact mark. Metal throws fast streaks, glass scatters thin chips and soft surfaces keep their dust. Ordinary drone destruction opens a segmented discharge around the debris. Capshots keep their own burst.
 
 Plasma trails use five tapered sections sampled from an 80 Hz visual history. Blast shells use a transparent rim without depth writes. Replay drone discharges follow clip time, including the slowed finish. With enough cosmetic density, the blast draws a short segmented ring using existing spark slots. Its radius is decorative. Reduced motion replaces the pulsing fuse with a steady charge cue, shortens the trail, suppresses both rings and softens the flashes.
@@ -57,6 +61,12 @@ Plasma trails use five tapered sections sampled from an 80 Hz visual history. Bl
 The form change lifts parts clear of the housing and seats them at the existing lock cue. Reduced motion shortens the lift and removes overshoot. The pistol has a short return, the machine gun offsets its two sides, the shotgun fans open during recharge and the sniper draws back along the rail. These strokes use shot age for replay sampling.
 
 Sensitivity tracks lens zoom through ADS entry and exit. Recoil damping integrates the coupled kick and recovery at the equivalent 60 Hz response. ADS kick reduction follows simulated aim progress and changing form resets the burst pattern. Shot cadence, damage, spread and transformation lock duration are unchanged.
+
+### Viewmodel and replay motion
+
+The model samples its return stroke from shot age. The automatic form settles in 135 ms, the pistol in 200 ms, the shotgun in 340 ms and the sniper in 400 ms. Reduced motion scales down the impulse and removes forward overshoot. Live and replay guns use the same positional recovery. This does not change the recoil applied to aim or the spread calculation.
+
+The hip-to-sight travel eases into the authored alignment. Sprint, slide and hover offsets settle sooner as the sight comes up. The machine gun keeps the original dot centre under a thinner sight hood. Replay scope magnification uses the same tangent interpolation as the live viewmodel.
 
 ## Energy and forms (`Weapon` fields, script defaults)
 

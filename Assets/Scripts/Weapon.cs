@@ -550,18 +550,19 @@ public class Weapon : NetworkBehaviour
         if (HasInputAuthority && !Pause.paused) Aim(isAiming);
         // The sights stay on where shots go: the sway fades out as they come up
         if (currentSway != null)
-            currentSway.Steadiness = HasInputAuthority && player != null ? player.SightBlend * (1f - AimSwayLeft(CurrentGun)) : 0f;
+            currentSway.Steadiness = HasInputAuthority && player != null ? AimSteadiness(CurrentGun, player.SightBlend, aimingSwayMultiplier) : 0f;
         if (HasInputAuthority)
         {
             // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
-            float crosshairTarget = isAiming ? 0f : MorphProgress >= 0f || unarmed ? LockedCrosshairAlpha : 1f;
+            float crosshairTarget = MorphProgress >= 0f || unarmed ? LockedCrosshairAlpha :
+                1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .82f, sightPose));
             SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, Time.deltaTime * 6f));
             // The spread ticks round the dot follow the gun's current spread
             HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
         }
 
-        //weapon position elasticity
-        currentWeapon.transform.localPosition = Vector3.Lerp(currentWeapon.transform.localPosition, Vector3.zero, LookRules.Ease(4f, Time.deltaTime));
+        if (modelStroke != Vector3.zero && LastShotTime >= 0f)
+            RecoverModel(currentWeapon.transform, loadout[shownIndex], ref modelStroke, Time.time - LastShotTime);
     }
     // Unarmed (Gun Game's last step): the gun and its floating pieces stop drawing; the hand orbs stay,
     // free to grab (DroneHands raises them empty). Applied every frame while unarmed, so parts made later
@@ -1527,6 +1528,9 @@ public class Weapon : NetworkBehaviour
         // A rapid swap must not inherit the last form's burst pattern.
         lastKickTime = -10f;
         recoilStreak = 0;
+        modelStroke = Vector3.zero;
+        sightPose = 0f;
+        LastShotTime = -1f;
         shownIndex = ind;
         FormModel form = FormModelFor(ind);
         GameObject newWeapon = form.model;
@@ -1549,6 +1553,10 @@ public class Weapon : NetworkBehaviour
         stateAds = form.ads;
         stateHip = form.hip;
         currentSway = form.sway;
+        // GunMorph may have carried the previous anchor across. Ease that offset out in model space.
+        if (HasInputAuthority && weaponAnchor != null && stateHip != null)
+            hipResidual = newWeapon.transform.InverseTransformVector(weaponAnchor.position - stateHip.position)
+                - GunSatelliteLayout.HipOffset(GunSatelliteLayout.FormOf(loadout[ind]));
 
         // The HUD's form strip and form name follow the equipped form (RefreshAmmo, every frame)
     }
@@ -1769,23 +1777,26 @@ public class Weapon : NetworkBehaviour
     }
 
     private Sway currentSway;
+    private Vector3 modelStroke;
+    private int modelShotTick;
+    private float sightPose;
+    private Vector3 hipResidual;
 
     // How much sway is left with the sights fully up: none through a scope (it's magnified)
-    float AimSwayLeft(Gun gun) => gun != null && gun.scopeViewmodelFov > 0f ? 0f : aimingSwayMultiplier;
+    internal static float AimSteadiness(Gun gun, float blend, float swayMultiplier) =>
+        LookRules.SightPose(blend) * (gun != null && gun.scopeViewmodelFov > 0f ? 1f : 1f - swayMultiplier);
 
     void Aim(bool aiming)
     {
         if (weaponAnchor == null || stateAds == null || stateHip == null) return;
 
-        Transform target = aiming ? stateAds : stateHip;
-        Vector3 desired = target.position;
-        // First-person hip framing only. Keep the authored ADS alignment and other players' grip poses.
-        if (!aiming && HasInputAuthority && currentWeapon != null)
-            desired += currentWeapon.transform.TransformVector(GunSatelliteLayout.HipOffset(GunSatelliteLayout.FormOf(CurrentGun)));
-        float rate = loadout[EquippedIndex].aimSpeed;
-        // Settle the last part of the travel as the sights become accurate.
-        if (aiming) rate *= 1f + .35f * AimProgress;
-        weaponAnchor.position = Vector3.Lerp(weaponAnchor.position, desired, LookRules.Ease(rate, Time.deltaTime));
+        Gun shown = loadout[shownIndex];
+        float ease = LookRules.Ease(shown.aimSpeed, Time.deltaTime);
+        sightPose = Mathf.Lerp(sightPose, aiming ? 1f : 0f, ease);
+        hipResidual = Vector3.Lerp(hipResidual, Vector3.zero, ease);
+        Vector3 hip = GunSatelliteLayout.HipOffset(GunSatelliteLayout.FormOf(shown)) + hipResidual;
+        weaponAnchor.position = Vector3.Lerp(stateHip.position + currentWeapon.transform.TransformVector(hip),
+            stateAds.position, LookRules.SightPose(sightPose));
     }
 
     // Sound, laser beam, scorch mark and gun kick for a shot. first is false for a shotgun's extra
@@ -1821,13 +1832,23 @@ public class Weapon : NetworkBehaviour
 
         PlayerSounds sounds = Sounds;
         if (sounds != null) sounds.PlayShot(gun);
-        MuzzleFlash(gun);
-        LastShotTime = Time.time;
         if (HasInputAuthority) HudFeedback.Fired(gun.crosshairKick);
+        // Late proxy shots still get their tracer, impact and sound, but never animate a different form.
+        if (currentWeapon == null || shownIndex < 0 || loadout[shownIndex] != gun) return;
+        MuzzleFlash(gun);
 
-        //gun fx
-        if (currentWeapon != null)
-            KickModel(currentWeapon.transform, gun, HasInputAuthority && player != null ? player.SightBlend : 0f);
+        // Sample the preceding stroke at the trigger, even when several ticks share a render frame.
+        // Proxies only have the arrival time of the cosmetic RPC.
+        int tick = Runner.Tick.Raw;
+        if (modelStroke != Vector3.zero && LastShotTime >= 0f)
+        {
+            float age = HasInputAuthority || HasStateAuthority
+                ? Mathf.Max(0, tick - modelShotTick) * Runner.DeltaTime : Time.time - LastShotTime;
+            RecoverModel(currentWeapon.transform, gun, ref modelStroke, age);
+        }
+        modelShotTick = tick;
+        LastShotTime = Time.time;
+        modelStroke = KickModel(currentWeapon.transform, gun, HasInputAuthority && player != null ? player.SightBlend : 0f);
     }
 
     private readonly GunFlash flash = new GunFlash();
@@ -1856,8 +1877,8 @@ public class Weapon : NetworkBehaviour
 
     // aim is how far the sights are up (0 hip to 1): aiming kicks with the form's own aimed recoil. Kicks
     // in quick succession are capped (at twice one kick back) so the gun never piles into the camera.
-    // The model rests at zero in its mount (Sway and the position elasticity bring it back).
-    internal static void KickModel(Transform model, Gun gun, float aim = 0f)
+    // Sway returns the rotation. Store the capped displacement for time-based recovery.
+    internal static Vector3 KickModel(Transform model, Gun gun, float aim = 0f)
     {
         aim = Mathf.Clamp01(aim);
         Transform mount = model.parent;
@@ -1866,6 +1887,11 @@ public class Weapon : NetworkBehaviour
         float tiltBefore = Mathf.DeltaAngle(0f, model.localEulerAngles.x);
         float tip = Mathf.Lerp(gun.recoil, gun.aimRecoil >= 0f ? gun.aimRecoil : gun.recoil * AimingModelKickScale, aim);
         float back = Mathf.Lerp(gun.kickback, gun.aimKickback >= 0f ? gun.aimKickback : gun.kickback * AimingModelKickScale, aim);
+        if (GameSettings.ReducedMotion)
+        {
+            tip *= .4f;
+            back *= .4f;
+        }
         model.Rotate(-tip, 0f, 0f);
         model.position -= model.forward * back;
         // Only the upward tilt is capped (the cap leaves room for the sway of a fast turn), so the sideways
@@ -1875,6 +1901,14 @@ public class Weapon : NetworkBehaviour
         model.localEulerAngles = euler;
         if (mount != null)
             model.localPosition = mount.InverseTransformVector(Vector3.ClampMagnitude(mount.TransformVector(model.localPosition), Mathf.Max(back * 2f, before)));
+        return model.localPosition;
+    }
+
+    internal static void RecoverModel(Transform model, Gun gun, ref Vector3 stroke, float age)
+    {
+        float amount = LookRules.GunReturn(GunSatelliteLayout.FormOf(gun), age, GameSettings.ReducedMotion);
+        model.localPosition = stroke * amount;
+        if (age >= .4f) stroke = Vector3.zero;
     }
     #endregion
 }
