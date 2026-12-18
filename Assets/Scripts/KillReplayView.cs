@@ -1525,8 +1525,8 @@ internal sealed class KillReplayView : MonoBehaviour
         }
         entryFade = Bar("Replay transition", overlay, new Color(0.015f, .025f, .04f, .72f)).GetComponent<Image>();
         if (final) return;
-        respawnLabel = UITheme.NewText("Respawn countdown", card, 14, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.SetFont(respawnLabel, UITheme.FontRole.Data);
+        respawnLabel = UITheme.NewText("Respawn countdown", card, 16, UITheme.HudText, TextAnchor.MiddleCenter);
+        FeedbackUI.StyleRespawnLabel(respawnLabel);
         UITheme.Place(respawnLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f),
             new Vector2(FeedbackUI.DeathCardWidth - 32f, 22f));
         respawnFill = FeedbackUI.NewRespawnBar(card);
@@ -1719,7 +1719,7 @@ internal sealed class KillReplayView : MonoBehaviour
         int seconds = Mathf.CeilToInt(remaining);
         if (seconds == lastRespawnSeconds) return;
         lastRespawnSeconds = seconds;
-        respawnLabel.text = seconds > 0 ? $"RESPAWN IN {seconds}" : "RESPAWNING";
+        respawnLabel.text = FeedbackUI.RespawnCaption(seconds);
     }
 
     private float PitchAt(int tick)
