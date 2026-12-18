@@ -37,7 +37,13 @@ public class PlasmaGrenade : MonoBehaviour
     private Light glow;
     private Transform[] tail;
     private Renderer[] tailRenderers;
-    private Vector3[] tailPositions;
+    // Two samples per section at normal length, one with reduced motion.
+    private const float TailStep = 1f / 80f;
+    private const int HistorySize = TailLength * 2 + 1;
+    private readonly Vector3[] trailHistory = new Vector3[HistorySize];
+    private Vector3 lastHead;
+    private int newest;
+    private float sampleRemainder;
     private AudioSource hum;
     private MaterialPropertyBlock block;
     private bool livePooled;
@@ -109,12 +115,12 @@ public class PlasmaGrenade : MonoBehaviour
         grenade.visual.localScale = Vector3.one;
         grenade.visual.localRotation = Quaternion.identity;
         grenade.chargeRing.localRotation = Quaternion.identity;
+        grenade.ResetTail(origin);
         grenade.color = GlowColor(actor);
         grenade.Paint(grenade.coreRenderer,grenade.color,grenade.color * CoreGlow);
         foreach (Renderer segment in grenade.chargeSegments) grenade.Paint(segment,grenade.color,grenade.color * CoreGlow);
         for (int i = 0; i < TailLength; i++)
         {
-            grenade.tailPositions[i] = origin;
             grenade.tail[i].position = origin;
             grenade.tailRenderers[i].enabled = false;
             grenade.Paint(grenade.tailRenderers[i],grenade.color,grenade.color * (CoreGlow * .8f * (1f-i/(float)TailLength)));
@@ -229,7 +235,7 @@ public class PlasmaGrenade : MonoBehaviour
         // Tapered sections joined along the flight path
         tail = new Transform[TailLength];
         tailRenderers = new Renderer[TailLength];
-        tailPositions = new Vector3[TailLength];
+        ResetTail(position);
         for (int i = 0; i < TailLength; i++)
         {
             float scale = d * Mathf.Lerp(0.6f, 0.15f, i / (float)(TailLength - 1));
@@ -238,7 +244,6 @@ public class PlasmaGrenade : MonoBehaviour
             tailRenderers[i] = tail[i].GetComponent<Renderer>();
             float fade = 1f - i / (float)TailLength;
             Paint(tailRenderers[i], color, color * (CoreGlow * 0.8f * fade));
-            tailPositions[i] = position;
         }
 
         glow = gameObject.AddComponent<Light>();
@@ -298,6 +303,7 @@ public class PlasmaGrenade : MonoBehaviour
     {
         if (stuck) return;
         position = hostPosition;
+        ResetTail(position);
         velocity = hostVelocity;
         accumulator = 0f;
     }
@@ -376,26 +382,55 @@ public class PlasmaGrenade : MonoBehaviour
         UpdateGlow();
     }
 
+    private void ResetTail(Vector3 head)
+    {
+        lastHead = head;
+        newest = 0;
+        sampleRemainder = 0f;
+        for (int i = 0; i < HistorySize; i++) trailHistory[i] = head;
+    }
+
     private void UpdateTail(Vector3 head, float dt)
     {
-        // Stretch each existing section between consecutive samples. Bound the trail after
-        // a network correction or a skipped replay frame so it never bridges the arena.
+        if (stuck || velocity.sqrMagnitude <= 4f)
+        {
+            ResetTail(head);
+            return;
+        }
+
+        // Resample the displayed path in seconds, including clip time during replay.
+        // Discard discontinuities instead of drawing across a seek or a long stall.
+        if (dt >= HistorySize * TailStep || (head - lastHead).sqrMagnitude > 16f)
+            ResetTail(head);
+        else if (dt > 0f)
+        {
+            sampleRemainder += dt;
+            while (sampleRemainder >= TailStep)
+            {
+                sampleRemainder -= TailStep;
+                newest = (newest + 1) % HistorySize;
+                trailHistory[newest] = Vector3.Lerp(lastHead, head, 1f - sampleRemainder / dt);
+            }
+        }
+        lastHead = head;
+
         bool reduced = GameSettings.ReducedMotion;
-        float follow = 1f - Mathf.Exp(-dt * (reduced ? 48f : 28f));
         float limit = reduced ? .16f : .38f;
         Vector3 previous = head;
         for (int i = 0; i < TailLength; i++)
         {
-            Vector3 offset = Vector3.ClampMagnitude((tailPositions[i] - previous) * (1f - follow), limit);
-            if (stuck || velocity.sqrMagnitude <= 4f) offset = Vector3.zero;
-            tailPositions[i] = previous + offset;
+            int lag = (i + 1) * (reduced ? 1 : 2);
+            int older = (newest + HistorySize - lag) % HistorySize;
+            Vector3 sample = Vector3.Lerp(trailHistory[older], trailHistory[(older + 1) % HistorySize],
+                sampleRemainder / TailStep);
+            Vector3 offset = Vector3.ClampMagnitude(sample - previous, limit);
             Transform part = tail[i];
             part.position = previous + offset * .5f;
             float width = PlasmaGrenadeRules.Radius * Mathf.Lerp(1.2f, .3f, i / (float)(TailLength - 1));
             float length = offset.magnitude;
             if (length > .001f) part.rotation = Quaternion.LookRotation(offset);
             part.localScale = new Vector3(width, width, length + width);
-            previous = tailPositions[i];
+            previous += offset;
         }
     }
 
@@ -478,6 +513,7 @@ public class PlasmaBlast : MonoBehaviour
     private int ringCount;
     private float flashPeak;
 
+    private static Material bubbleMaterial;
     private Transform bubble;
     private Renderer bubbleRenderer;
     private Light flash;
@@ -542,7 +578,7 @@ public class PlasmaBlast : MonoBehaviour
         EnsureParts();
         bubble.gameObject.SetActive(true);
         bubble.localScale = Vector3.one * 0.3f;
-        bubbleRenderer.enabled = true;
+        bubbleRenderer.enabled = bubbleMaterial != null;
         bubbleRenderer.SetPropertyBlock(null);
         flash.color = Color.Lerp(color, Color.white, 0.3f);
         flashPeak = GameSettings.ReducedMotion ? FlashIntensity * .35f : FlashIntensity;
@@ -584,7 +620,13 @@ public class PlasmaBlast : MonoBehaviour
         bubble = sphere.transform;
         bubble.SetParent(transform, false);
         bubbleRenderer = sphere.GetComponent<Renderer>();
-        bubbleRenderer.sharedMaterial = DroneBody.GlowMaterial;
+        if (bubbleMaterial == null)
+        {
+            Shader shader = Resources.Load<Shader>("PlasmaBubble");
+            if (shader != null) bubbleMaterial = new Material(shader) { name = "Plasma Bubble" };
+        }
+        bubbleRenderer.sharedMaterial = bubbleMaterial;
+        bubbleRenderer.receiveShadows = false;
         bubbleRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         bubble.gameObject.SetActive(false);
         flash = gameObject.AddComponent<Light>();
@@ -689,12 +731,10 @@ public class PlasmaBlast : MonoBehaviour
         Color body = Color.Lerp(Color.white, color, Mathf.SmoothStep(0f, 1f, t * 3f));
         float brightness = GameSettings.ReducedMotion ? .4f : 1f;
         body.a = fade * fade * brightness;
-        block.SetColor("_BaseColor", body);
         block.SetColor("_Color", body);
-        block.SetColor("_EmissionColor", Color.Lerp(Color.white, color, Mathf.Min(1f, t * 2f)) * (6f * fade * fade * brightness));
         bubbleRenderer.SetPropertyBlock(block);
         // Gone near the end rather than hanging there as a dark ball
-        bubbleRenderer.enabled = collapse > 0.01f;
+        bubbleRenderer.enabled = bubbleMaterial != null && collapse > 0.01f;
 
         if (flash != null) flash.intensity = flashPeak * fade * fade;
 

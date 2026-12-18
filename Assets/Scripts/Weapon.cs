@@ -1804,7 +1804,7 @@ public class Weapon : NetworkBehaviour
             ShotEffects.Mark(bulletholePrefab, endPoint, hitNormal);
             GameSfx.Impact(endPoint, surface);
             // Each form's own spray (a few per shotgun pellet, so a blast isn't a fountain)
-            ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks, surface);
+            ShotEffects.Sparks(endPoint, hitNormal, ShotColor(), gun.impactSparks, surface, scenery: true);
         }
         // A shot that ended on a player (a hit has a surface normal; a miss doesn't): a few sparks off
         // the drone where the beam ends. Only a look: the host's hit marker says whether it counted.

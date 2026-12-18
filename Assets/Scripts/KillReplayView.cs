@@ -94,6 +94,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private Scene deathScene;
     private PhysicsScene deathPhysics;
     private DeadPlayer ragdoll;
+    private KillSpark discharge;
     private CapPickup replayCap;
     private bool replayCapTracked;
     private sealed class PickupView
@@ -455,6 +456,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public PlayerCap WornHat;
         public float Stance, Slide;
         public DeadPlayer Ragdoll;
+        public KillSpark Discharge;
         public Scene Scene;
         public float Simulated;
         public PlayerSounds Sounds;
@@ -707,11 +709,12 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
             push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
         extra.Ragdoll.ShowInReplay();
-        if (!headshot) KillSpark.SpawnDestruction(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
+        if (!headshot) extra.Discharge = KillSpark.ReplayDestruction(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
     }
 
     private void StepExtraDeath(ExtraDrone extra, float age)
     {
+        if (extra.Discharge != null) extra.Discharge.SampleReplay(age);
         if (extra.Ragdoll == null || !extra.Scene.IsValid()) return;
         if (age >= extra.Ragdoll.lifetime)
         {
@@ -1324,7 +1327,8 @@ internal sealed class KillReplayView : MonoBehaviour
         int count = held.Form.impactSparks;
         if (kind == KillReplayClip.ContactKind.Scenery) replayImpacts.PlaceMark(markPrefab, end, normal, shotTime);
         else count = Mathf.Max(1, count / 2);
-        replayImpacts.Emit(end, normal, Weapon.TracerColor(held.Color), count, KillReplayClip.ShotSurface(shot));
+        replayImpacts.Emit(end, normal, Weapon.TracerColor(held.Color), count, KillReplayClip.ShotSurface(shot),
+            scenery: kind == KillReplayClip.ContactKind.Scenery);
     }
 
     private void DrawBeam(HeldGun held, Vector3 muzzle, Vector3 end, float shotTime, float elapsed)
@@ -1845,6 +1849,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         if (ragdoll != null)
         {
+            if (discharge != null) discharge.SampleReplay(deathTime);
             // Step in replay time only. The live physics world keeps its own clock.
             const float step = 0.01f;
             if (replayCap != null && !replayCapTracked) replayCap.ReplayFlight(deathTime);
@@ -1962,7 +1967,7 @@ internal sealed class KillReplayView : MonoBehaviour
             replayCap.ReplayFlight(0f);
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) KillSpark.SpawnDestruction(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
+        if (!clip.Headshot) discharge = KillSpark.ReplayDestruction(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
         victim.gameObject.SetActive(false);
         nextAudioScan = 0f;
     }

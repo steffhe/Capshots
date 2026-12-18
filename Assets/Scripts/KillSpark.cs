@@ -37,7 +37,14 @@ public class KillSpark : MonoBehaviour
     public static void SpawnDestruction(Vector3 position, Vector3 push, Color color, Transform parent = null)
         => SpawnFull(position, push, color, parent, true);
 
-    private static void SpawnFull(Vector3 position, Vector3 push, Color color, Transform parent, bool destruction)
+    internal static KillSpark ReplayDestruction(Vector3 position, Vector3 push, Color color, Transform parent)
+    {
+        KillSpark spark = SpawnFull(position, push, color, parent, true);
+        spark.enabled = false;
+        return spark;
+    }
+
+    private static KillSpark SpawnFull(Vector3 position, Vector3 push, Color color, Transform parent, bool destruction)
     {
         KillSpark spark = parent == null ? Take(fullPool) : null;
         if (spark == null) spark = Create(false, parent == null);
@@ -45,6 +52,7 @@ public class KillSpark : MonoBehaviour
         spark.transform.position = position;
         spark.gameObject.SetActive(true);
         spark.Build(push, color, destruction);
+        return spark;
     }
 
     // Silent hit sparks come on every hit, so they're kept and reused: a finished one hides itself
@@ -244,9 +252,16 @@ public class KillSpark : MonoBehaviour
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
 
-    private void Update()
+    private void Update() => Advance(Time.deltaTime);
+
+    // The clip can start partway through a death or hold on the finishing frame.
+    internal void SampleReplay(float elapsed)
     {
-        float dt = Time.deltaTime;
+        if (elapsed > age) Advance(elapsed - age);
+    }
+
+    private void Advance(float dt)
+    {
         age += dt;
 
         if (flashOn)

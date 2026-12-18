@@ -186,12 +186,12 @@ public class ShotEffects : MonoBehaviour
 
     // A few sparks spat off a surface at point, mostly white-hot with some in the shooter's colour (a tight cone on
     // hard surfaces)
-    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default)
+    public static void Sparks(Vector3 point, Vector3 normal, Color color, int count, Surface surface = Surface.Default, bool scenery = false)
     {
-        Instance.Emit(point, normal, color, count, surface);
+        Instance.Emit(point, normal, color, count, surface, scenery);
     }
 
-    public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface)
+    public void Emit(Vector3 point, Vector3 normal, Color color, int count, Surface surface, bool scenery = false)
     {
         ShotEffects fx = this;
         bool reduced = GameSettings.ReducedMotion;
@@ -217,7 +217,7 @@ public class ShotEffects : MonoBehaviour
             fx.sparkRenderers[i].SetPropertyBlock(fx.sparkBlock);
 
             // Spend one slot on the point of contact. The rest carry the surface response.
-            bool contact = n == 0 && count > 1 && !dust;
+            bool contact = scenery && n == 0 && count > 1 && !dust;
             // Thin streaks flung off the surface in a cone, then falling
             float size = Random.Range(0.01f, 0.02f);
             fx.sparkScale[i] = dust ? new Vector3(size * 2f, size * 1.5f, size * 2f) : new Vector3(size, size, size * (surface == Surface.Metal ? 5f : surface == Surface.Glass ? 2f : 3.5f));
