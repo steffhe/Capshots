@@ -112,6 +112,11 @@ public class AwardStage : MonoBehaviour
     private int fireFinger = int.MinValue;
     private RectTransform stageControls;
     private int stageWidth, stageHeight;
+    private Vector2 stageSize, controlsSize;
+    private bool localAwards;
+    private const float VoteSpace = 344f;
+    private const float FooterSpace = 82f;
+    private static bool StackControls(float width) => width < VoteSpace + 540f;
     private readonly BeamFade[] stageBeams = new BeamFade[12];
     private readonly float[] beamStarted = new float[12];
     private int nextBeam;
@@ -159,6 +164,7 @@ public class AwardStage : MonoBehaviour
     private Bounds highlightBodyBounds, highlightHeadBounds;
 
     private bool highlightWide;
+    private float highlightBottom;
     private readonly List<CanvasGroup> highlightRows = new List<CanvasGroup>();
     private readonly List<Transform> highlightAccents = new List<Transform>();
     private Image highlightFade;
@@ -197,7 +203,8 @@ public class AwardStage : MonoBehaviour
         UITheme.Stretch(screen);
         screen.SetAsLastSibling();
         highlightText = new GameObject("Featured Player", typeof(RectTransform)).GetComponent<RectTransform>();
-        highlightText.SetParent(screen, false);
+        RectTransform safe = UITheme.NewSafeArea(screen, "Highlight safe area");
+        highlightText.SetParent(safe, false);
         highlightTextGroup = highlightText.gameObject.AddComponent<CanvasGroup>();
         highlightTextGroup.interactable = highlightTextGroup.blocksRaycasts = false;
         highlightTextGroup.alpha = 0f;
@@ -212,7 +219,11 @@ public class AwardStage : MonoBehaviour
         highlightFade = UITheme.NewImage("Cinematic Cut", screen, Color.black, 0f);
         UITheme.Stretch(highlightFade.rectTransform);
         highlightFade.raycastTarget = false;
-        if (entry.mine) BuildStageControls(screen);
+        if (entry.mine)
+        {
+            BuildStageControls(safe);
+            highlightFade.transform.SetAsLastSibling();
+        }
         LayoutHighlight();
         FrameHighlight(GameSettings.ReducedMotion ? 1f : 0f, 0f);
     }
@@ -273,8 +284,12 @@ public class AwardStage : MonoBehaviour
         highlightWide = Screen.width >= Screen.height * 1.35f;
         // Give the hero more screen width on landscape, and more height above the identity
         // panel on narrow displays. The touch/keyboard controls keep their own bottom band.
-        if (highlightWide) SetHighlightRect(highlightText, .045f, .27f, .405f, .65f);
-        else SetHighlightRect(highlightText, .075f, myDrone != null ? .09f : .055f, .925f, .29f);
+        Vector2 size = ((RectTransform)highlightText.parent).rect.size;
+        float footer = FooterSpace + (myDrone != null && StackControls(size.x) ? 56f : 0f);
+        float bottom = Mathf.Clamp(footer / Mathf.Max(1f, size.y), .055f, .35f);
+        if (highlightWide) SetHighlightRect(highlightText, .045f, Mathf.Max(bottom, .27f), .405f, .65f);
+        else SetHighlightRect(highlightText, .075f, bottom, .925f, bottom + .20f);
+        highlightBottom = highlightWide ? bottom : bottom + .225f;
     }
 
     private static Bounds MeasureHighlightBounds(Transform root, Transform subject)
@@ -334,10 +349,10 @@ public class AwardStage : MonoBehaviour
 
     private void FrameHighlight(float reveal, float jump)
     {
-        Rect bodyArea = highlightWide ? Rect.MinMaxRect(.425f, .10f, .985f, .96f)
-            : Rect.MinMaxRect(.035f, .315f, .965f, .975f);
-        Rect headArea = highlightWide ? Rect.MinMaxRect(.425f, .16f, .985f, .95f)
-            : Rect.MinMaxRect(.035f, .35f, .965f, .975f);
+        Rect bodyArea = highlightWide ? Rect.MinMaxRect(.425f, Mathf.Max(.10f, highlightBottom), .985f, .96f)
+            : Rect.MinMaxRect(.035f, highlightBottom, .965f, .975f);
+        Rect headArea = highlightWide ? Rect.MinMaxRect(.425f, Mathf.Max(.16f, highlightBottom), .985f, .95f)
+            : Rect.MinMaxRect(.035f, highlightBottom + .035f, .965f, .975f);
         Vector3 body = FitHighlight(highlightBodyBounds, bodyArea);
         Vector3 head = FitHighlight(highlightHeadBounds, headArea);
         bool reduced = GameSettings.ReducedMotion;
@@ -411,17 +426,19 @@ public class AwardStage : MonoBehaviour
     {
         float start = Time.unscaledTime;
         StartCoroutine(Fade(titleGroup, 0.4f));
-        yield return new WaitForSecondsRealtime(IntroTime);
+        float end = until >= 0f ? until : start + Duration(drones.Count);
+        float next = start + IntroTime;
+        while (!Skip && Time.unscaledTime < next && Time.unscaledTime < end) yield return null;
         for (int i = 0; i < drones.Count; i++)
         {
-            if (Skip || (until >= 0f && Time.unscaledTime >= until)) yield break;
+            if (Skip || Time.unscaledTime >= end) yield break;
             drones[i].shownAt = Time.time;
             drones[i].root.gameObject.SetActive(true);
             StartCoroutine(Fade(cards[i], 0.3f));
             FeedbackUI.AwardShown();
-            yield return new WaitForSecondsRealtime(PerAward);
+            next += PerAward;
+            while (!Skip && Time.unscaledTime < next && Time.unscaledTime < end) yield return null;
         }
-        float end = until >= 0f ? until : start + Duration(drones.Count);
         while (Time.unscaledTime < end && !Skip) yield return null;
     }
 
@@ -1045,21 +1062,15 @@ public class AwardStage : MonoBehaviour
 
     private void BuildUi(List<Entry> entries, Transform canvas)
     {
-        GameObject go = new GameObject("Awards Screen", typeof(RectTransform));
-        screen = (RectTransform)go.transform;
-        screen.SetParent(canvas, false);
-        UITheme.Stretch(screen);
-        screen.SetAsLastSibling();
+        screen = UITheme.NewSafeArea(canvas, "Awards Screen");
+        localAwards = entries.Exists(entry => entry.mine);
 
         // A compact title band, leaving the stage open beneath it.
         RectTransform title = new GameObject("Title", typeof(RectTransform)).GetComponent<RectTransform>();
         title.SetParent(screen, false);
-        title.anchorMin = title.anchorMax = new Vector2(0.5f, 1f);
         title.pivot = new Vector2(0.5f, 1f);
-        title.anchorMin = new Vector2(0.1f, 1f);
-        title.anchorMax = new Vector2(0.9f, 1f);
-        title.sizeDelta = new Vector2(0f, 96f);
-        title.anchoredPosition = new Vector2(0f, -16f);
+        title.anchorMin = title.anchorMax = new Vector2(.5f, 1f);
+        title.anchoredPosition = new Vector2(0f, -12f);
         titleGroup = title.gameObject.AddComponent<CanvasGroup>();
         titleGroup.alpha = 0f;
 
@@ -1068,7 +1079,10 @@ public class AwardStage : MonoBehaviour
         Text kicker = UITheme.NewText("Kicker", title, 15, UITheme.MutedText, TextAnchor.MiddleCenter);
         UITheme.SetFont(kicker, UITheme.FontRole.Data);
         UITheme.Row(kicker.rectTransform, 5f, 22f);
-        kicker.text = "MATCH COMPLETE";
+        int total = 0;
+        foreach (Entry entry in entries) total += entry.titles.Count;
+        kicker.text = (total == 1 ? "1 AWARD" : $"{total} AWARDS") + "  /  " +
+            (entries.Count == 1 ? "1 PLAYER" : $"{entries.Count} PLAYERS");
         Text heading = UITheme.NewText("Heading", title, 48, UITheme.TextColor, TextAnchor.MiddleCenter);
         UITheme.SetFont(heading, UITheme.FontRole.Display);
         UITheme.Row(heading.rectTransform, 27f, 58f);
@@ -1081,33 +1095,17 @@ public class AwardStage : MonoBehaviour
         for (int side = -1; side <= 1; side += 2)
         {
             Image line = UITheme.NewImage("Title Accent", title, UITheme.Accent, 1f);
-            UITheme.Place(line.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(side * 230f, -8f), new Vector2(62f, 2f));
+            UITheme.Row(line.rectTransform, 55f, 2f, side < 0 ? .04f : .88f, side < 0 ? .12f : .96f);
         }
 
-        // The cards in a row, their tops at CardTop of the screen's height
-        Canvas.ForceUpdateCanvases();
-        float width = entries.Count * CardWidth + (entries.Count - 1) * CardGap;
-        float tallest = CardNameHeight + CardPadding;
-        foreach (Entry entry in entries)
-            tallest = Mathf.Max(tallest, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
-        float widthScale = Mathf.Clamp01((screen.rect.width - 40f) / Mathf.Max(1f, width));
-        float bottom = entries.Exists(entry => entry.mine) ? .09f : 0f;
-        float cardTop = Mathf.Clamp(bottom+(tallest * widthScale + 12f) / Mathf.Max(1f, screen.rect.height), CardTop+bottom, 0.50f);
-        float availableHeight = screen.rect.height * (cardTop-bottom) - 12f;
-        float scale = Mathf.Max(0.01f, Mathf.Min(widthScale, availableHeight / tallest));
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
             Image card = UITheme.NewImage("Award", screen, UITheme.Panel, UITheme.PanelRadius);
             card.color = entry.mine ? new Color(0.03f, 0.2f, 0.34f, 0.94f) : UITheme.Panel;
             RectTransform rect = card.rectTransform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, cardTop);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
-            // The first card (the most awards come first) in the middle: 3 as 1-0-2, 4 as 2-0-1-3
-            int column = entries.Count == 3 && i < 2 ? 1 - i : entries.Count == 4 ? new[] { 1, 2, 0, 3 }[i] : i;
-            rect.localScale = Vector3.one * scale;
-            rect.anchoredPosition = new Vector2((-width / 2f + CardWidth / 2f + column * (CardWidth + CardGap)) * scale, 0f);
             if (entry.mine)
             {
                 Image outline = UITheme.NewImage("Local Outline", rect, UITheme.Accent, 0f);
@@ -1120,8 +1118,17 @@ public class AwardStage : MonoBehaviour
 
             Text name = UITheme.NewText("Name", rect, 34, Color.white, TextAnchor.MiddleCenter);
             UITheme.SetFont(name, UITheme.FontRole.Display);
-            UITheme.Row(name.rectTransform, 6f, 48f);
-            name.text = TextRules.Escape(entry.name) + (entry.mine ? $"  <size=19><color={UITheme.Hex(UITheme.AccentText)}>YOU</color></size>" : "");
+            UITheme.Row(name.rectTransform, 6f, 48f, .035f, entry.mine ? .79f : .965f);
+            name.text = entry.name;
+            name.supportRichText = false;
+            if (entry.mine)
+            {
+                Image badge = UITheme.NewImage("Local player", rect, UITheme.Accent, 6f);
+                UITheme.Place(badge.rectTransform, new Vector2(1f, 1f), new Vector2(-12f, -17f), new Vector2(58f, 26f));
+                Text you = UITheme.NewText("You", badge.transform, 16, UITheme.AccentInk, TextAnchor.MiddleCenter);
+                UITheme.Stretch(you.rectTransform);
+                you.text = "YOU";
+            }
             name.horizontalOverflow = HorizontalWrapMode.Wrap;
             name.verticalOverflow = VerticalWrapMode.Truncate;
             name.resizeTextForBestFit = true;
@@ -1179,6 +1186,7 @@ public class AwardStage : MonoBehaviour
             cards.Add(group);
             cardRects.Add(rect);
         }
+        ReflowCards();
     }
 
     private static IEnumerator Fade(CanvasGroup group, float duration)
@@ -1198,7 +1206,7 @@ public class AwardStage : MonoBehaviour
     private void Update()
     {
         if (highlightDrone != null) return;
-        if (stageWidth != Screen.width || stageHeight != Screen.height)
+        if (stageWidth != Screen.width || stageHeight != Screen.height || stageSize != screen.rect.size)
         {
             stageWidth = Screen.width; stageHeight = Screen.height;
             ReflowCards();
@@ -1278,13 +1286,19 @@ public class AwardStage : MonoBehaviour
     {
         int count = cardRects.Count;
         if (count == 0) return;
-        float width = count*CardWidth+(count-1)*CardGap;
+        stageSize = screen.rect.size;
+        RectTransform title = (RectTransform)titleGroup.transform;
+        title.sizeDelta = new Vector2(Mathf.Clamp(stageSize.x - 32f, 1f, 640f), 96f);
+        title.localScale = Vector3.one * Mathf.Clamp(Mathf.Min(stageSize.y / 800f, title.sizeDelta.x / 560f), .55f, 1f);
+        float width = count * CardWidth + (count - 1) * CardGap;
         float tallest = 0f;
         foreach (RectTransform card in cardRects) tallest = Mathf.Max(tallest,card.sizeDelta.y);
-        float widthScale = Mathf.Clamp01((screen.rect.width-40f)/Mathf.Max(1f,width));
-        float bottom = myDrone != null ? .09f : 0f;
-        float cardTop = Mathf.Clamp(bottom+(tallest*widthScale+12f)/Mathf.Max(1f,screen.rect.height),CardTop+bottom,.50f);
-        float scale = Mathf.Max(.01f,Mathf.Min(widthScale,(screen.rect.height*(cardTop-bottom)-12f)/Mathf.Max(1f,tallest)));
+        float widthScale = Mathf.Clamp01((stageSize.x - 40f) / Mathf.Max(1f, width));
+        // Reserve the shared skip action even when the local player has no podium.
+        float footer = FooterSpace + (localAwards && StackControls(stageSize.x) ? 56f : 0f);
+        float height = Mathf.Max(1f, stageSize.y);
+        float cardTop = Mathf.Clamp((footer + tallest * widthScale) / height, CardTop, .50f);
+        float scale = Mathf.Max(.01f, Mathf.Min(widthScale, (height * cardTop - footer) / Mathf.Max(1f, tallest)));
         for (int i = 0; i < count; i++)
         {
             RectTransform card = cardRects[i];
@@ -1341,6 +1355,7 @@ public class AwardStage : MonoBehaviour
         }
         if (stageControls != null)
         {
+            LayoutStageControls();
             bool visible = Interactive && !GameInput.Blocked;
             stageControls.gameObject.SetActive(visible);
             bool touch = TouchControls.UsingTouch;
@@ -1407,11 +1422,24 @@ public class AwardStage : MonoBehaviour
     }
 
     // Compact local controls; keyboard/controller retain their configured gameplay bindings.
+    private void LayoutStageControls()
+    {
+        Vector2 size = ((RectTransform)stageControls.parent).rect.size;
+        if (controlsSize == size) return;
+        controlsSize = size;
+        bool stack = StackControls(size.x);
+        float available = size.x - 32f - (stack ? 0f : VoteSpace);
+        stageControls.anchorMin = stageControls.anchorMax = new Vector2(.5f, 0f);
+        stageControls.pivot = new Vector2(.5f, 0f);
+        stageControls.sizeDelta = new Vector2(Mathf.Clamp(available, 1f, 820f), 48f);
+        stageControls.anchoredPosition = new Vector2(stack ? 0f : -VoteSpace * .5f, stack ? 80f : 12f);
+    }
+
     private void BuildStageControls(RectTransform parent)
     {
         stageControls = new GameObject("Stage controls",typeof(RectTransform)).GetComponent<RectTransform>();
         stageControls.SetParent(parent,false);
-        SetHighlightRect(stageControls,.06f,.008f,.94f,.078f);
+        LayoutStageControls();
         desktopStageControls = new GameObject("Binding hints",typeof(RectTransform)).GetComponent<RectTransform>();
         desktopStageControls.SetParent(stageControls,false);
         UITheme.Stretch(desktopStageControls);
@@ -1437,6 +1465,7 @@ public class AwardStage : MonoBehaviour
             Button button = bg.gameObject.AddComponent<Button>();
             button.targetGraphic = bg;
             UITheme.StyleButtonBackground(button,UITheme.ButtonStyle.Secondary);
+            bg.raycastTarget = true;
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             if (action != null) button.onClick.AddListener(action);
             if (aim || fire)
@@ -1472,7 +1501,10 @@ public class AwardStage : MonoBehaviour
             Text label = UITheme.NewText("Label",bg.transform,24,UITheme.TextColor,TextAnchor.MiddleCenter);
             UITheme.Stretch(label.rectTransform);
             label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = 14; label.resizeTextMaxSize = 24;
+            label.resizeTextMinSize = 10;
+            label.resizeTextMaxSize = 24;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
             label.text = name; label.raycastTarget = false;
         }
     }

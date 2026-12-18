@@ -61,10 +61,11 @@ public partial class Manager
         RectTransform header = ResultsPanel("Outcome", 0f, 0f, 1440f, voting ? 120f : 150f);
         ResultText(header, "Context", IsCoop ? $"OUTBREAK DEBRIEF  ·  {CurrentMapName()}  ·  {OutbreakDifficulty.ToString().ToUpperInvariant()}" : $"MATCH COMPLETE  ·  {LoadingScreen.ModeName((int)mode)}  ·  {CurrentMapName()}  ·  {kicker}", 20, UITheme.MutedText, voting ? 6f : 14f, voting ? 24f : 32f, TextAnchor.MiddleCenter);
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
-        string winner = ResultWinner(sorted);
+        string winner = ResultWinner(sorted)?.ToUpperInvariant();
         Text outcome = ResultText(header, "Winner", winner ?? title, 48, winner != null ? UITheme.TextColor : color, voting ? 30f : 44f, voting ? 52f : 60f,
             TextAnchor.MiddleCenter, IsTeamMode ? 0.3f : 0f, IsTeamMode ? 0.7f : 1f);
         UITheme.SetFont(outcome, UITheme.FontRole.Display);
+        outcome.resizeTextMinSize = 22;
         if (IsTeamMode)
         {
             for (int team = 0; team < 2; team++)
@@ -110,8 +111,8 @@ public partial class Manager
             if (voting)
             {
                 RectTransform tabs = ResultsPanel("Result navigation", 0f, 132f, 1440f, 56f);
-                resultVoteTab = ResultTab(tabs, "01  NEXT MAP", 0f, .5f, () => ShowResultPage(true));
-                resultReportTab = ResultTab(tabs, "02  MATCH SCOREBOARD", .5f, 1f, () => ShowResultPage(false));
+                resultVoteTab = ResultTab(tabs, "NEXT MAP", 0f, .5f, () => ShowResultPage(true));
+                resultReportTab = ResultTab(tabs, "MATCH SCOREBOARD", .5f, 1f, () => ShowResultPage(false));
                 // Both pages occupy exactly the same space. Personal performance stays visible.
                 resultVotePage = ResultsPanel("Map Voting", 0f, 324f, 1440f, 350f);
                 resultReportPage = ResultsPanel("Scoreboard", 0f, 324f, 1440f, 350f);
@@ -125,6 +126,7 @@ public partial class Manager
         BuildXpPanel(ResultsPanel("XP", 0f, voting ? 686f : 670f, 800f, 114f), ResultsPanel("Rewards", 816f, voting ? 686f : 670f, 624f, 114f));
         RectTransform footer = ResultsPanel("Next Match", 0f, voting ? 812f : 800f, 1440f, 64f);
         Text countdown = ResultText(footer, "Countdown", "", 28, UITheme.TextColor, 4f, 42f, right:.49f);
+        countdown.resizeTextMinSize = 14;
         UITheme.SetFont(countdown, UITheme.FontRole.Data);
         Image track = UITheme.NewImage("Countdown Track", footer, UITheme.Track, 3f);
         UITheme.Row(track.rectTransform, 50f, 6f, 0.018f, 0.49f);
@@ -327,6 +329,12 @@ public partial class Manager
         rect.offsetMin += new Vector2(4f, 0f);
         rect.offsetMax -= new Vector2(4f, 0f);
         button.targetGraphic.raycastTarget = true;
+        Text caption = button.GetComponentInChildren<Text>();
+        caption.resizeTextForBestFit = true;
+        caption.resizeTextMinSize = 14;
+        caption.resizeTextMaxSize = UITheme.MenuHeadingSize;
+        caption.horizontalOverflow = HorizontalWrapMode.Wrap;
+        caption.verticalOverflow = VerticalWrapMode.Truncate;
         return button;
     }
 
@@ -338,8 +346,8 @@ public partial class Manager
         resultReportPage.gameObject.SetActive(!vote);
         UITheme.StyleButton(resultVoteTab, vote ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
         UITheme.StyleButton(resultReportTab, vote ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
-        if (vote) RefreshVotes();
-        else RefreshResultBoardScroll();
+        RefreshVotes();
+        if (!vote) RefreshResultBoardScroll();
         if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(vote ? resultVoteTab : resultReportTab);
     }
 
@@ -487,7 +495,7 @@ public partial class Manager
             if (child.name == "Cell" && child is RectTransform cell) InsetResultBoardCell(cell);
         if (panel.Find("Capshot Icon") is RectTransform capshotIcon)
             capshotIcon.gameObject.SetActive(false); // the column heading already identifies capshots
-        resultBoardRange = ResultText(panel, "Visible Players", "", 16, UITheme.MutedText, 8f, 38f, TextAnchor.MiddleRight, .42f, .89f);
+        resultBoardRange = ResultText(panel, "Visible Players", "", 16, UITheme.MutedText, 8f, 38f, TextAnchor.MiddleRight, .42f, .85f);
         float viewportHeight = Mathf.Max(100f,panel.rect.height - 98f);
 
         Image viewport = UITheme.NewImage("Rows", panel, Color.clear, 0f);
@@ -523,20 +531,23 @@ public partial class Manager
             StartCoroutine(RevealResultRow(reveal, Mathf.Min(index, 8) * 0.035f));
         }
         float overflow = Mathf.Max(0f,sorted.Count * ScoreboardRowHeight - viewportHeight);
-        int firstRow = Mathf.Max(0,localRow - 4);
+        int visible = Mathf.Max(1, Mathf.FloorToInt(viewportHeight / ScoreboardRowHeight));
+        int firstRow = Mathf.Max(0, localRow - visible / 2);
         content.anchoredPosition = new Vector2(0f,Mathf.Min(firstRow*ScoreboardRowHeight,overflow));
         resultBoardRows = sorted.Count;
         resultBoardViewport = viewport.rectTransform;
         resultBoardContent = content;
-        resultBoardUp = ResultsAction(panel,"▲",panel.rect.width-118f,50f,()=>ScrollResults(-ScoreboardRowHeight*4f),27f);
-        resultBoardDown = ResultsAction(panel,"▼",panel.rect.width-62f,50f,()=>ScrollResults(ScoreboardRowHeight*4f),27f);
+        resultBoardUp = ResultsAction(panel,"▲",panel.rect.width-118f,50f,()=>ScrollResults(-1),27f);
+        resultBoardDown = ResultsAction(panel,"▼",panel.rect.width-62f,50f,()=>ScrollResults(1),27f);
         resultBoardScroll = scroll;
         scroll.onValueChanged.AddListener(_ => RefreshResultBoardScroll());
         RefreshResultBoardScroll();
 
-        void ScrollResults(float delta)
+        void ScrollResults(int direction)
         {
             scroll.StopMovement();
+            int rows = Mathf.Max(1, Mathf.FloorToInt(viewport.rect.height / ScoreboardRowHeight) - 1);
+            float delta = direction * rows * ScoreboardRowHeight;
             float limit = Mathf.Max(0f,content.rect.height-viewport.rectTransform.rect.height);
             content.anchoredPosition = new Vector2(0f,Mathf.Clamp(content.anchoredPosition.y+delta,0f,limit));
             RefreshResultBoardScroll();
