@@ -716,7 +716,12 @@ public class FeedbackUI : MonoBehaviour
         names = first = "";
         count = xp = 0;
         FeedbackUI ui = Instance;
-        if (ui == null || ui.eliminatedTime < 0f || ui.eliminatedTime >= EliminatedHold) return;
+        if (ui == null || ui.eliminatedTime < 0f) return;
+        if (ui.eliminatedTime >= EliminatedHold)
+        {
+            ui.HideEliminated();
+            return;
+        }
         names = ui.eliminatedNames;
         first = ui.firstEliminated;
         count = ui.eliminatedCount;
@@ -1648,10 +1653,12 @@ public class FeedbackUI : MonoBehaviour
     private void UpdateEliminated()
     {
         if (eliminatedTime < 0f) return;
-        // A Capshot landed while the card showed: the stamp has the screen
+        // Kills after the stacking deadline wait at age zero through the stamp's fade.
+        // A new stamp can still take the pending names and XP before this line opens.
         if (HudFeedback.CapshotShowing)
         {
-            HideEliminated();
+            if (eliminatedTime >= EliminatedHold) HideEliminated();
+            else eliminatedGroup.alpha = 0f;
             return;
         }
         eliminatedTime += Time.unscaledDeltaTime;

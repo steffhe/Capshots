@@ -164,7 +164,10 @@ public class HudFeedback : MonoBehaviour
     private CanvasGroup stampDetails;
     private Text stampVictim, stampReward;
     private float stampTitleScale = 1f;
-    private string firstStampName = "";
+    private RectTransform sparkleGroup;
+    private bool splitStamp;
+    private float stampRewardScale = 1f;
+    private string compactStampName = "";
     private float detailsTime = -1f;
     // The kills the stamp names: up to three names, and the XP added up
     private string stampNames = "";
@@ -219,7 +222,7 @@ public class HudFeedback : MonoBehaviour
     private void HideStamp()
     {
         stampTime = detailsTime = -1f;
-        stampNames = firstStampName = "";
+        stampNames = compactStampName = "";
         stampKills = stampXpTotal = stampCapshots = 0;
         if (stamp != null) stamp.gameObject.SetActive(false);
     }
@@ -467,6 +470,9 @@ public class HudFeedback : MonoBehaviour
         headRect.SetParent(stamp, false);
         UITheme.Place(headRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
         stampHead = head.GetComponent<CanvasGroup>();
+        sparkleGroup = new GameObject("Sparkles", typeof(RectTransform)).GetComponent<RectTransform>();
+        sparkleGroup.SetParent(headRect, false);
+        UITheme.Place(sparkleGroup, new Vector2(.5f, .5f), new Vector2(0f, StampStarY), Vector2.zero);
         Sprite[] sprites = StampSparkleSprites();
         stampSmallStars = new RectTransform[2];
         float unit = StampTrioWidth / StampTrioSourceWidth;
@@ -474,12 +480,12 @@ public class HudFeedback : MonoBehaviour
         {
             Rect bounds = StampSparkleBounds[i];
             string name = i == 0 ? "Sparkle Left" : i == 1 ? "Sparkle" : "Sparkle Right";
-            Image sparkle = UITheme.NewImage(name, headRect, Color.white, 0f);
+            Image sparkle = UITheme.NewImage(name, sparkleGroup, Color.white, 0f);
             sparkle.sprite = sprites[i];
             sparkle.type = Image.Type.Simple;
             sparkle.preserveAspect = true;
             Vector2 position = new Vector2((bounds.center.x - StampTrioSourceWidth * 0.5f) * unit,
-                StampStarY + (bounds.center.y - StampTrioSourceHeight * 0.5f) * unit);
+                (bounds.center.y - StampTrioSourceHeight * 0.5f) * unit);
             UITheme.Place(sparkle.rectTransform, new Vector2(0.5f, 0.5f), position, bounds.size * unit);
             if (i == 1) stampStar = sparkle.rectTransform;
             else stampSmallStars[i == 0 ? 0 : 1] = sparkle.rectTransform;
@@ -688,7 +694,7 @@ public class HudFeedback : MonoBehaviour
             if (Instance.stampTitleText != null)
                 Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  ×{Instance.stampCapshots}";
         }
-        Instance.AddStampKill(victimName, xp);
+        Instance.AddStampKill(victimName, xp, signature: true);
         return true;
     }
 
@@ -710,7 +716,7 @@ public class HudFeedback : MonoBehaviour
 
     private bool StampShowing => stampTime >= 0f && stampTime < StampHoldUntil;
     // The Capshot stamp is on screen: it takes priority over the elimination line (FeedbackUI)
-    public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.StampShowing;
+    public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.stampTime >= 0f;
 
     // Starts the stamp, or keeps one already showing up for the full hold (without popping it in again)
     private void ShowStamp(bool snatch = false)
@@ -726,8 +732,9 @@ public class HudFeedback : MonoBehaviour
             stampTime = Mathf.Min(stampTime, StampEnter);
             return;
         }
-        FeedbackUI.TakeEliminations(out stampNames, out firstStampName, out stampKills, out stampXpTotal);
+        FeedbackUI.TakeEliminations(out stampNames, out compactStampName, out stampKills, out stampXpTotal);
         stampCapshots = 0;
+        splitStamp = NeedsSplitStamp();
         detailsTime = -1f;
         stampDetails.alpha = 0f;
         stampTime = 0f;
@@ -738,12 +745,13 @@ public class HudFeedback : MonoBehaviour
         else LayoutStamp();
     }
 
-    private void AddStampKill(string victimName, int xp)
+    private void AddStampKill(string victimName, int xp, bool signature = false)
     {
         stampKills++;
         string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, StampNameLength));
         string muted = UITheme.Hex(UITheme.HudMuted);
-        if (stampKills == 1) stampNames = firstStampName = name;
+        if (signature || stampKills == 1) compactStampName = name;
+        if (stampKills == 1) stampNames = name;
         else if (stampKills <= 3) stampNames += $"<color={muted}>  ·  </color>" + name;
         stampXpTotal += Mathf.Max(0, xp);
         RefreshStampDetails();
@@ -756,6 +764,26 @@ public class HudFeedback : MonoBehaviour
         detailsTime = 0f;
     }
 
+    // Include the target radius before the visible spread finishes easing out.
+    private bool NeedsSplitStamp()
+    {
+        if (!showTicks || tickAlpha <= 0f || crosshairFrame < Time.frameCount - 1) return false;
+        float radius = dynamicTicks ? Mathf.Max(gap, targetGap) + kick : MinGap;
+        float edge = radius + 4f + extraGap + 4f * crosshairSize;
+        return edge + 3f >= -StampTitleY - stampTitle.sizeDelta.y * .55f;
+    }
+
+    // Reserve the widest animation frame and leave a clear lane for the vertical ticks.
+    private float FitStampLabel(Text label, float available, float peak, float normalY, float splitY, float side)
+    {
+        float width = Mathf.Max(1f, label.preferredWidth * peak);
+        float scale = Mathf.Min(1f, available / width);
+        label.rectTransform.anchoredPosition = splitStamp
+            ? new Vector2(side * (12f + width * scale * .5f), splitY)
+            : new Vector2(0f, normalY);
+        return scale;
+    }
+
     private void LayoutStamp()
     {
         // Safe areas can be asymmetric. Keep both sides within the shorter distance to an edge.
@@ -763,14 +791,20 @@ public class HudFeedback : MonoBehaviour
         if (hudRect != null && crosshairRect != null && hudRect.rect.width > 0f)
             width = Mathf.Min(width, hudRect.rect.width - 2f * Mathf.Abs(crosshairRect.anchoredPosition.x));
         width = Mathf.Clamp(width - 32f, 160f, 440f);
-        stampVictim.rectTransform.sizeDelta = new Vector2(width, 25f);
-        string more = stampKills > 3 ? $"  +{stampKills - 3}" : "";
-        stampVictim.text = stampNames + more;
-        if (stampKills > 1 && stampVictim.preferredWidth > width)
-            stampVictim.text = $"{firstStampName}  +{stampKills - 1}";
-        // Keep each label on one line, even for wide glyphs. Reserve room for the title pop.
-        stampVictim.rectTransform.localScale = Vector3.one * Mathf.Min(1f, width / Mathf.Max(1f, stampVictim.preferredWidth));
-        stampTitleScale = Mathf.Min(1f, width / Mathf.Max(1f, stampTitleText.preferredWidth * 1.1f));
+        float available = splitStamp ? width * .5f - 12f : width;
+        stampVictim.rectTransform.sizeDelta = new Vector2(available, 25f);
+        stampVictim.text = stampNames;
+        if (stampKills > 3 || (stampKills > 1 && stampVictim.preferredWidth > available))
+            stampVictim.text = $"{compactStampName}  +{stampKills - 1}";
+
+        float logoScale = splitStamp ? Mathf.Min(.85f, available / (StampTrioWidth * 1.2f)) : 1f;
+        sparkleGroup.localScale = Vector3.one * logoScale;
+        sparkleGroup.anchoredPosition = splitStamp
+            ? new Vector2(-12f - StampTrioWidth * logoScale * .5f, 80f)
+            : new Vector2(0f, StampStarY);
+        stampVictim.rectTransform.localScale = Vector3.one * FitStampLabel(stampVictim, available, 1f, 123f, 80f, 1f);
+        stampTitleScale = FitStampLabel(stampTitleText, available, 1.1f, StampTitleY, -70f, -1f);
+        stampRewardScale = FitStampLabel(stampReward, available, 1.08f, -86f, -70f, 1f);
     }
 
     // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
@@ -1173,6 +1207,12 @@ public class HudFeedback : MonoBehaviour
     {
         bool motion = DecorativeMotion && GameSettings.HudAnimations;
         if (stampTime < 0f || stamp == null) return;
+        // Stay split for this stamp so the layout never oscillates with recoil.
+        if (!splitStamp && NeedsSplitStamp())
+        {
+            splitStamp = true;
+            LayoutStamp();
+        }
         stampTime += dt;
         float t = stampTime;
 
@@ -1195,7 +1235,7 @@ public class HudFeedback : MonoBehaviour
             detailsTime += dt;
             stampDetails.alpha = stampKills > 1 ? 1f : Mathf.Clamp01(detailsTime / .1f);
             float pulse = motion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(detailsTime / .2f)) : 0f;
-            stampReward.rectTransform.localScale = Vector3.one * (1f + pulse * .08f);
+            stampReward.rectTransform.localScale = Vector3.one * stampRewardScale * (1f + pulse * .08f);
         }
 
         stampGroup.alpha = t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
