@@ -109,7 +109,7 @@ public class FeedbackUI : MonoBehaviour
     private CanvasGroup eliminatedGroup;
     private Image eliminatedAccent;
     private Text eliminatedText;
-    private string eliminatedNames = "";
+    private string eliminatedNames = "", firstEliminated = "";
     private int eliminatedCount, eliminatedXp;
     private bool eliminatedGold;
     private float eliminatedTime = -1f;
@@ -689,7 +689,7 @@ public class FeedbackUI : MonoBehaviour
         string name = TextRules.Escape(TextRules.Truncate(string.IsNullOrEmpty(victimName) ? "PLAYER" : victimName, EliminatedNameLength));
         string coloured = capshot ? $"<color={CapshotColor}>{name}</color>" : name;
         bool stacking = ui.eliminatedTime >= 0f && ui.eliminatedTime < EliminatedHold;
-        if (!stacking) ui.eliminatedNames = coloured;
+        if (!stacking) ui.eliminatedNames = ui.firstEliminated = coloured;
         else if (ui.eliminatedCount < 3)
             ui.eliminatedNames += $"<color={UITheme.Hex(UITheme.HudMuted)}>  ·  </color>" + coloured;
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
@@ -711,13 +711,14 @@ public class FeedbackUI : MonoBehaviour
     }
 
     // The stamp can open from either the confirmation or the feed. Transfer the card only once.
-    internal static void TakeEliminations(out string names, out int count, out int xp)
+    internal static void TakeEliminations(out string names, out string first, out int count, out int xp)
     {
-        names = "";
+        names = first = "";
         count = xp = 0;
         FeedbackUI ui = Instance;
         if (ui == null || ui.eliminatedTime < 0f || ui.eliminatedTime >= EliminatedHold) return;
         names = ui.eliminatedNames;
+        first = ui.firstEliminated;
         count = ui.eliminatedCount;
         xp = ui.eliminatedXp;
         ui.HideEliminated();
