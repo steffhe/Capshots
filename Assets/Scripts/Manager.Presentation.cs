@@ -1030,18 +1030,18 @@ public partial class Manager
 
         Text kick = UITheme.NewText("Kicker", root, 22, UITheme.MutedText, TextAnchor.MiddleCenter);
         UITheme.SetFont(kick, UITheme.FontRole.Body);
-        UITheme.Row(kick.rectTransform, 28f, 28f, 24f, 24f);
+        UITheme.Row(kick.rectTransform, 28f, 28f, 0.02f, 0.98f);
         kick.text = kicker;
 
         titleText = UITheme.NewText("Title", root, 104, color, TextAnchor.MiddleCenter);
         UITheme.SetFont(titleText, UITheme.FontRole.Display);
-        UITheme.Row(titleText.rectTransform, 58f, 120f, 24f, 24f);
+        UITheme.Row(titleText.rectTransform, 58f, 120f, 0.02f, 0.98f);
         titleText.text = title;
         UITheme.AddShadow(titleText, 0.8f);
 
         Text sub = UITheme.NewText("Subtitle", root, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
         UITheme.SetFont(sub, UITheme.FontRole.Body);
-        UITheme.Row(sub.rectTransform, 178f, 32f, 24f, 24f);
+        UITheme.Row(sub.rectTransform, 178f, 32f, 0.02f, 0.98f);
         sub.text = subtitle;
         foreach (Text line in new[] { kick, titleText, sub })
         {
