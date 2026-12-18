@@ -108,7 +108,9 @@ public class FeedbackUI : MonoBehaviour
     private RectTransform eliminatedCard;
     private CanvasGroup eliminatedGroup;
     private Image eliminatedAccent;
-    private Text eliminatedText;
+    private Text eliminatedText, eliminatedReward;
+    private string latestEliminated;
+    private float eliminationWidth = 640f;
     private string eliminatedNames = "", firstEliminated = "";
     private int eliminatedCount, eliminatedXp;
     private bool eliminatedGold;
@@ -119,6 +121,7 @@ public class FeedbackUI : MonoBehaviour
     // The death card: ELIMINATED BY, the killer, the weapon row, the CAPSHOT row and the respawn
     private RectTransform deathCard;
     private CanvasGroup deathGroup;
+    private float deathFit = 1f;
     private Text deathHeading, deathName, deathWeapon, deathCapshot, respawnText;
     private Image deathWeaponIcon, deathCapshotIcon, deathDivider;
     private RectTransform deathWeaponRow, deathCapshotRow, respawnFill;
@@ -294,8 +297,8 @@ public class FeedbackUI : MonoBehaviour
         deathCapshotIcon.sprite = UITheme.Sparkle;
         deathCapshotIcon.color = UITheme.Capshot;
         deathCapshot.text = "CAPSHOT";
-        respawnText = UITheme.NewText("Respawn", deathCard, 14, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.SetFont(respawnText, UITheme.FontRole.Data);
+        respawnText = UITheme.NewText("Respawn", deathCard, 16, UITheme.HudText, TextAnchor.MiddleCenter);
+        StyleRespawnLabel(respawnText);
         UITheme.Place(respawnText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(DeathCardWidth - 32f, 22f));
         respawnFill = NewRespawnBar(deathCard);
         deathCard.gameObject.SetActive(false);
@@ -311,9 +314,8 @@ public class FeedbackUI : MonoBehaviour
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
         eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedText.supportRichText = true;
-        eliminatedText.resizeTextForBestFit = true;
-        eliminatedText.resizeTextMinSize = 11;
-        eliminatedText.resizeTextMaxSize = 17;
+        eliminatedReward = CardText("XP", eliminatedCard, 17, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedReward.alignment = TextAnchor.MiddleRight;
         eliminatedCard.gameObject.SetActive(false);
 
         // Objective feedback beside your score: "CAP COLLECTED", "+1", "TEAM SCORE" (PlaceObjectiveCard)
@@ -458,7 +460,8 @@ public class FeedbackUI : MonoBehaviour
         FeedbackUI ui = Instance;
         ui.lastHurtAt = Time.unscaledTime;
 
-        ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(fraction * 2f)) * Mathf.Min(ui.maxFlashAlpha, 0.28f));
+        float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .14f : .28f);
+        ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak);
 
         if (fromPosition.HasValue && viewerTransform != null)
         {
@@ -695,19 +698,41 @@ public class FeedbackUI : MonoBehaviour
         ui.eliminatedCount = stacking ? ui.eliminatedCount + 1 : 1;
         ui.eliminatedXp = stacking ? ui.eliminatedXp + xp : xp;
         ui.eliminatedGold = stacking ? ui.eliminatedGold || capshot : capshot;
-        Color accent = ui.eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;
-        string heading = ui.eliminatedCount == 1 ? "ELIMINATED" : $"<color={UITheme.Hex(accent)}>ELIMINATED ×{ui.eliminatedCount}</color>";
-        if (ui.eliminatedCount == 1) heading = $"<color={UITheme.Hex(UITheme.HudMuted)}>{heading}</color>";
-        string more = ui.eliminatedCount > 3 ? $"  +{ui.eliminatedCount - 3}" : "";
-        string reward = ui.eliminatedXp > 0 ? $"   <color={UITheme.Hex(accent)}>+{ui.eliminatedXp} XP</color>" : "";
-        ui.eliminatedText.text = $"{heading}   {ui.eliminatedNames}{more}{reward}";
-        ui.eliminatedAccent.color = accent;
-        float width = Mathf.Clamp(ui.eliminatedText.preferredWidth + 40f, 200f, 640f);
-        ui.eliminatedCard.sizeDelta = new Vector2(width, UITheme.AnnounceLineHeight);
+        ui.latestEliminated = coloured;
+        ui.LayoutElimination();
         ui.eliminatedTime = 0f;
         ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
         if (!stacking) ui.eliminatedGroup.alpha = 0f;
         ui.eliminatedCard.gameObject.SetActive(true);
+    }
+
+    // Keep the reward readable independently of the names. Compact only the displayed
+    // line so a Capshot can still inherit the complete list and XP.
+    private void LayoutElimination()
+    {
+        Color accent = eliminatedGold ? UITheme.Capshot : UITheme.HudAccent;
+        eliminatedAccent.color = accent;
+        eliminatedReward.color = accent;
+        eliminatedReward.text = eliminatedXp > 0 ? $"+{eliminatedXp} XP" : "";
+        float rewardWidth = eliminatedXp > 0 ? eliminatedReward.preferredWidth + 16f : 0f;
+        float room = Mathf.Max(1f, eliminationWidth - rewardWidth - 40f);
+        string heading = eliminatedCount == 1
+            ? $"<color={UITheme.Hex(UITheme.HudMuted)}>ELIMINATED</color>"
+            : $"<color={UITheme.Hex(accent)}>ELIMINATED ×{eliminatedCount}</color>";
+        eliminatedText.text = $"{heading}   {eliminatedNames}";
+        if (eliminatedCount > 3 || eliminatedText.preferredWidth > room)
+        {
+            eliminatedText.text = $"{heading}   {latestEliminated}";
+            if (eliminatedText.preferredWidth > room)
+                eliminatedText.text = eliminatedCount > 1 ? $"{latestEliminated}  +{eliminatedCount - 1}" : latestEliminated;
+        }
+
+        float labelWidth = Mathf.Max(1f, eliminatedText.preferredWidth);
+        float width = Mathf.Min(eliminationWidth, Mathf.Max(200f, labelWidth + rewardWidth + 40f));
+        eliminatedCard.sizeDelta = new Vector2(width, UITheme.AnnounceLineHeight);
+        RectTransform label = eliminatedText.rectTransform;
+        label.offsetMax = new Vector2(-16f - rewardWidth, label.offsetMax.y);
+        label.localScale = Vector3.one * Mathf.Min(1f, room / labelWidth);
     }
 
     // The stamp can open from either the confirmation or the feed. Transfer the card only once.
@@ -1479,10 +1504,27 @@ public class FeedbackUI : MonoBehaviour
         if (canvasRect != null)
         {
             HudRules.EdgeInsets(canvasRect.rect.width, canvasRect.rect.height, Screen.width, Screen.height, Screen.safeArea,
-                out float left, out float right, out float _, out float top);
+                out float left, out float right, out float bottom, out float top);
             leftInset = left;
             bool touch = TouchControls.UsingTouch;
             float safeWidth = canvasRect.rect.width - left - right;
+            // The elimination plate stays on the camera axis even with a one-sided notch.
+            float centered = canvasRect.rect.width - 2f * Mathf.Max(left, right);
+            float limit = Mathf.Clamp((centered - 24f) / 1.08f, 144f, 640f);
+            if (!Mathf.Approximately(limit, eliminationWidth))
+            {
+                eliminationWidth = limit;
+                if (eliminatedTime >= 0f) LayoutElimination();
+            }
+            if (deathCard.gameObject.activeSelf)
+            {
+                float safeHeight = canvasRect.rect.height - top - bottom;
+                float scale = Mathf.Clamp01(Mathf.Min((safeWidth - 32f) / (DeathCardWidth * 1.05f),
+                    (safeHeight - 24f) / (deathCard.sizeDelta.y * 1.05f)));
+                deathFit = scale;
+                float lift = Mathf.Clamp((safeHeight - deathCard.sizeDelta.y * scale * 1.05f) * .5f - 12f, 0f, 40f);
+                deathCard.anchoredPosition = new Vector2((left - right) * .5f, (bottom - top) * .5f + lift);
+            }
             float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? safeWidth * 0.23f : safeWidth - 40f));
             if (touch)
                 while (feedRows.Count > 3) ReleaseFeedRow(feedRows[feedRows.Count - 1]);
@@ -1523,7 +1565,7 @@ public class FeedbackUI : MonoBehaviour
                 Play(GameSfx.Heartbeat, 0.25f + 0.48f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
-            edge.a = lowHealthShown * (0.10f + 0.15f * beat);
+            edge.a = lowHealthShown * (GameSettings.ReducedMotion ? .14f : .10f + .15f * beat);
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)
@@ -1559,10 +1601,18 @@ public class FeedbackUI : MonoBehaviour
         if (viewer == null || Vector3.ProjectOnPlane(source - viewer.position, Vector3.up).sqrMagnitude < 0.75f * 0.75f) return;
         float angle = AngleTo(source);
         DamageIndicator pick = null;
+        float closest = float.PositiveInfinity;
         foreach (DamageIndicator a in damageIndicators)
         {
-            if (a.timeLeft > 0f && HudRules.SameDirection(AngleTo(a.source), angle, DamageIndicatorMerge)) { pick = a; break; }
+            if (a.timeLeft <= 0f) continue;
+            float bearing = AngleTo(a.source);
+            if (!HudRules.SameDirection(bearing, angle, DamageIndicatorMerge)) continue;
+            float separation = Mathf.Abs(Mathf.DeltaAngle(bearing, angle));
+            if (separation >= closest) continue;
+            closest = separation;
+            pick = a;
         }
+        bool refreshed = pick != null;
         if (pick == null)
         {
             foreach (DamageIndicator a in damageIndicators)
@@ -1577,7 +1627,10 @@ public class FeedbackUI : MonoBehaviour
             foreach (DamageIndicator a in damageIndicators) if (a.timeLeft < pick.timeLeft) pick = a;
         }
 
-        pick.strength = pick.timeLeft > 0f ? Mathf.Max(pick.strength, strength) : strength;
+        // Only the same bearing carries strength forward. Let old hits decay with their arc
+        // so a stream of light hits cannot keep a heavy hit at full emphasis indefinitely.
+        float remaining = refreshed ? Mathf.Clamp01(pick.timeLeft / Mathf.Max(.001f, pick.duration)) : 0f;
+        pick.strength = Mathf.Max(strength, pick.strength * remaining);
         pick.source = source;
         pick.duration = pvp ? indicatorTime * Mathf.Lerp(0.75f, 1.15f, pick.strength) : indicatorTime;
         pick.timeLeft = pick.duration;
@@ -1640,10 +1693,11 @@ public class FeedbackUI : MonoBehaviour
 
     private static void ShowDamageIndicator(DamageIndicator indicator)
     {
-        float hot = indicator.pop / DamageIndicatorPop;
+        bool animate = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        float hot = animate ? indicator.pop / DamageIndicatorPop : 0f;
         hot *= hot;
         indicator.fill.color = Color.Lerp(DamageArcColor, DamageArcHot, hot);
-        float pop = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1f + 0.18f * hot : 1f;
+        float pop = 1f + 0.18f * hot;
         indicator.arc.localScale = indicator.size * pop;
         indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicator.duration * 0.5f))
             * Mathf.Lerp(0.85f, 1f, indicator.strength);
@@ -1741,12 +1795,12 @@ public class FeedbackUI : MonoBehaviour
             if (seconds != shown)
             {
                 shown = seconds;
-                respawnText.text = "RESPAWN IN " + seconds;
+                respawnText.text = RespawnCaption(seconds);
             }
             AnimateDeathCard(1f - left / Mathf.Max(0.01f, duration));
             yield return null;
         }
-        if (Player.Local == null) respawnText.text = "RESPAWNING";
+        if (Player.Local == null) respawnText.text = RespawnCaption(0);
         // Gone once the body is back (or after a moment, if something holds the respawn up)
         for (float wait = 0f; wait < 3f && Player.Local == null; wait += Time.deltaTime)
         {
@@ -1760,11 +1814,11 @@ public class FeedbackUI : MonoBehaviour
     // Fades and settles in; hidden while the kill cam's overlay shows the same card
     private void AnimateDeathCard(float progress)
     {
-        deathAge += Time.unscaledDeltaTime;
+        deathAge = KillReplayView.Showing ? 0f : deathAge + Time.unscaledDeltaTime;
         float k = Mathf.Clamp01(deathAge / 0.2f);
-        float alpha = KillReplayView.Showing ? 0f : k;
-        if (deathGroup.alpha != alpha) deathGroup.alpha = alpha;
-        deathCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion ? Mathf.Lerp(1.05f, 1f, 1f - (1f - k) * (1f - k)) : 1f);
+        if (deathGroup.alpha != k) deathGroup.alpha = k;
+        bool animate = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        deathCard.localScale = Vector3.one * deathFit * (animate ? 1f + .05f * (1f - k) * (1f - k) : 1f);
         respawnFill.localScale = new Vector3(Mathf.Clamp01(progress), 1f, 1f);
     }
 
@@ -1847,6 +1901,16 @@ public class FeedbackUI : MonoBehaviour
         UITheme.Place(icon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-total / 2f + iconWidth / 2f, 0f), new Vector2(iconWidth, iconHeight));
         UITheme.Place(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(total / 2f - textWidth / 2f, 0f), new Vector2(textWidth + 2f, 24f));
     }
+
+    internal static void StyleRespawnLabel(Text label)
+    {
+        UITheme.SetFont(label, UITheme.FontRole.Data);
+        label.supportRichText = true;
+    }
+
+    internal static string RespawnCaption(int seconds) => seconds > 0
+        ? $"<color={UITheme.Hex(UITheme.HudMuted)}>RESPAWN IN</color>  <size=19>{seconds}</size>"
+        : "RESPAWNING";
 
     internal static RectTransform NewRespawnBar(RectTransform card)
     {
