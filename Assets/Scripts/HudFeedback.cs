@@ -765,12 +765,17 @@ public class HudFeedback : MonoBehaviour
     }
 
     // Include the target radius before the visible spread finishes easing out.
-    private bool NeedsSplitStamp()
+    internal static bool SpreadReaches(float distance) =>
+        Instance != null && Instance.isActiveAndEnabled && Instance.TicksReach(distance);
+
+    private bool NeedsSplitStamp() => TicksReach(-StampTitleY - stampTitle.sizeDelta.y * .55f);
+
+    private bool TicksReach(float distance)
     {
         if (!showTicks || tickAlpha <= 0f || crosshairFrame < Time.frameCount - 1) return false;
         float radius = dynamicTicks ? Mathf.Max(gap, targetGap) + kick : MinGap;
         float edge = radius + 4f + extraGap + 4f * crosshairSize;
-        return edge + 3f >= -StampTitleY - stampTitle.sizeDelta.y * .55f;
+        return edge + 3f >= distance;
     }
 
     // Reserve the widest animation frame and leave a clear lane for the vertical ticks.
