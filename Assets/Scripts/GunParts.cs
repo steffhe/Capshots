@@ -21,19 +21,19 @@ public static class GunParts
     private static readonly Surface[,] Surfaces =
     {
         // Titanium: bead-blasted grey alloy, polished titanium accents
-        { new Surface(0x4a5361, .85f, .56f), new Surface(0x6f7d8f, .95f, .78f), new Surface(0xbcc8d4, 0f, .70f), new Surface(0xa7b4c2, 1f, .86f), new Surface(0x24262b, 0f, .22f) },
+        { new Surface(0x4a5361, .85f, .80f), new Surface(0x6f7d8f, .95f, .78f), new Surface(0xbcc8d4, 0f, .70f), new Surface(0xa7b4c2, 1f, .86f), new Surface(0x24262b, 0f, .22f) },
         // Onyx: polished black stone, dark chrome
-        { new Surface(0x15161b, .10f, .93f), new Surface(0x3d4450, .95f, .84f), new Surface(0x2a2e38, .05f, .90f), new Surface(0x5d6470, 1f, .92f), new Surface(0x121317, 0f, .32f) },
+        { new Surface(0x15161b, .10f, .97f), new Surface(0x3d4450, .95f, .84f), new Surface(0x2a2e38, .05f, .90f), new Surface(0x5d6470, 1f, .92f), new Surface(0x121317, 0f, .32f) },
         // Ceramic: white glaze, chrome mechanisms, matte bisque grips
-        { new Surface(0xe6e9ec, 0f, .94f), new Surface(0x9aa3ad, 1f, .90f), new Surface(0xb5bfc9, 0f, .92f), new Surface(0xd4dbe2, 1f, .94f), new Surface(0xcfd3d8, 0f, .45f) },
+        { new Surface(0xe6e9ec, 0f, .97f), new Surface(0x9aa3ad, 1f, .90f), new Surface(0xb5bfc9, 0f, .92f), new Surface(0xd4dbe2, 1f, .94f), new Surface(0xcfd3d8, 0f, .45f) },
         // Midnight: blue anodized aluminium
-        { new Surface(0x233968, .85f, .70f), new Surface(0x41609a, .95f, .82f), new Surface(0xb1c4dc, 0f, .72f), new Surface(0x8299c2, 1f, .88f), new Surface(0x1a2442, .20f, .32f) },
+        { new Surface(0x233968, .85f, .90f), new Surface(0x41609a, .95f, .82f), new Surface(0xb1c4dc, 0f, .72f), new Surface(0x8299c2, 1f, .88f), new Surface(0x1a2442, .20f, .32f) },
         // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
-        { new Surface(0x9a5233, 1f, .68f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
+        { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
         // Arctic: frosted ice-blue alloy, white panels
-        { new Surface(0x72afca, .85f, .66f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
+        { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
         // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
-        { new Surface(0xb88a2c, 1f, .76f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) }
+        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
@@ -116,7 +116,7 @@ public static class GunParts
     // Bake a soft box above the gun, two strip lights and a dark horizon once. No scene captures.
     private static Cubemap BuildStudio()
     {
-        const int size = 32;
+        const int size = 128;
         Cubemap cube = new Cubemap(size, TextureFormat.RGBA32, true)
         {
             name = "Gun studio", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear
@@ -139,11 +139,18 @@ public static class GunParts
                     default: d = new Vector3(-u, -v, -1); break;
                 }
                 d.Normalize();
-                float top = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.48f, .85f, d.y));
-                float strip = Mathf.Clamp01(1f - Mathf.Abs(d.y - .18f + .24f * d.x) * 9f);
-                float bounce = Mathf.Clamp01(1f - Mathf.Abs(d.y + .54f) * 5f);
-                pixels[y * size + x] = Color.white * (.19f + .8f * top + .61f * strip)
-                    + new Color(.21f, .29f, .38f) * bounce;
+                float top = Mathf.SmoothStep(0f, 1f,
+    Mathf.InverseLerp(.55f, .80f, d.y));
+
+float strip = Mathf.Clamp01(
+    1f - Mathf.Abs(d.y - .18f + .24f * d.x) * 12f);
+
+float bounce = Mathf.Clamp01(
+    1f - Mathf.Abs(d.y + .54f) * 7f);
+
+pixels[y * size + x] =
+    Color.white * (.10f + .90f * top + .85f * strip)
+    + new Color(.21f, .29f, .38f) * bounce;
             }
             cube.SetPixels(pixels, (CubemapFace)face);
         }

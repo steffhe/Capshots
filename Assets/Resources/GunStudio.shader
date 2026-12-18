@@ -81,7 +81,7 @@ Shader "Capshots/GunStudio"
                     v = mul((float3x3)UNITY_MATRIX_V, v);
                 }
                 half3 r = reflect(-v, n);
-                half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 3.5h).rgb;
+                half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 2.0h).rgb;
                 // World guns receive scene shadows. A stable key keeps thumbnails, inspection
                 // and the camera gun readable even when the overlay has no usable shadow map.
                 half3 illumination;
@@ -123,8 +123,8 @@ Shader "Capshots/GunStudio"
                 half3 diffuse = paint * illumination;
                 half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
-                half3 reflectionLight = lerp(half3(1,1,1), saturate(illumination * 1.35h), _WorldGun);
-                half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness) * brushed;
+                half3 reflectionLight = lerp(half3(1,1,1), max(0.35h, saturate(illumination * 1.5h)), _WorldGun);
+                half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
                 // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
                 // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
                 float3 h = normalize((float3)keyDirection + (float3)v);
