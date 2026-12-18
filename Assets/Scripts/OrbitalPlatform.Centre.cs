@@ -304,10 +304,24 @@ public partial class OrbitalPlatform
                 if (span >= 1.55f && b.max.y >= baseY + 1.85f)
                 {
                     Color code = b.center.x < deck.center.x ? Cyan : Amber;
-                    for (int k = 0; k < bays; k += 2)
+                    for (int k = 0; k < bays; k++)
                     {
                         float l = -length * .5f + (k + .5f) * span;
                         float y = baseY + 1.16f;
+                        // Alternate the vents with flush equipment doors under the signs.
+                        // One or two side marks echo the transfer landing on this flank.
+                        if (k % 2 != 0)
+                        {
+                            float width = Mathf.Min(1.65f, span - .38f);
+                            Detail(Frame, P(l, y, face + side * .007f), Size(width, 1.08f, .024f));
+                            Detail(Hull, P(l, y, face + side * .021f), Size(width - .1f, .96f, .02f));
+                            Detail(HullDark, P(l, y + .21f, face + side * .034f), Size(width - .1f, .23f, .018f));
+                            int bars = b.center.x < deck.center.x ? 1 : 2;
+                            for (int i = 0; i < bars; i++)
+                                Detail(code, P(l - width * .5f + .22f + i * .16f, y + .21f, face + side * .047f),
+                                    Size(.09f, .15f, .016f));
+                            continue;
+                        }
                         Detail(Frame, P(l, y, face + side * .007f), Size(.98f, .94f, .024f));
                         Detail(HullDark, P(l, y, face + side * .021f), Size(.84f, .8f, .024f));
                         for (int slat = -2; slat <= 1; slat++)
