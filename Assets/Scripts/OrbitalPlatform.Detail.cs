@@ -10,7 +10,7 @@ using UnityEngine;
 //    stands on the deck (walls, blocks, crates, the command structure, cabinets, the transfer decks)
 //  - the arena's hull walls and blocks: panel seams, storey grooves, kick plates, copings and hatches
 //    (thin walls share the command structure's WallDetail)
-//  - crates: corner posts, a top rim, stencil plates and handles
+//  - framed cargo and airlock lights aligned to imported boxes
 //  - the outer deck: cable trays with clamps along the north and south edges, behind the railing
 //  - far out: a few satellites and drifting debris, kept clear of the Moon and the ring station
 // Floor pieces lie on the flat floor surfaces found at load and are skipped where they would cross a
@@ -58,6 +58,7 @@ public partial class OrbitalPlatform
         CollectObjectives();
 
         foreach (Standing s in standing) ContactPlates(s);
+        MarkTransferApproaches(arena);
         ScatterFloor(arena);
         HullDetail();
         CrateDetail();
@@ -68,7 +69,11 @@ public partial class OrbitalPlatform
         hullDetail.Flush(this, "Arena hull detail", true);
         serviceAssets.Flush(this, "Arena wall panels");
         farDetail.Flush(this, "Distant satellites");
-        if (detailLamps.Count > 0) Merged("Deck detail lamps", PrimitiveType.Cube, detailLamps, Cyan, true);
+        if (detailLamps.Count > 0)
+        {
+            Renderer lamps = Merged("Deck detail lamps", PrimitiveType.Cube, detailLamps, Cyan, true);
+            ownedMeshes.Add(lamps.GetComponent<MeshFilter>().sharedMesh);
+        }
         flatSurfaces.Clear(); standing.Clear(); objectiveClear.Clear(); floorTaken.Clear(); detailLamps.Clear();
         hullRenderers.Clear(); crateRenderers.Clear();
     }
@@ -171,14 +176,12 @@ public partial class OrbitalPlatform
                 if (wb.min.y > floor + .15f || wb.max.y < floor + .3f || wb.size.x > 30f || wb.size.z > 30f) continue;
                 if (!arena.Contains(new Vector2(wb.center.x, wb.center.z))) continue;
                 Standing s;
-                if (collider is BoxCollider box && Upright(box.transform.rotation))
+                if (collider is BoxCollider box && BoxFrame(box, out Quaternion turn, out Vector3 size))
                 {
-                    Transform t = box.transform;
-                    Vector3 scale = t.lossyScale;
-                    s.center = t.TransformPoint(box.center);
+                    s.center = box.transform.TransformPoint(box.center);
                     s.center.y = floor;
-                    s.turn = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
-                    s.half = new Vector2(Mathf.Abs(box.size.x * scale.x), Mathf.Abs(box.size.z * scale.z)) * .5f;
+                    s.turn = turn;
+                    s.half = new Vector2(size.x, size.z) * .5f;
                     standing.Add(s);
                 }
                 else
@@ -248,6 +251,29 @@ public partial class OrbitalPlatform
                 c = s.center + r * new Vector3(a + shift, 0f, depth + plate + band * .5f);
                 if (OnFloor(arena, c, r, length * .5f, band * .5f, out top))
                     FloorPiece(deckDetail, top, c, r, length, band, DeckShade, D1);
+            }
+        }
+    }
+
+    // Lead in to the transfer stairs. Use the same exclusions as deck hardware, reserving
+    // the full marking so it cannot end up half painted through a cap site or a lane strip.
+    private void MarkTransferApproaches(Rect arena)
+    {
+        foreach (float x in new[] { PortTransfer, StarboardTransfer })
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            float foot = TransferGap + TransferLength + (TransferRises - 1) * TransferTread;
+            Vector3 c = new Vector3(x, floor, TransferMid + sign * (foot + 2.4f));
+            Vector2 extent = new Vector2(1.52f, 1.18f);
+            if (Overlaps(floorTaken, c, extent) || !OnFloor(arena, c, Quaternion.identity, extent.x, extent.y, out float top)) continue;
+            floorTaken.Add(new Vector4(c.x, c.z, extent.x, extent.y));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 rail = c + Vector3.right * (side * 1.34f);
+                FloorPiece(deckDetail, top, rail, Quaternion.identity, .3f, 2.32f, DeckContact, D1);
+                for (int i = -1; i <= 1; i++)
+                    FloorPiece(deckDetail, top, rail + Vector3.forward * (i * .74f), Quaternion.identity,
+                        .14f, .54f, x == PortTransfer ? Cyan : Amber, D2);
             }
         }
     }
@@ -394,36 +420,90 @@ public partial class OrbitalPlatform
         }
     }
 
-    // Crates: corner posts, a top rim, a stencil plate with an amber stripe and handles on each face
-    // (below the band of lights RestyleArena gives them)
+    // Small boxes are Y-up, freight and tunnel meshes Z-up. Use their actual horizontal
+    // axes for the trim and the contact shadows. Skip tilted or sheared shapes.
+    private static bool BoxFrame(BoxCollider box, out Quaternion turn, out Vector3 size)
+    {
+        Transform t = box.transform;
+        Vector3 x = t.TransformVector(Vector3.right * box.size.x);
+        Vector3 y = t.TransformVector(Vector3.up * box.size.y);
+        Vector3 z = t.TransformVector(Vector3.forward * box.size.z);
+        if (Mathf.Abs(z.y) > Mathf.Abs(y.y)) (y, z) = (z, y);
+        size = new Vector3(x.magnitude, y.magnitude, z.magnitude);
+        turn = Quaternion.identity;
+        if (Mathf.Min(size.x, size.z) < .1f || size.y < .1f || Mathf.Abs(y.normalized.y) < .9999f ||
+            Mathf.Abs(x.normalized.y) > .001f || Mathf.Abs(z.normalized.y) > .001f ||
+            Mathf.Abs(Vector3.Dot(x.normalized, z.normalized)) > .001f) return false;
+        turn = Quaternion.LookRotation(Vector3.Cross(x, Vector3.up), Vector3.up);
+        return true;
+    }
+
     private void CrateDetail()
     {
         foreach (MeshRenderer r in crateRenderers)
         {
-            if (r == null || !SquareToWorld(r.transform.rotation)) continue;
-            Bounds b = r.bounds;
-            Vector3 c = b.center, s = b.size;
-            if (s.y < .5f || s.x > 8f || s.z > 8f) continue;
-            void Piece(Color tint, Vector3 at, Vector3 size) => hullDetail.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(at, Quaternion.identity, size));
-            for (int i = -1; i <= 1; i += 2)
-                for (int j = -1; j <= 1; j += 2)
-                    Piece(Frame, new Vector3(c.x + i * (s.x * .5f - .02f), c.y, c.z + j * (s.z * .5f - .02f)), new Vector3(.12f, s.y + .01f, .12f));
-            Piece(Frame, new Vector3(c.x, b.max.y + .01f, c.z), new Vector3(s.x + .04f, .03f, s.z + .04f));
-            float y = b.min.y + s.y * .45f;
-            foreach (int side in new[] { -1, 1 })
+            if (r == null) continue;
+            bool tunnel = r.name.StartsWith("Tunnel");
+            foreach (BoxCollider box in r.GetComponents<BoxCollider>())
             {
-                float zFace = c.z + side * (s.z * .5f + .008f), xFace = c.x + side * (s.x * .5f + .008f);
-                Piece(HullDark, new Vector3(c.x, y, zFace), new Vector3(Mathf.Min(.9f, s.x * .5f), .34f, .016f));
-                Piece(Amber, new Vector3(c.x, y + .12f, zFace + side * .004f), new Vector3(Mathf.Min(.9f, s.x * .5f), .06f, .016f));
-                Piece(HullDark, new Vector3(xFace, y, c.z), new Vector3(.016f, .34f, Mathf.Min(.9f, s.z * .5f)));
-                Piece(Amber, new Vector3(xFace + side * .004f, y + .12f, c.z), new Vector3(.016f, .06f, Mathf.Min(.9f, s.z * .5f)));
-                foreach (int end in new[] { -1, 1 })
-                {
-                    if (s.x > 1.2f) Piece(Frame, new Vector3(c.x + end * s.x * .33f, y, zFace + side * .02f), new Vector3(.24f, .05f, .05f));
-                    if (s.z > 1.2f) Piece(Frame, new Vector3(xFace + side * .02f, y, c.z + end * s.z * .33f), new Vector3(.05f, .05f, .24f));
-                }
+                if (!box.enabled || box.isTrigger || !BoxFrame(box, out Quaternion turn, out Vector3 size)) continue;
+                Vector3 center = box.transform.TransformPoint(box.center);
+                if (tunnel) AirlockSection(center, turn, size);
+                else if (Mathf.Min(size.x, size.z) >= .7f && size.y >= .7f && size.x <= 8f && size.z <= 8f)
+                    CargoModule(center, turn, size);
             }
         }
+    }
+
+    private void CargoModule(Vector3 center, Quaternion turn, Vector3 size)
+    {
+        Vector3 half = size * .5f;
+        Color stripe = center.x < deck.center.x ? Cyan : Amber;
+        void Piece(Color tint, Vector3 at, Quaternion angle, Vector3 scale) =>
+            hullDetail.Add(PrimitiveType.Cube, tint, Matrix4x4.TRS(at, angle, scale));
+
+        Piece(Frame, center + Vector3.up * half.y, turn, new Vector3(size.x + .04f, .036f, size.z + .04f));
+        Piece(HullDark, center + Vector3.up * (half.y + .022f), turn, new Vector3(size.x - .22f, .02f, size.z - .22f));
+        for (int i = 0; i < 4; i++)
+        {
+            Quaternion face = turn * Quaternion.Euler(0f, i * 90f, 0f);
+            float w = i % 2 == 0 ? size.x : size.z;
+            float depth = i % 2 == 0 ? half.z : half.x;
+            Vector3 P(float u, float y, float offset) => center + face * new Vector3(u, y, depth + offset);
+
+            // Diagonal corner guard, recessed light channel and a colour-coded latch.
+            Piece(Frame, P(w * .5f - .036f, 0f, -.036f), face * Quaternion.Euler(0f, 45f, 0f),
+                new Vector3(.14f, size.y, .075f));
+            Piece(HullDark, P(0f, half.y - .16f, .006f), face, new Vector3(w - .2f, .16f, .02f));
+            AddBox(detailLamps, P(0f, half.y - .16f, .02f), face, new Vector3(w * .49f, .055f, .018f));
+            Piece(HullDark, P(0f, -.04f, .006f), face, new Vector3(.36f, .18f, .02f));
+            Piece(stripe, P(0f, -.04f, .021f), face, new Vector3(.23f, .06f, .02f));
+            if (size.y < 1.4f || w < 1.4f) continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float u = side * (w * .5f - .26f);
+                Piece(Frame, P(u, -.13f, .007f), face, new Vector3(.14f, size.y - .3f, .024f));
+                Piece(stripe, P(u, -.24f, .026f), face, new Vector3(.14f, .35f, .018f));
+            }
+        }
+    }
+
+    // The lintel and each jamb have separate boxes. Leave the opening clear.
+    private void AirlockSection(Vector3 center, Quaternion turn, Vector3 size)
+    {
+        bool lintel = size.y < .5f;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector3 end = center + turn * Vector3.forward * (side * size.z * .5f);
+            hullDetail.Add(PrimitiveType.Cube, Hull, Matrix4x4.TRS(end, turn, new Vector3(size.x, size.y, .032f)));
+            Vector3 inset = end + turn * Vector3.forward * (side * .022f);
+            if (lintel) AddBox(detailLamps, inset, turn, new Vector3(size.x * .72f, .08f, .018f));
+            else hullDetail.Add(PrimitiveType.Cube, Amber, Matrix4x4.TRS(inset, turn, new Vector3(size.x * .6f, size.y * .66f, .02f)));
+        }
+        if (!lintel) return;
+        for (int i = -1; i <= 1; i++)
+            AddBox(detailLamps, center + turn * new Vector3(0f, -size.y * .5f, i * size.z * .32f),
+                turn, new Vector3(size.x * .55f, .028f, .12f));
     }
 
     // ---------------------------------------------------------------- outer deck and far out
