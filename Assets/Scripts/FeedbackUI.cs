@@ -314,7 +314,7 @@ public class FeedbackUI : MonoBehaviour
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
         eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedText.supportRichText = true;
-        eliminatedReward = CardText("XP", eliminatedCard, 17, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedReward = CardText("XP", eliminatedCard, 19, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedReward.alignment = TextAnchor.MiddleRight;
         eliminatedCard.gameObject.SetActive(false);
 
@@ -460,7 +460,7 @@ public class FeedbackUI : MonoBehaviour
         FeedbackUI ui = Instance;
         ui.lastHurtAt = Time.unscaledTime;
 
-        float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .14f : .28f);
+        float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
         ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak);
 
         if (fromPosition.HasValue && viewerTransform != null)
@@ -1565,7 +1565,12 @@ public class FeedbackUI : MonoBehaviour
                 Play(GameSfx.Heartbeat, 0.25f + 0.48f * lowHealthShown);
             float beat = Mathf.Pow(Mathf.Abs(Mathf.Sin(pulsePhase * Mathf.PI)), 4f);
             Color edge = lowHealthEdge.color;
-            edge.a = lowHealthShown * (GameSettings.ReducedMotion ? .14f : .10f + .15f * beat);
+            // Both overlays use the same edge mask. Let a fresh hit take priority without
+            // stacking two full red layers when a low-health heartbeat peaks.
+            bool reduced = GameSettings.ReducedMotion;
+            float pulse = lowHealthShown * (reduced ? .11f : .08f + .11f * beat);
+            float edgeLimit = reduced ? .17f : .30f;
+            edge.a = Mathf.Min(pulse, Mathf.Max(0f, edgeLimit - flashAlpha) / (1f - flashAlpha));
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)

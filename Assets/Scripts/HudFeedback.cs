@@ -176,7 +176,8 @@ public class HudFeedback : MonoBehaviour
     // The Capshot sequence: the head pops in (to 0.16 s), everything holds (to 0.9 s) and fades (to 1.1 s)
     private const float StampEnter = 0.16f, StampHoldUntil = 0.9f, StampFade = 0.2f;
     private const int StampNameLength = 16;
-    private const float StampStarY = 78f, StampTitleY = -58f;
+    private const float StampStarY = 78f, StampTitleY = -63f;
+    private const float StampNamesY = 130f, StampRewardY = -109f;
     private const float KillRingTime = 0.4f;
     private const float StampTrioWidth = 104f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
     // Padded bounds of each sparkle in the supplied trio image, in bottom-left-origin pixels.
@@ -462,7 +463,7 @@ public class HudFeedback : MonoBehaviour
         stampGroup = stampObject.GetComponent<CanvasGroup>();
         stampGroup.interactable = stampGroup.blocksRaycasts = false;
         UITheme.NewRadialShadow(stamp, new Vector2(0f, 101f), new Vector2(460f, 120f), .5f);
-        UITheme.NewRadialShadow(stamp, new Vector2(0f, -71f), new Vector2(390f, 106f), .65f);
+        UITheme.NewRadialShadow(stamp, new Vector2(0f, -84f), new Vector2(430f, 130f), .68f);
 
         // The three pieces retain the proportions of the original logo.
         GameObject head = new GameObject("Head", typeof(RectTransform), typeof(CanvasGroup));
@@ -490,7 +491,7 @@ public class HudFeedback : MonoBehaviour
             if (i == 1) stampStar = sparkle.rectTransform;
             else stampSmallStars[i == 0 ? 0 : 1] = sparkle.rectTransform;
         }
-        Text title = UITheme.NewAnnounceText("Title", headRect, 34, UITheme.Capshot, StampTitleY, 420f, true);
+        Text title = UITheme.NewAnnounceText("Title", headRect, 38, UITheme.Capshot, StampTitleY, 420f, true);
         title.text = "CAPSHOT!";
         UITheme.AddShadow(title, 0.8f);
         stampTitle = title.rectTransform;
@@ -502,9 +503,11 @@ public class HudFeedback : MonoBehaviour
         detailsRect.SetParent(stamp, false);
         UITheme.Place(detailsRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
         stampDetails = details.GetComponent<CanvasGroup>();
-        stampVictim = UITheme.NewAnnounceText("Victims", detailsRect, 18, UITheme.HudText, 123f, 440f, true);
+        stampVictim = UITheme.NewAnnounceText("Victims", detailsRect, 20, UITheme.HudText, StampNamesY, 440f, true);
         stampVictim.supportRichText = true;
-        stampReward = UITheme.NewAnnounceText("XP", detailsRect, 22, UITheme.HudText, -86f, 260f, true);
+        stampVictim.horizontalOverflow = HorizontalWrapMode.Overflow;
+        UITheme.AddShadow(stampVictim, .8f);
+        stampReward = UITheme.NewAnnounceText("XP", detailsRect, 26, UITheme.HudText, StampRewardY, 260f, true);
         UITheme.AddShadow(stampReward, .8f);
 
         stampObject.SetActive(false);
@@ -792,7 +795,7 @@ public class HudFeedback : MonoBehaviour
             width = Mathf.Min(width, hudRect.rect.width - 2f * Mathf.Abs(crosshairRect.anchoredPosition.x));
         width = Mathf.Clamp(width - 32f, 160f, 440f);
         float available = splitStamp ? width * .5f - 12f : width;
-        stampVictim.rectTransform.sizeDelta = new Vector2(available, 25f);
+        stampVictim.rectTransform.sizeDelta = new Vector2(available, 28f);
         stampVictim.text = stampNames;
         if (stampKills > 3 || (stampKills > 1 && stampVictim.preferredWidth > available))
             stampVictim.text = $"{compactStampName}  +{stampKills - 1}";
@@ -802,9 +805,17 @@ public class HudFeedback : MonoBehaviour
         sparkleGroup.anchoredPosition = splitStamp
             ? new Vector2(-12f - StampTrioWidth * logoScale * .5f, 80f)
             : new Vector2(0f, StampStarY);
-        stampVictim.rectTransform.localScale = Vector3.one * FitStampLabel(stampVictim, available, 1f, 123f, 80f, 1f);
+        // A long callsign can shrink below 13 units in a split column. Give it a full
+        // row beyond the spread ticks without moving the sparkle or the XP.
+        float nameScale = FitStampLabel(stampVictim, available, 1f, StampNamesY, 80f, 1f);
+        if (splitStamp && nameScale * stampVictim.fontSize < 13f)
+        {
+            stampVictim.rectTransform.anchoredPosition = new Vector2(0f, 152f);
+            nameScale = Mathf.Min(1f, width / Mathf.Max(1f, stampVictim.preferredWidth));
+        }
+        stampVictim.rectTransform.localScale = Vector3.one * nameScale;
         stampTitleScale = FitStampLabel(stampTitleText, available, 1.1f, StampTitleY, -70f, -1f);
-        stampRewardScale = FitStampLabel(stampReward, available, 1.08f, -86f, -70f, 1f);
+        stampRewardScale = FitStampLabel(stampReward, available, 1.08f, StampRewardY, -70f, 1f);
     }
 
     // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
