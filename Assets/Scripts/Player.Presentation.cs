@@ -119,14 +119,10 @@ public partial class Player
         float targetFov = baseFOV;
         // Release the magnified view at the same rate as the scope model,
         // including a cancelled aim or form swap.
-        float fovSpeed = smoothedFov > 0f && smoothedFov < baseFOV * AimFovMultiplier ? 10f : 8f;
         Gun aimedGun = weapon.isAiming ? weapon.CurrentGun : null;
-        if (weapon.isAiming && aimedGun != null && aimedGun.scopeFov > 0f)
-        {
-            // Scoped guns zoom to their own field of view
-            targetFov = GameSettings.ScopeFov;
-            fovSpeed = 15f;
-        }
+        bool scopedAim = aimedGun != null && aimedGun.scopeFov > 0f;
+        float fovSpeed = LookRules.SightRate(smoothedFov, baseFOV * AimFovMultiplier, scopedAim);
+        if (scopedAim) targetFov = GameSettings.ScopeFov;
         else if (weapon.isAiming) targetFov = baseFOV * AimFovMultiplier;
         else if (flightEffects)
         {
@@ -163,8 +159,7 @@ public partial class Player
             Gun currentGun = weapon.CurrentGun;
             bool scoped = weapon.isAiming && currentGun != null && currentGun.scopeViewmodelFov > 0f;
             if (currentGun != null && currentGun.scopeViewmodelFov > 0f) scopeViewmodelFov = currentGun.scopeViewmodelFov;
-            scopeModelBlend = Mathf.Lerp(scopeModelBlend, scoped ? 1f : 0f, LookRules.Ease(scoped ? 15f : 10f, t));
-            if (scopeModelBlend < .001f) scopeModelBlend = 0f;
+            scopeModelBlend = LookRules.ScopeBlend(scopeModelBlend, scoped, t);
             viewmodelCam.fieldOfView = LookRules.ScopeLens(viewmodelFov, scopeViewmodelFov, scopeModelBlend);
         }
     }

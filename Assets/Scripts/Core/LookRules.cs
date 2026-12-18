@@ -57,6 +57,17 @@ public static class LookRules
 
     public static float SightPose(float blend) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .96f, blend));
 
+    public static float SwayRate(float smooth, float steady) => smooth * (1f + 1.5f * Mathf.Clamp01(steady));
+
+    public static float SightRate(float fov, float ordinaryAdsFov, bool scoped) =>
+        scoped ? 15f : fov > 0f && fov < ordinaryAdsFov ? 10f : 8f;
+
+    public static float ScopeBlend(float current, bool scoped, float dt)
+    {
+        float blend = Mathf.Lerp(current, scoped ? 1f : 0f, Ease(scoped ? 15f : 10f, dt));
+        return blend < .001f ? 0f : blend;
+    }
+
     public static float ScopeLens(float hip, float scoped, float blend)
     {
         if (blend <= 0f || scoped <= 0f) return hip;

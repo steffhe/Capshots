@@ -60,7 +60,7 @@ public class Sway : MonoBehaviour
         Quaternion targetRotation = originRotation * xadj * yadj;
 
         //Rotate toward target rotation
-        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(smooth * (1f + 1.5f * steady), dt));
+        transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRotation, LookRules.Ease(LookRules.SwayRate(smooth, steady), dt));
 
     }
 

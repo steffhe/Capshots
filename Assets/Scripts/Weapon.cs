@@ -550,7 +550,7 @@ public class Weapon : NetworkBehaviour
         if (HasInputAuthority && !Pause.paused) Aim(isAiming);
         // The sights stay on where shots go: the sway fades out as they come up
         if (currentSway != null)
-            currentSway.Steadiness = HasInputAuthority && player != null ? LookRules.SightPose(player.SightBlend) * (1f - AimSwayLeft(CurrentGun)) : 0f;
+            currentSway.Steadiness = HasInputAuthority && player != null ? AimSteadiness(CurrentGun, player.SightBlend, aimingSwayMultiplier) : 0f;
         if (HasInputAuthority)
         {
             // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
@@ -1778,11 +1778,13 @@ public class Weapon : NetworkBehaviour
 
     private Sway currentSway;
     private Vector3 modelStroke;
+    private int modelShotTick;
     private float sightPose;
     private Vector3 hipResidual;
 
     // How much sway is left with the sights fully up: none through a scope (it's magnified)
-    float AimSwayLeft(Gun gun) => gun != null && gun.scopeViewmodelFov > 0f ? 0f : aimingSwayMultiplier;
+    internal static float AimSteadiness(Gun gun, float blend, float swayMultiplier) =>
+        LookRules.SightPose(blend) * (gun != null && gun.scopeViewmodelFov > 0f ? 1f : 1f - swayMultiplier);
 
     void Aim(bool aiming)
     {
@@ -1830,13 +1832,23 @@ public class Weapon : NetworkBehaviour
 
         PlayerSounds sounds = Sounds;
         if (sounds != null) sounds.PlayShot(gun);
-        MuzzleFlash(gun);
-        LastShotTime = Time.time;
         if (HasInputAuthority) HudFeedback.Fired(gun.crosshairKick);
+        // Late proxy shots still get their tracer, impact and sound, but never animate a different form.
+        if (currentWeapon == null || shownIndex < 0 || loadout[shownIndex] != gun) return;
+        MuzzleFlash(gun);
 
-        //gun fx
-        if (currentWeapon != null)
-            modelStroke = KickModel(currentWeapon.transform, gun, HasInputAuthority && player != null ? player.SightBlend : 0f);
+        // Sample the preceding stroke at the trigger, even when several ticks share a render frame.
+        // Proxies only have the arrival time of the cosmetic RPC.
+        int tick = Runner.Tick.Raw;
+        if (modelStroke != Vector3.zero && LastShotTime >= 0f)
+        {
+            float age = HasInputAuthority || HasStateAuthority
+                ? Mathf.Max(0, tick - modelShotTick) * Runner.DeltaTime : Time.time - LastShotTime;
+            RecoverModel(currentWeapon.transform, gun, ref modelStroke, age);
+        }
+        modelShotTick = tick;
+        LastShotTime = Time.time;
+        modelStroke = KickModel(currentWeapon.transform, gun, HasInputAuthority && player != null ? player.SightBlend : 0f);
     }
 
     private readonly GunFlash flash = new GunFlash();
