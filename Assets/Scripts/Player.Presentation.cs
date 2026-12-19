@@ -40,31 +40,26 @@ public partial class Player
         float protectionLeft = ProtectionTimer.RemainingTime(Runner) ?? 0f;
         HudFeedback.SetProtection(protectionLeft, spawnProtectionTime);
 
-        //Axis'
-        Vector2 moveInput = GameInput.MoveValue;
-        float hmove = moveInput.x;
-        float vmove = moveInput.y;
-
-        //Controls
-        bool sprint = GameInput.SprintWanted;
+        // Use the same speed reference as the jets. Input indicates sprint intent,
+        // but the gun follows actual travel through turns, wall stops and takeoff.
+        float speedScale = ThrusterSpeedScale;
+        Vector3 localTravel = transform.InverseTransformDirection(Velocity) / speedScale;
+        Vector2 travel = new Vector2(localTravel.x, localTravel.z);
+        float pace = Mathf.InverseLerp(WalkSpeed, SprintSpeed, travel.magnitude);
+        float sprintTarget = GameInput.SprintWanted && Grounded && !Crouched && travel.y > 0f ? pace : 0f;
         bool pause = GameInput.PausePressed;
 
-        //States
-        bool isgrounded = Grounded;
-        bool isSprinting = sprint && vmove > 0 && isgrounded;
-
-        //Pause
         if (pause)
         {
             if (pauseMenu == null) pauseMenu = FindAnyObjectByType<Pause>();
             if (pauseMenu != null) pauseMenu.TogglePause();
         }
         PauseWhenBrowserReleasesMouse();
-        if (Pause.paused || (manager != null && manager.Deploying))
+        if (Pause.paused || IsDowned || Dead || (manager != null && manager.Deploying))
         {
-            hmove = 0f;
-            vmove = 0f;
-            isSprinting = false;
+            travel = Vector2.zero;
+            sprintTarget = 0f;
+            pace = 0f;
         }
 
         // The gun sits lower while crouching, and lower still while sliding
@@ -72,9 +67,8 @@ public partial class Player
         if (Sliding) weaponParentCurrentPosition += Vector3.down * slideAmount;
         else if (Crouched) weaponParentCurrentPosition += Vector3.down * crouchAmount;
 
-        UpdateWeaponHover(hmove, vmove, isSprinting);
-
-        UpdateCamera(isSprinting);
+        UpdateWeaponHover(Vector2.ClampMagnitude(travel / Mathf.Max(1f, WalkSpeed), 1f), sprintTarget);
+        UpdateCamera(travel, pace);
 
         //UI Refreshes
         RefreshDownedOverlay();
@@ -98,7 +92,7 @@ public partial class Player
     internal float FlightRoll { get; private set; }
 
     // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
-    private void UpdateCamera(bool isSprinting)
+    private void UpdateCamera(Vector2 travel, float pace)
     {
         // Picks up changes made in the settings menu
         baseFOV = GameSettings.Fov;
@@ -111,7 +105,7 @@ public partial class Player
             !IsDowned && !Dead && !Pause.paused;
         if (flightEffects)
         {
-            float lateral = Vector3.Dot(Velocity, transform.right) / Mathf.Max(1f, SprintSpeed);
+            float lateral = travel.x / Mathf.Max(1f, SprintSpeed);
             float roll = -Mathf.Clamp(lateral, -1f, 1f) * (Sliding ? 1.5f : 1.05f);
             FlightRoll = Mathf.Lerp(FlightRoll, roll, 1f - Mathf.Exp(-12f * t));
         }
@@ -128,9 +122,11 @@ public partial class Player
         {
             // A sense of speed, from how fast the body really moves (so it grows as sprinting spools up
             // and never flickers on a stair), and a little more while sliding. Off with CAMERA EFFECTS.
-            if (Sliding) targetFov = baseFOV + Mathf.Lerp(SprintFovBoost, SlideFovBoost,
-                Mathf.InverseLerp(WalkSpeed * crouchModifier, SprintSpeed, HorizontalSpeed));
-            else targetFov = baseFOV + SprintFovBoost * Mathf.InverseLerp(WalkSpeed, SprintSpeed, HorizontalSpeed);
+            // Retain the sense of speed on a slide jump until excess speed bleeds off.
+            float speedNow = travel.magnitude;
+            float slide = RenderedSlideAmount * Mathf.InverseLerp(WalkSpeed * crouchModifier, SprintSpeed, speedNow);
+            float carry = Grounded ? 0f : Mathf.InverseLerp(SprintSpeed, SprintSpeed * 1.25f, speedNow);
+            targetFov += Mathf.Max(SlideFovBoost * slide, SprintFovBoost * pace + (SlideFovBoost - SprintFovBoost) * carry);
         }
         if (flightEffects && hoverVisuals != null) targetFov -= 1.6f * hoverVisuals.LandingPulse;
         targetFov = Mathf.Min(targetFov, MaxCameraFov);
@@ -347,7 +343,7 @@ public partial class Player
     // starting and stopping. Much smaller while aiming. It's raised into view on spawning and carried
     // lower, canted across the body, while sprinting.
 
-    private void UpdateWeaponHover(float hmove, float vmove, bool isSprinting)
+    private void UpdateWeaponHover(Vector2 travel, float sprintTarget)
     {
         float dt = Time.deltaTime;
         // None at all through a scope: the gun is enlarged to the eye, so any drift is magnified
@@ -359,8 +355,8 @@ public partial class Player
         hoverCounter += dt;
         Vector3 drift = new Vector3(Mathf.Sin(hoverCounter * 0.9f) * 0.012f, Mathf.Sin(hoverCounter * 1.8f) * 0.01f, 0f);
 
-        float trailAmount = Sliding ? 0.06f : isSprinting ? 0.045f : Crouched ? 0.015f : 0.03f;
-        weaponTrail = Vector2.Lerp(weaponTrail, new Vector2(hmove, vmove) * trailAmount, LookRules.Ease(4f, dt));
+        float trailAmount = Sliding ? .06f : Crouched ? .015f : Mathf.Lerp(.03f, .045f, sprintTarget);
+        weaponTrail = Vector2.Lerp(weaponTrail, travel * trailAmount, LookRules.Ease(7f, dt));
         // Moving forward pulls the gun back and slightly down; strafing slides it the other way
         Vector3 trail = new Vector3(-weaponTrail.x, -Mathf.Abs(weaponTrail.y) * 0.4f, -weaponTrail.y);
 
@@ -369,8 +365,8 @@ public partial class Player
         float cushion = hoverVisuals != null ? hoverVisuals.Suspension * 0.6f : 0f;
 
         // Sprinting carries the gun lower and canted across the body, out of the way
-        bool sprintPosed = isSprinting && !weapon.isAiming && !Sliding;
-        sprintPose = Mathf.MoveTowards(sprintPose, sprintPosed ? 1f : 0f, dt / (sprintPosed ? 0.18f : 0.12f));
+        if (weapon.isAiming || Sliding) sprintTarget = 0f;
+        sprintPose = Mathf.MoveTowards(sprintPose, sprintTarget, dt / (sprintTarget > sprintPose ? .13f : .1f));
         float sprint = Mathf.SmoothStep(0f, 1f, sprintPose) * (1f - seated) * movement;
 
         // A new life: the gun comes up into view from below (not with reduced motion)
@@ -387,7 +383,7 @@ public partial class Player
             + new Vector3(-0.02f, -0.04f, -0.02f) * sprint + new Vector3(0f, -0.28f, -0.12f) * raise
             + inertia + new Vector3(-0.012f, 0f, 0f) * cant;
         Quaternion pose = Quaternion.Euler(8f * sprint + 30f * raise - inertia.y * 160f + inertia.z * 60f, inertia.x * 90f - 14f * sprint,
-            -hmove * 3f * aimAdjust + 10f * sprint - inertia.x * 140f + 9f * cant);
+            -travel.x * 3f * aimAdjust + 10f * sprint - inertia.x * 140f + 9f * cant);
         if (raise > 0f)
         {
             // Straight to the raise's own curve, rather than easing after it
@@ -412,9 +408,14 @@ public partial class Player
         float motion = GameSettings.ReducedMotion ? 0.4f : 1f;
         Vector3 want = Vector3.ClampMagnitude(new Vector3(lag.x * 0.003f, lag.y * 0.0028f, lag.z * 0.0035f), 0.045f) * motion;
         // A stiff spring, a touch under critical damping; capped steps keep it stable through a hitch
-        float step = Mathf.Min(dt, 1f / 30f);
-        gunInertiaSpeed += ((want - gunInertia) * 260f - gunInertiaSpeed * 20f) * step;
-        gunInertia += gunInertiaSpeed * step;
+        float remaining = Mathf.Min(dt, .1f);
+        while (remaining > 0f)
+        {
+            float step = Mathf.Min(remaining, 1f / 120f);
+            gunInertiaSpeed += ((want - gunInertia) * 260f - gunInertiaSpeed * 20f) * step;
+            gunInertia += gunInertiaSpeed * step;
+            remaining -= step;
+        }
         return gunInertia;
     }
 

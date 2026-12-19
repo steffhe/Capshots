@@ -43,8 +43,9 @@ public class PlayerSounds : MonoBehaviour
     private const float MinLandingSpeed = 3f;
     // Landing faster than this (m/s) plays the landing sound at its loudest
     private const float HardLandingSpeed = 15f;
-    // A brief contact flicker or single stair tread is not a genuine airborne landing.
-    private const float MinLandingAirTime = 0.12f, MinLandingDrop = 0.45f;
+    // Share the stair filter with the hover cushion and landing camera pulse.
+    internal static bool IsLanding(float airTime, float drop, float descent) =>
+        airTime >= .12f && drop >= .45f && descent > MinLandingSpeed;
     // Leaving the ground going up faster than this (m/s) is a jump: the thrusters fire
     private const float MinThrustSpeed = 5f;
 
@@ -188,8 +189,8 @@ public class PlayerSounds : MonoBehaviour
             airbornePeak = Mathf.Max(airbornePeak, position.y);
             fallSpeed = Mathf.Min(fallSpeed, verticalSpeed);
         }
-        if (movementAudible && grounded && !wasGrounded && airborneTime >= MinLandingAirTime &&
-            airbornePeak - position.y >= MinLandingDrop && fallSpeed < -MinLandingSpeed)
+        if (movementAudible && grounded && !wasGrounded &&
+            IsLanding(airborneTime, airbornePeak - position.y, -fallSpeed))
         {
             // Harder landings are louder: a hop is soft, a drop off a roof thumps
             float hardness = Mathf.InverseLerp(MinLandingSpeed, HardLandingSpeed, -fallSpeed);
@@ -244,7 +245,8 @@ public class PlayerSounds : MonoBehaviour
 
         float target = player.IsCrouched ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MinHoverSpeed, FullHoverSpeed, smoothedSpeed));
         // From just under walking speed to just under sprinting speed (Player's own speeds)
-        float fast = Mathf.InverseLerp(player.WalkSpeed * 0.9f, player.SprintSpeed * 0.95f, smoothedSpeed);
+        float fast = Mathf.InverseLerp(player.WalkSpeed * .9f, player.SprintSpeed * .95f,
+            smoothedSpeed / player.ThrusterSpeedScale);
 
         // Smoothed, so jittery speeds (especially for remote players) don't make the sound flutter
         hoverIntensity = Mathf.Lerp(hoverIntensity, target, 1f - Mathf.Exp(-dt / (target > hoverIntensity ? HoverAttack : HoverRelease)));

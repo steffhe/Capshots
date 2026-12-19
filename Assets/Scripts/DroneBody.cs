@@ -784,7 +784,13 @@ public class DroneBody : MonoBehaviour
     }
 
     internal static float LiftThrust(float verticalSpeed, bool grounded)
-        => grounded ? 0f : Mathf.Max(.12f, Mathf.InverseLerp(1.5f, 7f, verticalSpeed));
+    {
+        if (grounded) return 0f;
+        // Spool up on the way down before the hover cushion catches the body.
+        float rise = Mathf.InverseLerp(1.5f, 7f, verticalSpeed);
+        float arrest = Mathf.InverseLerp(4f, 12f, -verticalSpeed);
+        return Mathf.Max(rise, Mathf.Lerp(.12f, .56f, arrest));
+    }
 
     internal float RenderedRearThrust => jetsOff ? 0f : pushNow;
     internal Vector3 LiftNozzle => liftJet != null ? liftJet.Holder.position : transform.position;
@@ -1037,7 +1043,8 @@ public class DroneBody : MonoBehaviour
             float side = i == 0 ? -1f : 1f;
             // Pivot about each bell's own centre; shrouds remain stationary. The outlet,
             // plume and ribbon anchor all follow the same transform.
-            float pitch = (liftNow * 5f - brakeNow * 9f) * motion;
+            // The outlet faces -Z, so negative X pitch directs the plume down.
+            float pitch = (brakeNow * 9f - liftNow * 5f) * motion;
             float yaw = ((travel ? 0f : -steerNow.x * 10f) + side * slideNow * 5f) * pushNow * motion;
             if (rearDetailed && rearPivots[i] != null)
                 rearPivots[i].localRotation = Quaternion.Euler(pitch, yaw, 0f) * Quaternion.Euler(90f, 0f, 0f);
@@ -1051,10 +1058,12 @@ public class DroneBody : MonoBehaviour
         if (flickering) flicker *= damageFlicker;
         bool coreDetail = jetQuality > 0 && !jetReduced && distance < 24f * 24f;
         bool moteDetail = jetMotes && detailedJets && distance < 14f * 14f;
-        PaintPropulsionRings(liftNow, pushNow, flicker, false);
         float power = travel && !jetReduced ? 1f : 0f;
-        float liftLength = MaxLiftFlame * (1f + power * (.25f + .25f * liftIgnition));
-        float driveLength = MaxPushFlame * (1f + power * (.28f + .26f * ignition + .22f * slideNow));
+        PaintPropulsionRings(liftNow * (1f + power * .24f * liftIgnition),
+            pushNow * (1f + power * .2f * ignition), flicker, false);
+        // Extend the exhaust briefly at ignition before settling into sustained thrust.
+        float liftLength = MaxLiftFlame * (1f + power * (.25f + .46f * liftIgnition));
+        float driveLength = MaxPushFlame * (1f + power * (.28f + .38f * ignition + .28f * slideNow));
         DrawJet(liftJet, Mathf.Max(IdleLift, liftNow), liftLength, flicker, true, coreDetail, moteDetail,
             liftIgnition, 1f + .38f * liftNow, time, 0f);
         if (rearDetailed)

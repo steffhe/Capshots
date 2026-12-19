@@ -133,24 +133,22 @@ public partial class Player
             MovementRules.Tuning tuning = MoveTuning(gunMultiplier);
             Vector2 beforeThrust = horizontal;
             bool carryTakeoff = manager != null && !manager.IsCoop;
-            if (MovementRules.UseGroundStep(isgrounded, isJumping, carryTakeoff))
+            bool groundStep = MovementRules.UseGroundStep(isgrounded, isJumping, carryTakeoff);
+            float retention = MovementRules.TurnRetention(beforeThrust.magnitude, tuning.airSoftCap, push, !groundStep);
+            if (groundStep)
             {
                 // Above walking speed (sprinting) the thrust is gentler
                 float normalSpeed = speed * LegacyStep * gunMultiplier * push;
                 horizontal = MovementRules.GroundStep(horizontal, wish, wishSpeed, normalSpeed, tuning, dt);
-                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, wishSpeed, .4f);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, wishSpeed, retention);
             }
             else
             {
-                // Give lateral corrections more authority without strengthening a reversal or
-                // changing straight-line acceleration, the air speed cap or drag.
-                float alignment = Vector2.Dot(beforeThrust.normalized, wish);
-                float lateral = Mathf.Clamp01(1f - Mathf.Abs(alignment)) * Mathf.Clamp01(beforeThrust.magnitude / Mathf.Max(1f, tuning.airSoftCap));
-                tuning.airAccel *= 1f + .18f * lateral * push;
+                tuning.airAccel *= MovementRules.AirSteeringScale(beforeThrust, wish, wishSpeed, tuning.airSoftCap, push);
                 horizontal = MovementRules.AirStep(horizontal, wish, wishSpeed, tuning, dt);
                 // Keep a slide jump's carry during steering, without restoring air drag.
                 float carry = Mathf.Max(wishSpeed, beforeThrust.magnitude - tuning.airDrag * dt);
-                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, .55f);
+                horizontal = MovementRules.Redirect(beforeThrust, horizontal, wish, carry, retention);
 
                 // A shared Jump press belongs to takeoff, coyote time or a buffered
                 // landing first. Only consume its buffer if the dash actually happens.

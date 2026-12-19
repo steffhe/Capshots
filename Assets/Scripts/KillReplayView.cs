@@ -672,7 +672,8 @@ internal sealed class KillReplayView : MonoBehaviour
             ? gun.Form.moveSpeedMultiplier * (gun.Clock.Aiming ? gun.Form.aimMoveSpeedMultiplier : 1f) : 1f;
         float walk = (playerTemplate != null ? playerTemplate.WalkSpeed : 10f) * scale;
         float sprint = (playerTemplate != null ? playerTemplate.SprintSpeed : 15f) * scale;
-        float lift = Mathf.InverseLerp(1.5f, 7f, motion.y);
+        // No ground flag in a recorded segment. Ignore flat travel and small steps.
+        float lift = DroneBody.LiftThrust(motion.y, Mathf.Abs(motion.y) <= 1.5f);
         motion.y = 0f;
         float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
         if (!reset && !sliding && motion.sqrMagnitude > 1f && replayDashes.TryGetValue(actor, out var dash))
