@@ -427,11 +427,13 @@ public class BrowserGraphics : MonoBehaviour
         cappedEffectElapsed += Mathf.Min(dt, effectBudget * 2f);
         if (dt > effectBudget * 1.20f) lateEffectFrames++;
         if (dt > effectBudget * 3f) effectHitchFrames++;
+        bool dropBlocked = RenderScale <= MinScale + .001f || now < noDropUntil;
         if (elapsed < Window)
         {
             // Test a partial window only for a sustained run of late frames.
             // Never shorten a baseline, a recovery probe or a post-change settle.
             if (elapsed < Window * .5f || frames < 10 || skipWindow || checkDrop ||
+                (dropBlocked && lateEffectFrames == 0) ||
                 hitchFrames != 0 || lateFrames * 4 < frames * 3 ||
                 !BrowserPerformanceRules.SevereWindow(cappedElapsed / frames / budget,
                     lateFrames / (float)frames, 0f, System.GC.CollectionCount(0) != gcAtWindow)) return;
@@ -489,9 +491,20 @@ public class BrowserGraphics : MonoBehaviour
             }
         }
 
+        // Advance once per observation, including windows that miss a high refresh goal.
+        bool atCeiling = RenderScale >= ceiling - .001f;
+        bool mayRecover = effectStep > 0 && now >= noEffectRaiseUntil && now >= noRaiseUntil;
+        effectGoodWindows = BrowserPerformanceRules.EffectRecoveryWindows(effectGoodWindows,
+            mayRecover && effectsStable, stable, atCeiling, dropBlocked);
+        if (effectGoodWindows >= GoodWindowsToRaise * 2)
+        {
+            RestoreEffect(now);
+            return;
+        }
+
         if (overloaded)
         {
-            goodWindows = effectGoodWindows = 0;
+            goodWindows = 0;
             bool severe = sampledFrames >= 8 &&
                 BrowserPerformanceRules.SevereWindow(mean / budget, late, hitches, collected);
             if (++slowWindows < 2 && !severe) return;
@@ -507,16 +520,10 @@ public class BrowserGraphics : MonoBehaviour
                 lastDecision = "raise undone (frames slowed)";
                 return;
             }
-            if (RenderScale <= MinScale + .001f || now < noDropUntil)
+            if (dropBlocked)
             {
                 // A lower resolution can't help: give up effects instead, one step every few seconds
-                if (!effectsOverloaded)
-                {
-                    // Over a high refresh goal but fine for 60: effects may come back
-                    RestoreEffect(now, effectsStable);
-                    return;
-                }
-                if (now < nextEffectDrop) return;
+                if (!effectsOverloaded || now < nextEffectDrop) return;
                 int lower = BrowserPerformanceRules.NextEffectStep(effectStep, 1, GameSettings.BrowserPostMode,
                     GameSettings.BrowserShadows, GameSettings.BrowserParticles);
                 if (lower == effectStep) return;
@@ -539,10 +546,9 @@ public class BrowserGraphics : MonoBehaviour
         else if (stable)
         {
             slowWindows = 0;
-            if (RenderScale >= ceiling - .001f || now < noRaiseUntil)
+            if (atCeiling || now < noRaiseUntil)
             {
                 goodWindows = 0;
-                RestoreEffect(now, effectsStable);
                 return;
             }
             if (++goodWindows < GoodWindowsToRaise) return;
@@ -558,15 +564,12 @@ public class BrowserGraphics : MonoBehaviour
         else
         {
             slowWindows = 0;
-            if (!collected && ordinaryLateFrames > Mathf.Max(1f, sampledFrames * .04f)) goodWindows = effectGoodWindows = 0;
+            if (!collected && ordinaryLateFrames > Mathf.Max(1f, sampledFrames * .04f)) goodWindows = 0;
         }
     }
 
-    // Full scale and steady frames: bring back one effect after a long stable stretch
-    private void RestoreEffect(float now, bool effectsStable)
+    private void RestoreEffect(float now)
     {
-        if (effectStep == 0 || !effectsStable || now < noEffectRaiseUntil || now < noRaiseUntil) { effectGoodWindows = 0; return; }
-        if (++effectGoodWindows < GoodWindowsToRaise * 2) return;
         effectGoodWindows = 0;
         effectStepBefore = effectStep;
         effectRaiseAt = now;

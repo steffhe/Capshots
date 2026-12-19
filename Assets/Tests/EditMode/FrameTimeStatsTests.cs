@@ -2,6 +2,21 @@ using NUnit.Framework;
 
 public class FrameTimeStatsTests
 {
+    [Test]
+    public void EffectsRecoverAtEightyFpsWithA120HzGoalAndNoScaleHeadroom()
+    {
+        bool refresh = BrowserPerformanceRules.StableWindow(120f / 80f, 1f, 0f, false);
+        bool effects = BrowserPerformanceRules.StableWindow(60f / 80f, 0f, 0f, false);
+        int windows = 0;
+        for (int i = 0; i < 32; i++)
+            windows = BrowserPerformanceRules.EffectRecoveryWindows(windows, effects, refresh, false, true);
+        Assert.AreEqual(32, windows);
+        Assert.AreEqual(0, BrowserPerformanceRules.EffectRecoveryWindows(windows, false, refresh, false, true));
+        Assert.AreEqual(0, BrowserPerformanceRules.EffectRecoveryWindows(windows, effects, refresh, false, false));
+        Assert.AreEqual(0, BrowserPerformanceRules.EffectRecoveryWindows(windows, effects, true, false, true));
+        Assert.AreEqual(1, BrowserPerformanceRules.EffectRecoveryWindows(0, effects, true, true, false));
+    }
+
     [TestCase(0.7f, 0.9f, false, true, true, 0.7f)]
     [TestCase(0.9f, 0.75f, false, true, true, 0.75f)]
     [TestCase(0.7f, 0.9f, false, true, false, 0.9f)]
