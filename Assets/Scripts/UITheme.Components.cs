@@ -580,9 +580,17 @@ public static partial class UITheme
         Size(row, height);
         // Captions explain; on a phone the row keeps just its name, so the screen isn't full of small print
         bool two = !string.IsNullOrEmpty(caption) && !IsPhone;
-        float top = two ? (height - 44f) * 0.5f : (height - 26f) * 0.5f;
+        float top = two ? (height - 46f) * 0.5f : (height - 26f) * 0.5f;
         TextBand(row.transform, "Name", label.ToUpperInvariant(), MenuBodySize, TextColor, Space5, controlWidth + Space5, top, 26f);
-        if (two) SetFont(TextBand(row.transform, "Caption", caption, MenuCaptionSize, MutedText, Space5, controlWidth + Space5, top + 26f, 18f), FontRole.Body);
+        if (two)
+        {
+            Text detail = TextBand(row.transform, "Caption", caption, MenuCaptionSize + 2,
+                Color.Lerp(MutedText, TextColor, .4f), Space5, controlWidth + Space5, top + 26f, 20f);
+            SetFont(detail, FontRole.Body);
+            detail.resizeTextMinSize = MenuCaptionSize;
+            detail.resizeTextMaxSize = MenuCaptionSize + 2;
+            detail.resizeTextForBestFit = true;
+        }
         RectTransform slot = NewRect("Control", row.transform);
         slot.anchorMin = new Vector2(1f, 0f);
         slot.anchorMax = new Vector2(1f, 1f);

@@ -23,6 +23,9 @@ public partial class Manager
 
     private Text xpPopup;
     private Coroutine xpPopupRoutine;
+    private const string StuckWarning = "YOU'RE STUCK!";
+    private float stuckUntil;
+    private bool StuckExpired => Player.Local == null || Time.time >= stuckUntil || matchEnded;
     private CanvasGroup xpPopupGroup;
     // The popup's plate, a sibling drawn just behind it and sized to its text
     private RectTransform xpPlate;
@@ -295,6 +298,16 @@ public partial class Manager
     // Held messages go to the popup's queue, in order, once the local player's situation allows them
     private void UpdateHeldPopups()
     {
+        if (stuckUntil > 0f && StuckExpired)
+        {
+            stuckUntil = 0f;
+            heldPopups.RemoveAll(h => h.popup.text == StuckWarning);
+            if (popups.Showing && popups.Current.text == StuckWarning)
+            {
+                if (xpPopupRoutine != null) StopCoroutine(xpPopupRoutine);
+                FinishPopup();
+            }
+        }
         if (heldPopups.Count == 0) return;
         float now = Time.unscaledTime;
         for (int i = heldPopups.Count - 1; i >= 0; i--)
@@ -347,12 +360,18 @@ public partial class Manager
             yield return null;
         }
 
+        FinishPopup();
+    }
+
+    private void FinishPopup()
+    {
         HideXpPopup();
         xpPopupRoutine = null;
         // The next message waiting, if any
         HudAttention.Focus focus = FeedbackUI.Focus;
         while (popups.Next(out PopupQueue.Popup next))
         {
+            if (next.text == StuckWarning && StuckExpired) continue;
             if (HudAttention.CanShow(HudAttention.Of(next.kind), focus))
             {
                 PlayPopup(next);

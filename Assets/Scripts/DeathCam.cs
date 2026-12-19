@@ -2,8 +2,8 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
-// What you see right after dying: instead of cutting straight to the map view, a camera starts where
-// your eyes were, pulls back and follows your head as it flies off (or your cap, when a headshot
+// What you see right after dying: a camera starts clear of the drone,
+// pulls back and follows your head as it flies off (or your cap, when a headshot
 // knocked it off) for a moment. Then it fades through black to your killer: over their shoulder,
 // looking where they aim, until you respawn (SPECTATING and their name at the bottom). Without a
 // killer to watch (a fall, your own grenade, or they died too), it fades to the map view instead.
@@ -68,6 +68,7 @@ public class DeathCam : MonoBehaviour
         instance.Build(eyes);
 
         if (pendingTarget != null && Time.time - pendingAt < 1f) instance.SetTarget(pendingTarget);
+        else instance.PlaceOutsideBody(eyes.transform.position); // Follow may arrive after the first frame.
         pendingTarget = null;
         if (pendingKiller >= 0 && Time.time - pendingKillerAt < 2f)
         {
@@ -211,6 +212,18 @@ public class DeathCam : MonoBehaviour
     private void SetTarget(Transform focus)
     {
         target = focus;
+        if (!orbiting) PlaceOutsideBody(focus.position);
+    }
+
+    private void PlaceOutsideBody(Vector3 focus)
+    {
+        Vector3 pivot = focus + Vector3.up * PivotLift;
+        chosenDirection = ChooseDirection(pivot, PreferredDirection(back), Distance);
+        orbitDirection = chosenDirection;
+        orbitDistance = Clearance(pivot, orbitDirection, 1.6f);
+        Vector3 eye = pivot + orbitDirection * orbitDistance;
+        transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye, Vector3.up));
+        orbiting = target != null;
     }
 
     private void Update()
@@ -283,14 +296,6 @@ public class DeathCam : MonoBehaviour
         // through the floor or a wall on its way. When the line straight back is blocked it swings
         // round to a clearer side instead of closing in.
         Vector3 pivot = target.position + Vector3.up * PivotLift;
-        if (!orbiting)
-        {
-            Vector3 fromPivot = transform.position - pivot;
-            orbitDistance = fromPivot.magnitude;
-            orbitDirection = fromPivot.sqrMagnitude > 0.0001f ? fromPivot.normalized : PreferredDirection(back);
-            chosenDirection = PreferredDirection(back);
-            orbiting = true;
-        }
 
         float wantedDistance = new Vector2(Distance, Height).magnitude * (manager.CoopOverrun ? 1.7f : 1f);
         chosenDirection = ChooseDirection(pivot, chosenDirection, wantedDistance);

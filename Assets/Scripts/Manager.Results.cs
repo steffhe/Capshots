@@ -793,7 +793,7 @@ public partial class Manager
     {
         int needed = ProfileData.XpToNextLevel(level);
         bool levelledUp = level > xpStartLevel;
-        levelText.text = levelledUp ? $"LEVEL UP   {xpStartLevel} → {level}" : $"LEVEL {level}";
+        levelText.text = levelledUp ? $"LEVEL UP   {xpStartLevel} TO {level}" : $"LEVEL {level}";
         levelText.color = levelledUp ? UITheme.Capshot : UITheme.TextColor;
         if (levelUpStar != null && levelUpStar.activeSelf != levelledUp) levelUpStar.SetActive(levelledUp);
         fill.anchorMax = new Vector2(Mathf.Clamp01(xp / needed), 1f);

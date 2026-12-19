@@ -27,10 +27,6 @@ public class MenuScenery : MonoBehaviour
     private const float MaxPullBack = 0.5f;
     // Never push the home camera closer than this fraction of its authored depth.
     private const float HomeClosestFactor = 0.46f;
-    // Outside Customize the gun's sphere counts at this share of its radius: the gun only swings
-    // through a limited arc, so the full sphere left the drone itself small. It may overlap the
-    // region's inset margin a little at extreme aims.
-    private const float HeroGunReach = 0.6f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -709,17 +705,15 @@ public class MenuScenery : MonoBehaviour
         // Fit the gun separately. A combined box invents wide corners at the
         // front of the drone and pulls the camera back as the pointer moves.
         if (!turned && gunRadius > 0f)
-        {
-            Include(gunHolder.position, gunRadius * HeroGunReach);
-            // Even an end-on barrel needs its full depth clear of the near plane.
-            float pivotDepth = Vector3.Dot(gunHolder.position - center, cam.forward);
-            nearest = Mathf.Min(nearest, pivotDepth - gunRadius);
-        }
+            Include(gunHolder.position, gunRadius);
 
         float requiredSize = Mathf.Max((right - left) / (high.x - low.x), (top - bottom) / (high.y - low.y));
         float initial = ortho ? 1f : depth;
         float closest = inspect ? .68f : Turnable ? 1f : HomeClosestFactor;
-        float scale = Mathf.Clamp(requiredSize, initial * closest, initial * (1f + MaxPullBack));
+        // Wide panels can leave less than a third of the screen for the hero.
+        // The decorative zoom limit must not push the muzzle behind a panel.
+        float scale = Mathf.Max(requiredSize, initial * closest);
+        if (turned) scale = Mathf.Min(scale, initial * (1f + MaxPullBack));
         if (ortho) menuCamera.orthographicSize *= scale;
         else
         {

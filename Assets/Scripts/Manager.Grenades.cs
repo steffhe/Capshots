@@ -390,7 +390,12 @@ public partial class Manager
         if (grenade != null) grenade.StickTo(victim != null ? victim.transform : null, offset, fuse);
 
         int me = LocalActor;
-        if (victimActor == me) ShowMessage("YOU'RE STUCK!");
+        if (victimActor == me)
+        {
+            if (Player.Local == null || fuse <= 0f) return;
+            stuckUntil = Time.time + fuse;
+            ShowMessage(StuckWarning);
+        }
         else if (ownerActor == me) ShowMessage("STUCK!");
     }
 
