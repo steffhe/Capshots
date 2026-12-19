@@ -9,6 +9,7 @@ using UnityEngine.UI;
 public partial class FpsCounter : MonoBehaviour
 {
     private const float Interval = 0.5f;
+    private readonly System.Text.StringBuilder readout = new System.Text.StringBuilder(256);
 
     private static FpsCounter instance;
     private Canvas canvas;
@@ -24,7 +25,8 @@ public partial class FpsCounter : MonoBehaviour
     private int benchmarkCount, benchmarkTotal, benchmarkSpikes, benchmarkWarmFrames;
     private int benchmarkSeconds = 30, lastSeconds = 30, gcStart, heapStart, downStart, upStart, rollbackStart, hitchStart, gcWindowStart;
     private long managedStart, allocatedStart;
-    private int lateGoalFrames;
+    private int lateGoalFrames, consecutiveLate, longestLate, initialGoal;
+    private int initialLimit, initialSync;
     private float targetBudgetMs;
     private static readonly System.Collections.Generic.List<(string Key, float Avg, float Low)> history = new System.Collections.Generic.List<(string, float, float)>(12);
     private string benchmarkKey;
@@ -86,6 +88,9 @@ public partial class FpsCounter : MonoBehaviour
         benchmarkHeight = Screen.height;
         benchmarkQuality = QualitySettings.GetQualityLevel();
         benchmarkRevision = GameSettings.BrowserVideoRevision;
+        initialLimit = Application.targetFrameRate;
+        initialSync = QualitySettings.vSyncCount;
+        consecutiveLate = longestLate = 0;
         benchmarkManager = Manager.Instance;
         benchmarkPlayers = benchmarkManager != null ? benchmarkManager.playerInfo.Count : 0;
         warmupAtRequest = GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready;
@@ -117,7 +122,8 @@ public partial class FpsCounter : MonoBehaviour
         double now = Time.realtimeSinceStartupAsDouble;
         if (!Application.isFocused || !Browser.IsVisible || UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle.GetRawData() != benchmarkScene ||
             Screen.width != benchmarkWidth || Screen.height != benchmarkHeight || QualitySettings.GetQualityLevel() != benchmarkQuality ||
-            GameSettings.BrowserVideoRevision != benchmarkRevision || Manager.Instance != benchmarkManager)
+            GameSettings.BrowserVideoRevision != benchmarkRevision || Manager.Instance != benchmarkManager ||
+            (!Browser.IsBrowser && (Application.targetFrameRate != initialLimit || QualitySettings.vSyncCount != initialSync)))
         {
             FinishBenchmark("Benchmark cancelled: focus, scene, resolution or graphics settings changed.", false);
             return;
@@ -145,9 +151,13 @@ public partial class FpsCounter : MonoBehaviour
             rollbackStart = BrowserGraphics.RollbackCount;
             hitchStart = BrowserGraphics.HitchCount;
             gcWindowStart = BrowserGraphics.GcWindowCount;
-            targetBudgetMs = 1000f / Mathf.Max(1, BrowserGraphics.EffectiveGoal);
+            initialGoal = Browser.IsBrowser ? BrowserGraphics.EffectiveGoal : initialLimit;
+            if (!Browser.IsBrowser && initialSync > 0 && !GameSettings.HasFrameRate)
+                initialGoal = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / initialSync);
+            targetBudgetMs = initialGoal > 0 ? 1000f / initialGoal : 0f;
             benchmarkKey = $"{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
             if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
+            else benchmarkKey += $"|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
                 (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : $" | participants: {benchmarkPlayers}") + $" | {role} | bots: {botCount}";
             return;
@@ -173,7 +183,12 @@ public partial class FpsCounter : MonoBehaviour
             benchmarkMs += ms;
             benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
             if (ms > 33.33f) benchmarkSpikes++;
-            if (Browser.IsBrowser && ms > targetBudgetMs * 1.20f) lateGoalFrames++;
+            if (targetBudgetMs > 0f && ms > targetBudgetMs * 1.20f)
+            {
+                lateGoalFrames++;
+                longestLate = Mathf.Max(longestLate, ++consecutiveLate);
+            }
+            else consecutiveLate = 0;
             if (benchmarkCount < benchmarkFrames.Length) benchmarkFrames[benchmarkCount++] = ms;
             int bin = Mathf.Clamp((int)((now - benchmarkStart) * workingGraph.Length / benchmarkSeconds), 0, workingGraph.Length - 1);
             workingGraph[bin] = Mathf.Max(workingGraph[bin], ms);
@@ -207,7 +222,8 @@ public partial class FpsCounter : MonoBehaviour
             $"\nWarmup pending at request: {warmupAtRequest} | warmup frames during sample: {benchmarkWarmFrames} | end participants: {players}" +
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
-            (Browser.IsBrowser ? $"\nLate relative to initial target (+20%): {lateGoalFrames}/{benchmarkTotal} | WASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB | adaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
+            (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
+            (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB | adaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
                 "\nGPU time and input-to-display latency not measured; WebGL frame intervals are a pressure proxy." : "") +
             CounterReport() + repeated + (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""), true);
     }
@@ -299,25 +315,29 @@ public partial class FpsCounter : MonoBehaviour
         float fps = frames / elapsed;
         float average = elapsed / frames * 1000f;
         Color colour = fps >= 55f ? new Color(0.5f, 1f, 0.5f) : fps >= 30f ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.4f);
-        text.text = $"<color=#{ColorUtility.ToHtmlStringRGB(colour)}>{Mathf.RoundToInt(fps)} FPS</color>   {average:0.0} ms   <color=#FFFFFF99>MAX {slowest * 1000f:0} ms</color>";
+        readout.Clear();
+        readout.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append(">")
+            .Append(Mathf.RoundToInt(fps)).Append(" FPS</color>   ").Append(average.ToString("0.0"))
+            .Append(" ms   <color=#FFFFFF99>MAX ").Append((slowest * 1000f).ToString("0")).Append(" ms</color>");
         if (sampleCount >= 60)
         {
             System.Array.Copy(recentFrames, sortedFrames, sampleCount);
             FrameTimeStats.Summarize(sortedFrames, sampleCount, out float low, out _);
-            text.text += $"   <color=#FFFFFF99>1% LOW {low:0}</color>";
+            readout.Append("   <color=#FFFFFF99>1% LOW ").Append(low.ToString("0")).Append("</color>");
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (!GamePrewarmer.Ready) text.text += "   <color=#FFFFFF99>WARMING</color>";
+        if (!GamePrewarmer.Ready) readout.Append("   <color=#FFFFFF99>WARMING</color>");
 #endif
         // The browser lowers the resolution when frames are slow (BrowserGraphics)
-        if (Browser.IsBrowser) text.text += $"   <color=#FFFFFF99>RES {Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)}%</color>";
+        if (Browser.IsBrowser) readout.Append("   <color=#FFFFFF99>RES ").Append(Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)).Append("%</color>");
         if (benchmarking)
         {
             double now = Time.realtimeSinceStartupAsDouble;
-            text.text += !sampling ? $"\nBENCHMARK IN {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkStart - now)))}s (RESUME / WARMUP)" : $"\nBENCHMARK {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkSeconds - (now - benchmarkStart))))}s";
+            readout.Append(!sampling ? $"\nBENCHMARK IN {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkStart - now)))}s (RESUME / WARMUP)" : $"\nBENCHMARK {Mathf.Max(0, Mathf.CeilToInt((float)(benchmarkSeconds - (now - benchmarkStart))))}s");
         }
         else if (Time.realtimeSinceStartup < resultUntil)
-            text.text += lastCancellation != null ? "\nBENCHMARK CANCELLED" : "\nBENCHMARK COMPLETE — RESULTS IN SETTINGS";
+            readout.Append(lastCancellation != null ? "\nBENCHMARK CANCELLED" : "\nBENCHMARK COMPLETE — RESULTS IN SETTINGS");
+        text.text = readout.ToString();
         frames = 0;
         elapsed = slowest = 0f;
     }

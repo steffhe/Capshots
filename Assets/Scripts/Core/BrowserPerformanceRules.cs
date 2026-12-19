@@ -6,6 +6,12 @@ public static class BrowserPerformanceRules
     public static float SelectScale(float current, float ceiling, bool first, bool wasAdaptive, bool adaptive)
         => first || !adaptive || !wasAdaptive ? ceiling : Math.Min(current, ceiling);
 
+    // Prefer resolution recovery while the refresh goal is attainable. At the floor
+    // or after a failed scale probe, judge effects against their own capped budget.
+    public static int EffectRecoveryWindows(int previous, bool effectsStable, bool refreshStable,
+        bool atCeiling, bool dropBlocked)
+        => effectsStable && (refreshStable ? atCeiling : dropBlocked) ? previous + 1 : 0;
+
     // Budget-normalized pressure, with the mean capped by the caller.
     public static float FramePressure(float meanRatio, float lateFraction, float hitchFraction)
         => Math.Max(0f, meanRatio - 1f) + lateFraction * .75f + hitchFraction * .25f;

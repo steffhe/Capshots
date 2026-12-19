@@ -43,26 +43,42 @@ public class InputCollector
     private readonly GunFormRequest form = new GunFormRequest();
     // The body the request is for: a new one starts by asking for the starting form
     private Player inputBody;
+    private Weapon bodyWeapon;
+    private Look bodyLook;
+    private int sampledFrame = -1;
+    private double firstPressAt;
 
     // A new body (just spawned) starts by asking for the form picked in the settings
-    private Weapon SyncBody(Player local)
+    private void SyncBody(Player local)
     {
-        Weapon weapon = local.GetComponent<Weapon>();
-        if (local != inputBody)
-        {
-            Clear();
-            inputBody = local;
-            if (weapon != null) form.NewBody(weapon.PreferredStartingSlot);
-            else form.Clear();
-        }
-        return weapon;
+        if (ReferenceEquals(local, inputBody)) return;
+        Clear();
+        inputBody = local;
+        bodyWeapon = local != null ? local.GetComponent<Weapon>() : null;
+        bodyLook = local != null ? local.GetComponent<Look>() : null;
+        if (bodyWeapon != null) form.NewBody(bodyWeapon.PreferredStartingSlot);
+        else form.Clear();
     }
 
     public void Update()
     {
         Player local = Player.Local;
-        if (local == null) { Clear(); form.Clear(); inputBody = null; return; }
-        Weapon weapon = SyncBody(local);
+        SyncBody(local);
+        if (local != null) SampleButtons(local);
+    }
+
+    // Poll whichever comes first. A second simulation tick in one rendered
+    // frame must not consume a tap, mouse wheel notch or touch swap twice.
+    private void SampleButtons(Player local)
+    {
+        if (sampledFrame == Time.frameCount || TouchControls.PendingFrame) return;
+        sampledFrame = Time.frameCount;
+        if (GameInput.Blocked)
+        {
+            Clear();
+            _ = GameInput.SprintWanted;
+            return;
+        }
 
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
         // Keep the grounded Jump tick clear of the dash bit. A second tap on
@@ -78,12 +94,14 @@ public class InputCollector
         if (GameInput.Pressed(GameInput.Grenade)) grenade = true;
         if (GameInput.Pressed(GameInput.Snatch)) snatch = true;
 
-        if (weapon == null) return;
+        if (firstPressAt == 0d && (jump || dash || crouch || slide || fire || reload || grenade || snatch) &&
+            FpsCounter.BenchmarkRunning) firstPressAt = Time.realtimeSinceStartupAsDouble;
 
-        int count = weapon.loadout.Length;
+        if (bodyWeapon == null) return;
+        int count = bodyWeapon.loadout.Length;
         // Next and previous wrap round, so the touch SWAP button (next only) reaches every form. They
         // step from the form asked for, so quick notches mid-transformation all count.
-        form.Step(GameInput.WeaponSwitch, weapon.EquippedIndex, count);
+        form.Step(GameInput.WeaponSwitch, bodyWeapon.EquippedIndex, count);
         if (GameInput.Pressed(GameInput.Weapon1)) form.Pick(0);
         if (GameInput.Pressed(GameInput.Weapon2) && count >= 2) form.Pick(1);
         if (GameInput.Pressed(GameInput.Weapon3) && count >= 3) form.Pick(2);
@@ -94,8 +112,10 @@ public class InputCollector
     {
         PlayerInputData data = default;
         Player local = Player.Local;
-        if (local == null) { Clear(); form.Clear(); inputBody = null; return data; }
         SyncBody(local);
+        if (local == null) return data;
+        SampleButtons(local);
+        if (GameInput.Blocked) Clear();
 
         data.Move = GameInput.MoveValue;
         data.Buttons.Set(InputButton.Jump, jump);
@@ -111,7 +131,7 @@ public class InputCollector
         data.WeaponSlot = form.Slot;
         data.Buttons.Set(InputButton.StartingForm, form.IsStartingPick);
 
-        Look look = local.GetComponent<Look>();
+        Look look = bodyLook;
         if (look != null)
         {
             // This frame's mouse movement, even if Look hasn't run its Update yet this frame
@@ -120,6 +140,7 @@ public class InputCollector
             data.Pitch = look.Pitch;
         }
 
+        if (firstPressAt > 0d) FpsCounter.PressSubmitted(firstPressAt);
         Clear();
         return data;
     }
@@ -127,6 +148,7 @@ public class InputCollector
     private void Clear()
     {
         // The form asked for stays: it's sent with every input
+        firstPressAt = 0d;
         jump = dash = crouch = slide = fire = reload = grenade = snatch = false;
     }
 }
