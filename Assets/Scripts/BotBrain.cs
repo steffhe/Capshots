@@ -96,9 +96,10 @@ public partial class BotBrain : MonoBehaviour
     private Vector3 lastFightPosition;
     private float escapeUntil;
 
-    // Gun handling
+    // Gun handling. Outbreak uses its own switching schedule.
     private float nextGunChangeAt;
     private bool triggerWasDown;
+    private float burstHeld, burstRest;
     private bool reloadNextTick;
     // Plasma grenades: not before this time (Time.time)
     private float nextGrenadeAt;
@@ -141,6 +142,7 @@ public partial class BotBrain : MonoBehaviour
         nextCrouchAt = Time.time + Random.Range(0.5f, 1.5f);
         nextSlideAt = Time.time + Random.Range(1.5f, 3f);
         grenadeHeldUntil = 0f;
+        burstHeld = burstRest = nextGunChangeAt = 0f;
         escapeUntil = 0f;
         blockedFor = 0f;
 
@@ -187,15 +189,19 @@ public partial class BotBrain : MonoBehaviour
         Gun gun = weapon != null ? weapon.CurrentGun : null;
         bool closeForm = gun != null && gun.pellets > 1;
 
-        // Gun form for the distance (not too often: changing form takes 0.35 seconds)
-        if (weapon != null && now >= nextGunChangeAt)
+        // A form change cancels a cell swap. Finish committed actions before
+        // considering a switch, and keep the current gun through brief occlusion.
+        bool handling = weapon != null && (weapon.ReloadProgress >= 0f || weapon.MorphProgress >= 0f ||
+            weapon.CookProgress >= 0f || weapon.ThrowProgress >= 0f || now < grenadeHeldUntil);
+        if (weapon != null && weapon.loadout != null && !manager.IsGunGame && !handling && now >= nextGunChangeAt &&
+            (fighting || now - lastSeenAt >= BotLogic.LostSightHold))
         {
-            float closeRange = BotLogic.CloseFormRange(style.shotgunRange, closeForm);
-            int wanted = BotLogic.ChooseGun(weapon.loadout, targetDistance, closeRange, style.sniperRange);
-            if (wanted != weapon.EquippedIndex)
+            int wanted = BotLogic.CombatForm(weapon.loadout, gun, targetDistance, style);
+            if (wanted != weapon.EquippedIndex && wanted < weapon.loadout.Length && weapon.loadout[wanted] != null)
             {
                 data.WeaponSlot = (byte)(wanted + 1);
-                nextGunChangeAt = now + Random.Range(2.5f, 4f);
+                nextGunChangeAt = fighting ? now + BotLogic.FormCommitment(skill) : now;
+                handling = true;
             }
         }
         // Where to go and which way to move
@@ -326,7 +332,7 @@ public partial class BotBrain : MonoBehaviour
         bool eyeInWall = Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore);
         bool unarmed = weapon != null && weapon.Unarmed;
         float settle = fighting && closeForm ? BotLogic.CloseSettle(targetDistance, skill.reactionMin) : 0f;
-        if (fighting && !unarmed && gun != null && now >= fireAllowedAt + settle && !eyeInWall)
+        if (fighting && !unarmed && !handling && gun != null && now >= fireAllowedAt + settle && !eyeInWall)
         {
             // On where it's aiming, aim error included: the error is what makes a bot miss (a check
             // against the exact target would only hold its fire until the error happened to be small)
@@ -338,14 +344,14 @@ public partial class BotBrain : MonoBehaviour
                 // Automatic guns hold the trigger; the others need a fresh pull for each shot
                 trigger = gun.burst == 1 || !triggerWasDown;
             }
-            // Scoped and far away: aim down the sights (steadier, slower), and only fire once the
-            // scope has steadied (aiming tightens the spread over the gun's adsTime)
-            aim = gun.scopeFov > 0f && targetDistance > 20f;
-            if (aim && weapon.AimProgress < 1f) trigger = false;
+            bool escaping = retreating || (grenadeNear && (grenadeOnMe || skill.tactical));
+            bool wantsSights = BotLogic.WantsSights(gun, targetDistance, skill);
+            aim = wantsSights && !escaping && !data.Buttons.IsSet(InputButton.Sprint) && !player.IsSliding;
+            if (gun.scopeFov > 0f && wantsSights && (!aim || weapon.AimProgress < 1f)) trigger = false;
         }
         // Now and then a plasma grenade at an enemy in the middle distance, where the arc still reaches
         // them, while looking right at them
-        if (fighting && !unarmed && !eyeInWall && weapon != null && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
+        if (fighting && !unarmed && !handling && !eyeInWall && weapon != null && weapon.GrenadeCount > 0 && now >= nextGrenadeAt
             && targetDistance >= style.grenadeMinRange && targetDistance <= style.grenadeMaxRange)
         {
             Vector2 exact = BotLogic.LookAngles(eye, AimPoint(target));
@@ -365,7 +371,27 @@ public partial class BotBrain : MonoBehaviour
         if (now < grenadeHeldUntil)
         {
             data.Buttons.Set(InputButton.Grenade, true);
+            trigger = aim = false;
+        }
+
+        // At the edge of automatic range, break sustained fire into short
+        // trigger holds. Count simulation time only, never bypass gun cooldowns.
+        if (!fighting || gun == null || gun.burst != 1 || targetDistance < BotLogic.BurstRange || handling)
+            burstHeld = burstRest = 0f;
+        else if (burstRest > 0f)
+        {
+            burstRest -= dt;
             trigger = false;
+        }
+        else if (!trigger) burstHeld = 0f;
+        else
+        {
+            burstHeld += dt;
+            if (burstHeld + .0001f >= BotLogic.BurstDuration(gun, skill))
+            {
+                burstHeld = 0f;
+                burstRest = BotLogic.BurstPause(skill);
+            }
         }
 
         // An enemy within reach in front: always a grab from behind (it takes their cap), now and then
@@ -384,7 +410,7 @@ public partial class BotBrain : MonoBehaviour
         data.Buttons.Set(InputButton.Aim, aim);
 
         // Top up the energy between fights
-        if (!fighting && weapon != null && weapon.EnergyFraction < 0.3f && !reloadNextTick)
+        if (!fighting && !unarmed && !handling && weapon != null && weapon.EnergyFraction < 0.3f && !reloadNextTick)
         {
             data.Buttons.Set(InputButton.Reload, true);
             reloadNextTick = true;

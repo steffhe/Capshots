@@ -30,7 +30,7 @@ MonoBehaviour:
   minDamageMultiplier: 0.4
   aimBloomDivisor: 2
   adsTime: 0.15
-  movingBloomMultiplier: 1.3
+  movingBloomMultiplier: 1.2
   kickUp: 1.6
   kickSide: 0.35
   kickRecovery: 11
