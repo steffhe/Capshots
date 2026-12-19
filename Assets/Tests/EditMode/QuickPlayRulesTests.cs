@@ -3,6 +3,18 @@ using NUnit.Framework;
 
 public class QuickPlayRulesTests
 {
+    [Test]
+    public void QuickPlaySkipsCachedRoomsUntilCurrentDiscoveryPublishes()
+    {
+        object oldRunner = new object();
+        object current = new object();
+        Assert.IsFalse(QuickPlayRules.CanUseRoomList(null, null, true));
+        Assert.IsFalse(QuickPlayRules.CanUseRoomList(current, null, true));
+        Assert.IsFalse(QuickPlayRules.CanUseRoomList(current, oldRunner, true));
+        Assert.IsFalse(QuickPlayRules.CanUseRoomList(current, current, false));
+        Assert.IsTrue(QuickPlayRules.CanUseRoomList(current, current, true));
+    }
+
     private static QuickPlayRules.Room Room(string name, int players, bool browser = false, bool lobby = false, bool open = true, int max = 10)
     {
         return new QuickPlayRules.Room { Name = name, Players = players, MaxPlayers = max, Open = open, BrowserHost = browser, Lobby = lobby };

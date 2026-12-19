@@ -456,6 +456,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return result;
     }
 
+    private bool CanReuseDiscovery() =>
+        runner != null && !leaving && !lobbyJoining && !recoveringMenu && !shutdownBlocked && !migrating &&
+        runner != shutdownNotifiedRunner && runner.LobbyInfo.IsValid && !runner.SessionInfo.IsValid &&
+        (region == null || string.IsNullOrEmpty(runner.LobbyInfo.Region) ||
+            string.Equals(runner.LobbyInfo.Region, region, StringComparison.OrdinalIgnoreCase));
+
     // Quick play: joins any open match, whatever its settings, or hosts a new one with these if
     // there is none. (Joining with the settings would make them a filter: only matches with exactly
     // the same map, mode, bots and limits would be found.)
@@ -468,11 +474,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         float discoveryDeadline = began + 15f;
         while (session.lobbyJoining && Time.realtimeSinceStartup < discoveryDeadline) await Task.Yield();
         float listDeadline = Mathf.Min(discoveryDeadline, Time.realtimeSinceStartup + 3f);
-        while (session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner != session.runner && Time.realtimeSinceStartup < listDeadline)
+        while (session.CanReuseDiscovery() && sessionsRunner != session.runner && Time.realtimeSinceStartup < listDeadline)
             await Task.Yield();
-        bool listKnown = session.runner != null && session.runner.LobbyInfo.IsValid && sessionsRunner == session.runner;
+        bool listKnown = QuickPlayRules.CanUseRoomList(session.runner, sessionsRunner, session.CanReuseDiscovery());
         // The best matches the room list knows of first (Windows hosts, then the fullest), at most two tries
-        List<string> best = QuickPlayRules.Order(QuickPlayRooms());
+        List<string> best = listKnown ? QuickPlayRules.Order(QuickPlayRooms()) : new List<string>();
         Debug.Log($"Quick play: {best.Count} open match(es) listed (room list {(listKnown ? "ready" : "unavailable")}, {Time.realtimeSinceStartup - began:0.0}s)");
         for (int i = 0; i < best.Count && i < 2; i++)
         {
@@ -646,8 +652,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         // The runner that joined the lobby starts the match too; make a new one only if there is none
         // or the old one is on its way out. A practice match never touches the lobby: always a new one.
         if (mode != GameMode.Single) practiceProperties = null;
-        bool reuseDiscovery = mode != GameMode.Single && session.runner != null && !session.leaving && !session.lobbyJoining && session.runner != session.shutdownNotifiedRunner && session.runner.LobbyInfo.IsValid && !session.runner.SessionInfo.IsValid
-            && (region == null || string.IsNullOrEmpty(session.runner.LobbyInfo.Region) || string.Equals(session.runner.LobbyInfo.Region, region, StringComparison.OrdinalIgnoreCase));
+        bool reuseDiscovery = mode != GameMode.Single && session.CanReuseDiscovery();
         NetworkRunner startRunner;
         if (reuseDiscovery) startRunner = session.runner;
         else

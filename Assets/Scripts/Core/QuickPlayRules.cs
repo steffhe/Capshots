@@ -6,6 +6,10 @@ using System.Collections.Generic;
 // NetworkSession picks from the lobby's session list with this; Fusion's random join is the fallback.
 public static class QuickPlayRules
 {
+    // A previous discovery peer can leave valid-looking rooms behind after a region change.
+    public static bool CanUseRoomList(object currentRunner, object listOwner, bool discoveryReady)
+        => discoveryReady && currentRunner != null && ReferenceEquals(currentRunner, listOwner);
+
     public struct Room
     {
         public string Name;
