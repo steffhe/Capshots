@@ -38,7 +38,7 @@ Read this before changing anything in `Player`, `Weapon`, `Manager*`, `NetworkSe
 
 ## Input and simulation
 
-1. `InputCollector.Update()` (every rendered frame) latches pressed buttons so taps between ticks aren't lost.
+1. `InputCollector.Update()` and `Take()` share a once-per-rendered-frame button latch. The first poll after touch processing collects edges and weapon changes. Taps carry over until the next input packet, and blocking input clears pending action presses.
 2. `NetworkSession.OnInput` → `InputCollector.Take()` builds one `PlayerInputData` per tick: `Buttons` (`InputButton` enum), `Move`, `Yaw`, `Pitch`, `WeaponSlot`.
 3. `Player.ReadInput` returns that input (or `BotBrain.InputForTick` for bots on the host) and runs `Core/InputRules.Sanitize` on it, since a modified client could send NaN or out-of-range values.
 4. `Player.FixedUpdateNetwork` / `Weapon.FixedUpdateNetwork` simulate from it. Button edges use a `[Networked] PreviousButtons` and `NetworkButtons.GetPressed`.

@@ -81,9 +81,18 @@ public class TouchControls : MonoBehaviour
     }
 
     private static TouchControls instance;
+    private int processedFrame = -1;
+    // Fusion may poll before Update. Leave the latch open for touch presses
+    // until this component has processed the current frame's fingers.
+    internal static bool PendingFrame => instance != null && instance.isActiveAndEnabled &&
+        instance.processedFrame != Time.frameCount;
     private readonly List<TouchButton> buttons = new List<TouchButton>();
     private readonly Dictionary<int, Finger> fingers = new Dictionary<int, Finger>();
     private readonly HashSet<int> seen = new HashSet<int>();
+    private readonly List<int> releasedIds = new List<int>(8);
+    private int layoutRevision = -1;
+    private Rect layoutScore;
+    private float layoutHudUnit;
 
     private Font font;
     private Sprite circle;
@@ -206,12 +215,12 @@ public class TouchControls : MonoBehaviour
         if (pad == null || !pad.wasUpdatedThisFrame) return false;
         if (pad.leftStick.ReadValue().sqrMagnitude > 0.25f || pad.rightStick.ReadValue().sqrMagnitude > 0.25f) return true;
         if (pad.leftTrigger.ReadValue() > 0.5f || pad.rightTrigger.ReadValue() > 0.5f) return true;
-        foreach (UnityEngine.InputSystem.Controls.ButtonControl button in new[] { pad.buttonSouth, pad.buttonEast, pad.buttonWest, pad.buttonNorth,
-            pad.leftShoulder, pad.rightShoulder, pad.startButton, pad.selectButton, pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right })
-        {
-            if (button.wasPressedThisFrame) return true;
-        }
-        return false;
+        return pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
+            pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
+            pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame ||
+            pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame ||
+            pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
+            pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame;
     }
 
     #region Read by GameInput
@@ -422,6 +431,7 @@ public class TouchControls : MonoBehaviour
 
     private void Update()
     {
+        processedFrame = Time.frameCount;
         LookDelta = Vector2.zero;
 
         UpdateMode();
@@ -477,9 +487,9 @@ public class TouchControls : MonoBehaviour
         // Touches the browser dropped without an end event
         if (fingers.Count > seen.Count)
         {
-            List<int> gone = new List<int>();
-            foreach (int id in fingers.Keys) if (!seen.Contains(id)) gone.Add(id);
-            foreach (int id in gone) Release(id);
+            releasedIds.Clear();
+            foreach (int id in fingers.Keys) if (!seen.Contains(id)) releasedIds.Add(id);
+            foreach (int id in releasedIds) Release(id);
         }
 
         // Aim is turned off when changing weapon, since the new weapon starts unscoped
@@ -544,7 +554,8 @@ public class TouchControls : MonoBehaviour
         Rect safe = Screen.safeArea;
         float density = HudRules.TouchDensity(safe.width, safe.height);
         float size = density * GameSettings.TouchSize;
-        controlOpacity.alpha = GameSettings.TouchOpacity;
+        float opacity = GameSettings.TouchOpacity;
+        if (!Mathf.Approximately(controlOpacity.alpha, opacity)) controlOpacity.alpha = opacity;
         bool changed = safe != layoutSafe || !Mathf.Approximately(unit, layoutUnit) || !Mathf.Approximately(size, layoutSize);
         if (changed)
         {
@@ -553,7 +564,8 @@ public class TouchControls : MonoBehaviour
             stickBase.localScale = new Vector3(size, size, 1f);
             ResetStick();
         }
-        if (stickFinger < 0) ResetStick();
+        bool edited = layoutRevision != GameSettings.TouchLayoutRevision;
+        if (!changed && edited && stickFinger < 0) ResetStick();
         float hudUnit = unit;
         Rect score = default;
         Manager m = Manager.Instance;
@@ -563,11 +575,18 @@ public class TouchControls : MonoBehaviour
             if (hudCanvas != null) hudUnit = hudCanvas.rootCanvas.scaleFactor;
             score = m.TouchScoreBounds;
         }
+        // The score strip can move independently of the touch editor or safe area.
+        if (!changed && !edited && score == layoutScore && Mathf.Approximately(hudUnit, layoutHudUnit)) return;
+        layoutRevision = GameSettings.TouchLayoutRevision;
+        layoutScore = score;
+        layoutHudUnit = hudUnit;
         foreach (TouchButton b in buttons)
         {
+            bool besideScore = b == pauseButton || b == scoreButton;
+            if (!changed && !edited && !besideScore) continue;
             float radius = b.radius * size;
-            Vector2 offset = (b.offset + GameSettings.TouchOffset(b.label)) * density;
-            if (b == pauseButton || b == scoreButton)
+            Vector2 offset = Vector2.zero;
+            if (besideScore)
             {
                 float side = b == pauseButton ? 1f : -1f;
                 offset.x = side * (HudRules.TopButtonOffset(UITheme.TimerSize.x, UITheme.ScoreSideWidth, 0f, 12f) * hudUnit / unit + radius);
@@ -578,6 +597,7 @@ public class TouchControls : MonoBehaviour
                     offset.y = (score.center.y - safe.yMax) / unit;
                 }
             }
+            else offset = (b.offset + GameSettings.TouchOffset(b.label)) * density;
             Vector2 center = HudRules.TouchCenter(safe, b.anchor, offset, unit, radius);
             RectTransform rect = b.image.rectTransform;
             rect.anchorMin = rect.anchorMax = Vector2.zero;
@@ -696,10 +716,14 @@ public class TouchControls : MonoBehaviour
 
     private void ReleaseAll()
     {
-        List<int> ids = new List<int>(fingers.Keys);
-        foreach (int id in ids) Release(id);
+        if (fingers.Count != 0)
+        {
+            releasedIds.Clear();
+            foreach (int id in fingers.Keys) releasedIds.Add(id);
+            foreach (int id in releasedIds) Release(id);
+        }
         foreach (TouchButton b in buttons) if (b.toggle && b.held) SetToggle(b, false);
-        ResetStick();
+        if (stickFinger >= 0) ResetStick();
     }
 
     private static void OpenPauseMenu()

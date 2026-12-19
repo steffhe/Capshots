@@ -44,7 +44,7 @@ public partial class FpsCounter
     private int lastObservedFrame = -1;
     private double observedAt;
     private int observedGcCount;
-    private Intervals lookDelay;
+    private Intervals lookDelay, pressDelay;
     private Counter draws, passes, mainThread, gcBytes, materials;
     private bool workloadChanged;
     private string role;
@@ -137,6 +137,13 @@ public partial class FpsCounter
         instance.lookDelay.Add((float)((Time.realtimeSinceStartupAsDouble - started) * 1000d));
     }
 
+    // First latched action in each input packet, not the hardware event timestamp.
+    internal static void PressSubmitted(double started)
+    {
+        if (instance == null || !instance.sampling || started < instance.benchmarkStart) return;
+        instance.pressDelay.Add((float)((Time.realtimeSinceStartupAsDouble - started) * 1000d));
+    }
+
     private struct Counter
     {
         private ProfilerRecorder recorder;
@@ -172,7 +179,7 @@ public partial class FpsCounter
 
     private void BeginCounters()
     {
-        lookDelay = default;
+        lookDelay = pressDelay = default;
         draws.Begin(ProfilerCategory.Render, "Draw Calls Count");
         passes.Begin(ProfilerCategory.Render, "SetPass Calls Count");
         mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
@@ -192,6 +199,7 @@ public partial class FpsCounter
     private string CounterReport() =>
         $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
         (lookDelay.frames == 0 ? "" : $"\nLook sample to camera pose: {lookDelay.ms / lookDelay.frames:0.00} ms mean, {lookDelay.worst:0.00} ms max (excludes device and display)") +
+        (pressDelay.frames == 0 ? "" : $"\nAction latch to Fusion input ({pressDelay.frames} packets): {pressDelay.ms / pressDelay.frames:0.00} ms mean, {pressDelay.worst:0.00} ms max (excludes device, network and display)") +
         $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +
         (benchmarkManager == null ? "" : $" | map {GamePrewarmer.MapWarmupSeconds:0.00}s, {GamePrewarmer.MapWarmupBatches} batches, {GamePrewarmer.LiveMapSlices} live slices, peak slice {GamePrewarmer.PeakMapSliceMs:0.00} ms") +
         (workloadChanged ? "\nRole or participants changed. Excluded from comparison history." : "");

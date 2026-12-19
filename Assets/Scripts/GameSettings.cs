@@ -11,8 +11,7 @@ public static class GameSettings
 
     // Settings are read every frame (field of view, invert Y, sensitivities, camera effects, colour
     // blind colours for every player), so each saved value is read from PlayerPrefs once and kept here;
-    // setting one writes both. Every settings key is only ever written through these. (Graphics
-    // quality, whose default is the live quality level, still reads PlayerPrefs directly.)
+    // setting one writes both. Quality falls back to the live platform level until saved.
     private static readonly System.Collections.Generic.Dictionary<string, float> savedFloats = new System.Collections.Generic.Dictionary<string, float>();
     private static readonly System.Collections.Generic.Dictionary<string, int> savedInts = new System.Collections.Generic.Dictionary<string, int>();
 
@@ -54,6 +53,7 @@ public static class GameSettings
     {
         savedFloats.Clear();
         savedInts.Clear();
+        TouchLayoutRevision++;
         ApplyVolume();
         StartingGunChanged?.Invoke();
         ColoursChanged?.Invoke();
@@ -332,13 +332,21 @@ public static class GameSettings
         }
     }
 
+    // Unity returns an array for names. The set of levels is fixed in a player build.
+    private static int qualityCount;
     public static int Quality
     {
-        get => Mathf.Clamp(PlayerPrefs.GetInt(QualityKey, QualitySettings.GetQualityLevel()), 0, QualitySettings.names.Length - 1);
+        get
+        {
+            int saved = GetInt(QualityKey, -1);
+            if (saved < 0) return QualitySettings.GetQualityLevel();
+            if (qualityCount == 0) qualityCount = QualitySettings.names.Length;
+            return Mathf.Clamp(saved, 0, Mathf.Max(0, qualityCount - 1));
+        }
         set
         {
             int level = Mathf.Clamp(value, 0, QualitySettings.names.Length - 1);
-            PlayerPrefs.SetInt(QualityKey, level);
+            SetInt(QualityKey, level);
             PlayerPrefs.Save();
             QualitySettings.SetQualityLevel(level, true);
             ApplyVSync();
@@ -753,6 +761,7 @@ public static class GameSettings
     }
     // Stable control IDs (never the changing contextual caption). Bounded offsets in touch units.
     public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING" };
+    internal static int TouchLayoutRevision { get; private set; }
     public static Vector2 TouchOffset(string control) => new Vector2(
         Mathf.Clamp(GetFloat("settings.touch." + control + ".x", 0f), -40f, 40f),
         Mathf.Clamp(GetFloat("settings.touch." + control + ".y", 0f), -40f, 40f));
@@ -760,6 +769,7 @@ public static class GameSettings
     {
         SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -40f, 40f));
         SetFloat("settings.touch." + control + ".y", Mathf.Clamp(offset.y, -40f, 40f));
+        TouchLayoutRevision++;
         PlayerPrefs.Save();
     }
     public static float TouchOpacity

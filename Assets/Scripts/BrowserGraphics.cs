@@ -427,8 +427,17 @@ public class BrowserGraphics : MonoBehaviour
         cappedEffectElapsed += Mathf.Min(dt, effectBudget * 2f);
         if (dt > effectBudget * 1.20f) lateEffectFrames++;
         if (dt > effectBudget * 3f) effectHitchFrames++;
-        if (elapsed < Window) return;
+        if (elapsed < Window)
+        {
+            // Test a partial window only for a sustained run of late frames.
+            // Never shorten a baseline, a recovery probe or a post-change settle.
+            if (elapsed < Window * .5f || frames < 10 || skipWindow || checkDrop ||
+                hitchFrames != 0 || lateFrames * 4 < frames * 3 ||
+                !BrowserPerformanceRules.SevereWindow(cappedElapsed / frames / budget,
+                    lateFrames / (float)frames, 0f, System.GC.CollectionCount(0) != gcAtWindow)) return;
+        }
 
+        int ordinaryLateFrames = lateFrames - hitchFrames;
         int sampledFrames = frames;
         float mean = cappedElapsed / frames;
         float late = lateFrames / (float)frames;
@@ -482,7 +491,7 @@ public class BrowserGraphics : MonoBehaviour
 
         if (overloaded)
         {
-            goodWindows = 0;
+            goodWindows = effectGoodWindows = 0;
             bool severe = sampledFrames >= 8 &&
                 BrowserPerformanceRules.SevereWindow(mean / budget, late, hitches, collected);
             if (++slowWindows < 2 && !severe) return;
@@ -544,8 +553,13 @@ public class BrowserGraphics : MonoBehaviour
             raises++;
             lastDecision = "stable recovery";
         }
-        // GC or isolated hitches: neither evidence for nor against headroom; keep the count.
-        else slowWindows = 0;
+        // Ignore isolated hitches and GC, but don't accumulate recovery
+        // credit across stretches of irregular (neither stable nor slow) frames.
+        else
+        {
+            slowWindows = 0;
+            if (!collected && ordinaryLateFrames > Mathf.Max(1f, sampledFrames * .04f)) goodWindows = effectGoodWindows = 0;
+        }
     }
 
     // Full scale and steady frames: bring back one effect after a long stable stretch
