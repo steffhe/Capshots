@@ -674,9 +674,7 @@ public partial class Manager
         {
             if (HighlightDuration + replayLength + bestIntro + bestLength <= 0f)
             {
-                black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
-                UITheme.Stretch(black.rectTransform);
-                black.raycastTarget = false;
+                black = CreateEndFade();
             }
             yield return PlayEvacuationShot(hold, introduction, black);
         }
@@ -691,7 +689,11 @@ public partial class Manager
 
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float objectiveSlot = Mathf.Min(HighlightDuration, remaining - replayLength - bestIntro - bestLength);
-        if (!SkipRequested && objectiveSlot > 0.25f) yield return PlayObjectiveHighlight(objectiveSlot);
+        if (!SkipRequested && objectiveSlot > 0.25f)
+        {
+            if (replayLength + bestIntro + bestLength <= 0f) black = CreateEndFade();
+            yield return PlayObjectiveHighlight(objectiveSlot, endFade: black);
+        }
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float replaySlot = Mathf.Min(replayLength, remaining - bestIntro - bestLength);
         if (!SkipRequested && clip != null && replaySlot > 0.25f)
@@ -716,7 +718,11 @@ public partial class Manager
         float bestSlot = Mathf.Min(bestLength, remaining);
         if (black == null && !SkipRequested && bestSlot > 0.25f)
         {
-            if (BestObjectiveKind != 0) yield return PlayObjectiveHighlight(bestSlot, true);
+            if (BestObjectiveKind != 0)
+            {
+                black = CreateEndFade();
+                yield return PlayObjectiveHighlight(bestSlot, true, black);
+            }
             else
             {
                 float end = Time.unscaledTime + bestSlot;
@@ -739,12 +745,9 @@ public partial class Manager
         if (remaining > 0f) yield return WaitCinematic(remaining);
 
         // 2. Fade to black and cut to the map camera
-        if (black == null)
-        {
-            black = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
-            UITheme.Stretch(black.rectTransform);
-            yield return FadeImage(black, 0f, 1f, CutFadeTime);
-        }
+        if (black == null) black = CreateEndFade();
+        // A skip during the wait for objective data may bypass its camera entirely.
+        if (black.color.a < 1f) yield return FadeImage(black, 0f, 1f, CutFadeTime);
         black.raycastTarget = true;
 
         // Keep the last replay camera alive until the world is covered.
@@ -1095,6 +1098,14 @@ public partial class Manager
         UITheme.Place(rect, anchor, Vector2.zero, size);
         rect.SetAsLastSibling();
         return rect;
+    }
+
+    private Image CreateEndFade()
+    {
+        Image fade = UITheme.NewImage("End Fade", MatchCanvas, Color.clear, 0f);
+        UITheme.Stretch(fade.rectTransform);
+        fade.raycastTarget = false;
+        return fade;
     }
 
     private static IEnumerator FadeImage(Image image, float from, float to, float duration)

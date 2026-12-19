@@ -338,7 +338,7 @@ public partial class Manager
         }
     }
 
-    private IEnumerator PlayObjectiveHighlight(float duration, bool best = false)
+    private IEnumerator PlayObjectiveHighlight(float duration, bool best = false, Image endFade = null)
     {
         Camera camera = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
         if (camera == null) { yield return WaitCinematic(duration); yield break; }
@@ -477,6 +477,12 @@ public partial class Manager
                 camera.transform.SetPositionAndRotation(focus + offset.normalized * easedDistance, Quaternion.LookRotation(-offset));
                 yield return null;
             }
+            // Keep the replay actors and camera until the final cut is opaque.
+            if (endFade != null)
+            {
+                endFade.transform.SetAsLastSibling();
+                yield return FadeImage(endFade, 0f, 1f, CutFadeTime);
+            }
         }
         finally
         {
@@ -491,7 +497,7 @@ public partial class Manager
             }
             if (director != null) director.enabled = directed;
             if (mapListener != null) mapListener.enabled = false;
-            if (localCamera != null) localCamera.SetActive(localCameraOn);
+            if (localCamera != null && endFade == null) localCamera.SetActive(localCameraOn);
             objectiveReplayActive = false;
         }
     }
@@ -501,7 +507,7 @@ public partial class Manager
     // shots and eases within them, pulling in at walls.
     private sealed class CapCinematic
     {
-        private const float SlowCapTicks = 24f, SlowCapSpeed = 0.35f;
+        private const float SlowCapTicks = 16f, SlowCapSpeed = 0.5f;
         private const float CatchTicks = 22f, CatchSpeed = 0.55f;
         private const float CatchHold = 0.5f, HeroMin = 1.1f, AfterSpeed = 0.6f;
         private readonly NetworkArray<Vector4> frames;
@@ -653,9 +659,13 @@ public partial class Manager
                     break;
                 }
                 case 1:
-                    wantLook = Vector3.Lerp(CapAt(tick), victim, 0.25f);
-                    wantEye = wantLook + side * 4.4f + Vector3.up * 1.7f - forward * 2.4f;
-                    fov = 54f;
+                    // Keep the approaching scorer in the composition during the flight.
+                    Vector3 airborne = CapAt(tick);
+                    Vector3 approach = Vector3.ClampMagnitude(scorer - airborne, 8f);
+                    wantLook = airborne + approach * .38f;
+                    wantEye = wantLook + side * (4.4f + approach.magnitude * .5f)
+                        + Vector3.up * 1.7f - forward * 1.4f;
+                    fov = 58f;
                     break;
                 case 2:
                 {
