@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   gunName: Shotgun
   fireRate: 0.5
-  bloom: 62
+  bloom: 58
   recoil: 22
   kickback: 0.4
   aimSpeed: 8

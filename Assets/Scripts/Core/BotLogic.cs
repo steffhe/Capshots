@@ -262,7 +262,7 @@ public static class BotLogic
     public const float ShotgunRange = 9.5f;
     public const float SniperRange = 40f;
     // From here out the pistol out-kills the machine gun (the machine gun's damage falls off from 12 m
-    // to a third by 30 m), so a bot takes the pistol until its sniper range
+    // to 30% by 30 m), so a bot takes the pistol until its sniper range
     public const float PistolRange = 18f;
 
     // Keep the current form near the boundary. A rusher commits earlier than
@@ -287,6 +287,43 @@ public static class BotLogic
 
     // The same, with a personality's own ranges for the shotgun and the scoped form
     public static int ChooseGun(Gun[] loadout, float distance, float shotgunRange, float sniperRange)
+        => ChooseGun(loadout, distance, shotgunRange, sniperRange, PistolRange);
+
+    // Keep the current form across small oscillations around a boundary. Only
+    // lower the sniper exit threshold, so a rusher's disabled scope stays disabled.
+    public static int CombatForm(Gun[] loadout, Gun held, float distance, Style style)
+    {
+        float close = CloseFormRange(style.shotgunRange, held != null && held.pellets > 1);
+        float scope = style.sniperRange;
+        float pistol = PistolRange;
+        if (held != null)
+        {
+            if (held.scopeFov > 0f) scope *= .9f;
+            else if (held.burst == 1) pistol += 1f;
+            else if (held.pellets <= 1) pistol -= 1.5f;
+        }
+        return ChooseGun(loadout, distance, close, scope, pistol);
+    }
+
+    // Hold the form briefly after losing sight. Combat switches also commit for the morph and a reaction window.
+    public const float LostSightHold = .85f;
+    public static float FormCommitment(Skill skill) => .8f + skill.reactionMin;
+
+    // Use short trigger holds near the limit of the automatic form.
+    public const float BurstRange = 14f;
+    public static float BurstDuration(Gun gun, Skill skill) => gun.fireRate * (skill.tactical ? 7 : 5);
+    public static float BurstPause(Skill skill) => .08f + .2f * skill.reactionMin;
+
+    // A scoped pilot needs a settled lens even in the sniper personality's
+    // shorter range band. Other forms can fire while raising the sights.
+    public static bool WantsSights(Gun gun, float metres, Skill skill)
+    {
+        if (gun == null || gun.pellets > 1) return false;
+        if (gun.scopeFov > 0f) return metres >= 13f;
+        return skill.tactical && metres >= (gun.burst == 1 ? BurstRange : 18f);
+    }
+
+    private static int ChooseGun(Gun[] loadout, float distance, float shotgunRange, float sniperRange, float pistolRange)
     {
         if (loadout == null || loadout.Length == 0) return 0;
 
@@ -305,7 +342,7 @@ public static class BotLogic
         if (distance < 0f) return allRound;
         if (distance < shotgunRange && shotgun >= 0) return shotgun;
         if (distance > sniperRange && sniper >= 0) return sniper;
-        if (distance >= PistolRange && plain >= 0) return plain;
+        if (distance >= pistolRange && plain >= 0) return plain;
         return allRound;
     }
 

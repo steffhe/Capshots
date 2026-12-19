@@ -27,7 +27,7 @@ MonoBehaviour:
   headshotMultiplier: 1.75
   falloffStart: 12
   falloffEnd: 30
-  minDamageMultiplier: 0.35
+  minDamageMultiplier: 0.3
   aimBloomDivisor: 2
   adsTime: 0.15
   movingBloomMultiplier: 1.6
