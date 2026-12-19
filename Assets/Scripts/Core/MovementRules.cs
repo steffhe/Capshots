@@ -119,6 +119,26 @@ public static class MovementRules
         return velocity;
     }
 
+    // A light stick correction should not redirect a fast jump at full thrust.
+    // Preserve acceleration from rest and fade to proportional steering over 2 m/s.
+    public static float AirSteeringScale(Vector2 velocity, Vector2 wish, float wishSpeed, float cruise, float push)
+    {
+        float speed = velocity.magnitude;
+        float alignment = Vector2.Dot(velocity.normalized, wish);
+        float lateral = Mathf.Clamp01(1f - Mathf.Abs(alignment)) * Mathf.Clamp01(speed / Mathf.Max(1f, cruise));
+        float steering = Mathf.Lerp(1f, push, Mathf.InverseLerp(wishSpeed, wishSpeed + 2f, speed));
+        return steering * (1f + .18f * lateral * push);
+    }
+
+    // Reward committed turns at speed. In the air, a tiny stick deflection
+    // should not recover as much lost speed as a full steering command.
+    public static float TurnRetention(float speed, float cruise, float push, bool airborne)
+    {
+        float pace = Mathf.InverseLerp(.55f * cruise, cruise, speed);
+        float authority = Mathf.Clamp01(push);
+        return airborne ? (.55f + .13f * pace) * authority : .4f + .12f * pace * authority;
+    }
+
     // Re-vector some of the speed lost during a turn. Full reversals still brake,
     // and a smaller stick request or a lower speed limit cannot bank excess speed.
     public static Vector2 Redirect(Vector2 before, Vector2 after, Vector2 wish, float requested, float retention)
@@ -138,7 +158,10 @@ public static class MovementRules
     {
         float push = Mathf.Clamp01(input.magnitude);
         float reverse = Mathf.InverseLerp(.65f, .98f, -Vector2.Dot(direction.normalized, input.normalized));
-        float control = 1f + .4f * Mathf.InverseLerp(cruise, minimum, speed);
+        // Ease steering in as the entry burst wears off, then give the
+        // player more control over the exit without increasing slide speed.
+        float exit = Mathf.InverseLerp(cruise, minimum, speed);
+        float control = Mathf.SmoothStep(1f, 1.55f, exit);
         return SlideStep(direction, speed, input, steering * control * push * (1f - reverse),
             friction * (1f + reverse * push), minimum, dt);
     }

@@ -51,7 +51,7 @@ public class HoverVisuals : MonoBehaviour
 
     private Vector3 lastPosition;
     private Vector3 velocity;
-    private float lastVerticalSpeed, fallSpeed, airborneTime;
+    private float lastVerticalSpeed, fallSpeed, airborneTime, airbornePeak;
     internal float LandingPulse { get; private set; }
     private float phase;
     private float moving;
@@ -514,7 +514,8 @@ public class HoverVisuals : MonoBehaviour
         // Use snapshot velocity rather than differencing step heights. Ignore stairs and
         // discontinuities, and only catch the descent once as support returns.
         LandingPulse = Mathf.MoveTowards(LandingPulse, 0f, dt * 5f);
-        if (snapped || player.IsDowned || player.IsDead)
+        bool reset = snapped || player.IsDowned || player.IsDead;
+        if (reset)
         {
             airborneTime = fallSpeed = LandingPulse = 0f;
             cushion = cushionSpeed = 0f;
@@ -523,12 +524,15 @@ public class HoverVisuals : MonoBehaviour
         }
         else if (!grounded)
         {
+            if (airborneTime <= 0f) airbornePeak = transform.position.y - delta.y;
+            airbornePeak = Mathf.Max(airbornePeak, transform.position.y);
             airborneTime += dt;
             fallSpeed = Mathf.Max(fallSpeed, -verticalSpeed);
         }
         else
         {
-            if (airborneTime >= .1f) LandingPulse = Mathf.InverseLerp(4f, 12f, fallSpeed);
+            if (PlayerSounds.IsLanding(airborneTime, airbornePeak - transform.position.y, fallSpeed))
+                LandingPulse = Mathf.InverseLerp(3f, 12f, fallSpeed);
             airborneTime = fallSpeed = 0f;
         }
         measured.y = 0f;
@@ -540,8 +544,8 @@ public class HoverVisuals : MonoBehaviour
 
         // A sudden change in vertical speed (landing, lifting off, a step) pushes the cushion the other
         // way: the body keeps going for a moment and the hover field catches it
-        float change = snapped ? 0f : Mathf.Clamp(verticalSpeed - lastVerticalSpeed, -30f, 30f);
-        lastVerticalSpeed = snapped ? 0f : verticalSpeed;
+        float change = reset ? 0f : Mathf.Clamp(verticalSpeed - lastVerticalSpeed, -30f, 30f);
+        lastVerticalSpeed = verticalSpeed;
         cushionSpeed -= change * cushionPerSpeed * cushionFrequency;
         Spring(ref cushion, ref cushionSpeed, 0f, cushionFrequency, cushionDamping, dt);
         if (cushion < -cushionDown) { cushion = -cushionDown; cushionSpeed = Mathf.Max(0f, cushionSpeed); }
@@ -596,9 +600,11 @@ public class HoverVisuals : MonoBehaviour
         // A downed drone's glow sputters
         if (slump > 0f) strength *= Mathf.Lerp(1f, 0.35f + 0.25f * Mathf.PerlinNoise(Time.time * 7f, phase), slump);
         float spread = 1f;
+        bool animate = !GameSettings.ReducedMotion && !reset;
         float stretch = player.RenderedSlideAmount * moving;
-        float touchdown = GameSettings.ReducedMotion ? 0f : LandingPulse;
-        strength += .48f * touchdown;
+        float touchdown = animate ? LandingPulse : 0f;
+        float launch = animate && !grounded ? Mathf.InverseLerp(4f, 9f, verticalSpeed) : 0f;
+        strength += .48f * touchdown + .32f * launch;
         if (glow != null)
         {
             // On the ground below, however high the body is: fainter and wider the higher it is
@@ -616,7 +622,7 @@ public class HoverVisuals : MonoBehaviour
                 }
                 else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
-                spread = 1f + .36f * touchdown + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
+                spread = 1f + .36f * touchdown + .2f * launch + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
             else
             {
