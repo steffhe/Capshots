@@ -24,8 +24,8 @@ using UnityEngine.UI;
 //    out, with a ring), a cap shot kill (gold, heaviest, with the gold ring) and a spawn shield (small,
 //    light blue). FeedbackUI decides what to show, once a frame, from the host's confirmations.
 //  - Capshot confirmation frames the aim point with a gold sparkle above and title and XP below.
-//    The feed adds victim names and earned XP in either arrival order. The stamp holds to 0.9 s
-//    and fades by 1.1 s. Extra kills share that space until the hold ends.
+//    The feed adds victim names and earned XP in either arrival order. The stamp holds to 1.05 s
+//    and fades by 1.25 s. Extra kills share that space until the hold ends.
 //  - The crosshair's colour, size, dot and spread ticks follow the settings (GameSettings.Crosshair*),
 //    live while the settings are open.
 //  - Ultrawide screens and phones: the HUD keeps to a centred area and inside the safe area
@@ -159,6 +159,10 @@ public class HudFeedback : MonoBehaviour
     private float markTime = -1f;
     private HudRules.HitTier markTier;
     private float markStrength;
+    // Damage can arrive during a stronger marker's hold. Give each confirmed
+    // frame its own impulse without replacing the higher tier or extending it.
+    private const float ImpactDuration = .125f;
+    private float impactAge = ImpactDuration, impactStrength;
 
     // Kill confirmation: a ring out from the crosshair, and the Capshot stamp round it
     private Image killRing;
@@ -180,17 +184,18 @@ public class HudFeedback : MonoBehaviour
     private float stampRewardScale = 1f;
     private string compactStampName = "";
     private float detailsTime = -1f;
+    private float chainAge = -1f;
     // The kills the stamp names: up to three names, and the XP added up
     private string stampNames = "";
     private int stampKills, stampXpTotal, stampCapshots;
 
-    // The Capshot sequence: the head pops in (to 0.16 s), everything holds (to 0.9 s) and fades (to 1.1 s)
-    private const float StampEnter = 0.16f, StampHoldUntil = 0.9f, StampFade = 0.2f;
+    // Keep the title readable through a short burst, then clear the sight.
+    private const float StampEnter = .14f, StampHoldUntil = 1.05f, StampFade = .2f;
     private const int StampNameLength = 16;
-    private const float StampStarY = 78f, StampTitleY = -63f;
-    private const float StampNamesY = 130f, StampRewardY = -109f;
+    private const float StampStarY = 86f, StampTitleY = -82f;
+    private const float StampNamesY = 144f, StampRewardY = -134f;
     private const float KillRingTime = 0.4f;
-    private const float StampTrioWidth = 104f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
+    private const float StampTrioWidth = 118f, StampTrioSourceWidth = 3072f, StampTrioSourceHeight = 1480f;
     // Padded bounds of each sparkle in the supplied trio image, in bottom-left-origin pixels.
     private static readonly Rect[] StampSparkleBounds =
     {
@@ -226,6 +231,7 @@ public class HudFeedback : MonoBehaviour
     private void ClearCombatMarks()
     {
         markTime = killRingTime = -1f;
+        impactAge = ImpactDuration;
         if (markImages != null) foreach (Image mark in markImages) mark.enabled = false;
         if (killRing != null) killRing.enabled = false;
         HideStamp();
@@ -233,7 +239,7 @@ public class HudFeedback : MonoBehaviour
 
     private void HideStamp()
     {
-        stampTime = detailsTime = -1f;
+        stampTime = detailsTime = chainAge = -1f;
         stampNames = compactStampName = "";
         stampKills = stampXpTotal = stampCapshots = 0;
         if (stamp != null) stamp.gameObject.SetActive(false);
@@ -473,8 +479,8 @@ public class HudFeedback : MonoBehaviour
         stamp.SetAsFirstSibling();
         stampGroup = stampObject.GetComponent<CanvasGroup>();
         stampGroup.interactable = stampGroup.blocksRaycasts = false;
-        UITheme.NewRadialShadow(stamp, new Vector2(0f, 101f), new Vector2(460f, 120f), .5f);
-        UITheme.NewRadialShadow(stamp, new Vector2(0f, -84f), new Vector2(430f, 130f), .68f);
+        UITheme.NewRadialShadow(stamp, new Vector2(0f, 109f), new Vector2(460f, 142f), .57f);
+        UITheme.NewRadialShadow(stamp, new Vector2(0f, -104f), new Vector2(470f, 150f), .74f);
 
         // The three pieces retain the proportions of the original logo.
         GameObject head = new GameObject("Head", typeof(RectTransform), typeof(CanvasGroup));
@@ -502,7 +508,7 @@ public class HudFeedback : MonoBehaviour
             if (i == 1) stampStar = sparkle.rectTransform;
             else stampSmallStars[i == 0 ? 0 : 1] = sparkle.rectTransform;
         }
-        Text title = UITheme.NewAnnounceText("Title", headRect, 38, UITheme.Capshot, StampTitleY, 420f, true);
+        Text title = UITheme.NewAnnounceText("Title", headRect, 46, UITheme.Capshot, StampTitleY, 420f, true);
         title.text = "CAPSHOT!";
         UITheme.AddShadow(title, 0.8f);
         stampTitle = title.rectTransform;
@@ -514,11 +520,11 @@ public class HudFeedback : MonoBehaviour
         detailsRect.SetParent(stamp, false);
         UITheme.Place(detailsRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 360f));
         stampDetails = details.GetComponent<CanvasGroup>();
-        stampVictim = UITheme.NewAnnounceText("Victims", detailsRect, 20, UITheme.HudText, StampNamesY, 440f, true);
+        stampVictim = UITheme.NewAnnounceText("Victims", detailsRect, 22, UITheme.HudText, StampNamesY, 440f, true);
         stampVictim.supportRichText = true;
         stampVictim.horizontalOverflow = HorizontalWrapMode.Overflow;
         UITheme.AddShadow(stampVictim, .8f);
-        stampReward = UITheme.NewAnnounceText("XP", detailsRect, 26, UITheme.HudText, StampRewardY, 260f, true);
+        stampReward = UITheme.NewAnnounceText("XP", detailsRect, 31, UITheme.HudText, StampRewardY, 260f, true);
         UITheme.AddShadow(stampReward, .8f);
 
         stampObject.SetActive(false);
@@ -668,6 +674,11 @@ public class HudFeedback : MonoBehaviour
         // Not while the HUD is hidden (dead): it would freeze and play on the next spawn
         if (Instance == null || Instance.marks == null || !Instance.isActiveAndEnabled) return;
         HudFeedback hud = Instance;
+        if (tier != HudRules.HitTier.Shield)
+        {
+            hud.impactAge = 0f;
+            hud.impactStrength = Mathf.Clamp01(strength);
+        }
         if (hud.markTime >= 0f && tier < hud.markTier)
         {
             MarkStyle active = hud.StyleFor(hud.markTier, hud.markStrength);
@@ -705,8 +716,9 @@ public class HudFeedback : MonoBehaviour
         if (!snatch)
         {
             Instance.stampCapshots++;
+            if (Instance.stampCapshots > 1) Instance.chainAge = 0f;
             if (Instance.stampTitleText != null)
-                Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  ×{Instance.stampCapshots}";
+                Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  x{Instance.stampCapshots}";
         }
         Instance.AddStampKill(victimName, xp, signature: true);
         return true;
@@ -749,7 +761,7 @@ public class HudFeedback : MonoBehaviour
         FeedbackUI.TakeEliminations(out stampNames, out compactStampName, out stampKills, out stampXpTotal);
         stampCapshots = 0;
         splitStamp = NeedsSplitStamp();
-        detailsTime = -1f;
+        detailsTime = chainAge = -1f;
         stampDetails.alpha = 0f;
         stampTime = 0f;
         stampGroup.alpha = 1f;
@@ -782,7 +794,8 @@ public class HudFeedback : MonoBehaviour
     internal static bool SpreadReaches(float distance) =>
         Instance != null && Instance.isActiveAndEnabled && Instance.TicksReach(distance);
 
-    private bool NeedsSplitStamp() => TicksReach(-StampTitleY - stampTitle.sizeDelta.y * .55f);
+    private bool NeedsSplitStamp() => Manager.CaptureStatusHeight > 0f || FeedbackUI.ObjectiveBelowSight ||
+        TicksReach(-StampTitleY - stampTitle.sizeDelta.y * .55f);
 
     private bool TicksReach(float distance)
     {
@@ -811,7 +824,7 @@ public class HudFeedback : MonoBehaviour
             width = Mathf.Min(width, hudRect.rect.width - 2f * Mathf.Abs(crosshairRect.anchoredPosition.x));
         width = Mathf.Clamp(width - 32f, 160f, 440f);
         float available = splitStamp ? width * .5f - 12f : width;
-        stampVictim.rectTransform.sizeDelta = new Vector2(available, 28f);
+        stampVictim.rectTransform.sizeDelta = new Vector2(available, 32f);
         stampVictim.text = stampNames;
         if (stampKills > 3 || (stampKills > 1 && stampVictim.preferredWidth > available))
             stampVictim.text = $"{compactStampName}  +{stampKills - 1}";
@@ -831,7 +844,7 @@ public class HudFeedback : MonoBehaviour
         }
         stampVictim.rectTransform.localScale = Vector3.one * nameScale;
         stampTitleScale = FitStampLabel(stampTitleText, available, 1.1f, StampTitleY, -70f, -1f);
-        stampRewardScale = FitStampLabel(stampReward, available, 1.08f, StampRewardY, -70f, 1f);
+        stampRewardScale = FitStampLabel(stampReward, available, 1.12f, StampRewardY, -70f, 1f);
     }
 
     // Whether decorative motion (pops, pulses, sparkles) plays: off with reduced motion
@@ -1180,6 +1193,10 @@ public class HudFeedback : MonoBehaviour
         return Mathf.Clamp(MinGap + pixels, MinGap, MaxGap);
     }
 
+    private float ImpactPulse() =>
+        impactAge < ImpactDuration && DecorativeMotion && GameSettings.HudAnimations
+            ? (1f - impactAge / ImpactDuration) * Mathf.Lerp(.24f, .5f, impactStrength) : 0f;
+
     private void UpdateCrosshair(float dt)
     {
         // Spread ticks: hidden when no gun has fed them this frame (dead, no body)
@@ -1191,9 +1208,7 @@ public class HudFeedback : MonoBehaviour
             float distance = (dynamicTicks ? gap + kick : MinGap) + 4f + extraGap;
             float alpha = live && showTicks ? tickAlpha : 0f;
             // Thicken the reticle briefly without moving its aim point or changing spread.
-            float pulse = markTime >= 0f && markTime < .125f && markTier != HudRules.HitTier.Shield &&
-                DecorativeMotion && GameSettings.HudAnimations
-                ? (1f - markTime / .125f) * Mathf.Lerp(.2f, .5f, markStrength) : 0f;
+            float pulse = ImpactPulse();
             Vector3 dotScale = Vector3.one * (1f + pulse * .5f);
             if (dot != null && dot.rectTransform.localScale != dotScale) dot.rectTransform.localScale = dotScale;
             for (int i = 0; i < ticks.Length; i++)
@@ -1208,6 +1223,7 @@ public class HudFeedback : MonoBehaviour
         }
 
         UpdateHitMarker(dt);
+        if (impactAge < ImpactDuration) impactAge += dt;
 
         // The kill ring grows out and fades
         if (killRingTime >= 0f && killRing != null)
@@ -1215,7 +1231,7 @@ public class HudFeedback : MonoBehaviour
             killRingTime += dt;
             float k = Mathf.Clamp01(killRingTime / KillRingTime);
             float ease = 1f - (1f - k) * (1f - k);
-            float size = DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(22f, 64f, ease) : 48f;
+            float size = DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(24f, markTier == HudRules.HitTier.CapshotKill ? 84f : 68f, ease) : 48f;
             killRing.rectTransform.sizeDelta = new Vector2(size, size);
             killRing.canvasRenderer.SetAlpha(1f - k);
             if (k >= 1f)
@@ -1248,9 +1264,18 @@ public class HudFeedback : MonoBehaviour
         stampHead.alpha = ease;
         // The big sparkle overshoots and turns into place; CAPSHOT! settles from 110%
         float pop = enter < 0.6f ? Mathf.Lerp(0.2f, 1.15f, enter / 0.6f) : Mathf.Lerp(1.15f, 1f, (enter - 0.6f) / 0.4f);
-        stampStar.localScale = Vector3.one * (motion ? pop : 1f);
+        // Pulse only on a new named Capshot, never on its companion hit RPC.
+        float chain = 0f;
+        if (chainAge >= 0f)
+        {
+            chainAge += dt;
+            if (chainAge >= .22f) chainAge = -1f;
+            else if (motion) chain = Mathf.Sin(Mathf.PI * chainAge / .22f);
+        }
+        stampStar.localScale = Vector3.one * (motion ? Mathf.Min(1.25f, pop + .25f * chain * enter) : 1f);
         stampStar.localEulerAngles = new Vector3(0f, 0f, motion ? Mathf.Lerp(-45f, 0f, ease) : 0f);
-        stampTitle.localScale = Vector3.one * stampTitleScale * (motion ? Mathf.Lerp(1.1f, 1f, ease) : 1f);
+        float titlePop = Mathf.Max(1f - ease, chain);
+        stampTitle.localScale = Vector3.one * stampTitleScale * (motion ? 1f + .1f * titlePop : 1f);
         for (int i = 0; i < stampSmallStars.Length; i++)
         {
             float twinkle = motion ? ease * (1f + 0.18f * Mathf.Sin(t * 11f + i * 2.1f)) : 1f;
@@ -1262,7 +1287,7 @@ public class HudFeedback : MonoBehaviour
             detailsTime += dt;
             stampDetails.alpha = stampKills > 1 ? 1f : Mathf.Clamp01(detailsTime / .1f);
             float pulse = motion ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(detailsTime / .2f)) : 0f;
-            stampReward.rectTransform.localScale = Vector3.one * stampRewardScale * (1f + pulse * .08f);
+            stampReward.rectTransform.localScale = Vector3.one * stampRewardScale * (1f + pulse * .12f);
         }
 
         stampGroup.alpha = t < StampHoldUntil ? 1f : 1f - (t - StampHoldUntil) / StampFade;
@@ -1288,9 +1313,9 @@ public class HudFeedback : MonoBehaviour
             case HudRules.HitTier.Kill:
                 return new MarkStyle { color = UITheme.HudAccent, length = 14f, width = 3.5f, distance = 10f, drift = 7f, pop = 0.07f, hold = 0.3f, fade = 0.25f };
             case HudRules.HitTier.CapshotKill:
-                return new MarkStyle { color = UITheme.Capshot, length = 21f, width = 3f, distance = 12f, drift = 11f, pop = 0.06f, hold = 0.45f, fade = 0.3f };
+                return new MarkStyle { color = UITheme.Capshot, length = 21f, width = 4f, distance = 12f, drift = 11f, pop = 0.06f, hold = 0.45f, fade = 0.3f };
             default:
-                return new MarkStyle { color = Color.white, length = Mathf.Lerp(7f, 11f, strength), width = 2f, distance = 9f, drift = 0f, pop = 0.05f, hold = Mathf.Lerp(0.05f, 0.16f, strength), fade = 0.12f };
+                return new MarkStyle { color = Color.white, length = Mathf.Lerp(8f, 13f, strength), width = Mathf.Lerp(2f, 3f, strength), distance = 9f, drift = 0f, pop = 0.05f, hold = Mathf.Lerp(0.05f, 0.16f, strength), fade = 0.12f };
         }
     }
 
@@ -1313,13 +1338,14 @@ public class HudFeedback : MonoBehaviour
         bool animate = DecorativeMotion && GameSettings.HudAnimations;
         float distance = style.distance;
         if (animate) distance += Mathf.Lerp(4f, 9f, markStrength) * (1f - snap) + style.drift * Mathf.Clamp01(markTime / life);
+        float width = style.width * (1f + ImpactPulse());
         bool diamond = markTier == HudRules.HitTier.Head;
         float alpha = markTime < style.pop + style.hold ? 1f : 1f - (markTime - style.pop - style.hold) / style.fade;
         for (int i = 0; i < marks.Length; i++)
         {
             float angle = (45f - 90f * i) * Mathf.Deg2Rad;
             Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            marks[i].sizeDelta = new Vector2(style.width, style.length);
+            marks[i].sizeDelta = new Vector2(width, style.length);
             // Head hits turn the ticks across the diagonals to form a diamond. Other tiers radiate out.
             float rotation = -45f - 90f * i + (diamond ? 90f : 0f);
             marks[i].localEulerAngles = new Vector3(0f, 0f, rotation);

@@ -1223,10 +1223,27 @@ public class Weapon : NetworkBehaviour
         float zoom = aimed && gun.scopeFov > 0f && GameSettings.Fov > 0f ? Mathf.Clamp01(GameSettings.ScopeFov / GameSettings.Fov) : 1f;
         if (!GameSettings.ReducedMotion)
         {
-            // Cosmetic impulse only. Keep the aiming recoil and scoped attenuation unchanged.
+            // Let the model carry sustained fire. The first automatic shot still
+            // lands firmly, then the camera settles so the target stays readable.
             var form = GunSatelliteLayout.FormOf(gun);
-            float impulse = form == GunSatelliteLayout.Form.Fan ? 1.22f : form == GunSatelliteLayout.Form.Rail ? 1.15f : 1f;
-            look.FireKick(gun.shake * zoom * impulse, gun.fovPunch * zoom * impulse);
+            float shake = 1f, punch = 1f;
+            switch (form)
+            {
+                case GunSatelliteLayout.Form.Orbit:
+                    float burst = Mathf.Clamp01(recoilStreak / 4f);
+                    shake = Mathf.Lerp(1f, .62f, burst);
+                    punch = Mathf.Lerp(1f, .55f, burst);
+                    break;
+                case GunSatelliteLayout.Form.Fan:
+                    shake = 1.12f;
+                    punch = 1.3f;
+                    break;
+                case GunSatelliteLayout.Form.Rail:
+                    shake = .9f;
+                    punch = 1.15f;
+                    break;
+            }
+            look.FireKick(gun.shake * zoom * shake, gun.fovPunch * zoom * punch);
         }
         Rumble.Shot(gun);
     }
@@ -1891,6 +1908,30 @@ public class Weapon : NetworkBehaviour
         {
             tip *= .4f;
             back *= .4f;
+        }
+        else
+        {
+            // Distinguish the hip strokes without moving the sight picture at full ADS.
+            // Shared by live, preview and replay models, before the existing safety caps.
+            float hip = 1f - aim;
+            switch (GunSatelliteLayout.FormOf(gun))
+            {
+                case GunSatelliteLayout.Form.Orbit:
+                    tip *= 1f - .2f * hip;
+                    back *= 1f + .08f * hip;
+                    break;
+                case GunSatelliteLayout.Form.Fan:
+                    tip *= 1f + .12f * hip;
+                    back *= 1f + .18f * hip;
+                    break;
+                case GunSatelliteLayout.Form.Rail:
+                    tip *= 1f - .1f * hip;
+                    back *= 1f + .16f * hip;
+                    break;
+                case GunSatelliteLayout.Form.Tight:
+                    tip *= 1f + .1f * hip;
+                    break;
+            }
         }
         model.Rotate(-tip, 0f, 0f);
         model.position -= model.forward * back;

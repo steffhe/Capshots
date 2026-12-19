@@ -142,6 +142,8 @@ public class FeedbackUI : MonoBehaviour
 
     // Objective feedback ("CAP COLLECTED +1") beside your score
     private RectTransform objectiveCard;
+    internal static bool ObjectiveBelowSight => Instance != null && Instance.objectiveCard != null &&
+        Instance.objectiveCard.gameObject.activeInHierarchy && Instance.objectiveCard.anchorMax.y == .5f;
     private CanvasGroup objectiveGroup;
     private Image objectiveAccent, objectiveIcon;
     private Text objectiveTitle, objectiveValue, objectiveDetail;
@@ -313,9 +315,9 @@ public class FeedbackUI : MonoBehaviour
         eliminatedAccent = eliminatedCard.Find("Accent").GetComponent<Image>();
         eliminatedGroup = eliminatedCard.gameObject.AddComponent<CanvasGroup>();
         eliminatedGroup.interactable = eliminatedGroup.blocksRaycasts = false;
-        eliminatedText = CardText("Line", eliminatedCard, 17, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedText = CardText("Line", eliminatedCard, 19, UITheme.HudText, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedText.supportRichText = true;
-        eliminatedReward = CardText("XP", eliminatedCard, 19, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
+        eliminatedReward = CardText("XP", eliminatedCard, 22, UITheme.HudAccent, 3f, UITheme.AnnounceLineHeight - 3f, true);
         eliminatedReward.alignment = TextAnchor.MiddleRight;
         eliminatedCard.gameObject.SetActive(false);
 
@@ -705,7 +707,9 @@ public class FeedbackUI : MonoBehaviour
         ui.LayoutElimination();
         ui.eliminatedTime = 0f;
         ui.eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1.08f : 1f);
-        if (!stacking) ui.eliminatedGroup.alpha = 0f;
+        if (!stacking)
+            ui.eliminatedGroup.alpha = HudFeedback.CapshotShowing ? 0f :
+                HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? .55f : 1f;
         ui.eliminatedCard.gameObject.SetActive(true);
     }
 
@@ -727,7 +731,7 @@ public class FeedbackUI : MonoBehaviour
             ? new Vector2(0f, 152f)
             : new Vector2(side ? -12f : 0f, -UITheme.AnnounceBelowCrosshair);
         float room = Mathf.Max(1f, limit - rewardWidth - 40f);
-        eliminatedText.fontSize = 17;
+        eliminatedText.fontSize = 19;
         string heading = eliminatedCount == 1
             ? $"<color={UITheme.Hex(UITheme.HudMuted)}>ELIMINATED</color>"
             : $"<color={UITheme.Hex(accent)}>ELIMINATED ×{eliminatedCount}</color>";
@@ -1764,7 +1768,8 @@ public class FeedbackUI : MonoBehaviour
         }
         eliminatedTime += Time.unscaledDeltaTime;
         float k = Mathf.Clamp01(eliminatedTime / 0.12f);
-        eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? Mathf.Lerp(1.08f, 1f, k) : 1f);
+        float settle = (1f - k) * (1f - k);
+        eliminatedCard.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 1f + .08f * settle : 1f);
         eliminatedGroup.alpha = eliminatedTime < EliminatedHold ? Mathf.Max(eliminatedGroup.alpha, k) : 1f - (eliminatedTime - EliminatedHold) / EliminatedFade;
         if (eliminatedTime >= EliminatedHold + EliminatedFade) HideEliminated();
     }
