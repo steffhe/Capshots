@@ -23,6 +23,11 @@ public static class LobbyRules
         generation == current && !recovering && !shutdownBlocked;
     public static bool MayReplacePeer(bool shutdownSettled, bool shutdownSucceeded) => shutdownSettled && shutdownSucceeded;
 
+    // Discovery has a valid lobby but no running simulation. Game and migration starts need both
+    // ownership and a running simulation, even if the SDK task already reported success.
+    public static bool CanAcceptConnection(bool ownsRunner, bool shutdownNotified, bool leaving, bool phaseReady) =>
+        ownsRunner && !shutdownNotified && !leaving && phaseReady;
+
     // Keep the existing ready-up bit (1); add a persistent discovery policy without
     // consuming another Photon custom property (Outbreak already uses all ten).
     public const int ReadyUp = 1;
