@@ -30,6 +30,16 @@ public class LobbyRulesTests
         Assert.IsTrue(LobbyRules.RequestCurrent(generation + 1, generation + 1, false, false));
     }
 
+    [TestCase(true, false, false, true, true)]
+    [TestCase(false, false, false, true, false)] // Replaced runner completes late
+    [TestCase(true, true, false, true, false)]   // Shutdown wins even with a valid lobby
+    [TestCase(true, false, true, true, false)]   // Leave and migration complete together
+    [TestCase(true, false, false, false, false)] // Simulation stopped without a callback
+    public void SuccessfulTaskStillRequiresLiveConnection(bool owns, bool stopped, bool leaving, bool ready, bool expected)
+    {
+        Assert.AreEqual(expected, LobbyRules.CanAcceptConnection(owns, stopped, leaving, ready));
+    }
+
     [TestCase(false, false, false)]
     [TestCase(false, true, false)]
     [TestCase(true, false, false)]

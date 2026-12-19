@@ -241,6 +241,9 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         return settings;
     }
 
+    private bool CanAcceptConnection(NetworkRunner source, bool phaseReady) =>
+        LobbyRules.CanAcceptConnection(source != null && source == runner, source == shutdownNotifiedRunner, leaving, phaseReady);
+
     private void CheckMenuRequest(int generation)
     {
         if (!LobbyRules.RequestCurrent(generation, menuRequestGeneration, recoveringMenu, shutdownBlocked))
@@ -391,7 +394,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             }
             StartGameResult result = await pending;
             if (generation != session.menuRequestGeneration || attempt != session.discoveryAttempt) return;
-            if (result.Ok && session.runner == lobbyRunner && lobbyRunner != null && lobbyRunner.LobbyInfo.IsValid)
+            if (result.Ok && session.CanAcceptConnection(lobbyRunner, lobbyRunner != null && lobbyRunner.LobbyInfo.IsValid))
                 RememberRegion(lobbyRunner.LobbyInfo.Region);
             else
             {
@@ -717,7 +720,15 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             if (session.startingRunner == startRunner) session.startingRunner = null;
         }
-        if (result.Ok && mode != GameMode.Single && startRunner != null && startRunner.SessionInfo.IsValid)
+        // An obsolete continuation cannot tear down a replacement or clear its rejoin details.
+        if (!ReferenceEquals(session.runner, startRunner))
+            throw new OperationCanceledException("Session runner replaced.");
+        if (result.Ok && !session.CanAcceptConnection(startRunner, startRunner != null && startRunner.IsRunning))
+        {
+            session.RecoverMenu("CONNECTION LOST / RETURNING TO MENU", true);
+            throw new OperationCanceledException("Session stopped during startup.");
+        }
+        if (result.Ok && mode != GameMode.Single && startRunner.SessionInfo.IsValid)
         {
             RememberRegion(startRunner.SessionInfo.Region);
             ClearRejoin();
@@ -866,7 +877,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnSessionListUpdated(NetworkRunner runner, List<SessionInfo> sessionList)
     {
-        if (runner != this.runner || recoveringMenu || shutdownBlocked) return;
+        if (recoveringMenu || shutdownBlocked || migrating || runner == shutdownNotifiedRunner || runner != this.runner) return;
         lastSessions = sessionList != null ? new List<SessionInfo>(sessionList) : new List<SessionInfo>();
         sessionsRunner = runner;
         SessionListUpdated?.Invoke(sessionList);
@@ -875,8 +886,10 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public void OnShutdown(NetworkRunner shutdownRunner, ShutdownReason reason)
     {
         // A replaced discovery runner must not send a newer room back to the menu.
-        if (shutdownRunner != runner || recoveringMenu || shutdownBlocked || migrating) return;
+        if (shutdownRunner != runner || recoveringMenu || shutdownBlocked) return;
         shutdownNotifiedRunner = shutdownRunner;
+        // Migration owns recovery, but its replacement may shut down before StartGame resumes.
+        if (migrating) return;
         // JoinSessionLobby/StartGame own their initial failure cleanup until the task
         // has settled. A callback is not a completed shutdown barrier.
         if (!leaving && (lobbyJoining || (startingRunner == shutdownRunner &&
@@ -1064,6 +1077,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         migrating = true;
+        // A late completion from the old runner must not resume a join during migration.
+        ++menuRequestGeneration;
         CancelPartyTransition();
         bool hosting = token.GameMode == GameMode.Host;
         migrationHosting = hosting;
@@ -1140,34 +1155,37 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         while (!pending.IsCompleted)
         {
             bool loading = loadingRunner == newRunner;
-            if (leaving || LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
+            bool stopped = newRunner == null || newRunner == shutdownNotifiedRunner;
+            if (leaving || stopped || LobbyRules.PhaseExpired(loading ? LobbyRules.ConnectionPhase.LoadingScene : LobbyRules.ConnectionPhase.Connecting,
                 loading ? sceneLoadSince : sceneLoadedRunner == newRunner ? sceneLoadCompletedAt : began, Time.realtimeSinceStartup))
             {
                 ObserveAbandonedConnection(pending);
                 migrating = false;
-                Telemetry.HostMigration(false, hosting, Time.realtimeSinceStartup - migrationBegan, leaving ? "Left" : "Timeout", false);
-                RecoverMenu(leaving ? "RETURNING TO MENU" : "HOST MIGRATION TIMED OUT");
+                Telemetry.HostMigration(false, hosting, Time.realtimeSinceStartup - migrationBegan,
+                    leaving ? "Left" : stopped ? "Disconnected" : "Timeout", false);
+                Manager.ClearHostMigration();
+                RecoverMenu(leaving ? "RETURNING TO MENU" : stopped ? "HOST MIGRATION FAILED" : "HOST MIGRATION TIMED OUT");
                 return;
             }
             await Task.Yield();
         }
         StartGameResult result = await pending;
         migrating = false;
-        Telemetry.HostMigration(result.Ok, hosting, Time.realtimeSinceStartup - migrationBegan, result.Ok ? "" : result.ShutdownReason.ToString(), continuesMatch);
+        bool resumed = result.Ok && CanAcceptConnection(newRunner, newRunner != null && newRunner.IsRunning);
+        string failure = leaving ? "Left" : result.Ok ? "Disconnected" : result.ShutdownReason.ToString();
+        Telemetry.HostMigration(resumed, hosting, Time.realtimeSinceStartup - migrationBegan,
+            resumed ? "" : failure, resumed && continuesMatch);
 
-        if (!result.Ok)
+        if (!resumed)
         {
-            Debug.LogWarning($"Couldn't carry on after the host left: {result.ShutdownReason} {result.ErrorMessage}");
+            if (!leaving) Debug.LogWarning($"Couldn't carry on after the host left: {failure} {result.ErrorMessage}");
             Manager.ClearHostMigration();
-            RecoverMenu("THE HOST LEFT THE MATCH");
+            RecoverMenu(leaving ? "RETURNING TO MENU" : "THE HOST LEFT THE MATCH");
             return;
         }
 
-        if ((inStandaloneLobby || recoverParty) && !leaving && LobbyRoom.IsScene && newRunner != null && newRunner.IsRunning)
+        if ((inStandaloneLobby || recoverParty) && LobbyRoom.IsScene)
             LobbyRoom.Enter(newRunner);
-
-        // Pressed Leave while reconnecting
-        if (leaving) RecoverMenu("RETURNING TO MENU");
     }
 
     // Called on the new host to restore the old host's objects. Nothing is restored from Fusion's
