@@ -173,7 +173,9 @@ public class PlayerSounds : MonoBehaviour
         {
             lastDashTick = dash;
             int age = player.Runner.Tick.Raw - dash;
-            if (movementAudible && age >= 0 && age * player.Runner.DeltaTime < .3f)
+            bool recent = age >= 0 && age * player.Runner.DeltaTime < .3f;
+            if (recent && player.IsLocal) MobileHaptics.Dash();
+            if (movementAudible && recent)
             {
                 quietUntil = Time.time + .2f;
                 dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f * movementGain);

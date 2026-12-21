@@ -915,7 +915,8 @@ public class SettingsMenu : MenuPanel
     }
 
     private Button touchAssist, touchHoldAim, touchAutoAim, touchAutoFire, touchAutoReload, touchLeftFire, touchGyro, touchContext;
-    private Slider touchHip, touchAds, touchSprint, touchGyroScale;
+    private Slider touchHip, touchAds, touchSprint, touchGyroScale, touchHaptics;
+    private static readonly Func<float, string> HapticLevel = v => v <= 0f ? "OFF" : Percent(Mathf.Max(.01f, v));
     private Button touchProfileButton, touchRun, touchLock, touchHop, touchSwipe, touchAdaptive, touchRecoil;
     private Slider touchScope, phoneHud, tabletHud;
     private int draggingTouch = -1;
@@ -1064,6 +1065,8 @@ public class SettingsMenu : MenuPanel
         touchLeftFire = SwitchSetting(page, "LEFT FIRE BUTTON", null, GameSettings.TouchLeftFire, v => GameSettings.TouchLeftFire = v);
         touchGyro = SwitchSetting(page, "GYRO AIM", "Requires a supported motion sensor", GameSettings.TouchGyro, v => GameSettings.TouchGyro = v);
         touchContext = SwitchSetting(page, "CONTEXT BUTTONS", "Show reload when low and grab within reach", GameSettings.TouchContext, v => GameSettings.TouchContext = v);
+        touchHaptics = SliderSetting(page, "HAPTIC STRENGTH", "On supported devices and browsers. Slide left to turn off.",
+            0f, 1f, false, GameSettings.TouchHaptics, HapticLevel, v => GameSettings.TouchHaptics = v);
         Section(page, "TOUCH HUD");
         phoneHud = SliderSetting(page, "PHONE HUD", "Scales readouts and markers independently of buttons", .8f, 1.2f, false, GameSettings.PhoneHud, Percent, v => GameSettings.PhoneHud = v);
         tabletHud = SliderSetting(page, "TABLET HUD", "Scales readouts and markers independently of buttons", .8f, 1.2f, false, GameSettings.TabletHud, Percent, v => GameSettings.TabletHud = v);
@@ -1243,6 +1246,7 @@ public class SettingsMenu : MenuPanel
             UITheme.SetLabel(touchAssist, GameSettings.TouchAssistNames[GameSettings.TouchAssist]);
             UITheme.SetSlider(touchHip, GameSettings.TouchHip, Percent);
             UITheme.SetSlider(touchAds, GameSettings.TouchAds, Percent);
+            UITheme.SetSlider(touchHaptics, GameSettings.TouchHaptics, HapticLevel);
             UITheme.SetSlider(touchSprint, GameSettings.TouchSprint, Percent);
             UITheme.SetSlider(touchGyroScale, GameSettings.TouchGyroScale, Percent);
             UITheme.SetSwitchState(touchHoldAim, GameSettings.TouchHoldAim);

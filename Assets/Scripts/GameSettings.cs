@@ -845,6 +845,18 @@ public static class GameSettings
         get => Mathf.Clamp(GetFloat("touch.Sprint", 1.15f), 0.75f, 1.6f);
         set { SetFloat("touch.Sprint", Mathf.Clamp(value, 0.75f, 1.6f)); PlayerPrefs.Save(); }
     }
+    public const float DefaultTouchHaptics = .6f;
+    public static float TouchHaptics
+    {
+        get => Mathf.Clamp01(GetFloat("touch.Haptics", DefaultTouchHaptics));
+        set
+        {
+            SetFloat("touch.Haptics", Mathf.Clamp01(value));
+            if (value <= 0f) MobileHaptics.Stop();
+            PlayerPrefs.Save();
+        }
+    }
+
     public static float TouchGyroScale
     {
         get => Mathf.Clamp(GetFloat("touch.GyroScale", 0.6f), 0.1f, 2f);
@@ -1074,6 +1086,7 @@ public static class GameSettings
 
     public static void ResetTouchTab()
     {
+        SetFloat("touch.Haptics", DefaultTouchHaptics);
         SetFloat("touch.phoneHud", 1f);
         SetFloat("touch.tabletHud", 1f);
         SetInt("touch.Run", 1);

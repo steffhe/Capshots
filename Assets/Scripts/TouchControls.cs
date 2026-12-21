@@ -194,7 +194,13 @@ public class TouchControls : MonoBehaviour
 
     private void OnApplicationFocus(bool focused)
     {
+        if (!focused) MobileHaptics.Stop();
         if (!focused && stickBase != null) ReleaseAll();
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) MobileHaptics.Stop();
     }
 
     private void OnDestroy()
@@ -202,6 +208,7 @@ public class TouchControls : MonoBehaviour
         StopGyro();
         EnhancedTouchSupport.Disable();
         if (instance != this) return;
+        MobileHaptics.Dispose();
         Shader.SetGlobalFloat("_CapshotsTouchRim", 0f);
         instance = null;
         MoveValue = LookDelta = Vector2.zero;
@@ -211,6 +218,7 @@ public class TouchControls : MonoBehaviour
     // Switches between the on-screen controls and mouse/trackpad play
     private void SetUsingTouch(bool on)
     {
+        if (!on) MobileHaptics.Stop();
         usingTouch = on;
         Shader.SetGlobalFloat("_CapshotsTouchRim", on ? 1f : 0f);
         EnableMouse(!on);
@@ -620,6 +628,7 @@ public class TouchControls : MonoBehaviour
         bool modal = MenuDialog.IsOpen || OptionPicker.Showing || GameInput.LookCaptured;
         bool finale = Manager.Instance != null && Manager.Instance.Ending;
         canvas.enabled = usingTouch && !Pause.paused && !modal && !finale;
+        if (!canvas.enabled || GameInput.Blocked) MobileHaptics.Stop();
         UpdateGyro(canvas.enabled && !GameInput.Blocked && GameSettings.TouchGyro);
         if (!usingTouch || GameInput.Blocked || modal || finale)
         {
@@ -877,6 +886,7 @@ public class TouchControls : MonoBehaviour
         if (next != selected)
         {
             selected = next;
+            if (selected >= 0) MobileHaptics.Wheel();
             wheelHighlight.gameObject.SetActive(selected >= 0);
             if (selected >= 0) wheelHighlight.rectTransform.anchoredPosition = Directions[selected] * 131f;
             wheelHint.text = selected < 0 ? "SLIDE TO PICK" : "RELEASE TO EQUIP";

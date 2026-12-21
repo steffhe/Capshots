@@ -473,6 +473,7 @@ public class FeedbackUI : MonoBehaviour
             ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(pvp ? fraction : fraction * 2f), pvp);
         }
 
+        if (fraction > 0f) MobileHaptics.Damage();
         ui.Play(ui.hurtClip, 0.478f);
         Rumble.Pulse(0.3f + 0.6f * Mathf.Clamp01(fraction * 2f), 0.2f, 0.2f);
     }
@@ -636,6 +637,7 @@ public class FeedbackUI : MonoBehaviour
         HudFeedback.HitMarker(tier, pendingStrength);
         if (pendingKill) HudFeedback.Confirmed(pendingCapshotKill, true, pendingSnatch);
 
+        if (pendingCapshotKill) MobileHaptics.Capshot();
         if (pendingKill) PlayKillSound(pendingCapshotKill);
         else if (pendingHit)
         {

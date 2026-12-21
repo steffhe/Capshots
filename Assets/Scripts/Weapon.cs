@@ -357,6 +357,7 @@ public class Weapon : NetworkBehaviour
         {
             ReloadTimer = TickTimer.None;
             Energy = MaxEnergyNow;
+            if (HasInputAuthority && Runner.IsForward) MobileHaptics.Reload();
         }
 
         // The gun steadies while the sights are up; swapping the cell or changing form lowers them
@@ -1286,6 +1287,7 @@ public class Weapon : NetworkBehaviour
             }
             look.FireKick(gun.shake * zoom * shake, gun.fovPunch * zoom * punch);
         }
+        MobileHaptics.Shot(gun);
         Rumble.Shot(gun);
     }
 
