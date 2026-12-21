@@ -238,7 +238,7 @@ public static class InfectedRules
     public const float BossPhaseTwo = 0.5f;
     // A cap snatch takes this share of the boss's health instead of killing it outright, and then the
     // boss shrugs off further snatches for BossSnatchLockoutSeconds
-    public const float BossSnatchShare = 0.1f;
+    public const int BossSnatchShareDenominator = 10;
     public const float BossSnatchLockoutSeconds = 6f;
 
     // The health a snatch takes off a boss from its hull damage: capped at its share, and nothing while
@@ -246,7 +246,8 @@ public static class InfectedRules
     public static int BossSnatchDamage(int damage, int health, int maxHealth, bool lockedOut, bool finalBreach)
     {
         if (damage <= 0) return 0;
-        int share = Math.Min(damage, (int)Math.Ceiling(maxHealth * BossSnatchShare));
+        int share = Math.Min(damage, maxHealth / BossSnatchShareDenominator +
+            (maxHealth % BossSnatchShareDenominator > 0 ? 1 : 0));
         return !lockedOut || (finalBreach && share >= health) ? share : 0;
     }
 

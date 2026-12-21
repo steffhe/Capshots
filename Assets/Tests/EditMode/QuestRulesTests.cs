@@ -69,6 +69,10 @@ public class QuestRulesTests
     {
         const int max = 10000;
         Assert.AreEqual(1000, InfectedRules.BossSnatchDamage(max, 8000, max, false, false), "a tenth of its health");
+        Assert.AreEqual(1001, InfectedRules.BossSnatchDamage(max, 8000, 10001, false, false), "rounds a partial share up");
+        Assert.AreEqual(0, InfectedRules.BossSnatchDamage(max, 1001, max, true, true), "the rounded share cannot finish yet");
+        Assert.AreEqual(1000, InfectedRules.BossSnatchDamage(max, 1000, max, true, true), "the exact share can finish");
+        Assert.AreEqual(214748365, InfectedRules.BossSnatchDamage(int.MaxValue, int.MaxValue, int.MaxValue, false, false));
         Assert.AreEqual(400, InfectedRules.BossSnatchDamage(400, 8000, max, false, false), "never more than the hit");
         Assert.AreEqual(0, InfectedRules.BossSnatchDamage(max, 8000, max, true, false), "locked out");
         Assert.AreEqual(0, InfectedRules.BossSnatchDamage(max, 500, max, true, false), "an ordinary boss has no finisher");
