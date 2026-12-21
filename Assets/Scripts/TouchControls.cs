@@ -214,16 +214,13 @@ public class TouchControls : MonoBehaviour
     {
         Gamepad pad = Gamepad.current;
         if (pad == null) return false;
-        // A newly connected pad can already have a stick depressed before the
-        // first button transition is observed. Check the current state as well.
-        if (pad.leftStickButton.isPressed || pad.rightStickButton.isPressed) return true;
+        if (pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame) return true;
         if (!pad.wasUpdatedThisFrame) return false;
         if (pad.leftStick.ReadValue().sqrMagnitude > 0.25f || pad.rightStick.ReadValue().sqrMagnitude > 0.25f) return true;
         if (pad.leftTrigger.ReadValue() > 0.5f || pad.rightTrigger.ReadValue() > 0.5f) return true;
         return pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
             pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
             pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame ||
-            pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame ||
             pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame ||
             pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
             pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame;

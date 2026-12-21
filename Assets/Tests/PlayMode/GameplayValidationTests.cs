@@ -47,13 +47,17 @@ public partial class NetworkSmokeTests
         Gamepad pad = InputSystem.AddDevice<Gamepad>();
         try
         {
-            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftStick));
-            InputSystem.Update();
+            // Apply the simulated state synchronously. Pumping the global event queue
+            // inside a headless test can defer delivery until a later player-loop update.
+            InputSystem.EnableDevice(pad);
+            pad.MakeCurrent();
+            Assert.IsFalse(pad.leftStickButton.isPressed, "Virtual stick starts released");
+            Assert.IsFalse((bool)controls.GetMethod("GamepadInUse", Any).Invoke(null, null), "Idle pad");
+            InputState.Change(pad, new GamepadState().WithButton(GamepadButton.LeftStick), InputUpdateType.Dynamic);
             Assert.AreSame(pad, Gamepad.current);
             Assert.IsTrue(pad.leftStickButton.isPressed, "Virtual left stick pressed");
             Assert.IsTrue((bool)controls.GetMethod("GamepadInUse", Any).Invoke(null, null), "Sprint click");
-            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.right });
-            InputSystem.Update();
+            InputState.Change(pad, new GamepadState { rightStick = Vector2.right }, InputUpdateType.Dynamic);
             Type input = Type.GetType("GameInput, Assembly-CSharp", true);
             var look = (InputAction)input.GetField("LookStick", Any).GetValue(null);
             Assert.Greater(look.ReadValue<Vector2>().x, .9f, "Right stick drives look");
