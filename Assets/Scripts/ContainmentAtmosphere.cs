@@ -348,7 +348,8 @@ public class ContainmentAtmosphere : MonoBehaviour
             string step = OperationRules.NextStep(manager.OperationProgress);
             if (auto == OperationEncounter.Warden || auto == OperationEncounter.Overseer)
                 manager.ShowFacilityPa(AtmosphereRules.BossWarning(auto == OperationEncounter.Warden ? BossVariant.Warden : BossVariant.Overseer), routine: true);
-            else if (step.Length > 0) manager.ShowFacilityPa(step + ".", routine: true);
+            // Touch players already have this instruction in the operation tracker.
+            else if (step.Length > 0 && !TouchControls.UsingTouch) manager.ShowFacilityPa(step + ".", routine: true);
             return;
         }
         int next = wave + 1;

@@ -1022,13 +1022,16 @@ public class OfficeMap : MonoBehaviour
             }
             stations.Add(new CoopMapStation { kind = (CoopMod)station.kind, position = station.position, emblem = emblem.transform, machine = machine });
         }
-        // Every Workshop terminal gets the same floating upgrade beacon (cosmetic, no collider), so the
-        // places that sell upgrades read alike from across a room
+        // The gantry carries its own emblem. Only unrecognized consoles need a fallback beacon.
         var workshopMachines = new List<StationMachine>();
         foreach (Vector3 workshop in data.workshops)
         {
             StationMachine machine = StationMachine.BuildWorkshop(parent, workshop, data);
-            if (machine != null) workshopMachines.Add(machine);
+            if (machine != null)
+            {
+                workshopMachines.Add(machine);
+                continue;
+            }
             GameObject beacon = new GameObject("Workshop Beacon");
             beacon.layer = gameObject.layer;
             beacon.transform.SetParent(parent, false);

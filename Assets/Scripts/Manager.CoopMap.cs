@@ -1086,7 +1086,8 @@ public partial class Manager
             ? $"  /  POWER RESTORED: UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER"
             : door.effect == CoopMapDoor.VaultEffect ? "  /  PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS INSIDE DURING A PREPARATION"
             : "";
-        ShowMessage($"{door.name} UNLOCKED BY {who}{effect}");
+        if (!TouchControls.UsingTouch || !HasQuest || opener != Runner.LocalPlayer || effect.Length > 0)
+            ShowMessage($"{door.name} UNLOCKED BY {who}{effect}");
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
@@ -1198,7 +1199,9 @@ public partial class Manager
                     if (amount > 0)
                     {
                         promptDoor = nearest;
-                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
+                        if (TouchControls.UsingTouch && HasQuest)
+                            text = $"{nearest.name}  ·  FUND {amount} / {remaining} SCRAP";
+                        else text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
                     }
                     else text = $"{nearest.name}  ·  {remaining} SCRAP REMAINING  ({contributed}/{nearest.cost})";
                 }
@@ -1264,7 +1267,9 @@ public partial class Manager
         if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f))
         {
             promptWorkshop = true;
-            text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
+            if (TouchControls.UsingTouch && HasQuest)
+                text = LocalUpgradeAvailable ? "WORKSHOP  ·  UPGRADE READY" : "WORKSHOP  ·  DRONE MODS";
+            else text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
                 : $"{InteractKey()}  WORKSHOP  ·  MODIFICATIONS"
                     + (OutbreakPhase == CoopPhase.Preparing ? "" : IsOperation ? "  ·  UPGRADE CARDS DURING PREPARATION" : "  ·  UPGRADE CARDS BETWEEN WAVES");
         }
@@ -1391,6 +1396,8 @@ public partial class Manager
         if (!show) return;
         if (coopPrompt.text != text) coopPrompt.text = text;
         float width = Mathf.Min(TouchControls.UsingTouch ? coopHudLayer.rect.width * 0.48f : 900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
-        coopPromptPanel.sizeDelta = new Vector2(width, 58f);
+        bool compact = HasQuest && TouchControls.UsingTouch && progress < 0f;
+        if (compact) width = Mathf.Min(width, Mathf.Max(180f, coopPrompt.preferredWidth + 36f));
+        coopPromptPanel.sizeDelta = new Vector2(width, compact && coopPrompt.preferredWidth <= width - 20f ? 38f : 58f);
     }
 }

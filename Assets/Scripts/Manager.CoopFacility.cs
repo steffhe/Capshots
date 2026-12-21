@@ -12,11 +12,6 @@ public partial class Manager
         public GameObject root;
         public Transform rotor;
         public Renderer light;
-        public TMPro.TextMeshPro status;
-        public string shownStatus;
-        // What the status line and the light last showed, so they're only rebuilt when they change
-        public int stateKey = -1;
-        public string stateText;
         public Color litColor;
         public bool lit;
         public bool wasActive;
@@ -178,31 +173,7 @@ public partial class Manager
             field.enabled = false;
         }
         (action >= ContractAction ? facilityContracts : facilityUtilities).Add(new FacilityConsole { door = door, position = position, root = root, rotor = rotor, light = light, field = field, movingPart = movingPart, movingRest = movingPart != null ? movingPart.localPosition : Vector3.zero, lastPulseAt = -100f });
-        // Permanent, readable machine identification. Existing interaction prompts remain authoritative.
-        for (int side = -1; side <= 1; side += 2)
-        {
-            var plaque = new GameObject("Utility identification");
-            plaque.transform.SetParent(root.transform, false);
-            plaque.transform.localPosition = new Vector3(0f, 1.65f, side * 0.4f);
-            plaque.transform.localRotation = Quaternion.Euler(0f, side > 0 ? 180f : 0f, 0f);
-            var label = plaque.AddComponent<TMPro.TextMeshPro>();
-            UITheme.SetWorldFont(label);
-            label.text = action >= ContractAction ? FacilityRules.ContractName(action - ContractAction) : FacilityRules.Name((FacilityUtility)action);
-            label.alignment = TMPro.TextAlignmentOptions.Center;
-            label.color = new Color(0.82f, 0.9f, 0.95f);
-            label.rectTransform.sizeDelta = new Vector2(1.8f, 0.45f);
-            label.enableAutoSizing = true; label.fontSizeMin = 1.2f; label.fontSizeMax = 2.8f;
-        }
-        var statusObject = new GameObject("Machine status");
-        statusObject.transform.SetParent(root.transform, false);
-        statusObject.transform.localPosition = new Vector3(0f, 1.33f, -0.43f);
-        var status = statusObject.AddComponent<TMPro.TextMeshPro>();
-        UITheme.SetWorldFont(status);
-        status.alignment = TMPro.TextAlignmentOptions.Center;
-        status.rectTransform.sizeDelta = new Vector2(1.9f, 0.30f);
-        status.enableAutoSizing = true; status.fontSizeMin = 1.0f; status.fontSizeMax = 2.0f;
-        var list = action >= ContractAction ? facilityContracts : facilityUtilities;
-        list[list.Count - 1].status = status;
+        // The HUD identifies a focused machine. Its physical lamp shows the state from any side.
         root.SetActive(false);
     }
 
@@ -442,7 +413,7 @@ public partial class Manager
     {
         if (!HasQuest || Object == null || !Object.IsValid) return;
         facilityBlock ??= new MaterialPropertyBlock();
-        void Visual(FacilityConsole c, bool active, Color color, string status)
+        void Visual(FacilityConsole c, bool active, Color color)
         {
             bool visible = FacilityAccessible(c.door);
             if (c.root.activeSelf != visible) c.root.SetActive(visible);
@@ -453,11 +424,6 @@ public partial class Manager
             float angle = active && HudFeedback.DecorativeMotion && GameSettings.HudAnimations
                 ? Mathf.Max(0f, elapsed - 0.4f * (1f - Mathf.Exp(-elapsed / 0.4f))) * 75f : 0f;
             c.rotor.localRotation = Quaternion.Euler(0f, angle, 0f);
-            if (c.status != null)
-            {
-                if (c.shownStatus != status) { c.shownStatus = status; c.status.text = status; }
-                if (c.status.color != color) c.status.color = color;
-            }
             if (c.field != null && c.field.enabled != active) c.field.enabled = active;
             if (c.lit && c.litColor == color) return;
             c.lit = true; c.litColor = color;
@@ -469,15 +435,7 @@ public partial class Manager
             var utility = facilityUtilities[i];
             bool active = FacilityActive[i] > 0;
             int cooldown = FacilityCooldown[i];
-            int seconds = Mathf.CeilToInt((active ? FacilityActive[i] : cooldown) * Runner.DeltaTime);
-            int key = (!PowerRestored ? 0 : active ? 1 : cooldown > 0 ? 2 : 3) * 4096 + seconds;
-            if (utility.stateKey != key)
-            {
-                utility.stateKey = key;
-                utility.stateText = !PowerRestored ? "OFFLINE / POWER" : active ? $"ACTIVE {seconds}s"
-                    : cooldown > 0 ? $"COOLDOWN {seconds}s" : "SYSTEM READY";
-            }
-            Visual(utility, active, !PowerRestored ? UITheme.Danger : active ? UITheme.HudAccent : cooldown > 0 ? UITheme.Warning : OptionalColor, utility.stateText);
+            Visual(utility, active, !PowerRestored ? UITheme.Danger : active ? UITheme.HudAccent : cooldown > 0 ? UITheme.Warning : OptionalColor);
             if (!utility.root.activeSelf) continue;
             float pulse = Mathf.Clamp01(1f - (Time.unscaledTime - utility.lastPulseAt) / 0.28f);
             bool motion = HudFeedback.DecorativeMotion;
@@ -500,8 +458,7 @@ public partial class Manager
         {
             bool complete = (FacilityContractsDone & (1 << i)) != 0;
             bool active = FacilityContractActive == i + 1;
-            Visual(facilityContracts[i], active, complete ? OptionalColor : active ? UITheme.HudAccent : UITheme.Warning,
-                complete ? "CONTRACT COMPLETE" : active ? "CONTRACT ACTIVE" : PowerRestored ? "CONTRACT AVAILABLE" : "POWER REQUIRED");
+            Visual(facilityContracts[i], active, complete ? OptionalColor : active ? UITheme.HudAccent : PowerRestored ? UITheme.Warning : UITheme.Danger);
         }
     }
 
@@ -525,7 +482,12 @@ public partial class Manager
         Check(facilityUtilities, 0); Check(facilityContracts, ContractAction);
         if (action < 0) return null;
         string label = FacilityActionLabel(action);
-        if (!PowerRestored) return label + " / RESTORE POWER";
+        if (!PowerRestored)
+        {
+            if (TouchControls.UsingTouch && action < ContractAction)
+                return FacilityRules.Name((FacilityUtility)action) + "  ·  NEEDS POWER";
+            return label + " / RESTORE POWER";
+        }
         if (action >= ContractAction)
         {
             int i = action - ContractAction;

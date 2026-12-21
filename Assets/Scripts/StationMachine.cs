@@ -103,12 +103,13 @@ public sealed class StationMachine : MonoBehaviour
         float spacing = width / 6f;
         float scale = Mathf.Min(.37f, spacing * .9f);
         float y = tall ? console.Bounds.max.y - origin.y - .32f : 2.22f;
-        float z = tall ? halfDepth + .035f : -.20f;
+        // Bring the modules clear of the raised monitor and support on low desks.
+        float z = tall ? halfDepth + .08f : .04f;
         for (int i = 0; i < 6; i++)
             machine.BuildModule((CoopMod)i, new Vector3((i - 2.5f) * spacing, y, z), scale);
         float half = .43f * scale;
         machine.BuildGantry(width, y, z, half, console.Bounds.max.y - origin.y);
-        machine.BuildLabel(new Vector3(0f, y - half - .11f, z + .16f), width, .12f);
+        machine.BuildLabel(new Vector3(0f, y - half - .11f, z + .17f), width * .88f, .12f);
         machine.ShowState(false, 0, 0);
         return machine;
     }
@@ -134,12 +135,12 @@ public sealed class StationMachine : MonoBehaviour
         float top = y + half + .05f;
         float shelf = y - half - .11f;
         float bottom = Mathf.Min(shelf - .1f, deskTop);
-        float head = top + .08f;
+        float head = top + .12f;
         var parts = new List<Renderer>
         {
             Part(frame, "Back plate", box, new Vector3(0f, (top + shelf) * .5f, z - .05f), new Vector3(width + .12f, top - shelf + .12f, .04f), id, Ink),
-            Part(frame, "Header", shell, new Vector3(0f, head, z + .02f), new Vector3(width + .38f, .16f, .26f), id, Steel),
-            Part(frame, "Header plate", box, new Vector3(0f, head, z + .152f), new Vector3(.36f, .11f, .01f), id, Ink),
+            Part(frame, "Header", shell, new Vector3(0f, head, z + .02f), new Vector3(width + .38f, .24f, .26f), id, Steel),
+            Part(frame, "Header plate", box, new Vector3(0f, head, z + .152f), new Vector3(.42f, .21f, .01f), id, Ink),
             Part(frame, "Shelf", shell, new Vector3(0f, shelf, z + .03f), new Vector3(width + .26f, .2f, .24f), id, Steel),
             Part(frame, "Shelf plate", box, new Vector3(0f, shelf, z + .148f), new Vector3(width * .92f, .13f, .01f), id, Ink),
         };
@@ -164,7 +165,7 @@ public sealed class StationMachine : MonoBehaviour
         var icon = emblem.AddComponent<SpriteRenderer>();
         icon.sprite = UITheme.UpgradeIcon; icon.color = Manager.UpgradeColor;
         icon.shadowCastingMode = ShadowCastingMode.Off;
-        FitSprite(icon, .09f);
+        FitSprite(icon, .18f);
     }
 
     private static StationMachine Create(Transform parent, string name, Vector3 origin, Vector3 facing, Vector3 at)
@@ -292,6 +293,7 @@ public sealed class StationMachine : MonoBehaviour
         var go = new GameObject("Local equipment status"){layer = gameObject.layer}; go.transform.SetParent(transform, false);
         go.transform.localPosition = position; go.transform.localRotation = Quaternion.Euler(0, 180, 0);
         label = go.AddComponent<TextMeshPro>(); UITheme.SetWorldFont(label);
+        if (workshop) UITheme.MakeWorldSignSingleSided(label);
         label.rectTransform.sizeDelta = new Vector2(width, height); label.enableAutoSizing = true;
         label.fontSizeMin = 1f; label.fontSizeMax = 4f; label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Truncate; label.alignment = TextAlignmentOptions.Center;
@@ -356,7 +358,14 @@ public sealed class StationMachine : MonoBehaviour
         }
         if (label == null) return;
         string status;
-        if (workshop) status = ready > 0?$"MODS  {installed}/{total}   ·   {ready} READY":$"MODS  {installed}/{total}   ·   {(installed==total?"COMPLETE":"NOT READY")}";
+        if (workshop)
+        {
+            status = $"MODS  {installed}/{total}";
+            if (installed == total) status += "  ·  COMPLETE";
+            else if (ready > 0) status += $"  ·  {ready} READY";
+            else if (!anyLit) status += "  ·  NEEDS POWER";
+            label.color = ready > 0 ? Manager.UpgradeColor : Color.white;
+        }
         else if (modules.Count > 0)
         {
             Module m = modules[0]; status = m.state == 0?"OFFLINE · POWER REQUIRED":m.state == 3?"MAXIMUM TIER":$"TIER {m.level}/{m.lamps.Length} · {(m.state==2?"READY":"SCRAP NEEDED")}";
