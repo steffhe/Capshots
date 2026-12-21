@@ -6,6 +6,19 @@ using UnityEngine;
 // Runtime scripts are in Assembly-CSharp, so use reflection as in the layout tests.
 public class ReplayCodecTests
 {
+    [TestCase(3.45f, 3.68f, .41f)] // Normal five-second respawn after death camera.
+    [TestCase(3.45f, 3.45f, .18f)]
+    [TestCase(3.45f, 3.35f, .08f)] // Spawn slightly late relative to the clip.
+    [TestCase(3.45f, 2f, 0f)]
+    [TestCase(1f, 3.68f, 0f)] // Short attacker track leaves real spectator time.
+    [TestCase(3.45f, 0f, 0f)]
+    public void DeathReplayBridgesOnlyNearbyRespawns(float playback, float remaining, float expected)
+    {
+        var view = Type.GetType("KillReplayView, Assembly-CSharp", true);
+        float hold = (float)view.GetMethod("RespawnBridge", Flags).Invoke(null, new object[] { playback, remaining });
+        Assert.That(hold, Is.EqualTo(expected).Within(.0001f));
+    }
+
     private const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic |
         BindingFlags.Instance | BindingFlags.Static;
     private static Type Clip => Type.GetType("KillReplayClip, Assembly-CSharp", true);
