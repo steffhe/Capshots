@@ -68,6 +68,9 @@ public static class LookRules
         return blend < .001f ? 0f : blend;
     }
 
+    // Give iron sights a smaller silhouette without changing world FOV or zoom sensitivity.
+    public static float IronSightLens(float hip, float sight) => hip + 8f * SightPose(sight);
+
     public static float ScopeLens(float hip, float scoped, float blend)
     {
         if (blend <= 0f || scoped <= 0f) return hip;

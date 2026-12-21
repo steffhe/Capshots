@@ -647,7 +647,7 @@ public class HudFeedback : MonoBehaviour
     }
 
     // Every frame from the local player's weapon: the spread as the gun uses it (see Weapon.CurrentBloom)
-    // and how visible the crosshair is (it fades out while aiming down the sights)
+    // and how visible the crosshair is (the ticks fade out while aiming down the sights)
     public static void SetSpread(float bloom, float alpha)
     {
         if (Instance == null || Instance.ticks == null) return;
@@ -1135,7 +1135,7 @@ public class HudFeedback : MonoBehaviour
         {
             dot.enabled = GameSettings.CrosshairDot;
             dot.color = crosshairColour;
-            dot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * crosshairSize);
+            dot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(6f * crosshairSize);
             SetOutline(dot, outline);
         }
         if (ticks != null)

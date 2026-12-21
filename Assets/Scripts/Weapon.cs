@@ -102,9 +102,9 @@ public class Weapon : NetworkBehaviour
     private Player player;
     private Look look;
     private HitboxRoot hitboxRoot;
-    // The HUD's centre dot, faded out while aiming so the gun's own sights take over
+    // Spread opacity also drives the dot, with a visibility floor for iron sights.
     private Graphic crosshairDot;
-    private float crosshairAlpha = 1f;
+    private float crosshairAlpha = 1f, dotAlpha = 1f;
     private Transform weaponAnchor, stateAds, stateHip;
 
     public int EquippedIndex => Object != null && Object.IsValid ? Equipped : 0;
@@ -553,10 +553,15 @@ public class Weapon : NetworkBehaviour
             currentSway.Steadiness = HasInputAuthority && player != null ? AimSteadiness(CurrentGun, player.SightBlend, aimingSwayMultiplier) : 0f;
         if (HasInputAuthority)
         {
-            // Gone while aiming (the sights take over), faint while changing form or unarmed (it can't fire)
-            float crosshairTarget = MorphProgress >= 0f || unarmed ? LockedCrosshairAlpha :
+            bool locked = MorphProgress >= 0f || unarmed;
+            float crosshairTarget = locked ? LockedCrosshairAlpha :
                 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .82f, sightPose));
-            SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, Time.deltaTime * 6f));
+            Gun shown = ShownGun;
+            bool ironSights = !locked && shown != null && shown.scopeViewmodelFov <= 0f;
+            float step = Time.deltaTime * 6f;
+            float dotTarget = ironSights ? Mathf.Max(.85f, crosshairTarget) : crosshairTarget;
+            SetCrosshairAlpha(Mathf.MoveTowards(crosshairAlpha, crosshairTarget, step),
+                Mathf.MoveTowards(dotAlpha, dotTarget, step));
             // The spread ticks round the dot follow the gun's current spread
             HudFeedback.SetSpread(CurrentBloom(), crosshairAlpha);
         }
@@ -1780,10 +1785,11 @@ public class Weapon : NetworkBehaviour
         }
     }
 
-    void SetCrosshairAlpha(float alpha)
+    void SetCrosshairAlpha(float alpha, float centreAlpha = 1f)
     {
         crosshairAlpha = alpha;
-        if (crosshairDot != null) crosshairDot.canvasRenderer.SetAlpha(alpha);
+        dotAlpha = centreAlpha;
+        if (crosshairDot != null) crosshairDot.canvasRenderer.SetAlpha(dotAlpha);
     }
 
     // Brings the dot back if this body goes away mid-aim (death, leaving the match)

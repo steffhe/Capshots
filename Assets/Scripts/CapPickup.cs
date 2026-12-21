@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 // A cap lying where a player died in Cap Grab (Manager.CapGrab.cs): their own hat, in their colour,
 // hovering low and turning slowly over a pool of light on the floor. The ring round it on the floor
@@ -114,8 +116,73 @@ public class CapPickup : MonoBehaviour
     private static int cameraFrame = -1;
     internal static int ActiveCount => active.Count;
 
-    private void OnEnable() { if (!active.Contains(this)) active.Add(this); }
-    private void OnDisable() { active.Remove(this); lightFrame = -1; }
+    private static readonly List<Renderer> hiddenNearEye = new();
+    private static Camera drawingCamera;
+
+    private void OnEnable()
+    {
+        if (active.Contains(this)) return;
+        active.Add(this);
+        if (active.Count != 1) return;
+        RenderPipelineManager.beginCameraRendering += BeginView;
+        RenderPipelineManager.endCameraRendering += EndView;
+    }
+
+    private void OnDisable()
+    {
+        lightFrame = -1;
+        if (!active.Remove(this) || active.Count != 0) return;
+        RenderPipelineManager.beginCameraRendering -= BeginView;
+        RenderPipelineManager.endCameraRendering -= EndView;
+        RestoreView();
+    }
+
+    private static void BeginView(ScriptableRenderContext context, Camera camera)
+    {
+        if (Player.Local == null || camera != Player.Local.normalCam) return;
+        RestoreView();
+        drawingCamera = camera;
+        Vector3 eye = camera.transform.position;
+        foreach (CapPickup pickup in active)
+            pickup.HideNearEye(eye, hiddenNearEye);
+    }
+
+    private static void EndView(ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == drawingCamera) RestoreView();
+    }
+
+    private static void RestoreView()
+    {
+        foreach (Renderer r in hiddenNearEye)
+            if (r != null) r.forceRenderingOff = false;
+        hiddenNearEye.Clear();
+        drawingCamera = null;
+    }
+
+    // Also called by the replay camera for manually sampled (disabled) pickup scripts.
+    // Follow the moving hat through flight and collection. Keep the ground marker readable
+    // and leave renderer.enabled alone so blinking, landing and pooling retain their state.
+    internal void HideNearEye(Vector3 eye, List<Renderer> hidden)
+    {
+        if (pivot == null || renderers == null) return;
+        const float clearance = 1.25f;
+        if ((pivot.position - eye).sqrMagnitude > clearance * clearance) return;
+        foreach (Renderer r in renderers)
+        {
+            if (r == ring || r == pool || r == padTicks || r == goldenPedestal) continue;
+            HideForView(r, hidden);
+        }
+        // The ribbon can be created after the renderer cache.
+        HideForView(flightTrail, hidden);
+    }
+
+    private static void HideForView(Renderer r, List<Renderer> hidden)
+    {
+        if (r == null || r.forceRenderingOff) return;
+        r.forceRenderingOff = true;
+        hidden.Add(r);
+    }
 
     private static Camera VisualCamera()
     {
