@@ -57,25 +57,24 @@ public partial class Manager
         return FacilityBalance.EffectiveSquad(humans, bots);
     }
 
-    private void GrantFacilityFund()
+    // Host: the team fund's grant for a newly cleared objective; returns what was added (announced with
+    // the objective, RPC_ObjectiveCleared)
+    private int GrantFacilityFund()
     {
-        if (!FacilityBalanceEnabled) return;
+        if (!FacilityBalanceEnabled) return 0;
         if (!FacilityFundInitialized)
         {
             FacilityFundInitialized = true;
             FacilityFund = FacilityBalance.StartingFund;
         }
-        if (OutbreakWave <= FacilityFundedThroughWave) return;
+        if (OutbreakWave <= FacilityFundedThroughWave) return 0;
         FacilityFundedThroughWave = OutbreakWave;
-        if (CoopQuestWave || ExtractionStarted) return;
+        if (CoopQuestWave || ExtractionStarted) return 0;
         int before = FacilityFund;
         FacilityFund = FacilityBalance.AddFund(FacilityFund, FacilityBalance.WaveFund(ScalingWave, OutbreakDifficulty));
-        if (FacilityFund > before) RPC_FacilityFundAward(FacilityFund - before);
         scrapLedger.Earn(ScrapSource.Fund, FacilityFund - before, false);
+        return FacilityFund - before;
     }
-
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_FacilityFundAward(int amount) => ShowMessage($"+{amount} FACILITY FUND / TEAM DOOR ACCESS");
     private List<InfectedKind> coopWavePlan;
     private EliteAffix[] coopWaveElites;
     [Networked] private int ordinarySpawnFailures { get; set; }
@@ -121,6 +120,8 @@ public partial class Manager
 
     private readonly Dictionary<PlayerRef, PlayerRef> pendingScrapDonations = new Dictionary<PlayerRef, PlayerRef>();
     private const int ScrapDonation = OutbreakEconomy.Donation;
+    // Scrap can be shared in any preparation (the Ready vote only exists before an automatic encounter)
+    private bool CanDonateScrap => IsCoop && !CoopMigrationPaused && State == GameState.Playing && OutbreakPhase == CoopPhase.Preparing;
     public bool CanOpenSquadTools => IsCoop && Object != null && Object.IsValid && State == GameState.Playing && !CoopMigrationPaused;
 
     public void OpenSquadTools()
@@ -142,7 +143,7 @@ public partial class Manager
                 () => { SendContextPing(coopAmmoStation.Value, PingCategory.Energy); dialog.Close(); }, UITheme.MenuBodySize, 48f);
         UITheme.NewButton(dialog.Content, "OPEN PING WHEEL", UITheme.ButtonStyle.Primary,
             () => { dialog.Close(); StartCoroutine(OpenPingWheelNextFrame()); }, UITheme.MenuBodySize, 48f);
-        if (CanReadyForCoop)
+        if (CanDonateScrap)
             foreach (var entry in Stats)
             {
                 PlayerRef recipient = entry.Key;
@@ -168,7 +169,7 @@ public partial class Manager
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     private void RPC_DonateScrap(PlayerRef recipient, RpcInfo info = default)
     {
-        if (!CanReadyForCoop) return;
+        if (!CanDonateScrap) return;
         PlayerRef sender = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         if (!sender.IsRealPlayer || !recipient.IsRealPlayer || sender == recipient || IsBotActor(sender.PlayerId) || IsBotActor(recipient.PlayerId)) return;
         pendingScrapDonations[sender] = recipient;
@@ -178,7 +179,7 @@ public partial class Manager
     {
         foreach (var request in pendingScrapDonations)
         {
-            if (!CanReadyForCoop || !Stats.TryGet(request.Key, out PlayerStats sender) || !Stats.TryGet(request.Value, out PlayerStats recipient)) continue;
+            if (!CanDonateScrap || !Stats.TryGet(request.Key, out PlayerStats sender) || !Stats.TryGet(request.Value, out PlayerStats recipient)) continue;
             Player body = Player.FindPlayer(request.Key);
             if (body == null || body.IsDead || body.IsDowned || sender.Scrap < ScrapDonation || recipient.Scrap > int.MaxValue - ScrapDonation) continue;
             sender.Scrap -= ScrapDonation; recipient.Scrap += ScrapDonation;
@@ -291,6 +292,8 @@ public partial class Manager
                     infected.PhaseGrace = RestoreEncounterTimer(enemy.phaseGraceLeft);
                     infected.Shielded = enemy.shielded;
                     infected.Elite = enemy.elite;
+                    infected.NoScrap = enemy.noScrap;
+                    infected.DirectorSpecial = enemy.directorSpecial;
                 });
             }
             pendingInfectedRestore = null;
@@ -572,7 +575,8 @@ public partial class Manager
     }
 
     // Host: one infected (Patient Zero with its armour; the quest's in its first phase; an elite's affix)
-    private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false, EliteAffix elite = EliteAffix.None)
+    private bool SpawnInfected(InfectedKind kind, Vector3 position, int health, bool questBoss = false, EliteAffix elite = EliteAffix.None,
+        bool noScrap = false, bool directorSpecial = false)
     {
         if (infectedPrefab == null) return false;
         NetworkObject spawned = Runner.Spawn(infectedPrefab, position, Quaternion.identity, PlayerRef.None, (_, body) =>
@@ -587,6 +591,8 @@ public partial class Manager
             infected.Health = health;
             infected.SpawnHealth = health;
             infected.Elite = elite;
+            infected.NoScrap = noScrap;
+            infected.DirectorSpecial = directorSpecial;
             if (kind == InfectedKind.PatientZero)
             {
                 infected.ArmorPlates = InfectedRules.BossArmorPlates;
@@ -789,7 +795,8 @@ public partial class Manager
         return (kind == InfectedKind.PatientZero && TryArenaSpawn(out position)) || TryInfectedSpawn(out position, null, false, true);
     }
 
-    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false, bool elite = false)
+    internal void InfectedKilled(PlayerRef attacker, string weapon, bool capshot, InfectedKind kind, Vector3 position, bool questBoss = false, bool elite = false,
+        bool noScrap = false)
     {
         if (!HasStateAuthority || !CoopCombatActive) return;
         FacilityContractKill(kind, position);
@@ -803,14 +810,14 @@ public partial class Manager
         ChangeStats(attacker, 1, 0);
         if (capshot) CountCapshot(attacker);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
-        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, KeepsChain(weapon), out int chain, elite ? InfectedRules.EliteBonusScrap : 0);
+        int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, KeepsChain(weapon), out int chain, elite ? InfectedRules.EliteBonusScrap : 0, noScrap);
         RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
             ChainReaction(attacker, position);
         if (capshot && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ArcCapshot) > 0)
             ArcCapshot(attacker, position);
-        SiphonHeal(attacker);
+        if (!KeepsChain(weapon)) SiphonHeal(attacker);
     }
 
     internal void PlayerDowned(PlayerRef player)
@@ -975,7 +982,7 @@ public partial class Manager
         int bit = 1 << (int)affix;
         if ((cuedElites & bit) != 0) return;
         cuedElites |= bit;
-        ShowMessage($"ELITE {InfectedRules.EliteName(affix)} / {InfectedRules.EliteBlurb(affix)}", PopupQueue.Kind.Urgent);
+        ShowMessage($"ELITE {InfectedRules.EliteName(affix)} / {InfectedRules.EliteBlurb(affix)}");
         GameSfx.Play2D(GameSfx.PingEnemy, 0.045f, 0.8f);
     }
 
@@ -1007,7 +1014,7 @@ public partial class Manager
     private void RefreshCoopScoreLabel()
     {
         string label = OutbreakPhase == CoopPhase.Preparing
-            ? $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
+            ? IsOperation ? "PREPARATION" : $"NEXT WAVE IN {Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f)}"
             : OutbreakPhase == CoopPhase.WaveActive ? $"{InfectedAlive + InfectedToSpawn + DirectorHordePending} INFECTED REMAIN"
                 + (OutbreakEncounter != WaveEncounter.None ? $"  ·  {InfectedRules.EncounterName(OutbreakEncounter)}" : OutbreakModifier != WaveModifier.None ? $"  ·  {InfectedRules.ModifierName(OutbreakModifier)}" : "")
                 + (StragglersMarked ? "  ·  STRAGGLERS MARKED" : WaveStage == WaveRules.StageSurge ? "  ·  FINAL SURGE" : WaveStage == WaveRules.StageLull ? "  ·  LULL" : "")
@@ -1044,7 +1051,8 @@ public partial class Manager
     {
         Summary.Died();
         FeedbackUI.Died();
-        ShowMessage(overrun ? "SQUAD OVERRUN" : CoopCombatActive ? "ELIMINATED / RETURNING NEXT WAVE" : "RECOVERING DRONE", overrun ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
+        ShowMessage(overrun ? "SQUAD OVERRUN" : !CoopCombatActive ? "RECOVERING DRONE"
+            : IsOperation ? "ELIMINATED / RETURNING IN THE NEXT PREPARATION" : "ELIMINATED / RETURNING NEXT WAVE", overrun ? PopupQueue.Kind.Urgent : PopupQueue.Kind.Info);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -1071,6 +1079,7 @@ public partial class Manager
         public float attackLeft, summonLeft, phaseGraceLeft;
         public bool shielded;
         public EliteAffix elite;
+        public bool noScrap, directorSpecial;
     }
 
     private struct CoopPlayerCarry
@@ -1168,6 +1177,7 @@ public partial class Manager
                 attackLeft = SaveEncounterTimer(enemy.AttackTimer),
                 summonLeft = SaveEncounterTimer(enemy.SummonTimer), phaseGraceLeft = SaveEncounterTimer(enemy.PhaseGrace),
                 shielded = enemy.Shielded, elite = enemy.Elite,
+                noScrap = enemy.NoScrap, directorSpecial = enemy.DirectorSpecial,
             });
         }
     }

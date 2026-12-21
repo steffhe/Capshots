@@ -165,6 +165,8 @@ public static class SecretRules
 {
     public const int ArchiveCount = 6, RelayCount = 3, ArchiveMask = 63;
     public const int PuzzleReward = OutbreakEconomy.SecretCache;
+    // A wrong relay locks the network this long, so the sequence is worth reading in the archives
+    public const float RelayLockoutSeconds = 10f;
     public static string RelayName(int index) => index == 0 ? "ALPHA" : index == 1 ? "BETA" : "GAMMA";
     public static readonly string[] ArchiveNames = { "ARRIVAL MANIFEST", "QUARANTINE ORDER", "SIGNAL ANALYSIS", "COOLANT FAILURE", "SAMPLE TRANSFER", "LAST TRANSMISSION" };
     public static readonly string[] ArchiveText = {
@@ -294,7 +296,7 @@ public static class CoopRules
         new UpgradeDefinition("PLASMA SPECIALIST", "+35% grenade damage, 35% faster recharge.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("CHAIN REACTION", "Capshot eliminations fire lightning that leaps through up to 4 infected.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("ADAPTIVE CORE", "Changing weapon form restores 20% energy.", UpgradeRarity.Epic, 1),
-        new UpgradeDefinition("EMERGENCY REPAIR", "Survive a lethal hit once per wave.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("EMERGENCY REPAIR", "Survive a lethal hit once per fight.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("LAST STAND", "+35% damage while a teammate is downed.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("HEAVY PELLETS", "+20% shotgun damage.", UpgradeRarity.Common, 3),
         new UpgradeDefinition("SUSTAINED FIRE", "+20% machine gun damage.", UpgradeRarity.Common, 3),
@@ -303,7 +305,7 @@ public static class CoopRules
         new UpgradeDefinition("SCAVENGER", "+25% scrap from eliminations.", UpgradeRarity.Rare, 1),
         new UpgradeDefinition("ARC CAPSHOT", "Capshot eliminations arc to the two nearest infected.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("REVIVE PULSE", "Finishing a revive blasts infected away from you both.", UpgradeRarity.Epic, 1),
-        new UpgradeDefinition("SIPHON CORE", "Every elimination restores 6% of your health.", UpgradeRarity.Epic, 1),
+        new UpgradeDefinition("SIPHON CORE", "Your weapon and grenade eliminations restore 6% of your health.", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("REACTIVE PLATING", "Close-range hits throw out a damaging shockwave (every 6 s).", UpgradeRarity.Epic, 1),
         new UpgradeDefinition("CALIBRATION", "+12% damage with every weapon form.", UpgradeRarity.Common, 3),
         new UpgradeDefinition("HEADHUNTER", "+30% weapon damage on headshots.", UpgradeRarity.Rare, 1),
@@ -321,6 +323,11 @@ public static class CoopRules
     public static bool DuplicatesMod(CoopUpgrade upgrade) =>
         upgrade == CoopUpgrade.ReinforcedShell || upgrade == CoopUpgrade.Supercapacitor || upgrade == CoopUpgrade.TurboThrusters
         || upgrade == CoopUpgrade.SlideBoost || upgrade == CoopUpgrade.FieldMedic;
+
+    // Cards that only do something with a squadmate to be downed or revived: not offered to a survivor
+    // who is alone in the run (no other players, no bots)
+    public static bool NeedsSquad(CoopUpgrade upgrade) =>
+        upgrade == CoopUpgrade.LastStand || upgrade == CoopUpgrade.RevivePulse || upgrade == CoopUpgrade.FieldMedic;
 
     public static int UpgradeCount => upgrades.Length;
 
@@ -424,12 +431,14 @@ public static class CoopRules
     // Up to three different upgrades the player can still take, weighted towards common ones. The same
     // inputs give the same cards on every machine, so the host can check a pick against the offer.
     // modsSold: the map's Workshop sells the drone modifications, so cards that repeat them stay out.
-    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed, int runSeed = 0, bool modsSold = false)
+    // alone: nobody else is in the run, so the squad cards (NeedsSquad) stay out.
+    public static List<CoopUpgrade> Offer(int wave, long packed, int nameSeed, int runSeed = 0, bool modsSold = false, bool alone = false)
     {
         List<CoopUpgrade> pool = new List<CoopUpgrade>();
         for (int i = 0; i < upgrades.Length; i++)
         {
-            if (CanTake(packed, (CoopUpgrade)i) && !(modsSold && DuplicatesMod((CoopUpgrade)i))) pool.Add((CoopUpgrade)i);
+            CoopUpgrade upgrade = (CoopUpgrade)i;
+            if (CanTake(packed, upgrade) && !(modsSold && DuplicatesMod(upgrade)) && !(alone && NeedsSquad(upgrade))) pool.Add(upgrade);
         }
         List<CoopUpgrade> offer = new List<CoopUpgrade>();
         Random random = new Random(unchecked(wave * 7919 + TotalLevels(packed) * 104729 + nameSeed + runSeed));
@@ -758,7 +767,7 @@ public static class FieldGuide
         {
             case Step.Scrap: return "ELIMINATIONS EARN SCRAP / CAPSHOTS PAY DOUBLE / START OBJECTIVES DURING PREPARATION, OR THE ALARM SOUNDS";
             case Step.Doors: return "OPEN A DOOR: STAND AT IT AND PRESS READY / THE FACILITY FUND PAYS FIRST, THEN YOUR SCRAP";
-            case Step.Workshop: return "REACH A WORKSHOP: ONE UPGRADE CARD EACH PREPARATION, DRONE MODS ANY TIME";
+            case Step.Workshop: return "REACH A WORKSHOP: ONE UPGRADE CARD PER CLEARED OBJECTIVE, DRONE MODS ANY TIME";
             case Step.Reactor: return "RESTORE REACTOR POWER: IT OPENS POWERED ROUTES, TRAPS AND CHEAPER UPGRADES";
             case Step.Logs: return "DOWNLOAD THE RESEARCH LOGS: START A TERMINAL DURING PREPARATION AND STAY AT IT";
             case Step.Device: return "STABILIZE THE LAB DEVICE IN THREE STAGES: KEEP INFECTED OFF IT AND RESTART TRIPPED CONDUITS";

@@ -165,4 +165,14 @@ public class OperationRulesTests
         Assert.GreaterOrEqual(loud, quiet);
         Assert.AreEqual(OperationRules.AlarmScale(OperationRules.MaxAlarmStreak), OperationRules.AlarmScale(OperationRules.MaxAlarmStreak + 3));
     }
+
+    [Test]
+    public void AlarmsInARow_PayLessScrap()
+    {
+        Assert.AreEqual(1f, OperationRules.AlarmScrapScale(0));
+        Assert.AreEqual(1f, OperationRules.AlarmScrapScale(1));
+        Assert.AreEqual(0.5f, OperationRules.AlarmScrapScale(2));
+        Assert.AreEqual(0.25f, OperationRules.AlarmScrapScale(3));
+        Assert.AreEqual(0.25f, OperationRules.AlarmScrapScale(OperationRules.MaxAlarmStreak + 1));
+    }
 }

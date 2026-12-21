@@ -73,6 +73,9 @@ public partial class Manager
     private CoopMapTrap promptTrap;
     private bool promptTrapReady;
     private bool[] trapWasActive = new bool[0];
+    // Host only: who bought each trap's discharge, for its kill and damage credit (cleared by a migration,
+    // like the consoles' owners)
+    private readonly PlayerRef[] trapOwners = new PlayerRef[MaxCoopTraps];
 
     // The station colours, matching the map's "station_<kind>" glow materials (Tools/ContainmentMap)
     // Shared by every place that sells upgrades: Workshop beacons and the facility map's marks
@@ -180,10 +183,11 @@ public partial class Manager
         LedgerSpend(player, ScrapSink.Trap, StationRules.TrapCost);
         Stats.Set(player, stats);
         TrapBoostTicks.Set(index, TicksFor(StationRules.TrapBoostSeconds));
+        trapOwners[index] = player;
         RPC_TrapActivated(player, index);
     }
 
-    // Host tick: bought discharge cycles run down, then the trap recharges
+    // Host tick: bought discharge cycles run down (only in a fight, where they discharge), then the trap recharges
     private void TickCoopTrapTimers()
     {
         int count = Mathf.Min(coopTraps.Count, MaxCoopTraps);
@@ -192,6 +196,7 @@ public partial class Manager
             int boost = TrapBoostTicks[i];
             if (boost > 0)
             {
+                if (OutbreakPhase != CoopPhase.WaveActive) continue;
                 TrapBoostTicks.Set(i, boost - 1);
                 if (boost == 1) TrapCooldownTicks.Set(i, TicksFor(StationRules.TrapCooldownSeconds));
             }
@@ -219,6 +224,7 @@ public partial class Manager
             TrapBoostTicks.Set(i, saved.coopTrapBoost != null && i < saved.coopTrapBoost.Length ? Mathf.Max(0, saved.coopTrapBoost[i]) : 0);
             TrapCooldownTicks.Set(i, saved.coopTrapCooldown != null && i < saved.coopTrapCooldown.Length ? Mathf.Max(0, saved.coopTrapCooldown[i]) : 0);
         }
+        System.Array.Clear(trapOwners, 0, trapOwners.Length);
     }
 
     // Host, from CoopOutgoingDamage: Cap Amplifier on gun capshots, and the Overcharger's machine gun
@@ -464,13 +470,9 @@ public partial class Manager
     }
 
     // Local, every frame: station emblems spin (only while they have the power they need, larger with
-    // the local survivor's level), and the station or trap prompt near the local survivor
-    private string UpdateCoopStations(Player me, bool able, string text)
+    // the local survivor's level)
+    private void UpdateStationVisuals()
     {
-        promptStation = null;
-        promptStationReady = false;
-        promptTrap = null;
-        promptTrapReady = false;
         bool powered = PowerRestored;
         int mods = 0;
         int scrap = 0;
@@ -497,7 +499,24 @@ public partial class Manager
             else station.emblem.position = station.emblemRest;
             station.emblem.localScale = Vector3.one * (0.32f + 0.06f * level);
         }
+    }
+
+    // Local, with the interaction prompt (Manager.RefreshCoopPrompt): the station or trap prompt near the local survivor
+    private string UpdateCoopStations(Player me, bool able, string text)
+    {
+        promptStation = null;
+        promptStationReady = false;
+        promptTrap = null;
+        promptTrapReady = false;
         if (text != null || !able || me == null) return text;
+        bool powered = PowerRestored;
+        int mods = 0;
+        int scrap = 0;
+        if (Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats))
+        {
+            mods = stats.Mods;
+            scrap = stats.Scrap;
+        }
 
         Vector3 position = me.transform.position;
         float bestStation = StationRules.StationReach * StationRules.StationReach;
@@ -546,10 +565,11 @@ public partial class Manager
         promptTrap = coopTraps[trapIndex];
         if (!powered) return "ARC TRAP  ·  RESTORE REACTOR POWER";
         if (TrapBoostTicks[trapIndex] > 0)
-            return $"ARC TRAP DISCHARGING  ·  {Mathf.CeilToInt(TrapBoostTicks[trapIndex] * Runner.DeltaTime)}s";
+            return (OutbreakPhase == CoopPhase.WaveActive ? "ARC TRAP DISCHARGING" : "ARC TRAP CHARGED FOR THE NEXT FIGHT")
+                + $"  ·  {Mathf.CeilToInt(TrapBoostTicks[trapIndex] * Runner.DeltaTime)}s";
         if (TrapCooldownTicks[trapIndex] > 0)
             return $"ARC TRAP RECHARGING  ·  {Mathf.CeilToInt(TrapCooldownTicks[trapIndex] * Runner.DeltaTime)}s";
-        if (OutbreakPhase != CoopPhase.WaveActive) return "ARC TRAP  ·  ARMS DURING WAVES";
+        if (OutbreakPhase != CoopPhase.WaveActive) return "ARC TRAP  ·  ARMS DURING A FIGHT";
         if (scrap < StationRules.TrapCost) return $"ARC TRAP  ·  {StationRules.TrapCost} SCRAP NEEDED";
         promptTrapReady = true;
         return $"{InteractKey()}  ACTIVATE ARC TRAP  ·  {StationRules.TrapCost} SCRAP";

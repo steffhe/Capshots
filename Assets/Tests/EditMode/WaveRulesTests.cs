@@ -1,4 +1,5 @@
-// Outbreak's pure pacing contract; run by Unity EditMode tests.
+// Outbreak's pure pacing contract (WaveRules, the powered composition roll and the AI Director's special
+// slots); run by Unity EditMode tests.
 using System;
 using NUnit.Framework;
 
@@ -63,5 +64,48 @@ public class WaveRulesTests
         Assert.IsFalse(WaveRules.IsFinalWave(WaveRules.FinalWave, false, 20));
         Assert.IsTrue(WaveRules.IsFinalWave(20, false, 20));
         Assert.IsFalse(WaveRules.IsFinalWave(20, true, 20));
+    }
+
+    [Test]
+    public void PoweredRoll_LeansTowardsEveryDangerousKindWithoutPilingIntoTheLast()
+    {
+        // Where each share of InfectedRules.BuildWave's roll starts: Standards with Latchers, Rushers, then
+        // the dangerous kinds (Brute, Overloader, Sentinel, Corruptor)
+        int[] from = { 0, 50, 75, 82, 90, 95 };
+        int Share(int roll)
+        {
+            int share = 0;
+            while (share + 1 < from.Length && roll >= from[share + 1]) share++;
+            return share;
+        }
+
+        int[] plain = new int[from.Length], powered = new int[from.Length];
+        int previous = 0;
+        for (int roll = 0; roll < 100; roll++)
+        {
+            int leaned = InfectedRules.PoweredRoll(roll);
+            Assert.GreaterOrEqual(leaned, previous, "rolls keep their order");
+            Assert.Less(leaned, 100);
+            previous = leaned;
+            plain[Share(roll)]++;
+            powered[Share(leaned)]++;
+        }
+        Assert.AreEqual(plain[0] - InfectedRules.PoweredRollBoost, powered[0], "Standards give up the boost");
+        Assert.AreEqual(plain[1], powered[1], "Rushers keep their share");
+        for (int kind = 2; kind < from.Length; kind++)
+        {
+            Assert.Greater(powered[kind], plain[kind], "every dangerous kind gains");
+            Assert.LessOrEqual(powered[kind], plain[kind] * 2, "none more than doubles");
+        }
+    }
+
+    [Test]
+    public void DirectorSpecialSlots_CountALatcherOnlyWhenTheDirectorSentIt()
+    {
+        Assert.IsTrue(DirectorRules.TakesSpecialSlot(InfectedKind.Spitter, false));
+        Assert.IsTrue(DirectorRules.TakesSpecialSlot(InfectedKind.Bloater, false));
+        Assert.IsTrue(DirectorRules.TakesSpecialSlot(InfectedKind.Latcher, true));
+        Assert.IsFalse(DirectorRules.TakesSpecialSlot(InfectedKind.Latcher, false), "a wave's own Latcher leaves the slots to the Director");
+        Assert.IsFalse(DirectorRules.TakesSpecialSlot(InfectedKind.Standard, true));
     }
 }

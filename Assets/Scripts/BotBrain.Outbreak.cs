@@ -4,13 +4,17 @@ using UnityEngine;
 // Downed, it keeps shooting the nearest infected it can see with the downed pistol. Up, it goes to
 // revive a downed squadmate (person or bot) close by, holding Snatch beside them like a person would,
 // unless infected are right on top of it; otherwise it fights the nearest infected in sight with the
-// same aim, reaction and gun-form rules as a competitive bot, and between fights it keeps near the
-// nearest person in the squad (or hunts the infected when no person is up). Between waves it walks to a
-// Workshop for an upgrade or to the next scrap door to fund it (Manager.CoopBots.cs picks the door and
-// does the paying, pinging, trap and modification buys); a new dangerous target gets pinged.
+// same aim error, reaction and gun-form rules as a competitive bot, aiming at the middle of the body (the
+// quest boss's head from its third phase), and between fights it keeps near the nearest person in the
+// squad (or hunts the infected when no person is up). A Latcher on its own back it shoves off with the
+// grab, like a person. Between waves it walks to a Workshop for an upgrade or to the next scrap door to
+// fund it (Manager.CoopBots.cs picks the door and does the paying, pinging, trap and modification buys);
+// a new dangerous target gets pinged.
 public partial class BotBrain
 {
     private InfectedDrone infectedTarget;
+    // The Latcher clinging to this bot (found by the target scan)
+    private InfectedDrone ownLatcher;
     private float nextCoopTaskAt, nextReviveScanAt;
     private bool workshopWanted, doorWanted;
     private Vector3 workshopGoal, doorGoal;
@@ -161,8 +165,12 @@ public partial class BotBrain
             jumpNextTick = false;
         }
 
-        // Reviving: hold Snatch beside them (Player.IsReviving); it can't shoot meanwhile
-        data.Buttons.Set(InputButton.Snatch, reviving);
+        // Reviving: hold Snatch beside them (Player.IsReviving); it can't shoot meanwhile. A Latcher on its
+        // back: a fresh press each time the grab is ready, until InfectedRules.LatchShakes shoves throw it off
+        bool shake = !downed && !reviving && weapon != null && weapon.SnatchReady && now >= nextSnatchAt
+            && ownLatcher != null && !ownLatcher.IsDead && ownLatcher.Latched && ownLatcher.LatchedTo == player.Owner;
+        if (shake) nextSnatchAt = now + Random.Range(0.1f, 0.25f);
+        data.Buttons.Set(InputButton.Snatch, reviving || shake);
 
         bool trigger = false;
         bool aim = false;
@@ -214,18 +222,24 @@ public partial class BotBrain
     // Keeps the infected it's fighting while it can see it; otherwise the nearest one in sight
     private void UpdateInfectedTarget(float now, Vector3 eye)
     {
-        if (infectedTarget != null && infectedTarget.IsDead) infectedTarget = null;
+        if (infectedTarget != null && (infectedTarget.IsDead || OnOwnBack(infectedTarget))) infectedTarget = null;
         if (now < nextScanAt) return;
         nextScanAt = now + 0.24f + (player.ActorId & 3) * 0.035f;
 
         InfectedDrone previous = infectedTarget;
         infectedTarget = null;
 
-        InfectedDrone best = null;
+        InfectedDrone best = null, latcher = null;
         float bestDistance = float.MaxValue;
         foreach (InfectedDrone infected in InfectedDrone.All)
         {
             if (infected == null || infected.IsDead) continue;
+            // Its own shots can't reach the Latcher on its back: that one is shoved off instead
+            if (OnOwnBack(infected))
+            {
+                latcher = infected;
+                continue;
+            }
             float d = Vector3.Distance(eye, InfectedPoint(infected));
             float score = d * SquadCombatRules.TargetWeight(infected.Kind, infected.Shielded, infected.Telegraphing, d);
             if (infected == previous) score *= 0.8f;
@@ -233,6 +247,9 @@ public partial class BotBrain
             bestDistance = score;
             best = infected;
         }
+        // Newly latched: a moment to react before the first shove
+        if (latcher != null && latcher != ownLatcher) nextSnatchAt = now + Random.Range(skill.reactionMin, skill.reactionMax);
+        ownLatcher = latcher;
         if (best == null) return;
 
         infectedTarget = best;
@@ -245,16 +262,14 @@ public partial class BotBrain
         }
     }
 
-    // The middle of an infected's body
+    private bool OnOwnBack(InfectedDrone infected) => infected.Latched && infected.LatchedTo == player.Owner;
+
+    // The middle of an infected's body (a clinging Latcher's: its collider is off), or the quest boss's
+    // head from its third phase
     private static Vector3 InfectedPoint(InfectedDrone infected)
     {
-        if (infected.QuestBoss && infected.BossPhase >= 3)
-        {
-            Transform head = infected.transform.Find("Head");
-            if (head != null) return head.position;
-        }
-        Collider body = infected.GetComponent<Collider>();
-        return body != null ? body.bounds.center : infected.transform.position;
+        if (infected.QuestBoss && infected.BossPhase >= 3 && infected.Head != null) return infected.Head.position;
+        return infected.BodyCenter;
     }
 
     // In sight range with a clear line to it (another infected in the way counts as clear: it's a

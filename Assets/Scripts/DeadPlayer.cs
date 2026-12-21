@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 // player died. On death the head comes off and flies separately, harder on a headshot, which also
 // knocks the cap off the head; the broken neck, on the body and on the head, sparks as it shorts out
 // (NeckSparks). Outbreak's infected leave the same body in their own shape and armour
-// (DressAsInfected, from InfectedDrone.RPC_Death). Outbreak's quest finale plays Patient Zero's body
+// (DressAsInfected, from InfectedDrone.ShowDeath). Outbreak's quest finale plays Patient Zero's body
 // in slow motion (PlaySlowMotion).
 public class DeadPlayer : MonoBehaviour
 {

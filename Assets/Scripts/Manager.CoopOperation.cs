@@ -37,6 +37,8 @@ public partial class Manager
     [Networked] private TickTimer operationTrickleTimer { get; set; }
 
     private const byte HoldDoneFlag = 1, HoldSurgeFlag = 2, HoldFailedFlag = 4;
+    // Host only: when a surge or the Hive Mind that found no entrance yet may try again
+    private int surgeRetryTick;
     private readonly List<int> questConduitPoints = new List<int>();
 
     // Cleared objectives + 1 on Containment; the wave elsewhere
@@ -55,6 +57,9 @@ public partial class Manager
     private int HoldTicksRequired => Mathf.CeilToInt(OperationRules.HoldSeconds(ActiveEncounter) / Runner.DeltaTime);
     public float HoldFraction => HoldTicksRequired > 0 ? Mathf.Clamp01((float)HoldTicks / HoldTicksRequired) : 0f;
     public int HoldSecondsLeft => Mathf.CeilToInt(Mathf.Max(0, HoldTicksRequired - HoldTicks) * Runner.DeltaTime);
+    // Alarms in a row pay less Scrap for their eliminations, and none for damage (OperationRules.AlarmScrapScale)
+    private bool RepeatedAlarm => IsOperation && ActiveEncounter == OperationEncounter.Alarm && AlarmStreak > 1;
+    private float AlarmScrapScale => IsOperation && ActiveEncounter == OperationEncounter.Alarm ? OperationRules.AlarmScrapScale(AlarmStreak) : 1f;
 
     // Host: a squad action asks for this objective's encounter; it starts when the preparation's short
     // countdown ends (the same 3 s as the Reactor and the Vault)
@@ -64,7 +69,7 @@ public partial class Manager
             || !OperationRules.Available(OperationProgress, encounter)) return false;
         PendingEncounter = encounter;
         CoopDeadline = TickTimer.CreateFromSeconds(Runner, 3f);
-        RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Starting);
+        RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Starting, 0);
         return true;
     }
 
@@ -87,6 +92,7 @@ public partial class Manager
         DeviceIntegrity = OperationRules.DeviceIntegrityFull;
         ConduitTripped = 0; ConduitFaultsResolved = 0;
         operationTrickleTimer = TickTimer.None;
+        surgeRetryTick = 0;
         coopWavePlan = null;
         InfectedSpawnIndex = 0;
         InfectedToSpawn = CoopWaveComposition().Count;
@@ -160,7 +166,7 @@ public partial class Manager
         else if (++HoldStallTicks >= TicksFor(OperationRules.CoolantStallSeconds))
         {
             HoldFlags |= HoldFailedFlag;
-            RPC_OperationEvent((byte)OperationEncounter.CoolantRun, (byte)OperationEventKind.Failed);
+            RPC_OperationEvent((byte)OperationEncounter.CoolantRun, (byte)OperationEventKind.Failed, 0);
         }
     }
 
@@ -191,7 +197,7 @@ public partial class Manager
                 if (fault >= 0)
                 {
                     ConduitTripped = (byte)(1 + (fault + OutbreakRunSeed % questConduitPoints.Count + (int)encounter) % questConduitPoints.Count);
-                    RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.ConduitTripped);
+                    RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.ConduitTripped, ConduitTripped);
                 }
             }
             if (ConduitTripped != 0 && BotAtConduit(ConduitTripped - 1)) RestoreConduit(PlayerRef.None);
@@ -199,7 +205,7 @@ public partial class Manager
             if (DeviceIntegrity <= 0)
             {
                 HoldFlags |= HoldFailedFlag;
-                RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed);
+                RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed, 0);
                 return;
             }
             contested = ConduitTripped != 0;
@@ -208,11 +214,11 @@ public partial class Manager
         if (HoldStallTicks >= TicksFor(OperationRules.HoldStallSeconds))
         {
             HoldFlags |= HoldFailedFlag;
-            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed);
+            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed, 0);
             return;
         }
         if (defended && !contested) HoldTicks = Mathf.Min(required, HoldTicks + 1);
-        if ((HoldFlags & HoldSurgeFlag) == 0)
+        if ((HoldFlags & HoldSurgeFlag) == 0 && Runner.Tick.Raw >= surgeRetryTick)
         {
             if (device && HoldTicks >= required * OperationRules.SurgeAt) SendStageSurge(encounter, target);
             else if (encounter == OperationEncounter.Decode && HoldTicks >= required - TicksFor(OperationRules.DecodeHiveMindSeconds)) SendDecodeHiveMind(target);
@@ -220,7 +226,7 @@ public partial class Manager
         if (HoldTicks >= required)
         {
             HoldFlags |= HoldDoneFlag;
-            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.HoldComplete);
+            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.HoldComplete, 0);
         }
     }
 
@@ -243,32 +249,46 @@ public partial class Manager
         RPC_ConduitRestored(conduit, player);
     }
 
-    // Host: the device stage's surge: its elite (seeded affix) and a burst of escort round the device
+    // Host: an entrance that isn't ready yet (its warning, a barricade) or a full field puts a surge off;
+    // it tries again shortly instead of being lost
+    private void RetrySurgeLater() =>
+        surgeRetryTick = Runner.Tick.Raw + TicksFor(spawnWaitingOnBreach ? breachRetrySeconds : 0.5f);
+
+    // Host: the device stage's surge: its elite (seeded affix) and a burst of escort round the device.
+    // It counts as sent (and is announced) once the elite is in; the elite comes even on a full field.
     private void SendStageSurge(OperationEncounter encounter, Vector3 device)
     {
-        HoldFlags |= HoldSurgeFlag;
-        RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Surge);
         InfectedKind eliteKind = OperationRules.StageElite(encounter);
         EliteAffix affix = (EliteAffix)(1 + Mathf.Abs((OutbreakRunSeed % 1000) + (int)encounter) % 4);
-        int extra = SpawnSlots(2 + CoopSquadSize / 2);
+        int extra = Mathf.Max(1, SpawnSlots(2 + CoopSquadSize / 2));
         for (int i = 0; i < extra; i++)
         {
-            if (!TryInfectedSpawn(out Vector3 entry, device, true, true)) break;
             InfectedKind kind = i == 0 ? eliteKind : (i % 2 == 0 ? InfectedKind.Rusher : InfectedKind.Standard);
             int health = InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave);
             if (i == 0) health = Mathf.CeilToInt(health * InfectedRules.EliteHealthScale);
-            SpawnInfected(kind, entry, health, false, i == 0 && InfectedRules.CanBeElite(kind) ? affix : EliteAffix.None);
+            if (!TryInfectedSpawn(out Vector3 entry, device, true, true)
+                || !SpawnInfected(kind, entry, health, false, i == 0 && InfectedRules.CanBeElite(kind) ? affix : EliteAffix.None))
+            {
+                if (i == 0) RetrySurgeLater();
+                return;
+            }
+            if (i > 0) continue;
+            HoldFlags |= HoldSurgeFlag;
+            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Surge, 0);
         }
     }
 
     // Host: the Hive Mind joins the decode for its last seconds
     private void SendDecodeHiveMind(Vector3 receiver)
     {
-        HoldFlags |= HoldSurgeFlag;
-        RPC_OperationEvent((byte)OperationEncounter.Decode, (byte)OperationEventKind.Surge);
-        if (!TryInfectedSpawn(out Vector3 entry, receiver, true, true)) return;
         int health = Mathf.RoundToInt(InfectedRules.BossHealth(ScalingWave, CoopSquadSize, OutbreakDifficulty) * InfectedRules.BossVariantHealthScale(BossVariant.HiveMind));
-        SpawnInfected(InfectedKind.PatientZero, entry, health);
+        if (!TryInfectedSpawn(out Vector3 entry, receiver, true, true) || !SpawnInfected(InfectedKind.PatientZero, entry, health))
+        {
+            RetrySurgeLater();
+            return;
+        }
+        HoldFlags |= HoldSurgeFlag;
+        RPC_OperationEvent((byte)OperationEncounter.Decode, (byte)OperationEventKind.Surge, 0);
     }
 
     // Host: once a goal's own infected have all come in, a small group keeps coming at the objective
@@ -315,13 +335,14 @@ public partial class Manager
             }
             AwardTeamScrap(OperationRules.ObjectiveScrap, ScrapSource.Quest);
             PacingWaveCleared();
-            GrantFacilityFund();
-            RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Cleared);
+            RPC_ObjectiveCleared((byte)encounter, OperationProgress, GrantFacilityFund());
         }
         else
         {
             PacingWaveCleared();
-            if (encounter != OperationEncounter.Alarm) RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed);
+            // A failed hold was announced as it failed
+            if (encounter != OperationEncounter.Alarm && !OperationHoldFailed)
+                RPC_OperationEvent((byte)encounter, (byte)OperationEventKind.Failed, 0);
         }
         HoldFlags = 0;
         ActiveEncounter = OperationEncounter.None;
@@ -419,12 +440,12 @@ public partial class Manager
         ConduitTripped,
         Surge,
         HoldComplete,
-        Cleared,
         Failed
     }
 
+    // value: the tripped conduit (index + 1). Sent with the event, since the networked state may arrive after it.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_OperationEvent(byte encounterValue, byte kindValue)
+    private void RPC_OperationEvent(byte encounterValue, byte kindValue, byte value)
     {
         var encounter = (OperationEncounter)encounterValue;
         var kind = (OperationEventKind)kindValue;
@@ -436,7 +457,7 @@ public partial class Manager
                 break;
             case OperationEventKind.ConduitTripped:
                 GameSfx.Play2D(GameSfx.Alert, 0.045f, 1.1f);
-                ShowMessage($"CONDUIT {(char)('A' + ConduitTripped - 1)} TRIPPED  /  RESTART IT  ·  THE DEVICE IS LOSING INTEGRITY", PopupQueue.Kind.Urgent);
+                ShowMessage($"CONDUIT {(char)('A' + Mathf.Max(1, value) - 1)} TRIPPED  /  RESTART IT  ·  THE DEVICE IS LOSING INTEGRITY", PopupQueue.Kind.Urgent);
                 break;
             case OperationEventKind.Surge:
                 GameSfx.Play2D(GameSfx.Alert, 0.045f, 0.85f);
@@ -447,22 +468,30 @@ public partial class Manager
                 GameSfx.Play2D(GameSfx.PowerRestored, 0.45f, 1.2f);
                 ShowMessage($"{name} COMPLETE  /  CLEAR THE REMAINING INFECTED", PopupQueue.Kind.Urgent);
                 break;
-            case OperationEventKind.Cleared:
-                GameSfx.Play2D(GameSfx.PaChime, 0.6f);
-                ShowMessage($"OBJECTIVE CLEARED  ·  {name}  ·  +{OperationRules.ObjectiveScrap} SCRAP  ·  OPERATION {OperationRules.ObjectivesDone(OperationProgress)}/{OperationRules.ObjectiveCount}", PopupQueue.Kind.Urgent);
-                if (encounter == OperationEncounter.Warden) ShowMessage("THE WARDEN'S DATA CORE HELD THE LAST RESEARCH LOG  /  THE LABS' DEVICE IS ONLINE");
-                if (encounter == OperationEncounter.Overseer) ShowMessage("THE OVERSEER CARRIED THE CIPHER  /  DECODE THE RELEASE CODE AT THE OBSERVATORY RECEIVER");
-                if (encounter == OperationEncounter.Decode) ShowMessage("RELEASE CODE ACCEPTED  /  THE CONTAINMENT VAULT IS OPEN");
-                string log = encounter == OperationEncounter.CrewLog ? ResearchLogs[0] : encounter == OperationEncounter.TunnelLog ? ResearchLogs[1] : encounter == OperationEncounter.Warden ? ResearchLogs[2] : null;
-                if (log != null) ShowMessage("LOG: " + log);
-                string next = OperationRules.NextStep(OperationProgress);
-                if (next.Length > 0) ShowMessage("NEXT  ·  " + next);
-                break;
             case OperationEventKind.Failed:
                 GameSfx.Play2D(GameSfx.Alert, 0.045f, 0.7f);
                 ShowMessage($"{name} FAILED  /  START IT AGAIN FROM THE NEXT PREPARATION", PopupQueue.Kind.Urgent);
                 break;
         }
+    }
+
+    // A cleared objective: one urgent line with everything it paid, then what's next and (as a tip, so it
+    // stays up long enough to read) the research log it recovered. progress and fund come with the event,
+    // since the networked state may arrive after it.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_ObjectiveCleared(byte encounterValue, int progress, int fund)
+    {
+        var encounter = (OperationEncounter)encounterValue;
+        GameSfx.Play2D(GameSfx.PaChime, 0.6f);
+        ShowMessage($"OBJECTIVE CLEARED  ·  {OperationRules.Name(encounter)}  ·  +{OperationRules.ObjectiveScrap} SCRAP"
+            + (fund > 0 ? $"  ·  +{fund} FACILITY FUND" : "")
+            + $"  ·  OPERATION {OperationRules.ObjectivesDone(progress)}/{OperationRules.ObjectiveCount}", PopupQueue.Kind.Urgent);
+        string next = OperationRules.NextStep(progress);
+        if (encounter == OperationEncounter.Overseer) ShowMessage("THE OVERSEER CARRIED THE CIPHER  /  DECODE THE RELEASE CODE AT THE OBSERVATORY RECEIVER");
+        else if (encounter == OperationEncounter.Decode) ShowMessage("RELEASE CODE ACCEPTED  /  THE VAULT IS OPEN  ·  " + next);
+        else if (next.Length > 0) ShowMessage("NEXT  ·  " + next);
+        string log = encounter == OperationEncounter.CrewLog ? ResearchLogs[0] : encounter == OperationEncounter.TunnelLog ? ResearchLogs[1] : encounter == OperationEncounter.Warden ? ResearchLogs[2] : null;
+        if (log != null) ShowMessage((encounter == OperationEncounter.Warden ? "THE WARDEN'S DATA CORE  ·  LOG: " : "LOG: ") + log, PopupQueue.Kind.Tip);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

@@ -48,6 +48,31 @@ public class HudRulesTests
         Assert.AreEqual(expected, HudRules.FacilitySectorUnlocked(sector, mask));
     }
 
+    [Test]
+    public void FacilityRooms_OpenWhenTheSquadCanWalkInAnotherWay()
+    {
+        ushort Doors(params int[] ids)
+        {
+            ushort mask = 0;
+            foreach (int id in ids) mask = CoopRules.OpenDoor(mask, id);
+            return mask;
+        }
+        // Crew Quarters and the Hub gates open: Engineering is reachable through the Hub without its own door
+        Assert.IsTrue(HudRules.FacilityRoomOpen(1, Doors(2, 3)));
+        Assert.IsTrue(HudRules.FacilitySectorUnlocked("workshop", Doors(2, 3)));
+        Assert.IsFalse(HudRules.FacilityRoomOpen(1, Doors(2)));
+        Assert.IsFalse(HudRules.FacilitySectorUnlocked("workshop", Doors(2)));
+        // The Observatory through the Hub Transit, then the Biodome through its side gate
+        Assert.IsTrue(HudRules.FacilityRoomOpen(6, Doors(1, 3, 12, 8)));
+        Assert.IsFalse(HudRules.FacilityRoomOpen(6, Doors(1, 3, 12)));
+        // A room's own door still counts, and a tunnel door only opens its tunnel
+        Assert.IsTrue(HudRules.FacilityRoomOpen(4, Doors(4)));
+        Assert.IsTrue(HudRules.FacilityRoomOpen(4, Doors(1, 10)));
+        Assert.IsFalse(HudRules.FacilityRoomOpen(10, Doors(1, 3, 4)));
+        Assert.IsTrue(HudRules.FacilityRoomOpen(0, 0));
+        Assert.AreEqual(1, HudRules.FacilityReachable(0));
+    }
+
     [TestCase(1920f, 1080f, 0f)]      // 16:9 uses the full width
     [TestCase(1728f, 1080f, 0f)]      // 16:10
     [TestCase(2520f, 1080f, 180f)]    // 21:9: 2160 wide, centred

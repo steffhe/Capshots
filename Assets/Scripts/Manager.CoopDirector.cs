@@ -4,9 +4,11 @@
 // peak, until the squad has calmed down and thinned the field. From DirectorRules.SpecialFirstWave it sends
 // special infected on its own timer, outside the wave's composition: the Spitter (acid pools, burned here
 // every pulse), the Bloater (bile marks survivors for every infected and calls a horde onto them) and the
-// Latcher. Acid, bile and the horde's remaining count are not carried through host migration (stress
-// restarts at zero); the fight's relax and special counts are. Every machine draws the acid pools and the
-// bile on a survivor (cosmetic RPCs) and gets the first-sighting callouts.
+// Latcher (only those it sent count against its special slots, not a wave's own Latchers). Acid, bile and
+// the horde's remaining count are not carried through host migration (stress restarts at zero); the
+// fight's relax and special counts are. Every machine draws the acid pools and the bile on a survivor
+// (cosmetic RPCs) and gets the first-sighting callouts. An infected's death and burst effects are also
+// sent from here (cosmetic RPCs), because the enemy itself is despawned in the tick it dies.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -43,6 +45,8 @@ public partial class Manager
     private float directorSquadStress;
     private readonly Dictionary<PlayerRef, int> nextAcidTick = new Dictionary<PlayerRef, int>();
     private readonly List<AcidPool> acidPools = new List<AcidPool>();
+    // The survivors as an acid pulse began (burning one can change Player.All)
+    private readonly List<Player> acidSurvivors = new List<Player>();
     private readonly Dictionary<PlayerRef, int> biledUntilTick = new Dictionary<PlayerRef, int>();
     // Every machine, cosmetic
     private readonly Dictionary<PlayerRef, float> biledShownUntil = new Dictionary<PlayerRef, float>();
@@ -164,8 +168,8 @@ public partial class Manager
         foreach (InfectedDrone enemy in InfectedDrone.All)
         {
             if (enemy == null || enemy.IsDead || !DirectorRules.IsSpecial(enemy.Kind)) continue;
-            alive++;
             mask |= 1 << (int)enemy.Kind;
+            if (DirectorRules.TakesSpecialSlot(enemy.Kind, enemy.DirectorSpecial)) alive++;
         }
         bool relaxing = WaveStage == WaveRules.StageLull;
         if (!DirectorRules.CanSendSpecial(ScalingWave, DirectorFightOpen, relaxing, directorSquadStress, alive, CoopSquadSize)
@@ -175,7 +179,7 @@ public partial class Manager
             return;
         }
         InfectedKind kind = DirectorRules.PickSpecial(OutbreakRunSeed + FightKey, ScalingWave, DirectorSpecials, mask);
-        if (!SpawnInfected(kind, position, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, OutbreakModifier, OutbreakFinalWave)))
+        if (!SpawnInfected(kind, position, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, OutbreakModifier, OutbreakFinalWave), directorSpecial: true))
         {
             DirectorSpecialTimer = TickTimer.CreateFromSeconds(Runner, 3f);
             return;
@@ -213,7 +217,9 @@ public partial class Manager
             if (tick < pool.nextTick) continue;
             pool.nextTick = tick + pulse;
             acidPools[i] = pool;
-            foreach (Player survivor in Player.All.ToArray())
+            acidSurvivors.Clear();
+            acidSurvivors.AddRange(Player.All);
+            foreach (Player survivor in acidSurvivors)
             {
                 if (!InAcid(survivor, pool)) continue;
                 // Staggered pools also share one damage interval per survivor.
@@ -378,6 +384,38 @@ public partial class Manager
             : "BLOATER  /  BURSTS IN BILE THAT DRAWS THE HORDE: POP IT FROM RANGE",
             PopupQueue.Kind.Urgent);
     }
+
+    #region Infected death effects
+
+    // Host, from InfectedDrone as it dies: its body and effects on every machine. Sent here rather than on
+    // the enemy, which is despawned this tick (an RPC on it could arrive after it has gone).
+    internal void InfectedDeath(InfectedDrone infected, Vector3 direction, Vector3 offset, bool capshot, bool snatched)
+    {
+        RPC_InfectedDeath(infected.Object.Id, infected.transform.position, direction, offset, (byte)infected.Kind, capshot, snatched, infected.QuestBoss);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_InfectedDeath(NetworkId id, Vector3 position, Vector3 direction, Vector3 offset, byte kind, NetworkBool capshot, NetworkBool snatched, NetworkBool questBoss)
+    {
+        if (Runner.TryFindObject(id, out NetworkObject found) && found.TryGetComponent(out InfectedDrone infected))
+            infected.ShowDeath(direction, offset, capshot, snatched);
+        // This machine's copy has gone already: no body to dress, only the burst where it was
+        else InfectedDrone.ShowDeathAt(position, direction, (InfectedKind)kind, capshot && questBoss);
+    }
+
+    // Host, from InfectedDrone: an Overloader's blast, a Bloater's bile (by kind) or a Volatile elite's burst
+    internal void InfectedBurst(Vector3 center, InfectedKind kind, EliteAffix elite = EliteAffix.None)
+    {
+        RPC_InfectedBurst(center, (byte)kind, (byte)elite);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_InfectedBurst(Vector3 center, byte kind, byte elite)
+    {
+        InfectedDrone.ShowBurst(center, (InfectedKind)kind, (EliteAffix)elite);
+    }
+
+    #endregion
 
     private void SaveCoopDirector(MigrationCarry saved)
     {

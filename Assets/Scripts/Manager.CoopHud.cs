@@ -645,8 +645,8 @@ public partial class Manager
 
     // Always-on primary mission guidance, derived locally from replicated quest state.
     // Sector graph follows the authored Containment doors; prefer already-open routes.
-    private static readonly string[] GuidanceSectors = { "landing", "workshop", "crew", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault" };
-    private static readonly int[,] GuidanceEdges = { {0,1,1}, {0,2,2}, {1,3,3}, {2,3,3}, {3,4,4}, {3,5,5}, {4,6,6}, {5,7,7}, {6,8,8}, {7,8,13}, {3,8,12}, {1,4,10}, {2,5,11}, {8,9,9} };
+    private static readonly string[] GuidanceSectors = HudRules.FacilitySectors;
+    private static readonly int[,] GuidanceEdges = HudRules.FacilityRoutes;
     private readonly int[] guidanceCosts = new int[10], guidancePrevious = new int[10], guidanceGate = new int[10];
     private readonly bool[] guidanceVisited = new bool[10];
 
@@ -1058,7 +1058,8 @@ public partial class Manager
             }
             case NearbyKind.Workshop:
                 marker.title = "WORKSHOP";
-                marker.status = LocalUpgradeAvailable ? "UPGRADE READY" : "MODIFICATIONS";
+                // From a distance: a pick is waiting at a Workshop (LocalUpgradeAvailable needs the player at one)
+                marker.status = LocalUpgradeReady(false) ? "UPGRADE READY" : "MODIFICATIONS";
                 color = UpgradeColor; icon = UITheme.UpgradeIcon;
                 break;
             case NearbyKind.Station:
@@ -1424,7 +1425,7 @@ public partial class Manager
                     OperationEncounter encounter = ActiveEncounter;
                     if (phase == CoopPhase.WaveActive && encounter == OperationEncounter.Alarm)
                         ShowEncounterIntro("OPERATION: PATIENT ZERO / FACILITY ALARM", "THEY'RE COMING TO YOU",
-                            AlarmStreak > 1 ? $"ALARM {AlarmStreak} IN A ROW  /  EACH ONE HITS HARDER" : "START THE NEXT OBJECTIVE DURING PREPARATION TO STOP THE ALARMS",
+                            AlarmStreak > 1 ? $"ALARM {AlarmStreak} IN A ROW  /  EACH ONE HITS HARDER AND PAYS LESS SCRAP" : "START THE NEXT OBJECTIVE DURING PREPARATION TO STOP THE ALARMS",
                             UITheme.Danger, 3.6f, 2, GameSfx.BossAlarm);
                     else if (phase == CoopPhase.WaveActive && OperationRules.IsBoss(encounter))
                     {
@@ -1544,7 +1545,7 @@ public partial class Manager
         UITheme.Stretch(encounterStatusFill);
     }
 
-    // Final five seconds of preparation and the live extraction objective. The displayed values come
+    // The preparation's countdown (what is coming and when) and the live extraction objective. The displayed values come
     // from authoritative TickTimers and extraction ticks; this code never advances the encounter.
     private void UpdateEncounterStatus()
     {
@@ -1594,21 +1595,24 @@ public partial class Manager
             title = CoopQuestWave ? $"PATIENT ZERO AWAKENS IN {seconds}" : DedicatedReactor ? $"REACTOR ASSAULT IN {seconds}"
                 : IsOperation ? (upcoming != OperationEncounter.None ? $"{OperationRules.Name(upcoming)} IN {seconds}" : $"FACILITY ALARM IN {seconds}")
                 : $"WAVE {OutbreakWave + 1} IN {seconds}";
+            // One short line: what the squad should be doing, then (while there's time) what's ready
+            bool last = seconds <= 5 || DedicatedReactor || CoopQuestWave;
             if (CanReadyForCoop)
             {
                 int ready = CoopReadyCount(out int humans);
-                detail = $"SQUAD READY {ready}/{humans}  /  FINAL PREPARATIONS";
+                detail = $"SQUAD READY {ready}/{humans}";
             }
-            else detail = "FINAL PREPARATIONS  /  HOLD YOUR POSITION";
+            else if (IsOperation && upcoming == OperationEncounter.None) detail = "START AN OBJECTIVE TO STOP THE ALARM";
+            else detail = last ? "FINAL PREPARATIONS" : "PREPARE";
             progress = remaining / Mathf.Max(1f, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
-            if (seconds > 5 && !DedicatedReactor && !CoopQuestWave)
+            if (!last)
             {
                 int next = OutbreakWave + 1;
-                if (IsOperation && upcoming == OperationEncounter.None) detail = "START AN OBJECTIVE TO STOP THE ALARM  /  " + detail;
-                else if (!IsOperation && InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
-                if (LocalUpgradeAvailable) detail += "  /  UPGRADE READY";
+                if (!IsOperation && InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
+                if (LocalUpgradeReady(false)) detail += LocalUpgradeAvailable ? "  /  UPGRADE READY" : "  /  UPGRADE AT A WORKSHOP";
                 Weapon weapon = Player.Local != null ? Player.Local.OwnWeapon : null;
-                if (weapon != null && weapon.Object != null && weapon.Object.IsValid) detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
+                if (weapon != null && weapon.Object != null && weapon.Object.IsValid && weapon.EnergyFraction < 0.995f)
+                    detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
             }
             if (seconds <= 3) accent = UITheme.Danger;
             if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
@@ -1697,7 +1701,7 @@ public partial class Manager
             if (body == null || body.IsDead)
             {
                 fraction = 0f;
-                status = "OUT  ·  NEXT WAVE";
+                status = IsOperation ? "OUT  ·  NEXT PREPARATION" : "OUT  ·  NEXT WAVE";
                 color = UITheme.HudMuted;
             }
             else if (body.IsDowned)

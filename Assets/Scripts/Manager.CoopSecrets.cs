@@ -14,11 +14,17 @@ public partial class Manager
         public Vector3 position;
         public GameObject root;
         public Renderer lamp;
+        // The lamp's colour as last set (-1: not yet)
+        public int shownState = -1;
     }
     [Networked] private byte SecretArchives { get; set; }
     [Networked] private byte SecretRelayProgress { get; set; }
     [Networked] private NetworkBool SecretPuzzleComplete { get; set; }
+    // The run's clock, brought up to date once a second (it only shows whole seconds)
     [Networked] private int SecretRunTicks { get; set; }
+    private int secretRunTicksPending;
+    // A wrong relay locks the relay network for a while (SecretRules.RelayLockoutSeconds)
+    [Networked] private TickTimer SecretRelayLockout { get; set; }
     private readonly List<SecretPoint> secrets = new List<SecretPoint>();
     private readonly Dictionary<PlayerRef, byte> secretRequests = new Dictionary<PlayerRef, byte>();
     private MaterialPropertyBlock secretBlock;
@@ -107,6 +113,8 @@ public partial class Manager
             {
                 if (!PowerRestored) return "CLASSIFIED RELAY / RESTORE POWER";
                 if (SecretRelayProgress >= SecretRules.RelayCount) return "RELAY NETWORK DECODED";
+                if (!SecretRelayLockout.ExpiredOrNotRunning(Runner))
+                    return $"RELAY NETWORK RESETTING  ·  {Mathf.CeilToInt(SecretRelayLockout.RemainingTime(Runner) ?? 0f)}s  ·  CHECK THE ARCHIVE CLUES";
             }
             if (action < RelayAction && (SecretArchives & (1 << action)) != 0)
             {
@@ -131,7 +139,11 @@ public partial class Manager
     {
         if (!HasStateAuthority || !Runner.IsForward || !FacilityBalanceEnabled || !CoopPurchasesOpen || CoopMigrationPaused)
         { secretRequests.Clear(); return; }
-        if (SecretRunTicks < int.MaxValue) SecretRunTicks++;
+        if (++secretRunTicksPending >= TicksFor(1f))
+        {
+            SecretRunTicks = (int)System.Math.Min(int.MaxValue, (long)SecretRunTicks + secretRunTicksPending);
+            secretRunTicksPending = 0;
+        }
         foreach (var request in secretRequests)
         {
             int action = request.Value;
@@ -157,10 +169,12 @@ public partial class Manager
             }
             else if (action >= RelayAction && action < RelayAction + SecretRules.RelayCount)
             {
-                if (!PowerRestored || SecretRelayProgress >= SecretRules.RelayCount) continue;
+                if (!PowerRestored || SecretRelayProgress >= SecretRules.RelayCount || !SecretRelayLockout.ExpiredOrNotRunning(Runner)) continue;
                 int before = SecretRelayProgress;
                 SecretRelayProgress = (byte)SecretRules.NextRelay(OutbreakRunSeed, before, action - RelayAction);
-                RPC_SecretNotice((byte)action, SecretRelayProgress);
+                bool wrong = SecretRelayProgress <= before;
+                if (wrong) SecretRelayLockout = TickTimer.CreateFromSeconds(Runner, SecretRules.RelayLockoutSeconds);
+                RPC_SecretNotice((byte)action, wrong ? (byte)0 : SecretRelayProgress);
             }
         }
         secretRequests.Clear();
@@ -197,7 +211,8 @@ public partial class Manager
         {
             GameSfx.Play2D(result > 0 ? GameSfx.StationInstall : GameSfx.Alert, result > 0 ? 0.35f : 0.035f);
             ShowMessage(result == SecretRules.RelayCount ? "RELAY DECODED / CLASSIFIED CACHE IN OBSERVATORY" :
-                result > 0 ? $"RELAY ACCEPTED / {result}/{SecretRules.RelayCount}" : "RELAY SEQUENCE INCORRECT / CHECK THE ARCHIVE CLUES");
+                result > 0 ? $"RELAY ACCEPTED / {result}/{SecretRules.RelayCount}"
+                : $"RELAY SEQUENCE INCORRECT / NETWORK RESETS FOR {SecretRules.RelayLockoutSeconds:0}s  ·  CHECK THE ARCHIVE CLUES");
         }
     }
 
@@ -213,6 +228,9 @@ public partial class Manager
             if (!visible) continue;
             bool done = action < RelayAction ? (SecretArchives & (1 << action)) != 0 :
                 action < CacheAction && SecretRelayProgress >= SecretRules.RelayCount;
+            int state = done ? 1 : 0;
+            if (point.shownState == state) continue;
+            point.shownState = state;
             Color color = done ? new Color(0.15f, 0.7f, 0.45f) : new Color(0.65f, 0.45f, 1f);
             secretBlock.SetColor("_BaseColor", color);
             secretBlock.SetColor("_Color", color);
