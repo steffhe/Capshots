@@ -146,12 +146,13 @@ public class InputCollector
 
         if (TouchControls.CombatActive && bodyWeapon != null && !local.IsDead && !local.IsDowned)
         {
-            bool trigger = GameSettings.TouchAutoFire && look != null && look.TouchOnTarget &&
-                bodyWeapon.TouchFireReady && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
+            // Keep sight intent across cooldown and burst ticks. Only pulse the fire bit when ready.
+            bool tracking = GameSettings.TouchAutoFire && look != null && look.TouchOnTarget && bodyWeapon.TouchCanAim;
+            bool trigger = tracking && bodyWeapon.TouchFireReady && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
             if (trigger) data.Buttons.Set(InputButton.Fire, true);
-            if (GameSettings.TouchAutoAim && data.Buttons.IsSet(InputButton.Fire))
+            if (GameSettings.TouchAutoAim && (tracking || data.Buttons.IsSet(InputButton.Fire)))
                 data.Buttons.Set(InputButton.Aim, true);
-            if (GameSettings.TouchAutoReload && bodyWeapon.TouchEmpty && bodyWeapon.ReloadProgress < 0f && !bodyWeapon.Unarmed)
+            if (GameSettings.TouchAutoReload && bodyWeapon.TouchNeedsCell)
                 data.Buttons.Set(InputButton.Reload, true);
         }
         lastFire = data.Buttons.IsSet(InputButton.Fire);

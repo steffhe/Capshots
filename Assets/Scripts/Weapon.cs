@@ -477,8 +477,7 @@ public class Weapon : NetworkBehaviour
                 {
                     // Swap the cell, unless the refill is about to cover the shot: then a click waits
                     // for it (held fire just keeps trying)
-                    float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
-                    if (GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience)) StartReload();
+                    if (ShouldSwapForShot(gun)) StartReload();
                     else if (gun.burst != 1) FireQueue = TickTimer.CreateFromSeconds(Runner, autoSwapPatience + Runner.DeltaTime);
                     // A click on an empty gun waiting for its refill: an empty click for the shooter
                     if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward)
@@ -632,8 +631,15 @@ public class Weapon : NetworkBehaviour
     // A snatch or shove can be tried now (bots)
     internal bool TouchEmpty => Object != null && Object.IsValid && CurrentGun != null &&
         !GunEnergy.CanFire(Energy, CurrentGun.energyPerShot);
-    internal bool TouchFireReady => Object != null && Object.IsValid && CurrentGun != null && GunReady &&
-        !Unarmed && !TouchEmpty && BurstLeft == 0 && FireCooldown.ExpiredOrNotRunning(Runner);
+    internal bool TouchCanAim => Object != null && Object.IsValid && CurrentGun != null && GunReady && !Unarmed;
+    internal bool TouchFireReady => TouchCanAim && !TouchEmpty && BurstLeft == 0 && FireCooldown.ExpiredOrNotRunning(Runner);
+    internal bool TouchNeedsCell => TouchCanAim && BurstLeft == 0 && TouchEmpty && ShouldSwapForShot(CurrentGun);
+
+    private bool ShouldSwapForShot(Gun gun)
+    {
+        float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
+        return GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience);
+    }
 
     public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 

@@ -829,10 +829,22 @@ public static class GameSettings
         Mathf.Clamp(GetFloat("settings.touch." + control + ".y", 0f), -100f, 100f));
     public static void SetTouchOffset(string control, Vector2 offset)
     {
+        StoreTouchOffset(control, offset);
+        PlayerPrefs.Save();
+    }
+
+    internal static void FitTouchOffsets(float fraction)
+    {
+        if (fraction >= 1f) return;
+        foreach (string id in TouchLayoutControls) StoreTouchOffset(id, TouchOffset(id) * fraction);
+        PlayerPrefs.Save();
+    }
+
+    private static void StoreTouchOffset(string control, Vector2 offset)
+    {
         SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -100f, 100f));
         SetFloat("settings.touch." + control + ".y", Mathf.Clamp(offset.y, -100f, 100f));
         TouchLayoutRevision++;
-        PlayerPrefs.Save();
     }
     public static float TouchOpacity
     {
@@ -977,6 +989,23 @@ public static class GameSettings
         SetInt(CrosshairOutlineKey, 1);
         PlayerPrefs.Save();
         CrosshairChanged?.Invoke();
+    }
+
+    internal static void ApplyTwoThumbPreset()
+    {
+        // Tap to toggle sights, then drag the right fire button while moving with the left thumb.
+        SetInt("touch.HoldAim", 0);
+        SetInt("touch.LeftFire", 0);
+        SetInt("touch.Context", 1);
+        SetInt("touch.AutoReload", 1);
+        SetInt("touch.assist", 2);
+        SetFloat("touch.Sprint", 1f);
+        SetFloat("settings.touchSize", 1.05f);
+        foreach (string id in TouchLayoutControls)
+            StoreTouchOffset(id, id == "FIRE" ? new Vector2(-10f, 0f) :
+                id == "AIM" ? new Vector2(-20f, 0f) : Vector2.zero);
+        PlayerPrefs.Save();
+        HudChanged?.Invoke();
     }
 
     public static void ResetTouchTab()

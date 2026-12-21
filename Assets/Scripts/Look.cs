@@ -93,6 +93,8 @@ public class Look : MonoBehaviour
         currentRecovery = -1f;
         fireShakeAge = fireShakeTime;
         FovKick = 0f;
+        tracked = null;
+        aligned = false;
         initialized = true;
     }
 
@@ -170,6 +172,7 @@ public class Look : MonoBehaviour
 
         // Aiming zooms in, so turning slows by as much as the view narrows (the same mouse movement
         // sweeps the same distance on screen), then the player's own aim multiplier on top
+        unzoomedTurn = look.magnitude;
         if (weaponComponent != null) look *= AimZoomSensitivity();
 
         return look;
@@ -189,11 +192,18 @@ public class Look : MonoBehaviour
 
     private Transform tracked;
     private Vector2 bearing;
-    internal bool TouchOnTarget { get; private set; }
+    private bool aligned;
+    private double alignmentTime;
+    private float unzoomedTurn;
+
+    // An early Fusion poll can use the last rendered view, never an older or paused sample.
+    internal bool TouchOnTarget => aligned && tracked != null && !owner.IsProtected &&
+        (sampledFrame == Time.frameCount || (TouchControls.PendingFrame && sampledFrame == Time.frameCount - 1 &&
+            Time.realtimeSinceStartupAsDouble - alignmentTime <= .08));
 
     Vector2 AssistTouch(Vector2 input)
     {
-        TouchOnTarget = false;
+        aligned = false;
         Transform previous = tracked;
         tracked = null;
         if (!TouchControls.CombatActive || owner.IsDead || owner.IsDowned) return input;
@@ -208,7 +218,7 @@ public class Look : MonoBehaviour
         Gun gun = weaponComponent != null ? weaponComponent.CurrentGun : null;
         bool scope = gun != null && gun.scopeFov > 0f && owner.SightBlend > .1f;
         float dt = Time.unscaledDeltaTime;
-        float speed = input.magnitude / Mathf.Max(.001f, dt);
+        float speed = unzoomedTurn / Mathf.Max(.001f, dt);
         float best = 0f, weight = 0f;
         Vector3 target = default;
 
@@ -259,7 +269,8 @@ public class Look : MonoBehaviour
         {
             Vector3 ray = Quaternion.Euler(-Mathf.Clamp(Pitch + input.y, -maxAngle, maxAngle), Yaw + input.x, 0f) * Vector3.forward;
             float depth = Vector3.Dot(ray, target);
-            TouchOnTarget = depth > 0f && (target - ray * depth).sqrMagnitude < .0784f &&
+            alignmentTime = Time.realtimeSinceStartupAsDouble;
+            aligned = depth > 0f && (target - ray * depth).sqrMagnitude < .0784f &&
                 !Physics.Linecast(eye, eye + ray * depth, Player.WorldMask, QueryTriggerInteraction.Ignore);
         }
         return input;
