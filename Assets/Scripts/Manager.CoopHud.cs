@@ -243,10 +243,28 @@ public partial class Manager
 
     // The radar, persistent objective and squad/effects rows share a single left-side stack.
     // On touch, the bottom half belongs to the movement thumb and health readout.
+    private bool compactSquad;
+
     private void LayoutMobileCoopSidebar()
     {
         if (coopHudLayer == null) return;
         RectTransform tracker = questTracker != null ? questTracker.transform.parent as RectTransform : null;
+        if (compactSquad != TouchFacilityHud)
+        {
+            compactSquad = TouchFacilityHud;
+            float rowWidth = compactSquad ? 300f : TeammateRowWidth;
+            float top = compactSquad ? -3f : -8f;
+            foreach (TeammateRow row in teammateRows)
+            {
+                row.root.sizeDelta = new Vector2(rowWidth, compactSquad ? 34f : TeammateRowHeight);
+                Vector2 half = new Vector2(rowWidth * .5f - 12f, 20f);
+                UITheme.Place(row.name.rectTransform, Vector2.up, new Vector2(12f, top), half);
+                UITheme.Place(row.status.rectTransform, Vector2.one, new Vector2(-12f, top), half);
+                UITheme.Place((RectTransform)row.fill.parent, new Vector2(.5f, 0f),
+                    new Vector2(0f, compactSquad ? 6f : 10f), new Vector2(rowWidth - 24f, compactSquad ? 4f : 6f));
+            }
+            nextCoopSummaryRefresh = 0f;
+        }
         if (!TouchControls.UsingTouch)
         {
             if (tracker != null)
@@ -976,7 +994,7 @@ public partial class Manager
                 nearbyMarkers[i].card.Root.gameObject.SetActive(false);
             }
         }
-        if (!able || (HasQuest && (coopPromptText != null || MenuDialog.IsOpen || Pause.paused)))
+        if (!able || TouchFacilityCombat || (HasQuest && (coopPromptText != null || MenuDialog.IsOpen || Pause.paused)))
         {
             nearbyTargetCount = 0;
             nextNearbyRefresh = 0f;
@@ -1609,6 +1627,18 @@ public partial class Manager
             if (!countdown) lastCountdownSecond = -1;
             return;
         }
+        if (countdown && !extraction)
+        {
+            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
+                GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
+            lastCountdownSecond = seconds;
+            if (FacilityAlarmSeconds > 0)
+            {
+                if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
+                if (seconds <= 5 && bossIntro != null && encounterIntroPriority < 3) bossIntro.gameObject.SetActive(false);
+                return;
+            }
+        }
         if (encounterStatus == null) BuildEncounterStatus();
         encounterStatus.gameObject.SetActive(true);
         bool canReady = !extraction && CanReadyForCoop;
@@ -1665,9 +1695,6 @@ public partial class Manager
                     detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
             }
             if (seconds <= 3) accent = UITheme.Danger;
-            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
-                GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
-            lastCountdownSecond = seconds;
         }
         // Avoid stacking a routine intro above a critical countdown/evacuation status.
         if ((extraction || seconds <= 5) && bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
@@ -1761,7 +1788,7 @@ public partial class Manager
             if (body == null || body.IsDead)
             {
                 fraction = 0f;
-                status = IsOperation ? "OUT  ·  NEXT PREPARATION" : "OUT  ·  NEXT WAVE";
+                status = TouchFacilityHud ? "OUT" : IsOperation ? "OUT  ·  NEXT PREPARATION" : "OUT  ·  NEXT WAVE";
                 color = UITheme.HudMuted;
             }
             else if (body.IsDowned)
@@ -1782,6 +1809,11 @@ public partial class Manager
                 {
                     status = $"COVER · BILED {Mathf.CeilToInt(BileTimeLeft(player))}s";
                     color = UITheme.Warning;
+                }
+                else if (TouchFacilityHud)
+                {
+                    status = $"{body.currentHealth} HP";
+                    color = fraction < .35f ? UITheme.Warning : UITheme.HudAccent;
                 }
                 else
                 {

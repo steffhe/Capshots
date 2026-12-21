@@ -246,6 +246,23 @@ public partial class Manager
     private Dictionary<int, CoopPlayerCarry> returningCoopPlayers;
     private readonly Dictionary<PlayerRef, CoopPlayerCarry> pendingCoopPlayerRestore = new Dictionary<PlayerRef, CoopPlayerCarry>();
     private string shownCoopLabel;
+    private int shownAlarmSeconds, shownInfected;
+    internal bool TouchFacilityHud => IsCoop && HasQuest && TouchControls.UsingTouch;
+    internal bool TouchFacilityCombat => TouchFacilityHud && CoopCombatActive && HudFeedback.RecentCombat &&
+        Player.Local != null && Player.Local.IsLocal && !Player.Local.IsDead && !Player.Local.IsDowned && !CoopMigrationPaused;
+
+    // The preparation slot is free until the first infected spawn. Named encounters
+    // and extraction retain their dedicated countdown and instructions.
+    private int FacilityAlarmSeconds
+    {
+        get
+        {
+            if (!TouchFacilityHud || !IsOperation || OutbreakPhase != CoopPhase.Preparing || CoopMigrationPaused ||
+                ExtractionStarted || DedicatedReactor || CoopQuestWave || PendingEncounter != OperationEncounter.None ||
+                OperationRules.NextAuto(OperationProgress) != OperationEncounter.None) return 0;
+            return Mathf.Max(0, Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f));
+        }
+    }
     private CoopPhase announcedCoopPhase;
     private int announcedCoopWave;
 
@@ -1029,9 +1046,26 @@ public partial class Manager
         if (DedicatedReactor) label = OutbreakPhase == CoopPhase.Preparing ? "REACTOR ASSAULT INCOMING" : ReactorAssaultActive ? "REACTOR ASSAULT / " + ReactorDefenseSecondsRemaining + "s DEFENSE" : "REACTOR ASSAULT / CLEAR REMAINING INFECTED";
         if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive) label = ExtractionLabel;
         if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
-        if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
-        if (shownCoopLabel != label || ExtractionStarted)
+        int alarm = FacilityAlarmSeconds;
+        if (alarm > 0)
         {
+            label = alarm <= 5 ? "START AN OBJECTIVE" : !promptWorkshop && LocalUpgradeReady(false)
+                ? LocalFreePicks > 0 ? "FREE UPGRADE" : "UPGRADE AT WORKSHOP"
+                : "PREPARATION";
+        }
+        // During an exchange the right side already counts the remaining infected.
+        // Retain combat modifiers, rescue information and contextual purchase costs.
+        bool hideDetails = TouchFacilityCombat && !GameInput.Held(GameInput.Scoreboard) && !Pause.paused && !MenuDialog.IsOpen &&
+            !OutbreakPromptShown && !DedicatedReactor && !ExtractionStarted &&
+            OutbreakEncounter == WaveEncounter.None && OutbreakModifier == WaveModifier.None && !StragglersMarked &&
+            WaveStage != WaveRules.StageSurge && WaveStage != WaveRules.StageLull;
+        if (hideDetails) label = "";
+        else if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
+        int remainingInfected = InfectedAlive + InfectedToSpawn + DirectorHordePending;
+        if (shownCoopLabel != label || ExtractionStarted || shownAlarmSeconds != alarm || shownInfected != remainingInfected)
+        {
+            shownInfected = remainingInfected;
+            shownAlarmSeconds = alarm;
             shownCoopLabel = label;
             RefreshScoreStrip();
         }

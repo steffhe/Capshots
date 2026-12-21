@@ -462,6 +462,7 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
         ui.lastHurtAt = Time.unscaledTime;
+        if (fraction > 0f) HudFeedback.NoteCombat();
 
         float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
         if (TouchControls.UsingTouch) peak *= .72f;

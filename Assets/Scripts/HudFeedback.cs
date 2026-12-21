@@ -671,13 +671,21 @@ public class HudFeedback : MonoBehaviour
         Instance.tickAlpha = alpha;
     }
 
-    // The local player fired
+    // Keep secondary touch hints quiet for a short time after the last exchange.
+    private float combatUntil;
+    internal static bool RecentCombat => Instance != null && Time.unscaledTime < Instance.combatUntil;
+    internal static void NoteCombat()
+    {
+        if (Instance != null) Instance.combatUntil = Time.unscaledTime + 2.25f;
+    }
+
     public static void Fired() => Fired(5f);
 
     // ...with the ticks jumping out 'amount' pixels (each gun form's Gun.crosshairKick)
     public static void Fired(float amount)
     {
         if (Instance == null) return;
+        NoteCombat();
         Instance.kick = Mathf.Min(Instance.kick + amount, Mathf.Max(14f, amount));
     }
 
@@ -688,6 +696,7 @@ public class HudFeedback : MonoBehaviour
     {
         // Not while the HUD is hidden (dead): it would freeze and play on the next spawn
         if (Instance == null || Instance.marks == null || !Instance.isActiveAndEnabled) return;
+        NoteCombat();
         HudFeedback hud = Instance;
         if (tier != HudRules.HitTier.Shield)
         {

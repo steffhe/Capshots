@@ -1108,7 +1108,7 @@ public partial class Manager
     private float nextCoopPromptRefresh;
     private string coopPromptText;
     private float coopPromptRevive = -1f;
-    private bool coopPromptAble;
+    private bool coopPromptAble, passivePrompt;
 
     // Something the Ready key acts on is in reach, so Ready doesn't also open the upgrade picker
     private bool OutbreakPromptShown => promptDoor != null || promptCoolingTerminal.HasValue || promptPowerConsole || promptQuest >= 0
@@ -1137,7 +1137,8 @@ public partial class Manager
             nextCoopPromptRefresh = Time.unscaledTime + 0.1f;
             RefreshCoopPrompt();
         }
-        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : coopPromptText, coopPromptRevive);
+        bool hide = MenuDialog.IsOpen || Pause.paused || (passivePrompt && TouchFacilityCombat && !CoopMigrationPaused);
+        SetCoopPrompt(hide ? null : coopPromptText, coopPromptRevive);
         if (!coopPromptAble || Pause.paused || MenuDialog.IsOpen || !pressed) return;
         InteractWithOutbreakPrompt();
     }
@@ -1207,6 +1208,8 @@ public partial class Manager
                 }
             }
         }
+        // Revives, reactor faults, quest progress and extraction always take precedence.
+        bool doorHint = text != null && downed == null && promptDoor == null;
         if (text == null && able && HasReactorPowerSystem && !PowerRestored)
         {
             if (ReactorFault != 0 && ReactorFault <= coopCoolingTerminals.Count
@@ -1252,6 +1255,7 @@ public partial class Manager
             }
         }
         text = UpdateCoopQuest(me, able, text);
+        bool missionPrompt = text != null && !doorHint;
         if (text == null && able && coopAmmoStation.HasValue
             && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach))
         {
@@ -1276,7 +1280,9 @@ public partial class Manager
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
-        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
+        passivePrompt = !missionPrompt && text != null && (promptWorkshop || !OutbreakPromptShown ||
+            (promptStation != null && !promptStationReady) || (promptTrap != null && !promptTrapReady));
+        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest && !TouchFacilityCombat)
         {
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP", UITheme.EquipmentIcon((int)CoopMod.ShieldPlus, true));
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION", UITheme.EquipmentIcon((int)CoopMod.QuickCharge, true));
@@ -1286,6 +1292,17 @@ public partial class Manager
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
+        if (TouchFacilityHud && text != null && !CoopMigrationPaused)
+        {
+            // The on-screen action already supplies the input verb.
+            if (promptAmmoStation) text = "REFILL ENERGY";
+            else if (promptCoolingTerminal.HasValue)
+                text = ReactorFault == promptCoolingTerminal.Value + 1 ? $"RESTART COOLANT {ReactorFault}"
+                    : $"COOLANT {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
+            else if (promptBarricade >= 0) text = $"REPAIR {BarricadeIntegrity[promptBarricade]}/3  ·  {CoopRules.BarricadeRepairCost} SCRAP";
+            else if (promptTrapReady) text = $"ARC TRAP  ·  {StationRules.TrapCost} SCRAP";
+            else if (text.StartsWith("USE:  ", System.StringComparison.Ordinal)) text = text.Substring(6);
+        }
         coopPromptText = text;
         coopPromptRevive = revive;
         coopPromptAble = able;
@@ -1395,9 +1412,17 @@ public partial class Manager
         }
         if (!show) return;
         if (coopPrompt.text != text) coopPrompt.text = text;
-        float width = Mathf.Min(TouchControls.UsingTouch ? coopHudLayer.rect.width * 0.48f : 900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
-        bool compact = HasQuest && TouchControls.UsingTouch && progress < 0f;
-        if (compact) width = Mathf.Min(width, Mathf.Max(180f, coopPrompt.preferredWidth + 36f));
-        coopPromptPanel.sizeDelta = new Vector2(width, compact && coopPrompt.preferredWidth <= width - 20f ? 38f : 58f);
+        bool compact = TouchFacilityHud;
+        float available = coopHudLayer.rect.width;
+        float width = Mathf.Min(TouchControls.UsingTouch ? available * .48f : 900f, Mathf.Max(240f, available - 48f));
+        float height = 58f;
+        if (compact)
+        {
+            float preferred = coopPrompt.preferredWidth;
+            width = Mathf.Min(Mathf.Min(width, 440f), Mathf.Max(156f, preferred + 32f));
+            bool twoLines = text.IndexOf('\n') >= 0 || preferred > width - 20f;
+            height = twoLines ? 54f : progress >= 0f ? 42f : 34f;
+        }
+        coopPromptPanel.sizeDelta = new Vector2(width, height);
     }
 }

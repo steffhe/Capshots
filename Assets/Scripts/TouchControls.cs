@@ -67,6 +67,7 @@ public class TouchControls : MonoBehaviour
 
         public bool held;
         public bool visible = true;
+        public float brightUntil;
         public CanvasGroup fade;
         public int pressFrame = -1, releaseFrame = -1;
         public Image image;
@@ -642,6 +643,10 @@ public class TouchControls : MonoBehaviour
             ReleaseAll();
             movementOwner = body;
         }
+        Manager session = Manager.Instance;
+        quietFacility = GameSettings.TouchContext && session != null && session.Object != null &&
+            session.Object.IsValid && session.TouchFacilityHud && !session.InLobby;
+        fighting = quietFacility && session.TouchFacilityCombat;
         RefreshContextButtons();
         RefreshCombatButtons();
         LayoutControls();
@@ -771,10 +776,15 @@ public class TouchControls : MonoBehaviour
             axes * (Mathf.Rad2Deg * Mathf.Min(.05f, Time.unscaledDeltaTime) * GameSettings.TouchGyroScale * fine);
     }
 
+    // Only secondary controls dim. Keep hit areas, user opacity and essential
+    // actions (fire, reload, revive and objective interactions) independent.
+    private bool quietFacility, fighting;
+
     private float QuietOpacity()
     {
         if (!GameSettings.TouchContext) return 1f;
         bool aiming = aimButton.held || (movementOwner != null && movementOwner.OwnWeapon != null && movementOwner.OwnWeapon.isAiming);
+        if (quietFacility) return fighting || aiming ? .32f : MoveValue.sqrMagnitude > .25f ? .52f : .72f;
         return aiming ? .42f : MoveValue.sqrMagnitude > .25f ? .7f : 1f;
     }
 
@@ -795,10 +805,17 @@ public class TouchControls : MonoBehaviour
         }
         if (valid && local.IsDead && aimButton.held) SetToggle(aimButton, false);
         ShowContext(leftFire, GameSettings.TouchLeftFire, "FIRE");
+        if (quietFacility || scoreButton.fade != null)
+        {
+            ShowContext(scoreButton, true, "SCORE", quietFacility ? quiet : 1f);
+            ShowContext(pauseButton, true, "II", quietFacility ? Mathf.Max(.5f, quiet) : 1f);
+        }
         bool dash = context && !local.IsGrounded && local.DashEnabled && local.SharedDashReady;
         bool spent = context && !local.IsGrounded && local.AirDashTick != 0;
-        ShowContext(jumpButton, true, dash ? "DASH" : "JUMP", spent ? .42f : 1f);
-        ShowContext(crouchButton, true, context && sprinting && local.IsGrounded ? "SLIDE" : "CROUCH");
+        float movement = quietFacility ? Mathf.Max(.65f, quiet) : 1f;
+        ShowContext(jumpButton, true, dash ? "DASH" : "JUMP", spent ? .42f : dash ? 1f : movement);
+        bool slide = context && sprinting && local.IsGrounded;
+        ShowContext(crouchButton, true, slide ? "SLIDE" : "CROUCH", slide ? 1f : movement);
         ShowContext(swapButton, swapButton.held || !context || (!minimal && !m.IsGunGame && !local.IsDowned),
             "SWAP", swapButton.held ? 1f : quiet);
         ShowContext(grenadeButton, grenadeButton.held || !context || (!local.IsDowned && (w == null || !w.Unarmed)),
@@ -913,11 +930,11 @@ public class TouchControls : MonoBehaviour
         ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : interact ? m.TouchAction : "USE");
         ShowContext(readyButton, valid && (m.InLobby || m.CanReadyForCoop),
             valid && (m.InLobby ? m.LocalReady : m.LocalCoopReady) ? "WAIT" : "READY");
-        ShowContext(toolsButton, valid && (m.InRange || (coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal))), "TOOLS");
+        ShowContext(toolsButton, valid && (m.InRange || (coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal))), "TOOLS", quietFacility ? QuietOpacity() : 1f);
         ShowContext(startButton, valid && m.CanForceStart, "START");
     }
 
-    private static void ShowContext(TouchButton button, bool show, string label, float opacity = 1f)
+    private void ShowContext(TouchButton button, bool show, string label, float opacity = 1f)
     {
         // A fading control must stop intercepting look drags immediately.
         button.visible = show;
@@ -930,7 +947,8 @@ public class TouchControls : MonoBehaviour
         }
         if (show && !go.activeSelf) go.SetActive(true);
         if (show && button.text.text != label) button.text.text = label;
-        float target = show ? opacity : 0f;
+        bool bright = quietFacility && (button.held || Time.unscaledTime < button.brightUntil);
+        float target = show ? (bright ? 1f : opacity) : 0f;
         if (button.fade.alpha != target)
             button.fade.alpha = Mathf.MoveTowards(button.fade.alpha, target, Time.unscaledDeltaTime * 9f);
         if (!show && button.fade.alpha <= 0f) go.SetActive(false);
@@ -1276,6 +1294,11 @@ public class TouchControls : MonoBehaviour
 
     private void Press(TouchButton b)
     {
+        if (quietFacility)
+        {
+            b.brightUntil = Time.unscaledTime + .45f;
+            if (b.fade != null) b.fade.alpha = 1f;
+        }
         if (b.onPress != null)
         {
             b.onPress();
