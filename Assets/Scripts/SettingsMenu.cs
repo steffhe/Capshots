@@ -1363,8 +1363,10 @@ public class SettingsMenu : MenuPanel
             string id = GameSettings.TouchLayoutControls[i];
             if (!TouchControls.EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius)) continue;
             float scale = id == "STICK" ? Mathf.Max(0.7f, size) : size;
-            Vector2 offset = (home + (draggingTouch == i ? dragOffset : GameSettings.TouchOffset(id)) * fraction) * (id == "STICK" ? scale : density);
-            Vector2 center = HudRules.TouchCenter(area, anchor, offset, unit, radius * scale);
+            Vector2 delta = (draggingTouch == i ? dragOffset : GameSettings.TouchOffset(id)) * fraction;
+            Vector2 center = id == "STICK"
+                ? TouchControls.StickCenter(area, unit, scale, delta)
+                : HudRules.TouchCenter(area, anchor, (home + delta) * density, unit, radius * scale);
             Image control = touchPreviewControls[i];
             UITheme.Place(control.rectTransform, Vector2.zero, center, Vector2.one * radius * scale * unit * 2f);
             control.rectTransform.pivot = new Vector2(0.5f, 0.5f);

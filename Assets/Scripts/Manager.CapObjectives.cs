@@ -767,7 +767,7 @@ public partial class Manager
     // Hysteresis prevents rapid size/layout changes around the distance and view thresholds
     private static bool ObjectiveMarkerCompact(bool wasCompact, float distance, Vector2 dir, bool behind)
     {
-        if (TouchControls.UsingTouch && (behind || dir.sqrMagnitude > .22f ||
+        if (TouchControls.UsingTouch && (behind || dir.sqrMagnitude > (wasCompact ? .18f : .22f) ||
             distance > (wasCompact ? 11f : 15f))) return true;
         return distance > (wasCompact ? 26f : 30f) &&
             (distance > (wasCompact ? 46f : 50f) || dir.sqrMagnitude > (wasCompact ? .025f : .045f) || behind);
@@ -897,7 +897,7 @@ public partial class Manager
             Vector3 v = local.normalCam.WorldToViewportPoint(at + Vector3.up * 1.8f);
             Vector2 dir = new Vector2(v.x - .5f, v.y - .5f);
             if (v.z <= 0f) dir = -dir;
-            if (dir.sqrMagnitude < .0001f) dir = Vector2.down;
+            if (v.z <= 0f && dir.sqrMagnitude < .0001f) dir = Vector2.down;
             bool compact = ObjectiveMarkerCompact(marker.Compact, distance, dir, v.z <= 0f);
             if (marker.Compact != compact || marker.Root.sizeDelta.x != (compact ? CompactMarkerWidth : ObjectiveMarkerWidth))
                 LayoutObjectiveMarker(marker, compact);

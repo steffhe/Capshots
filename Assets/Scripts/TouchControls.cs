@@ -325,9 +325,27 @@ public class TouchControls : MonoBehaviour
         }
     }
 
+    // Keep the unedited layout usable at small button sizes before applying saved offsets.
+    private static float PanelClearance(Rect safe, float unit, float radius)
+        => safe.height * HudFeedback.PanelTop / unit + radius * 1.08f + 1f;
+
+    internal static Vector2 StickCenter(Rect safe, float unit, float scale, Vector2 delta)
+    {
+        Vector2 home = StickHome * scale;
+        home.y = Mathf.Max(home.y, PanelClearance(safe, unit, StickRadius * scale));
+        return HudRules.TouchCenter(safe, Vector2.zero, home + delta * scale, unit, StickRadius * scale);
+    }
+
     // Validate the actual safe-area centres, including the extra 8% used by Assign.
     // Reserve hidden actions too, so a reload or revive cannot cover another control.
     private static readonly Vector3[] layoutCircles = new Vector3[GameSettings.TouchLayoutControls.Length + 3];
+
+    private static bool HitsPanel(Rect panel, Vector2 center, float radius)
+    {
+        float dx = center.x - Mathf.Clamp(center.x, panel.xMin, panel.xMax);
+        float dy = center.y - Mathf.Clamp(center.y, panel.yMin, panel.yMax);
+        return dx * dx + dy * dy < radius * radius;
+    }
 
     internal static bool LayoutFits(float buttonSize, float fraction, string edit = null, Vector2 proposed = default)
     {
@@ -336,10 +354,15 @@ public class TouchControls : MonoBehaviour
         if (unit <= 0f || safe.width <= 0 || safe.height <= 0) return true;
         float density = HudRules.TouchDensity(safe.width, safe.height);
         float size = density * buttonSize;
+        float panelHeight = safe.height * HudFeedback.PanelTop;
+        Rect health = new Rect(safe.xMin, safe.yMin, safe.width * HudFeedback.HealthRight, panelHeight);
+        float half = safe.width * HudFeedback.AmmoHalfWidth;
+        Rect ammo = new Rect(safe.center.x - half, safe.yMin, 2f * half, panelHeight);
         int count = 0;
         bool Reserve(Vector2 center, float radius)
         {
             float hit = radius * unit * 1.08f;
+            if (HitsPanel(health, center, hit) || HitsPanel(ammo, center, hit)) return false;
             for (int i = 0; i < count; i++)
             {
                 Vector3 other = layoutCircles[i];
@@ -354,7 +377,7 @@ public class TouchControls : MonoBehaviour
         {
             float radius = (side == 0 ? 58f : 52f) * size;
             Vector2 center = HudRules.TouchCenter(safe, new Vector2(.5f, 0f),
-                new Vector2(side * 140f, 260f) * density, unit, radius);
+                new Vector2(side * 140f * density, Mathf.Max(260f * density, PanelClearance(safe, unit, radius))), unit, radius);
             if (!Reserve(center, radius)) return false;
         }
         foreach (string id in GameSettings.TouchLayoutControls)
@@ -363,8 +386,8 @@ public class TouchControls : MonoBehaviour
             bool stick = id == "STICK";
             float scale = stick ? Mathf.Max(.7f, size) : size;
             Vector2 delta = id == edit ? proposed : GameSettings.TouchOffset(id);
-            Vector2 offset = (home + delta * fraction) * (stick ? scale : density);
-            Vector2 center = HudRules.TouchCenter(safe, anchor, offset, unit, radius * scale);
+            Vector2 center = stick ? StickCenter(safe, unit, scale, delta * fraction)
+                : HudRules.TouchCenter(safe, anchor, (home + delta * fraction) * density, unit, radius * scale);
             if (!Reserve(center, radius * scale)) return false;
         }
         return true;
@@ -668,6 +691,8 @@ public class TouchControls : MonoBehaviour
             if (finger.button == scoreButton && (touch.phase == TouchPhase.Canceled ||
                 (touch.phase == TouchPhase.Ended && Time.unscaledTime - finger.started >= .3f)))
                 SetToggle(scoreButton, false);
+            else if (finger.button == scoreButton && touch.phase == TouchPhase.Ended && scoreButton.held && locked)
+                ResetStick();
             if (!boardCaptures && !scoreButton.held && !wheelCaptures && touch.phase != TouchPhase.Canceled &&
                 (finger.owner == Owner.Radar || finger.owner == Owner.WeaponName || finger.owner == Owner.Ammo))
                 HudGesture(finger, pos, unit, touch.phase == TouchPhase.Ended);
@@ -1048,7 +1073,12 @@ public class TouchControls : MonoBehaviour
                     offset.y = (score.center.y - safe.yMax) / unit;
                 }
             }
-            else offset = (b.offset + GameSettings.TouchOffset(b.label) * offsetFraction) * density;
+            else
+            {
+                offset = (b.offset + GameSettings.TouchOffset(b.label) * offsetFraction) * density;
+                if (b == interactButton || b == readyButton || b == toolsButton || b == startButton)
+                    offset.y = Mathf.Max(offset.y, PanelClearance(safe, unit, radius));
+            }
             Vector2 center = HudRules.TouchCenter(safe, b.anchor, offset, unit, radius);
             RectTransform rect = b.image.rectTransform;
             rect.anchorMin = rect.anchorMax = Vector2.zero;
@@ -1111,7 +1141,10 @@ public class TouchControls : MonoBehaviour
             float radius = StickRadius * Mathf.Max(.7f, layoutSize) * unit;
             stickOrigin = new Vector2(Mathf.Clamp(pos.x, safe.xMin + radius, safe.xMax - radius),
                 Mathf.Clamp(pos.y, safe.yMin + radius, safe.yMax - radius));
-            stickBase.anchoredPosition = stickOrigin / unit;
+            // Lift only the visual base. A low first touch must still produce zero movement.
+            Vector2 visual = stickOrigin / unit;
+            visual.y = Mathf.Max(visual.y, safe.yMin / unit + PanelClearance(safe, unit, radius / unit));
+            stickBase.anchoredPosition = visual;
             MoveStick(pos, unit);
         }
 
@@ -1169,7 +1202,7 @@ public class TouchControls : MonoBehaviour
         float scale = Mathf.Max(.7f, layoutSize);
         float radius = StickRadius * scale * unit;
         if ((pos - center).sqrMagnitude <= radius * radius) return true;
-        Vector2 home = HudRules.TouchCenter(safe, Vector2.zero, StickHome * scale, unit, StickRadius * scale);
+        Vector2 home = StickCenter(safe, unit, scale, Vector2.zero);
         Vector2 relative = pos - (center - home) - safe.min;
         return relative.x >= 0f && relative.x < safe.width * .31f &&
             relative.y > safe.height * .14f && relative.y < safe.height * .46f;
@@ -1225,7 +1258,7 @@ public class TouchControls : MonoBehaviour
         MoveValue = Vector2.zero;
         stickBase.anchorMin = stickBase.anchorMax = Vector2.zero;
         float unit = Screen.height / ReferenceHeight;
-        if (unit > 0f) stickBase.anchoredPosition = HudRules.TouchCenter(Screen.safeArea, Vector2.zero, (StickHome + GameSettings.TouchOffset("STICK") * offsetFraction) * Mathf.Max(0.7f, layoutSize), unit, StickRadius * Mathf.Max(0.7f, layoutSize)) / unit;
+        if (unit > 0f) stickBase.anchoredPosition = StickCenter(Screen.safeArea, unit, Mathf.Max(.7f, layoutSize), GameSettings.TouchOffset("STICK") * offsetFraction) / unit;
         stickKnob.anchoredPosition = Vector2.zero;
         stickKnobImage.color = Idle;
     }
@@ -1251,6 +1284,19 @@ public class TouchControls : MonoBehaviour
 
     private void SetToggle(TouchButton b, bool on)
     {
+        if (b == scoreButton && on)
+        {
+            // Retire pending swaps entirely so releasing after the board closes cannot equip.
+            releasedIds.Clear();
+            foreach (var pair in fingers)
+            {
+                if (pair.Value.button == swapButton) releasedIds.Add(pair.Key);
+                if (pair.Value.owner == Owner.WeaponName || pair.Value.owner == Owner.Ammo)
+                    pair.Value.swiped = true;
+            }
+            foreach (int id in releasedIds) Release(id);
+            swapButton.pressFrame = requestFrame = -1;
+        }
         b.held = on;
         if (on) b.pressFrame = Time.frameCount;
         else b.releaseFrame = Time.frameCount;

@@ -1172,6 +1172,9 @@ public class HudFeedback : MonoBehaviour
         if (outline != null) outline.enabled = on;
     }
 
+    // Reserve the maximum footprint including margins, even while editing outside a match.
+    internal const float HealthRight = .31f, AmmoHalfWidth = .14f, PanelTop = .17f;
+
     // The HUD as the settings have it: the clusters scaled round their own corners (never the canvas,
     // so the crosshair and its spread stay true), the form strip moved up to stay above the scaled
     // weapon panel, and the panels' opacity. With the touch controls in use the clusters shrink and
@@ -1183,7 +1186,9 @@ public class HudFeedback : MonoBehaviour
         if (appliedTouch && hudRect != null)
         {
             Vector2 area = hudRect.rect.size;
-            float fit = Mathf.Min(area.x * .28f / UITheme.HudClusterWidth, area.y * .15f / UITheme.HudClusterHeight);
+            float width = Mathf.Min(area.x * (2f * AmmoHalfWidth), area.x * HealthRight - 16f);
+            float height = Mathf.Min(area.y * .15f, area.y * PanelTop - 8f);
+            float fit = Mathf.Max(0f, Mathf.Min(width / UITheme.HudClusterWidth, height / UITheme.HudClusterHeight));
             s = Mathf.Min(fit, Mathf.Min(s, HudRules.TouchSideHudScale(area.x, area.y)) * TouchControls.HudFactor);
         }
         Vector3 scale = new Vector3(s, s, 1f);
