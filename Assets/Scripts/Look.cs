@@ -190,21 +190,57 @@ public class Look : MonoBehaviour
         return zoom * Mathf.Lerp(1f, TouchControls.UsingTouch ? GameSettings.TouchAds : GameSettings.AdsSensitivity, owner.SightBlend);
     }
 
-    private Transform tracked;
+    private Component tracked;
     private Vector2 bearing;
     private bool aligned;
     private double alignmentTime;
     private float unzoomedTurn;
 
-    // An early Fusion poll can use the last rendered view, never an older or paused sample.
-    internal bool TouchOnTarget => aligned && tracked != null && !owner.IsProtected &&
-        (sampledFrame == Time.frameCount || (TouchControls.PendingFrame && sampledFrame == Time.frameCount - 1 &&
-            Time.realtimeSinceStartupAsDouble - alignmentTime <= .08));
+    private bool Eligible(Player p, Manager m) =>
+        p != null && p != owner && p.Object != null && p.Object.IsValid && p.Runner == owner.Runner &&
+        !p.IsDead && !p.IsDowned && !p.IsProtected && m.AreEnemies(owner.ActorId, p.ActorId);
+
+    private bool Eligible(InfectedDrone d, Manager m) =>
+        m.IsCoop && d != null && !d.IsDead && d.Runner == owner.Runner && !d.Latched;
+
+    private static Vector3 AimPoint(Player p) => p.EyePosition - Vector3.up * .45f;
+    private static Vector3 AimPoint(InfectedDrone d) => d.transform.position + Vector3.up * 1.1f;
+
+    private static bool OnRay(Vector3 ray, Vector3 delta, out float depth)
+    {
+        depth = Vector3.Dot(ray, delta);
+        return depth > 0f && delta.sqrMagnitude <= AimAssist.Range * AimAssist.Range &&
+            (delta - ray * depth).sqrMagnitude < .0784f;
+    }
+
+    // An early poll can reuse the last view, but the target and cover may have moved.
+    internal bool TouchOnTarget
+    {
+        get
+        {
+            if (!aligned || tracked == null || owner == null || !owner.IsLocal || owner.IsProtected ||
+                owner.IsDead || owner.IsDowned || !TouchControls.CombatActive) return false;
+            if (sampledFrame != Time.frameCount && (!TouchControls.PendingFrame ||
+                sampledFrame != Time.frameCount - 1 || Time.realtimeSinceStartupAsDouble - alignmentTime > .08)) return false;
+
+            Manager m = Manager.Instance;
+            Vector3 point;
+            if (tracked is Player p && Eligible(p, m)) point = AimPoint(p);
+            else if (tracked is InfectedDrone d && Eligible(d, m)) point = AimPoint(d);
+            else return false;
+
+            Vector3 eye = owner.EyePosition;
+            Vector3 ray = Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
+            return OnRay(ray, point - eye, out float depth) &&
+                !Physics.Linecast(eye, point, Player.WorldMask, QueryTriggerInteraction.Ignore) &&
+                !Physics.Linecast(eye, eye + ray * depth, Player.WorldMask, QueryTriggerInteraction.Ignore);
+        }
+    }
 
     Vector2 AssistTouch(Vector2 input)
     {
         aligned = false;
-        Transform previous = tracked;
+        Component previous = tracked;
         tracked = null;
         if (!TouchControls.CombatActive || owner.IsDead || owner.IsDowned) return input;
         int preset = GameSettings.TouchAssist;
@@ -222,7 +258,7 @@ public class Look : MonoBehaviour
         float best = 0f, weight = 0f;
         Vector3 target = default;
 
-        void Consider(Transform candidate, Vector3 point)
+        void Consider(Component candidate, Vector3 point)
         {
             Vector3 delta = point - eye;
             float depth = Vector3.Dot(forward, delta);
@@ -242,15 +278,10 @@ public class Look : MonoBehaviour
         }
 
         foreach (Player p in Player.All)
-        {
-            if (p == null || p == owner || p.Object == null || !p.Object.IsValid || p.Runner != owner.Runner ||
-                p.IsDead || p.IsDowned || p.IsProtected || !m.AreEnemies(owner.ActorId, p.ActorId)) continue;
-            Consider(p.transform, p.EyePosition - Vector3.up * .45f);
-        }
+            if (Eligible(p, m)) Consider(p, AimPoint(p));
         if (m.IsCoop)
             foreach (InfectedDrone d in InfectedDrone.All)
-                if (d != null && !d.IsDead && d.Runner == owner.Runner && !d.Latched)
-                    Consider(d.transform, d.transform.position + Vector3.up * 1.1f);
+                if (Eligible(d, m)) Consider(d, AimPoint(d));
         if (tracked == null) return input;
 
         // Follow a fraction of relative motion only. Never steer towards an absolute aim point.
@@ -268,10 +299,8 @@ public class Look : MonoBehaviour
         if (auto && speed < 85f)
         {
             Vector3 ray = Quaternion.Euler(-Mathf.Clamp(Pitch + input.y, -maxAngle, maxAngle), Yaw + input.x, 0f) * Vector3.forward;
-            float depth = Vector3.Dot(ray, target);
             alignmentTime = Time.realtimeSinceStartupAsDouble;
-            aligned = depth > 0f && (target - ray * depth).sqrMagnitude < .0784f &&
-                !Physics.Linecast(eye, eye + ray * depth, Player.WorldMask, QueryTriggerInteraction.Ignore);
+            aligned = OnRay(ray, target, out _);
         }
         return input;
     }

@@ -113,6 +113,7 @@ public class TouchControls : MonoBehaviour
     private Player grabOwner;
     private Text wheelHint;
     private Image wheelHighlight;
+    private const float WheelHold = .25f;
     private RectTransform wheel;
     private readonly Text[] choices = new Text[4];
     private int selected = -1, requestFrame = -1, requested;
@@ -339,10 +340,10 @@ public class TouchControls : MonoBehaviour
     }
 
     // Resize and older saved layouts can introduce conflicts outside the editor.
-    internal static float LayoutFraction(float buttonSize)
+    internal static float LayoutFraction(float buttonSize, string edit = null, Vector2 proposed = default)
     {
         for (int step = 10; step > 0; step--)
-            if (LayoutFits(buttonSize, step * .1f)) return step * .1f;
+            if (LayoutFits(buttonSize, step * .1f, edit, proposed)) return step * .1f;
         return 0f;
     }
 
@@ -576,6 +577,16 @@ public class TouchControls : MonoBehaviour
 
         float unit = Screen.height / ReferenceHeight;  // Screen pixels per layout unit
         seen.Clear();
+        // Decide before iterating touches. The SWAP finger can be processed first or last
+        // on the frame the wheel opens or closes. Keep existing fingers with their owners.
+        bool wheelCaptures = WheelOpen;
+        if (!wheelCaptures && swapButton.held)
+            foreach (Finger active in fingers.Values)
+                if (active.button == swapButton && Time.unscaledTime - active.started >= WheelHold)
+                {
+                    wheelCaptures = true;
+                    break;
+                }
 
         foreach (Touch touch in Touch.activeTouches)
         {
@@ -587,7 +598,7 @@ public class TouchControls : MonoBehaviour
             if (!fingers.TryGetValue(id, out finger))
             {
                 // Only new touches are picked up, so the tap that closed the pause menu doesn't shoot
-                if (touch.phase != TouchPhase.Began) continue;
+                if (touch.phase != TouchPhase.Began || wheelCaptures) continue;
                 finger = Assign(id, pos, unit);
                 fingers[id] = finger;
             }
@@ -697,7 +708,7 @@ public class TouchControls : MonoBehaviour
 
     private void UpdateSwap(Finger finger, Vector2 pos, float unit, bool ended)
     {
-        if (!WheelOpen && Time.unscaledTime - finger.started < .25f)
+        if (!WheelOpen && Time.unscaledTime - finger.started < WheelHold)
         {
             if (ended) swapButton.pressFrame = Time.frameCount;
             return;
@@ -858,7 +869,8 @@ public class TouchControls : MonoBehaviour
         {
             ReleaseAll();
             layoutSafe = safe; layoutUnit = unit; layoutSize = size;
-            stickBase.localScale = new Vector3(size, size, 1f);
+            float stickScale = Mathf.Max(.7f, size);
+            stickBase.localScale = new Vector3(stickScale, stickScale, 1f);
             ResetStick();
         }
         if (!changed && edited && stickFinger < 0) ResetStick();
@@ -924,13 +936,12 @@ public class TouchControls : MonoBehaviour
             }
         }
 
-        // Lower-left area starts the joystick
         Rect safe = Screen.safeArea;
-        if (stickFinger < 0 && safe.Contains(pos) && pos.x < safe.xMin + safe.width * 0.31f && pos.y < safe.yMin + safe.height * 0.46f && pos.y > safe.yMin + safe.height * 0.14f)
+        if (stickFinger < 0 && safe.Contains(pos) && InStickZone(pos, safe, unit))
         {
             finger.owner = Owner.Stick;
             stickFinger = id;
-            float radius = StickRadius * layoutSize * unit;
+            float radius = StickRadius * Mathf.Max(.7f, layoutSize) * unit;
             stickOrigin = new Vector2(Mathf.Clamp(pos.x, safe.xMin + radius, safe.xMax - radius),
                 Mathf.Clamp(pos.y, safe.yMin + radius, safe.yMax - radius));
             stickBase.anchoredPosition = stickOrigin / unit;
@@ -940,9 +951,23 @@ public class TouchControls : MonoBehaviour
         return finger;
     }
 
+    private bool InStickZone(Vector2 pos, Rect safe, float unit)
+    {
+        // Move the floating start area by the same distance as the resting stick.
+        // Include the entire disc even when the safe area clips the floating zone.
+        Vector2 center = stickBase.anchoredPosition * unit;
+        float scale = Mathf.Max(.7f, layoutSize);
+        float radius = StickRadius * scale * unit;
+        if ((pos - center).sqrMagnitude <= radius * radius) return true;
+        Vector2 home = HudRules.TouchCenter(safe, Vector2.zero, StickHome * scale, unit, StickRadius * scale);
+        Vector2 relative = pos - (center - home) - safe.min;
+        return relative.x >= 0f && relative.x < safe.width * .31f &&
+            relative.y > safe.height * .14f && relative.y < safe.height * .46f;
+    }
+
     private void MoveStick(Vector2 pos, float unit)
     {
-        Vector2 offset = (pos - stickOrigin) / (unit * Mathf.Max(0.1f, layoutSize));   // In layout units
+        Vector2 offset = (pos - stickOrigin) / (unit * Mathf.Max(.7f, layoutSize));   // In layout units
         Vector2 clamped = Vector2.ClampMagnitude(offset, StickRadius);
         stickKnob.anchoredPosition = clamped;
 

@@ -922,13 +922,15 @@ public class SettingsMenu : MenuPanel
 
     private Vector2 LimitOffset(string id, Vector2 from, Vector2 to)
     {
-        touchLimited = !TouchControls.LayoutFits(GameSettings.TouchSize, 1f, id, to);
+        // Offsets stay in saved layout units. Screen fitting is a display transform only.
+        float fraction = TouchControls.LayoutFraction(GameSettings.TouchSize);
+        touchLimited = !TouchControls.LayoutFits(GameSettings.TouchSize, fraction, id, to);
         if (!touchLimited) return to;
         // Approach contact from the last valid point for both dragging and slider edits.
         for (int i = 0; i < 7; i++)
         {
             Vector2 mid = (from + to) * .5f;
-            if (TouchControls.LayoutFits(GameSettings.TouchSize, 1f, id, mid)) from = mid;
+            if (TouchControls.LayoutFits(GameSettings.TouchSize, fraction, id, mid)) from = mid;
             else to = mid;
         }
         return from;
@@ -936,7 +938,6 @@ public class SettingsMenu : MenuPanel
 
     private void MoveTouchControl(float value, bool horizontal)
     {
-        GameSettings.FitTouchOffsets(TouchControls.LayoutFraction(GameSettings.TouchSize));
         string id = GameSettings.TouchLayoutControls[touchControlIndex];
         Vector2 current = GameSettings.TouchOffset(id);
         Vector2 next = horizontal ? new Vector2(value, current.y) : new Vector2(current.x, value);
@@ -961,7 +962,6 @@ public class SettingsMenu : MenuPanel
         });
         Bind(EventTriggerType.BeginDrag, _ =>
         {
-            GameSettings.FitTouchOffsets(TouchControls.LayoutFraction(GameSettings.TouchSize));
             draggingTouch = touchControlIndex = index;
             dragOffset = GameSettings.TouchOffset(GameSettings.TouchLayoutControls[index]);
         });
@@ -971,10 +971,12 @@ public class SettingsMenu : MenuPanel
             Rect rect = touchPreview.rect;
             float density = HudRules.TouchDensity(rect.width, rect.height);
             if (GameSettings.TouchLayoutControls[index] == "STICK") density = Mathf.Max(.7f, density * GameSettings.TouchSize);
-            float pixels = touchPreview.lossyScale.x * rect.height / 1080f * density;
+            string id = GameSettings.TouchLayoutControls[index];
+            float fit = TouchControls.LayoutFraction(GameSettings.TouchSize, id, dragOffset);
+            float pixels = touchPreview.lossyScale.x * rect.height / 1080f * density * Mathf.Max(.1f, fit);
             Vector2 next = dragOffset + ((PointerEventData)data).delta / Mathf.Max(.001f, pixels);
             next = Vector2.Min(Vector2.one * 100f, Vector2.Max(Vector2.one * -100f, next));
-            dragOffset = LimitOffset(GameSettings.TouchLayoutControls[index], dragOffset, next);
+            dragOffset = LimitOffset(id, dragOffset, next);
             RefreshTouchPreview();
         });
         Bind(EventTriggerType.EndDrag, _ =>
@@ -1042,7 +1044,7 @@ public class SettingsMenu : MenuPanel
         Section(page, "TOUCH CONTROLS");
         touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v =>
             {
-                touchLimited = !TouchControls.LayoutFits(v, 1f);
+                touchLimited = !TouchControls.LayoutFits(v, TouchControls.LayoutFraction(GameSettings.TouchSize));
                 if (!touchLimited) GameSettings.TouchSize = v;
                 else UITheme.SetSlider(touchSizeSlider, GameSettings.TouchSize, Percent);
             });
@@ -1317,14 +1319,15 @@ public class SettingsMenu : MenuPanel
         float unit = height / 1080f;
         float density = HudRules.TouchDensity(width, height);
         float size = density * GameSettings.TouchSize;
-        float fraction = TouchControls.LayoutFraction(GameSettings.TouchSize);
+        string editing = draggingTouch >= 0 ? GameSettings.TouchLayoutControls[draggingTouch] : null;
+        float fraction = TouchControls.LayoutFraction(GameSettings.TouchSize, editing, dragOffset);
         Rect area = new Rect(0f, 0f, width, height);
         for (int i = 0; i < touchPreviewControls.Count; i++)
         {
             string id = GameSettings.TouchLayoutControls[i];
             if (!TouchControls.EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius)) continue;
             float scale = id == "STICK" ? Mathf.Max(0.7f, size) : size;
-            Vector2 offset = (home + (draggingTouch == i ? dragOffset : GameSettings.TouchOffset(id) * fraction)) * (id == "STICK" ? scale : density);
+            Vector2 offset = (home + (draggingTouch == i ? dragOffset : GameSettings.TouchOffset(id)) * fraction) * (id == "STICK" ? scale : density);
             Vector2 center = HudRules.TouchCenter(area, anchor, offset, unit, radius * scale);
             Image control = touchPreviewControls[i];
             UITheme.Place(control.rectTransform, Vector2.zero, center, Vector2.one * radius * scale * unit * 2f);

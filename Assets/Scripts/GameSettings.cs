@@ -833,13 +833,6 @@ public static class GameSettings
         PlayerPrefs.Save();
     }
 
-    internal static void FitTouchOffsets(float fraction)
-    {
-        if (fraction >= 1f) return;
-        foreach (string id in TouchLayoutControls) StoreTouchOffset(id, TouchOffset(id) * fraction);
-        PlayerPrefs.Save();
-    }
-
     private static void StoreTouchOffset(string control, Vector2 offset)
     {
         SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -100f, 100f));
