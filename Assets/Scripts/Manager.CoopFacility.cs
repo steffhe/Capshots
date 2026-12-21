@@ -307,16 +307,21 @@ public partial class Manager
         destination = facilityUtilities[(int)FacilityUtility.Decoy].position; return true;
     }
 
-    private string FacilityContractStatus()
+    private int ContractSecondsLeft => Mathf.CeilToInt(Mathf.Max(0, FacilityContractTime) * Runner.DeltaTime);
+
+    private string ContractProgressLabel(bool shortLabel)
     {
-        if (FacilityContractActive == 0) return "";
         int i = FacilityContractActive - 1;
-        int time = Mathf.CeilToInt(Mathf.Max(0, FacilityContractTime) * Runner.DeltaTime);
         if (i == (int)FacilityContract.Recovery)
-            return (FacilityContractProgress == 0 ? "RECOVER LAB EQUIPMENT" : "RETURN TO ENGINEERING") + " / " + time + "s";
+            return FacilityContractProgress == 0 ? "RECOVER LAB EQUIPMENT" : "RETURN TO ENGINEERING";
         int hold = Mathf.CeilToInt(Mathf.Max(0, FacilityRules.ContractSeconds - FacilityContractProgress * Runner.DeltaTime));
-        return FacilityRules.ContractName(i) + " / HOLD " + hold + "s" + (i == (int)FacilityContract.Lockdown ? " / " + FacilityContractKills + "/" + FacilityRules.LockdownKills : "") + " / " + time + "s LEFT";
+        string progress = $"HOLD {hold}s";
+        if (i == (int)FacilityContract.Lockdown) progress += $" · {FacilityContractKills}/{FacilityRules.LockdownKills} KILLS";
+        return shortLabel ? progress : FacilityRules.ContractName(i) + " / " + progress;
     }
+
+    private string FacilityContractStatus() => FacilityContractActive == 0 ? "" :
+        $"{ContractProgressLabel(false)} / {ContractSecondsLeft}s LEFT";
 
     private bool TryFacilityContractObjective(out Vector3 position)
     {

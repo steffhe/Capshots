@@ -495,6 +495,7 @@ public class TouchControls : MonoBehaviour
         {
             Manager m = Manager.Instance;
             if (m == null || !m.IsCoop || MenuDialog.IsOpen) return;
+            if (m.HideWorkshopAction) return;
             if (m.LocalOutbreakActionLabel != null) m.InteractWithOutbreakPrompt();
             else if (m.LocalUpgradeAvailable) m.OpenUpgradePicker();
         };
@@ -925,8 +926,10 @@ public class TouchControls : MonoBehaviour
         bool coop = valid && m.IsCoop;
         Player local = Player.Local;
         bool able = local != null && !local.IsDead && !local.IsDowned;
-        bool interact = coop && able && m.LocalOutbreakActionLabel != null;
-        bool upgrade = coop && able && !interact && m.LocalUpgradeAvailable;
+        // A hidden SHOP must also release its hit area, without falling back to UPGRADE.
+        bool offer = coop && able && !m.HideWorkshopAction;
+        bool interact = offer && m.LocalOutbreakActionLabel != null;
+        bool upgrade = offer && !interact && m.LocalUpgradeAvailable;
         ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : interact ? m.TouchAction : "USE");
         ShowContext(readyButton, valid && (m.InLobby || m.CanReadyForCoop),
             valid && (m.InLobby ? m.LocalReady : m.LocalCoopReady) ? "WAIT" : "READY");

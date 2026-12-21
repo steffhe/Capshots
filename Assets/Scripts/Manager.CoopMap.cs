@@ -1109,6 +1109,8 @@ public partial class Manager
     private string coopPromptText;
     private float coopPromptRevive = -1f;
     private bool coopPromptAble, passivePrompt;
+    private bool HidePassivePrompt => passivePrompt && TouchFacilityCombat;
+    internal bool HideWorkshopAction => promptWorkshop && HidePassivePrompt;
 
     // Something the Ready key acts on is in reach, so Ready doesn't also open the upgrade picker
     private bool OutbreakPromptShown => promptDoor != null || promptCoolingTerminal.HasValue || promptPowerConsole || promptQuest >= 0
@@ -1137,7 +1139,7 @@ public partial class Manager
             nextCoopPromptRefresh = Time.unscaledTime + 0.1f;
             RefreshCoopPrompt();
         }
-        bool hide = MenuDialog.IsOpen || Pause.paused || (passivePrompt && TouchFacilityCombat && !CoopMigrationPaused);
+        bool hide = MenuDialog.IsOpen || Pause.paused || HidePassivePrompt;
         SetCoopPrompt(hide ? null : coopPromptText, coopPromptRevive);
         if (!coopPromptAble || Pause.paused || MenuDialog.IsOpen || !pressed) return;
         InteractWithOutbreakPrompt();
@@ -1301,7 +1303,8 @@ public partial class Manager
                     : $"COOLANT {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
             else if (promptBarricade >= 0) text = $"REPAIR {BarricadeIntegrity[promptBarricade]}/3  ·  {CoopRules.BarricadeRepairCost} SCRAP";
             else if (promptTrapReady) text = $"ARC TRAP  ·  {StationRules.TrapCost} SCRAP";
-            else if (text.StartsWith("USE:  ", System.StringComparison.Ordinal)) text = text.Substring(6);
+            else if (text.StartsWith("USE:", System.StringComparison.Ordinal))
+                text = text.Substring("USE:".Length).TrimStart();
         }
         coopPromptText = text;
         coopPromptRevive = revive;

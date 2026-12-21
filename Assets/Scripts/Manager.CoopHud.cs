@@ -919,7 +919,7 @@ public partial class Manager
     private void UpdateFacilityContractWaypoint(Camera cam)
     {
         bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
-        if (!active) { HideMarker(facilityContractWaypoint); return; }
+        if (!active) { contractShownKey = -1; HideMarker(facilityContractWaypoint); return; }
         if (facilityContractWaypoint == null)
         {
             facilityContractWaypoint = NewObjectiveHudMarker("Optional contract waypoint", coopMarkerLayer);
@@ -931,15 +931,17 @@ public partial class Manager
         if (!facilityContractWaypoint.Root.gameObject.activeSelf) facilityContractWaypoint.Root.gameObject.SetActive(true);
         Vector3 at = target + Vector3.up;
         float distance = Vector3.Distance(cam.transform.position, target);
-        PrepareMarker(facilityContractWaypoint, cam, at, distance);
+        // A live contract needs both lines even at the edge. Use a short progress line
+        // instead of the generic distance-only compact layout.
         int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
-        int key = metres * 2 + (facilityContractWaypoint.Compact ? 1 : 0);
+        int key = FacilityContractActive * 10000 + metres;
         if (key != contractShownKey || Time.unscaledTime >= nextContractStatusRefresh)
         {
             contractShownKey = key;
             nextContractStatusRefresh = Time.unscaledTime + 0.25f;
-            SetMarkerText(facilityContractWaypoint, "OPTIONAL CONTRACT",
-                facilityContractWaypoint.Compact ? metres + "m" : FacilityContractStatus() + " \u00B7 " + metres + "m");
+            int seconds = ContractSecondsLeft;
+            SetMarkerText(facilityContractWaypoint, ContractProgressLabel(true), $"{seconds}s LEFT  ·  {metres}m");
+            facilityContractWaypoint.Detail.color = seconds <= 5 ? UITheme.Danger : UITheme.HudMuted;
         }
         PlaceMarker(coopHudLayer, facilityContractWaypoint, cam, at);
     }
@@ -952,9 +954,9 @@ public partial class Manager
     // terminals, modification stations, the facility's tactical consoles and the energy refill, each with
     // its price or state. Only the nearest few within NearbyRange on the survivor's own deck, and only
     // while on screen (no edge arrows, so they never pile up round the edges); a full card only up close.
-    // Not what the interaction prompt is already about (within NearbyReach), nor the main objective's target.
+    // Hand off to each interaction prompt at the same range it uses.
     private const int NearbyMarkerCount = 3;
-    private const float NearbyRange = 20f, NearbyReach = 3.5f, NearbyFullDistance = 9f, NearbyDeckHeight = 4f;
+    private const float NearbyRange = 20f, NearbyFullDistance = 9f, NearbyDeckHeight = 4f;
     private enum NearbyKind : byte { None, Door, Workshop, Station, Console, Energy, Contract }
     private struct NearbyTarget
     {
@@ -1036,6 +1038,20 @@ public partial class Manager
         }
     }
 
+    private bool WithinInteractionReach(NearbyKind kind, int index, Vector3 from, Vector3 position)
+    {
+        switch (kind)
+        {
+            case NearbyKind.Door: return NearDoor(coopDoors[index], from, 0f);
+            case NearbyKind.Workshop: return NearObjective(from, position, CoopRules.WorkshopReach);
+            case NearbyKind.Station: return NearObjective(from, position, StationRules.StationReach);
+            case NearbyKind.Console:
+            case NearbyKind.Contract: return NearObjective(from, position, FacilityRules.Reach);
+            case NearbyKind.Energy: return NearObjective(from, position, CoolingTerminalReach);
+            default: return false;
+        }
+    }
+
     private void ChooseNearbyTargets(Vector3 from, Camera cam)
     {
         nearbyTargetCount = 0;
@@ -1047,7 +1063,7 @@ public partial class Manager
         {
             if (Mathf.Abs(position.y - from.y) > NearbyDeckHeight) return;
             float distance = Vector3.Distance(from, position);
-            if (distance > NearbyRange || distance < NearbyReach) return;
+            if (distance > NearbyRange || WithinInteractionReach(kind, index, from, position)) return;
             if (facilityWaypointShown && (position - facilityWaypointTarget).sqrMagnitude < 4f) return;
             if (HasQuest)
             {
