@@ -6,7 +6,7 @@ public partial class FpsCounter
 {
     private struct Intervals
     {
-        public int frames, spikes;
+        public int frames, spikes, stalls;
         public double ms;
         public float worst, worstAt;
         public bool worstGc;
@@ -19,10 +19,11 @@ public partial class FpsCounter
             frames++;
             ms += duration;
             if (duration > 1000f / 30f) spikes++;
+            if (duration > 50f) stalls++;
         }
 
-        public override string ToString() => frames == 0 ? "no samples" :
-            $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max at {worstAt:0.0}s{(worstGc ? " (GC)" : "")}, {spikes} over 33 ms";
+        public override string ToString() => frames == 0 || ms <= 0d ? "no samples" :
+            $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max at {worstAt:0.0}s{(worstGc ? " (GC)" : "")}, {spikes} over 33 ms, {stalls} over 50 ms";
     }
 
     private struct MatchSample
@@ -31,11 +32,11 @@ public partial class FpsCounter
         public int number, players, quality, width, height, warmFrames;
         public long managed, allocated;
         public float initialScale;
-        public Intervals opening, following, replay, awards;
+        public Intervals opening, following, replay, finish, awards;
 
         public override string ToString() =>
             $"\n#{number} {scene} {role} | {players} players | {width}x{height} Q{quality} {initialScale:P0} | start managed {managed / 1048576d:0.0} MiB, Unity allocated {allocated / 1048576d:0.0} MiB" +
-            $"\nOpening: {opening} ({warmFrames} during warmup) | following: {following}\nReplay: {replay} | awards: {awards}";
+            $"\nOpening: {opening} ({warmFrames} during warmup) | following: {following}\nDeath replay: {replay}\nMatch finish and highlights: {finish}\nAwards and highlight intro: {awards}";
     }
 
     private readonly MatchSample[] matches = new MatchSample[3];
@@ -44,7 +45,19 @@ public partial class FpsCounter
     private int lastObservedFrame = -1;
     private double observedAt;
     private int observedGcCount;
-    private Intervals lookDelay, pressDelay;
+    private Intervals lookDelay, pressDelay, touchFrames, controllerFrames;
+    private int touchSwitches;
+    private bool previousTouch;
+
+    // Only sampled by Performance Lab. Controller activity can overlap touch UI.
+    private void SampleControls(float ms)
+    {
+        bool touch = TouchControls.UsingTouch;
+        if (previousTouch != touch) touchSwitches++;
+        previousTouch = touch;
+        if (touch) touchFrames.Add(ms);
+        if (TouchControls.GamepadInUse()) controllerFrames.Add(ms);
+    }
     private Counter draws, passes, mainThread, gcBytes, materials;
     private bool workloadChanged;
     private string role;
@@ -111,7 +124,8 @@ public partial class FpsCounter
         if (!consecutive || ms <= 0f || !float.IsFinite(ms)) return;
         ref MatchSample sample = ref matches[(matchesStarted - 1) % matches.Length];
         if (manager.ShowingAwards) sample.awards.Add(ms, gc);
-        else if (manager.ShowingReplay) sample.replay.Add(ms, gc);
+        else if (manager.MatchOver && manager.ShowingReplay) sample.finish.Add(ms, gc);
+        else if (manager.IsReplaying) sample.replay.Add(ms, gc);
         if (!manager.CountsForSummary) return;
         if (sample.opening.ms < 15000d)
         {
@@ -179,7 +193,9 @@ public partial class FpsCounter
 
     private void BeginCounters()
     {
-        lookDelay = pressDelay = default;
+        lookDelay = pressDelay = touchFrames = controllerFrames = default;
+        previousTouch = TouchControls.UsingTouch;
+        touchSwitches = 0;
         draws.Begin(ProfilerCategory.Render, "Draw Calls Count");
         passes.Begin(ProfilerCategory.Render, "SetPass Calls Count");
         mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
@@ -198,9 +214,11 @@ public partial class FpsCounter
 
     private string CounterReport() =>
         $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
+        $"\nTouch mode: {touchFrames.frames} frames, {touchSwitches} switches | controller activity: {controllerFrames.frames} frames" +
+        $"\nTouch mode frame timing: {touchFrames}\nController-active frame timing: {controllerFrames}" +
         (lookDelay.frames == 0 ? "" : $"\nLook sample to camera pose: {lookDelay.ms / lookDelay.frames:0.00} ms mean, {lookDelay.worst:0.00} ms max (excludes device and display)") +
         (pressDelay.frames == 0 ? "" : $"\nAction latch to Fusion input ({pressDelay.frames} packets): {pressDelay.ms / pressDelay.frames:0.00} ms mean, {pressDelay.worst:0.00} ms max (excludes device, network and display)") +
         $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +
         (benchmarkManager == null ? "" : $" | map {GamePrewarmer.MapWarmupSeconds:0.00}s, {GamePrewarmer.MapWarmupBatches} batches, {GamePrewarmer.LiveMapSlices} live slices, peak slice {GamePrewarmer.PeakMapSliceMs:0.00} ms") +
-        (workloadChanged ? "\nRole or participants changed. Excluded from comparison history." : "");
+        (workloadChanged ? "\nRole, participants or touch mode changed. Excluded from comparison history." : "");
 }

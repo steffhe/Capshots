@@ -6,6 +6,8 @@ using NUnit.Framework;
 using Assert = NUnit.Framework.Assert;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 
 public partial class NetworkSmokeTests
@@ -37,6 +39,70 @@ public partial class NetworkSmokeTests
     private static readonly Type Navigation = Type.GetType("BotNavigation, Assembly-CSharp", true);
     private static readonly string[] Arenas = { "Map 2", "Downtown", "Prototype", "Office", "Test Site 07" };
     private static readonly int[] CompetitiveModes = { 0, 1, 2, 3, 4, 5, 7, 8 };
+
+    [Test]
+    public void GamepadStickClickTakesOverFromTouch()
+    {
+        Type controls = Type.GetType("TouchControls, Assembly-CSharp", true);
+        Gamepad pad = InputSystem.AddDevice<Gamepad>();
+        try
+        {
+            // Apply the simulated state synchronously. Pumping the global event queue
+            // inside a headless test can defer delivery until a later player-loop update.
+            InputSystem.EnableDevice(pad);
+            pad.MakeCurrent();
+            Assert.IsFalse(pad.leftStickButton.isPressed, "Virtual stick starts released");
+            Assert.IsFalse((bool)controls.GetMethod("GamepadInUse", Any).Invoke(null, null), "Idle pad");
+            InputState.Change(pad, new GamepadState().WithButton(GamepadButton.LeftStick), InputUpdateType.Dynamic);
+            Assert.AreSame(pad, Gamepad.current);
+            Assert.IsTrue(pad.leftStickButton.isPressed, "Virtual left stick pressed");
+            Assert.IsTrue((bool)controls.GetMethod("GamepadInUse", Any).Invoke(null, null), "Sprint click");
+            InputState.Change(pad, new GamepadState { rightStick = Vector2.right }, InputUpdateType.Dynamic);
+            Type input = Type.GetType("GameInput, Assembly-CSharp", true);
+            var look = (InputAction)input.GetField("LookStick", Any).GetValue(null);
+            Assert.Greater(look.ReadValue<Vector2>().x, .9f, "Right stick drives look");
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(pad);
+        }
+    }
+
+    [Test]
+    public void DroppedTouchReleasesMovementAndModeSwitchClearsAim()
+    {
+        Type type = Type.GetType("TouchControls, Assembly-CSharp", true);
+        var root = new GameObject("Touch test", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            Component controls = root.AddComponent(type);
+            type.GetMethod("Build", Any).Invoke(controls, null);
+            object aim = Field(controls, "aimButton");
+            type.GetMethod("Press", Any).Invoke(controls, new[] { aim });
+            Assert.IsTrue((bool)Field(aim, "held"));
+
+            // Model a lost stick finger while another ignored ID remains on screen.
+            Type fingerType = type.GetNestedType("Finger", System.Reflection.BindingFlags.NonPublic);
+            object finger = Activator.CreateInstance(fingerType, true);
+            SetField(finger, "owner", Enum.Parse(Field(finger, "owner").GetType(), "Stick"));
+            ((IDictionary)Field(controls, "fingers")).Add(42, finger);
+            ((System.Collections.Generic.HashSet<int>)Field(controls, "seen")).Add(43);
+            SetField(controls, "stickFinger", 42);
+            SetField(controls, "layoutSize", 1f);
+            type.GetMethod("MoveStick", Any).Invoke(controls, new object[] { Vector2.up * 200f, 1f });
+            Assert.IsTrue((bool)Field(controls, "sprinting"));
+            type.GetMethod("ReleaseMissingFingers", Any).Invoke(controls, null);
+            Assert.AreEqual(Vector2.zero, type.GetProperty("MoveValue", Any).GetValue(null));
+            Assert.IsFalse((bool)Field(controls, "sprinting"));
+            Assert.IsTrue((bool)Field(aim, "held"));
+            type.GetMethod("ReleaseAll", Any).Invoke(controls, null);
+            Assert.IsFalse((bool)Field(aim, "held"));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
 
     private static IEnumerator WaitForNavigation()
     {
@@ -131,8 +197,14 @@ public partial class NetworkSmokeTests
             mask, QueryTriggerInteraction.Ignore), $"{label} missing floor under {centre}");
         Assert.Greater(hit.point.y, (float)Field(Manager, "killHeight") + 2f, label);
         Assert.Greater(hit.normal.y, 0.7f, label);
-        Assert.IsFalse(Physics.CheckCapsule(hit.point + Vector3.up * 0.55f, hit.point + Vector3.up * 1.45f,
-            0.4f, mask, QueryTriggerInteraction.Ignore), $"{label} blocked spawn at {centre}");
+        Collider[] blockers = Physics.OverlapCapsule(hit.point + Vector3.up * 0.55f, hit.point + Vector3.up * 1.45f,
+            0.4f, mask, QueryTriggerInteraction.Ignore);
+        if (blockers.Length != 0)
+        {
+            string details = string.Join(", ", Array.ConvertAll(blockers, c =>
+                $"{c.transform.root.name}/{c.name} ({c.GetType().Name}, layer {c.gameObject.layer}, {c.bounds})"));
+            Assert.Fail($"{label} blocked spawn at {centre}, floor {hit.collider.name} at {hit.point}, blockers {details}");
+        }
         return hit.point;
     }
 

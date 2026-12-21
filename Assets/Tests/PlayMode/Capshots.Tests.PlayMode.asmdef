@@ -1,6 +1,6 @@
 {
     "name": "Capshots.Tests.PlayMode",
-    "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Capshots.Core"],
+    "references": ["UnityEngine.TestRunner", "UnityEditor.TestRunner", "Capshots.Core", "Unity.InputSystem"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll", "Fusion.Runtime.dll", "Fusion.Common.dll", "Fusion.Sockets.dll", "Fusion.Log.dll"],
     "autoReferenced": false,
