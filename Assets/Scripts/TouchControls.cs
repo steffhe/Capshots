@@ -51,7 +51,7 @@ public class TouchControls : MonoBehaviour
     // Layout, in a 1080-pixel-tall screen; positions are from the given screen corner
     private const float ReferenceHeight = 1080f;
     private const float StickRadius = 120f;
-    private const float SprintDistance = 1.35f;   // pushed this many radii forward → sprint
+
     private static readonly Vector2 StickHome = new Vector2(260f, 280f);
 
     private class TouchButton
@@ -77,7 +77,8 @@ public class TouchControls : MonoBehaviour
     {
         public Owner owner;
         public TouchButton button;
-        public Vector2 last;
+        public Vector2 last, origin;
+        public float started;
     }
 
     private static TouchControls instance;
@@ -103,6 +104,18 @@ public class TouchControls : MonoBehaviour
     private int stickFinger = -1;
     private Vector2 stickOrigin;
     private bool sprinting;
+    private TouchButton jumpButton, crouchButton, reloadButton, swapButton, grabButton, leftFire;
+    private Image charge;
+    private UnityEngine.InputSystem.Gyroscope ownedGyro;
+    private RectTransform wheel;
+    private readonly Text[] choices = new Text[4];
+    private int selected = -1, requestFrame = -1, requested;
+    internal static int RequestedSlot => UsingTouch && instance.requestFrame == Time.frameCount ? instance.requested : -1;
+    internal static bool CombatActive => UsingTouch && !PendingFrame && !GameInput.Blocked && !GameInput.LookCaptured &&
+        !instance.WheelOpen && Manager.Instance != null && Manager.Instance.Object != null && Manager.Instance.Object.IsValid &&
+        !Manager.Instance.Ending && !Manager.Instance.InLobby;
+    private bool WheelOpen => wheel != null && wheel.gameObject.activeSelf;
+    internal static Vector2 GyroLook { get; private set; }
     private TouchButton aimButton;
     // Shows whether there's a plasma grenade to throw, and its fuse while it's cooked (the HUD's
     // grenade dot is under the touch buttons, so it's hidden while they show)
@@ -150,6 +163,7 @@ public class TouchControls : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopGyro();
         EnhancedTouchSupport.Disable();
         if (instance != this) return;
         instance = null;
@@ -259,7 +273,8 @@ public class TouchControls : MonoBehaviour
         switch (id)
         {
             case "STICK": anchor = Vector2.zero; home = StickHome; radius = StickRadius; return true;
-            case "FIRE": home = new Vector2(-250f, 340f); radius = 105f; return true;
+            case "FIRE": home = new Vector2(-250f, 340f); radius = 115f; return true;
+            case "LEFT FIRE": anchor = Vector2.zero; home = new Vector2(170f, 620f); radius = 78f; return true;
             case "AIM": home = new Vector2(-460f, 290f); radius = 62f; return true;
             case "JUMP": home = new Vector2(-120f, 170f); radius = 70f; return true;
             case "CROUCH": home = new Vector2(-310f, 140f); radius = 60f; return true;
@@ -275,7 +290,41 @@ public class TouchControls : MonoBehaviour
     private TouchButton AddEditableButton(string id, InputAction[] actions)
     {
         EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius);
-        return AddButton(id, actions, anchor, home, radius);
+        TouchButton button = AddButton(id, actions, anchor, home, radius);
+        button.text.resizeTextForBestFit = true;
+        button.text.resizeTextMinSize = 11;
+        button.text.resizeTextMaxSize = button.text.fontSize;
+        if (id == "FIRE" || id == "AIM" || id == "LEFT FIRE" || id == "JUMP" || id == "CROUCH")
+            DrawGlyph(button, id);
+        return button;
+    }
+
+    private static void DrawGlyph(TouchButton button, string id)
+    {
+        RectTransform parent = button.image.rectTransform;
+        button.text.rectTransform.anchorMax = new Vector2(1f, .58f);
+        void Stroke(float x, float y, float angle)
+        {
+            Image line = UITheme.NewImage("Mark", parent, new Color(1f, 1f, 1f, .92f), 0f);
+            line.raycastTarget = false;
+            RectTransform rect = line.rectTransform;
+            Vector2 center = new Vector2(.5f + x, .62f + y);
+            rect.anchorMin = center - new Vector2(.081f, .017f);
+            rect.anchorMax = center + new Vector2(.081f, .017f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            rect.localRotation = Quaternion.Euler(0f, 0f, angle);
+        }
+        if (id == "JUMP" || id == "CROUCH")
+        {
+            float sign = id == "JUMP" ? 1f : -1f;
+            Stroke(-.062f, 0f, sign * 35f);
+            Stroke(.062f, 0f, -sign * 35f);
+            return;
+        }
+        Stroke(-.127f, 0f, 0f);
+        Stroke(.127f, 0f, 0f);
+        Stroke(0f, .127f, 90f);
+        Stroke(0f, -.127f, 90f);
     }
 
     private void Build()
@@ -287,16 +336,24 @@ public class TouchControls : MonoBehaviour
 
         // Right thumb cluster
         AddEditableButton("FIRE", new[] { GameInput.Fire }).look = true;
+        leftFire = AddEditableButton("LEFT FIRE", new[] { GameInput.Fire });
+        leftFire.image.gameObject.SetActive(false);
         aimButton = AddEditableButton("AIM", new[] { GameInput.Aim });
         aimButton.toggle = true;
-        AddEditableButton("JUMP", new[] { GameInput.Jump });
+        jumpButton = AddEditableButton("JUMP", new[] { GameInput.Jump });
         // Crouches when standing, slides when sprinting (the player only does the one that fits)
-        AddEditableButton("CROUCH", new[] { GameInput.Crouch });
-        AddEditableButton("RELOAD", new[] { GameInput.Reload });
-        AddEditableButton("SWAP", new[] { GameInput.WeaponNext });
+        crouchButton = AddEditableButton("CROUCH", new[] { GameInput.Crouch });
+        reloadButton = AddEditableButton("RELOAD", new[] { GameInput.Reload });
+        swapButton = AddEditableButton("SWAP", new[] { GameInput.WeaponNext });
         grenadeButton = AddEditableButton("NADE", new[] { GameInput.Grenade });
+        charge = NewCircle("Recharge", grenadeButton.image.transform, 48f, new Color(.35f, .8f, 1f, .4f)).GetComponent<Image>();
+        UITheme.Stretch(charge.rectTransform);
+        charge.transform.SetAsFirstSibling();
+        charge.type = Image.Type.Filled;
+        charge.fillMethod = Image.FillMethod.Radial360;
+        charge.fillAmount = 0f;
         // Snatches a cap from behind, shoves from the front (SnatchRules)
-        AddEditableButton("GRAB", new[] { GameInput.Snatch });
+        grabButton = AddEditableButton("GRAB", new[] { GameInput.Snatch });
         pingButton = AddEditableButton("PING", new[] { GameInput.Ping });
         pingButton.image.gameObject.SetActive(false);
 
@@ -381,6 +438,7 @@ public class TouchControls : MonoBehaviour
         float cook = weapon != null ? weapon.CookProgress : -1f;
         bool has = weapon != null && weapon.GrenadeCount > 0;
 
+        charge.fillAmount = !has && cook < 0f && weapon != null ? weapon.GrenadeRechargeProgress : 0f;
         if (cook >= 0f)
         {
             float frequency = Mathf.Lerp(3f, 14f, cook * cook);
@@ -441,12 +499,14 @@ public class TouchControls : MonoBehaviour
         bool modal = MenuDialog.IsOpen || OptionPicker.Showing || GameInput.LookCaptured;
         bool finale = Manager.Instance != null && Manager.Instance.Ending;
         canvas.enabled = usingTouch && !Pause.paused && !modal && !finale;
+        UpdateGyro(canvas.enabled && !GameInput.Blocked && GameSettings.TouchGyro);
         if (!usingTouch || GameInput.Blocked || modal || finale)
         {
             ReleaseAll();
             return;
         }
         RefreshContextButtons();
+        RefreshCombatButtons();
         LayoutControls();
         RefreshGrenadeButton();
         bool ping = Manager.Instance != null && (Manager.Instance.IsCoop || Manager.Instance.IsTeamMode);
@@ -478,6 +538,8 @@ public class TouchControls : MonoBehaviour
             Vector2 delta = pos - finger.last;
             finger.last = pos;
 
+            if (finger.button == swapButton && touch.phase != TouchPhase.Canceled)
+                UpdateSwap(finger, pos, unit, touch.phase == TouchPhase.Ended);
             if (finger.owner == Owner.Stick) MoveStick(pos, unit);
             else if (finger.owner == Owner.Look || (finger.button != null && finger.button.look))
             {
@@ -490,7 +552,127 @@ public class TouchControls : MonoBehaviour
         ReleaseMissingFingers();
 
         // Aim is turned off when changing weapon, since the new weapon starts unscoped
-        if (aimButton.held && WasPressed(GameInput.WeaponNext)) SetToggle(aimButton, false);
+        if (WheelOpen || GameInput.Blocked) GyroLook = LookDelta = Vector2.zero;
+        if (aimButton.held && aimButton.toggle && (WasPressed(GameInput.WeaponNext) || RequestedSlot >= 0)) SetToggle(aimButton, false);
+    }
+
+    private void StopGyro()
+    {
+        if (ownedGyro != null && ownedGyro.added && ownedGyro.enabled) InputSystem.DisableDevice(ownedGyro);
+        ownedGyro = null;
+        GyroLook = Vector2.zero;
+    }
+
+    private void UpdateGyro(bool active)
+    {
+        var sensor = UnityEngine.InputSystem.Gyroscope.current;
+        if (ownedGyro != null && ownedGyro != sensor) StopGyro();
+        if (!active || sensor == null) { StopGyro(); return; }
+        if (!sensor.enabled)
+        {
+            InputSystem.EnableDevice(sensor);
+            ownedGyro = sensor;
+        }
+        Vector3 rate = sensor.angularVelocity.ReadValue();
+        Vector2 axes = new Vector2(-rate.y, rate.x);
+        GyroLook = axes.sqrMagnitude < .0001f || WheelOpen ? Vector2.zero :
+            axes * (Mathf.Rad2Deg * Mathf.Min(.05f, Time.unscaledDeltaTime) * GameSettings.TouchGyroScale);
+    }
+
+    private void RefreshCombatButtons()
+    {
+        Player local = Player.Local;
+        Manager m = Manager.Instance;
+        bool valid = local != null && local.Object != null && local.Object.IsValid &&
+            m != null && m.Object != null && m.Object.IsValid;
+        bool context = valid && GameSettings.TouchContext;
+        Weapon w = valid ? local.OwnWeapon : null;
+        if (aimButton.toggle == GameSettings.TouchHoldAim)
+        {
+            SetToggle(aimButton, false);
+            aimButton.toggle = !GameSettings.TouchHoldAim;
+        }
+        if (valid && local.IsDead && aimButton.held) SetToggle(aimButton, false);
+        ShowContext(leftFire, GameSettings.TouchLeftFire, "FIRE");
+        ShowContext(jumpButton, true, context && !local.IsGrounded ? "DASH" : "JUMP");
+        ShowContext(crouchButton, true, context && sprinting && local.IsGrounded ? "SLIDE" : "CROUCH");
+        ShowContext(swapButton, swapButton.held || !context || !m.IsGunGame, "SWAP");
+        ShowContext(reloadButton, reloadButton.held || !context || w == null ||
+            (!w.Unarmed && (w.TouchEmpty || w.EnergyFraction <= .33f || w.ReloadProgress >= 0f)), "RELOAD");
+        bool revive = context && m.IsCoop && !local.IsDead && !local.IsDowned && local.HasDownedAllyInRange();
+        bool nearby = !context || grabButton.held || revive || (w != null && w.Unarmed) ||
+            (!local.IsDead && !local.IsDowned && CanReach(local, m));
+        ShowContext(grabButton, nearby, revive ? "REVIVE" : context && m.IsCoop ? "SHOVE" : "GRAB");
+    }
+
+    private static bool CanReach(Player local, Manager m)
+    {
+        Vector3 origin = local.transform.position;
+        float yaw = local.transform.eulerAngles.y;
+        if (m.IsCoop)
+        {
+            foreach (InfectedDrone d in InfectedDrone.All)
+            {
+                if (d == null || d.IsDead || d.Runner != local.Runner) continue;
+                if (d.Latched && d.LatchedTo == local.Owner) return true;
+                Vector3 center = d.transform.position + Vector3.up;
+                if (SnatchRules.InReach(origin, yaw, center) &&
+                    !Physics.Linecast(local.EyePosition, center + Vector3.up * .5f, Player.WorldMask, QueryTriggerInteraction.Ignore))
+                    return true;
+            }
+            return false;
+        }
+        foreach (Player p in Player.All)
+            if (p != null && p != local && p.Object != null && p.Object.IsValid && p.Runner == local.Runner &&
+                !p.IsDead && SnatchRules.InReach(origin, yaw, p.transform.position) && m.AreEnemies(local.ActorId, p.ActorId) &&
+                !Physics.Linecast(local.EyePosition, p.EyePosition, Player.WorldMask, QueryTriggerInteraction.Ignore)) return true;
+        return false;
+    }
+
+    private static readonly Vector2[] Directions = { Vector2.up, Vector2.right, Vector2.down, Vector2.left };
+
+    private void UpdateSwap(Finger finger, Vector2 pos, float unit, bool ended)
+    {
+        if (!WheelOpen && Time.unscaledTime - finger.started < .25f)
+        {
+            if (ended) swapButton.pressFrame = Time.frameCount;
+            return;
+        }
+        Weapon weapon = Player.Local != null ? Player.Local.OwnWeapon : null;
+        if (weapon == null || weapon.loadout == null || weapon.loadout.Length == 0) return;
+        if (wheel == null)
+        {
+            wheel = NewCircle("Weapon wheel", root, 220f, new Color(.04f, .09f, .16f, .93f));
+            wheel.anchorMin = wheel.anchorMax = Vector2.zero;
+            for (int i = 0; i < choices.Length; i++)
+            {
+                Text text = UITheme.NewText("Form", wheel, 23, Color.white, TextAnchor.MiddleCenter);
+                UITheme.Place(text.rectTransform, Vector2.one * .5f, Directions[i] * 131f, new Vector2(166f, 78f));
+                text.resizeTextForBestFit = true;
+                text.resizeTextMinSize = 14;
+                text.resizeTextMaxSize = 23;
+                text.raycastTarget = false;
+                choices[i] = text;
+            }
+            wheel.gameObject.SetActive(false);
+        }
+        if (!WheelOpen)
+        {
+            wheel.gameObject.SetActive(true);
+            Rect safe = Screen.safeArea;
+            wheel.anchoredPosition = new Vector2(Mathf.Clamp(finger.origin.x / unit, safe.xMin / unit + 220f, safe.xMax / unit - 220f),
+                Mathf.Clamp(finger.origin.y / unit, safe.yMin / unit + 220f, safe.yMax / unit - 220f));
+            for (int i = 0; i < choices.Length; i++)
+                choices[i].text = i < weapon.loadout.Length && weapon.loadout[i] != null ? weapon.loadout[i].gunName : "";
+        }
+        selected = HudRules.WheelSlot((pos - finger.origin) / unit);
+        for (int i = 0; i < choices.Length; i++)
+            choices[i].color = i == selected ? UITheme.Reward : Color.white;
+        if (ended && selected >= 0 && selected < weapon.loadout.Length && weapon.loadout[selected] != null)
+        {
+            requested = selected;
+            requestFrame = Time.frameCount;
+        }
     }
 
     private void RefreshContextButtons()
@@ -502,7 +684,7 @@ public class TouchControls : MonoBehaviour
         bool able = local != null && !local.IsDead && !local.IsDowned;
         bool interact = coop && able && m.LocalOutbreakActionLabel != null;
         bool upgrade = coop && able && !interact && m.LocalUpgradeAvailable;
-        ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : "USE");
+        ShowContext(interactButton, interact || upgrade, upgrade ? "UPGRADE" : interact ? m.TouchAction : "USE");
         ShowContext(readyButton, valid && (m.InLobby || m.CanReadyForCoop),
             valid && (m.InLobby ? m.LocalReady : m.LocalCoopReady) ? "WAIT" : "READY");
         ShowContext(toolsButton, valid && (m.InRange || (coop && !m.InLobby && (m.CanOpenSquadTools || m.CanOpenFacilityMap || m.CanOpenRunJournal))), "TOOLS");
@@ -527,6 +709,7 @@ public class TouchControls : MonoBehaviour
         }
         if (m.InRange)
         {
+            UITheme.NewButton(dialog.Content, "TUNE TOUCH AIM", UITheme.ButtonStyle.Secondary, () => OpenNext(() => OpenTouchTuning(m)), 22, 60f);
             UITheme.NewButton(dialog.Content, $"TARGET DISTANCE · {m.TargetDistance} m", UITheme.ButtonStyle.Secondary, () => OpenNext(m.CycleRangeDistance), 22, 60f);
             UITheme.NewButton(dialog.Content, "TOGGLE TARGET MOTION", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ToggleRangeMotion), 22, 60f);
             UITheme.NewButton(dialog.Content, "REPLAY TUTORIAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ReplayRangeTutorial), 22, 60f);
@@ -536,6 +719,29 @@ public class TouchControls : MonoBehaviour
         if (m.CanOpenFacilityMap) UITheme.NewButton(dialog.Content, "FACILITY MAP", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenFacilityMap), 22, 60f);
         if (m.CanOpenRunJournal) UITheme.NewButton(dialog.Content, "FIELD JOURNAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenRunJournal), 22, 60f);
         if (m.CanOpenSquadTools) UITheme.NewButton(dialog.Content, "SQUAD COMMAND", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenSquadTools), 22, 60f);
+    }
+
+    private void OpenTouchTuning(Manager m)
+    {
+        if (m == null || !m.InRange || MenuDialog.IsOpen) return;
+        MenuDialog panel = MenuDialog.Open("TOUCH AIM", m.TouchAccuracy, null, UITheme.ButtonStyle.Primary, null, "DONE", null, 760f);
+        Button assist = null;
+        string Label() => "ASSIST   ·   " + GameSettings.TouchAssistNames[GameSettings.TouchAssist];
+        assist = UITheme.NewButton(panel.Content, Label(), UITheme.ButtonStyle.Secondary, () =>
+        {
+            GameSettings.TouchAssist = (GameSettings.TouchAssist + 1) % GameSettings.TouchAssistNames.Length;
+            UITheme.SetLabel(assist, Label());
+        }, 22, 56f);
+        string Percent(float v) => $"{v * 100f:0}%";
+        UITheme.NewSlider(UITheme.NewSettingRow(panel.Content, "HIP", null), .4f, 2f, false,
+            GameSettings.TouchHip, Percent, v => GameSettings.TouchHip = v, false);
+        UITheme.NewSlider(UITheme.NewSettingRow(panel.Content, "ADS", null), .3f, 1.6f, false,
+            GameSettings.TouchAds, Percent, v => GameSettings.TouchAds = v, false);
+        UITheme.NewButton(panel.Content, "RESET STATS AND RESUME", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (m != null) m.ResetTouchShots();
+            panel.Close();
+        }, 22, 56f);
     }
 
     private System.Collections.IEnumerator OpenToolNextFrame(System.Action action)
@@ -616,7 +822,10 @@ public class TouchControls : MonoBehaviour
             if (Vector2.Distance(pos, center) <= b.image.rectTransform.rect.width * 0.5f * unit * 1.08f)
             {
                 finger.owner = Owner.Button;
+                if (b.held && !b.toggle) return finger;
                 finger.button = b;
+                finger.origin = pos;
+                finger.started = Time.unscaledTime;
                 Press(b);
                 return finger;
             }
@@ -651,7 +860,7 @@ public class TouchControls : MonoBehaviour
         MoveValue = push <= 0f ? Vector2.zero : move.normalized * push;
 
         // Pushing well past the rim, mostly forward, sprints
-        sprinting = offset.y > StickRadius * SprintDistance && Mathf.Abs(offset.x) < offset.y;
+        sprinting = offset.y > StickRadius * GameSettings.TouchSprint && Mathf.Abs(offset.x) < offset.y;
         stickKnobImage.color = sprinting ? On : Down;
     }
 
@@ -682,7 +891,7 @@ public class TouchControls : MonoBehaviour
         }
 
         b.held = true;
-        b.pressFrame = Time.frameCount;
+        if (b != swapButton) b.pressFrame = Time.frameCount;
         b.image.color = Down;
     }
 
@@ -703,6 +912,7 @@ public class TouchControls : MonoBehaviour
         if (finger.owner == Owner.Stick && stickFinger == id) ResetStick();
 
         TouchButton b = finger.button;
+        if (b == swapButton && WheelOpen) wheel.gameObject.SetActive(false);
         if (b != null && !b.toggle && b.onPress == null)
         {
             b.held = false;
@@ -723,6 +933,8 @@ public class TouchControls : MonoBehaviour
 
     private void ReleaseAll()
     {
+        GyroLook = LookDelta = Vector2.zero;
+        requestFrame = -1;
         if (fingers.Count != 0)
         {
             releasedIds.Clear();

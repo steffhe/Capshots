@@ -47,6 +47,7 @@ public class InputCollector
     private Look bodyLook;
     private int sampledFrame = -1;
     private double firstPressAt;
+    private bool lastFire;
 
     // A new body (just spawned) starts by asking for the form picked in the settings
     private void SyncBody(Player local)
@@ -54,6 +55,7 @@ public class InputCollector
         if (ReferenceEquals(local, inputBody)) return;
         Clear();
         inputBody = local;
+        lastFire = false;
         bodyWeapon = local != null ? local.GetComponent<Weapon>() : null;
         bodyLook = local != null ? local.GetComponent<Look>() : null;
         if (bodyWeapon != null) form.NewBody(bodyWeapon.PreferredStartingSlot);
@@ -102,6 +104,8 @@ public class InputCollector
         // Next and previous wrap round, so the touch SWAP button (next only) reaches every form. They
         // step from the form asked for, so quick notches mid-transformation all count.
         form.Step(GameInput.WeaponSwitch, bodyWeapon.EquippedIndex, count);
+        int slot = TouchControls.RequestedSlot;
+        if (slot >= 0 && slot < count) form.Pick(slot);
         if (GameInput.Pressed(GameInput.Weapon1)) form.Pick(0);
         if (GameInput.Pressed(GameInput.Weapon2) && count >= 2) form.Pick(1);
         if (GameInput.Pressed(GameInput.Weapon3) && count >= 3) form.Pick(2);
@@ -140,6 +144,17 @@ public class InputCollector
             data.Pitch = look.Pitch;
         }
 
+        if (TouchControls.CombatActive && bodyWeapon != null && !local.IsDead && !local.IsDowned)
+        {
+            bool trigger = GameSettings.TouchAutoFire && look != null && look.TouchOnTarget &&
+                bodyWeapon.TouchFireReady && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
+            if (trigger) data.Buttons.Set(InputButton.Fire, true);
+            if (GameSettings.TouchAutoAim && data.Buttons.IsSet(InputButton.Fire))
+                data.Buttons.Set(InputButton.Aim, true);
+            if (GameSettings.TouchAutoReload && bodyWeapon.TouchEmpty && bodyWeapon.ReloadProgress < 0f && !bodyWeapon.Unarmed)
+                data.Buttons.Set(InputButton.Reload, true);
+        }
+        lastFire = data.Buttons.IsSet(InputButton.Fire);
         if (firstPressAt > 0d) FpsCounter.PressSubmitted(firstPressAt);
         Clear();
         return data;

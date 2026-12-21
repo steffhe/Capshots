@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -913,9 +914,55 @@ public class SettingsMenu : MenuPanel
         MenuNavigation.Focus(FirstOnTab());
     }
 
+    private Button touchAssist, touchHoldAim, touchAutoAim, touchAutoFire, touchAutoReload, touchLeftFire, touchGyro, touchContext;
+    private Slider touchHip, touchAds, touchSprint, touchGyroScale;
+    private int draggingTouch = -1;
+    private Vector2 dragOffset;
+
+    private void EnableTouchDrag(Image control, int index)
+    {
+        control.raycastTarget = true;
+        EventTrigger trigger = control.gameObject.AddComponent<EventTrigger>();
+        void Bind(EventTriggerType type, UnityAction<BaseEventData> callback)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(callback);
+            trigger.triggers.Add(entry);
+        }
+        Bind(EventTriggerType.PointerClick, _ =>
+        {
+            touchControlIndex = index;
+            RefreshTouchEditor();
+        });
+        Bind(EventTriggerType.BeginDrag, _ =>
+        {
+            draggingTouch = touchControlIndex = index;
+            dragOffset = GameSettings.TouchOffset(GameSettings.TouchLayoutControls[index]);
+        });
+        Bind(EventTriggerType.Drag, data =>
+        {
+            if (draggingTouch != index) return;
+            Rect rect = touchPreview.rect;
+            float density = HudRules.TouchDensity(rect.width, rect.height);
+            if (GameSettings.TouchLayoutControls[index] == "STICK") density = Mathf.Max(.7f, density * GameSettings.TouchSize);
+            float pixels = touchPreview.lossyScale.x * rect.height / 1080f * density;
+            dragOffset += ((PointerEventData)data).delta / Mathf.Max(.001f, pixels);
+            dragOffset = Vector2.Min(Vector2.one * 100f, Vector2.Max(Vector2.one * -100f, dragOffset));
+            RefreshTouchPreview();
+        });
+        Bind(EventTriggerType.EndDrag, _ =>
+        {
+            if (draggingTouch != index) return;
+            draggingTouch = -1;
+            GameSettings.SetTouchOffset(GameSettings.TouchLayoutControls[index], dragOffset);
+            RefreshTouchEditor();
+            Changed();
+        });
+    }
+
     private void BuildTouchTab(RectTransform page)
     {
-        Text hint = UITheme.NewLabel(page, "Applies when playing with on-screen touch controls.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+        Text hint = UITheme.NewLabel(page, "Drag a control to position it. Tap SWAP to cycle or hold and slide to choose.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
         hint.horizontalOverflow = HorizontalWrapMode.Wrap;
         Section(page, "TOUCH LAYOUT PREVIEW");
         Image preview = UITheme.NewImage("Touch Layout", page, UITheme.Backdrop, UITheme.ControlRadius);
@@ -932,8 +979,32 @@ public class SettingsMenu : MenuPanel
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 6;
             label.resizeTextMaxSize = 9;
+            label.raycastTarget = false;
+            EnableTouchDrag(control, touchPreviewControls.Count);
             touchPreviewControls.Add(control);
         }
+        Section(page, "TOUCH AIM");
+        touchAssist = SelectorSetting(page, "AIM ASSIST", "Light slows aim. Standard and Strong also follow motion.", () =>
+        {
+            OptionPicker.Open(touchAssist, GameSettings.TouchAssistNames, GameSettings.TouchAssist, i =>
+            {
+                GameSettings.TouchAssist = i;
+                UITheme.SetLabel(touchAssist, GameSettings.TouchAssistNames[i]);
+                Changed();
+            });
+        }, false);
+        touchHip = SliderSetting(page, "HIP SENSITIVITY", null, 0.4f, 2f, false, GameSettings.TouchHip, Percent, v => GameSettings.TouchHip = v);
+        touchAds = SliderSetting(page, "ADS SENSITIVITY", null, 0.3f, 1.6f, false, GameSettings.TouchAds, Percent, v => GameSettings.TouchAds = v);
+        touchSprint = SliderSetting(page, "SPRINT THRESHOLD", null, 0.75f, 1.6f, false, GameSettings.TouchSprint, Percent, v => GameSettings.TouchSprint = v);
+        touchGyroScale = SliderSetting(page, "GYRO SENSITIVITY", null, 0.1f, 2f, false, GameSettings.TouchGyroScale, Percent, v => GameSettings.TouchGyroScale = v);
+        Section(page, "TOUCH ACTIONS");
+        touchHoldAim = SwitchSetting(page, "HOLD TO AIM", null, GameSettings.TouchHoldAim, v => GameSettings.TouchHoldAim = v);
+        touchAutoAim = SwitchSetting(page, "AIM WHILE FIRING", null, GameSettings.TouchAutoAim, v => GameSettings.TouchAutoAim = v);
+        touchAutoFire = SwitchSetting(page, "FIRE ON TARGET", "Shoot when aligned with a visible enemy body", GameSettings.TouchAutoFire, v => GameSettings.TouchAutoFire = v);
+        touchAutoReload = SwitchSetting(page, "RELOAD WHEN EMPTY", null, GameSettings.TouchAutoReload, v => GameSettings.TouchAutoReload = v);
+        touchLeftFire = SwitchSetting(page, "LEFT FIRE BUTTON", null, GameSettings.TouchLeftFire, v => GameSettings.TouchLeftFire = v);
+        touchGyro = SwitchSetting(page, "GYRO AIM", "Requires a supported motion sensor", GameSettings.TouchGyro, v => GameSettings.TouchGyro = v);
+        touchContext = SwitchSetting(page, "CONTEXT BUTTONS", "Show reload when low and grab within reach", GameSettings.TouchContext, v => GameSettings.TouchContext = v);
         Section(page, "TOUCH CONTROLS");
         touchSizeSlider = SliderSetting(page, "BUTTON SIZE", null, GameSettings.MinTouchSize, GameSettings.MaxTouchSize, false, GameSettings.TouchSize, Percent, v => GameSettings.TouchSize = v);
             touchOpacitySlider = SliderSetting(page, "CONTROL OPACITY", null, 0.4f, 1f, false, GameSettings.TouchOpacity, Percent, v => GameSettings.TouchOpacity = v);
@@ -945,13 +1016,13 @@ public class SettingsMenu : MenuPanel
                     RefreshTouchEditor();
                 });
             }, false);
-            touchHorizontal = SliderSetting(page, "HORIZONTAL OFFSET", null, -40f, 40f, true, 0f, Whole, v =>
+            touchHorizontal = SliderSetting(page, "HORIZONTAL OFFSET", null, -100f, 100f, true, 0f, Whole, v =>
             {
                 string key = GameSettings.TouchLayoutControls[touchControlIndex];
                 Vector2 offset = GameSettings.TouchOffset(key);
                 GameSettings.SetTouchOffset(key, new Vector2(v, offset.y));
             });
-            touchVertical = SliderSetting(page, "VERTICAL OFFSET", null, -40f, 40f, true, 0f, Whole, v =>
+            touchVertical = SliderSetting(page, "VERTICAL OFFSET", null, -100f, 100f, true, 0f, Whole, v =>
             {
                 string key = GameSettings.TouchLayoutControls[touchControlIndex];
                 Vector2 offset = GameSettings.TouchOffset(key);
@@ -1109,6 +1180,21 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSlider(crosshairThicknessSlider, GameSettings.CrosshairThickness, Whole);
         UITheme.SetSlider(hudScaleSlider, GameSettings.HudScale, Percent);
         UITheme.SetSlider(hudOpacitySlider, GameSettings.HudOpacity, Percent);
+        if (touchAssist != null)
+        {
+            UITheme.SetLabel(touchAssist, GameSettings.TouchAssistNames[GameSettings.TouchAssist]);
+            UITheme.SetSlider(touchHip, GameSettings.TouchHip, Percent);
+            UITheme.SetSlider(touchAds, GameSettings.TouchAds, Percent);
+            UITheme.SetSlider(touchSprint, GameSettings.TouchSprint, Percent);
+            UITheme.SetSlider(touchGyroScale, GameSettings.TouchGyroScale, Percent);
+            UITheme.SetSwitchState(touchHoldAim, GameSettings.TouchHoldAim);
+            UITheme.SetSwitchState(touchAutoAim, GameSettings.TouchAutoAim);
+            UITheme.SetSwitchState(touchAutoFire, GameSettings.TouchAutoFire);
+            UITheme.SetSwitchState(touchAutoReload, GameSettings.TouchAutoReload);
+            UITheme.SetSwitchState(touchLeftFire, GameSettings.TouchLeftFire);
+            UITheme.SetSwitchState(touchGyro, GameSettings.TouchGyro);
+            UITheme.SetSwitchState(touchContext, GameSettings.TouchContext);
+        }
         if (touchSizeSlider != null) UITheme.SetSlider(touchSizeSlider, GameSettings.TouchSize, Percent);
         if (touchOpacitySlider != null) UITheme.SetSlider(touchOpacitySlider, GameSettings.TouchOpacity, Percent);
         RefreshTouchEditor();
@@ -1207,14 +1293,14 @@ public class SettingsMenu : MenuPanel
             string id = GameSettings.TouchLayoutControls[i];
             if (!TouchControls.EditableHome(id, out Vector2 anchor, out Vector2 home, out float radius)) continue;
             float scale = id == "STICK" ? Mathf.Max(0.7f, size) : size;
-            Vector2 offset = (home + GameSettings.TouchOffset(id)) * (id == "STICK" ? scale : density);
+            Vector2 offset = (home + (draggingTouch == i ? dragOffset : GameSettings.TouchOffset(id))) * (id == "STICK" ? scale : density);
             Vector2 center = HudRules.TouchCenter(area, anchor, offset, unit, radius * scale);
             Image control = touchPreviewControls[i];
             UITheme.Place(control.rectTransform, Vector2.zero, center, Vector2.one * radius * scale * unit * 2f);
             control.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             control.rectTransform.anchoredPosition = center;
             Color ink = i == touchControlIndex ? UITheme.Reward : UITheme.Accent;
-            ink.a = GameSettings.TouchOpacity;
+            ink.a = id == "LEFT FIRE" && !GameSettings.TouchLeftFire ? .25f : GameSettings.TouchOpacity;
             control.color = ink;
         }
     }

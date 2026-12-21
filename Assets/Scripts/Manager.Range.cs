@@ -54,6 +54,17 @@ public partial class Manager
     public bool InRange => lane != null;
     public bool FreeRange => freeRange;
     public bool RangeLessonActive => InRange && !freeRange;
+    private int touchShots, touchHits;
+    internal void RecordTouchShot(bool hit)
+    {
+        touchShots++;
+        if (hit) touchHits++;
+    }
+
+    internal string TouchAccuracy => touchShots == 0 ? "No touch shots yet" :
+        $"Hits   {touchHits} / {touchShots}   ·   {100f * touchHits / touchShots:0}%";
+    internal void ResetTouchShots() => touchShots = touchHits = 0;
+
     public bool MovingTarget => movingTarget;
     public int TargetDistance => targetDistance;
     private int RangeHat { get; set; } = Hats.Cap;
@@ -631,17 +642,17 @@ public partial class Manager
         switch (rangeStep)
         {
             case RangeStep.FirstCap:
-                string move = touch ? "Use the left pad to move and drag on the right to look." : pad
+                string move = touch ? "Move on the left. Drag on the right or on FIRE to aim." : pad
                     ? "Move with the left stick and look with the right." : $"Move with {ControlsHint.MoveKeys()} and look with the mouse.";
                 title = "FIRST CAP";
                 body = $"{move}\nLine up the crosshair with the blue cap and {Press(GameInput.Fire, "RT", "FIRE")}.";
                 break;
             case RangeStep.AimMove:
                 title = "AIM ON THE MOVE";
-                body = $"{(touch ? "Tap" : "Hold")} {Bind(GameInput.Aim, "LT", "AIM")} and step sideways. Keep the cap in your sights.\nLand another capshot while you practice tracking.";
+                body = $"{(touch && !GameSettings.TouchHoldAim ? "Tap" : "Hold")} {Bind(GameInput.Aim, "LT", "AIM")} and step sideways. Keep the cap in your sights.\nLand another capshot while you practice tracking.";
                 break;
             case RangeStep.GunForms:
-                string swap = touch ? "SWAP" : pad ? $"{ControlsHint.PadKey(GameInput.WeaponPrev, "LB")} and {ControlsHint.PadKey(GameInput.WeaponNext, "RB")}"
+                string swap = touch ? "SWAP (hold and slide to select)" : pad ? $"{ControlsHint.PadKey(GameInput.WeaponPrev, "LB")} and {ControlsHint.PadKey(GameInput.WeaponNext, "RB")}"
                     : $"{ControlsHint.Key(GameInput.Weapon1)}-{ControlsHint.Key(GameInput.Weapon4)} or the mouse wheel";
                 title = "GUN FORMS";
                 body = rangeDrill == RangeDrill.Basics
@@ -650,7 +661,7 @@ public partial class Manager
                 break;
             case RangeStep.LongShot:
                 title = "LONG SHOT";
-                body = $"The drone has backed off to 18 m. Switch to the sniper rifle and {(touch ? "tap" : "hold")} {Bind(GameInput.Aim, "LT", "AIM")} to scope in.\nPick the form for the distance: land a capshot with the sniper.";
+                body = $"The drone has backed off to 18 m. Switch to the sniper rifle and {(touch && !GameSettings.TouchHoldAim ? "tap" : "hold")} {Bind(GameInput.Aim, "LT", "AIM")} to scope in.\nPick the form for the distance: land a capshot with the sniper.";
                 break;
             case RangeStep.MovingTarget:
                 title = "MOVING TARGET";
@@ -666,7 +677,7 @@ public partial class Manager
                 body = $"{sprint} to sprint, then {jump} while running.\nA jump keeps your sprint speed in the air.";
                 break;
             case RangeStep.Slide:
-                string slide = pad ? $"press {ControlsHint.PadKey(GameInput.Crouch, "B")} (or {ControlsHint.PadKey(GameInput.Slide, "D-pad right")})" : Press(GameInput.Crouch, "B", "CROUCH");
+                string slide = pad ? $"press {ControlsHint.PadKey(GameInput.Crouch, "B")} (or {ControlsHint.PadKey(GameInput.Slide, "D-pad right")})" : Press(GameInput.Crouch, "B", touch && GameSettings.TouchContext ? "SLIDE" : "CROUCH");
                 title = "SLIDE";
                 body = $"While sprinting, {slide} to slide.\nA slide is a quick burst with a lower hitbox: dodge shots or close in fast.";
                 break;
@@ -755,7 +766,7 @@ public partial class Manager
             else
             {
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
-                string dashKey = device == 2 ? "JUMP" : device == 1
+                string dashKey = device == 2 ? (GameSettings.TouchContext ? "DASH" : "JUMP") : device == 1
                     ? ControlsHint.PadKey(GameInput.AirDash, "A") : ControlsHint.Key(GameInput.AirDash);
                 rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Move and tap {dashKey} midair to dash once per jump.</size>";
             }

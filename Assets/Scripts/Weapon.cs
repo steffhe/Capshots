@@ -630,6 +630,11 @@ public class Weapon : NetworkBehaviour
     public bool Unarmed => player != null && Manager.Instance != null && Manager.Instance.GunGameUnarmed(player.ActorId);
 
     // A snatch or shove can be tried now (bots)
+    internal bool TouchEmpty => Object != null && Object.IsValid && CurrentGun != null &&
+        !GunEnergy.CanFire(Energy, CurrentGun.energyPerShot);
+    internal bool TouchFireReady => Object != null && Object.IsValid && CurrentGun != null && GunReady &&
+        !Unarmed && !TouchEmpty && BurstLeft == 0 && FireCooldown.ExpiredOrNotRunning(Runner);
+
     public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 
     // How far the next grenade has recharged, 0 to 1 (1 when there's nothing recharging)
@@ -1020,6 +1025,8 @@ public class Weapon : NetworkBehaviour
             (unresolvedCount > 0 ? shotManager.TryTraceLobbyCombat(player.ActorId, true) :
                 contactCount == 0 && shotManager.TryTraceLobbyMiss(player.ActorId))))
             Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count} selfFallbacks={selfFallbacks} sampledFallbackMs={(double)fallbackTicks*1000/System.Diagnostics.Stopwatch.Frequency:F3}");
+        if (dealDamage && Runner.IsForward && player.IsLocal && shotManager != null && shotManager.InRange && TouchControls.UsingTouch)
+            shotManager.RecordTouchShot(pelletHits.Count > 0);
         pelletHits.Clear();
         if (trackBalance)
         {

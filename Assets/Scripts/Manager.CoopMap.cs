@@ -1242,6 +1242,12 @@ public partial class Manager
     }
 
     // The pause menu's Outbreak interaction button (touch players have no Ready key)
+    internal string TouchAction => promptDoor != null ? "FUND" :
+        promptCoolingTerminal.HasValue ? "COOL" : promptPowerConsole && !PowerDefenseStarted ? "START" :
+        LocalQuestActionLabel != null ? "USE" : promptAmmoStation ? "REFILL" :
+        promptSecret >= 0 || promptFacility >= 0 ? "USE" : promptBarricade >= 0 ? "REPAIR" :
+        promptWorkshop ? "SHOP" : "USE";
+
     public string LocalOutbreakActionLabel
     {
         get
