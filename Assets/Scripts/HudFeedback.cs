@@ -92,7 +92,7 @@ public class HudFeedback : MonoBehaviour
     private Text statusText;
     private int shownStatus;
     private string shownStatusForm;
-    private const int StatusNone = 0, StatusSwapping = 1, StatusTransforming = 2, StatusEmpty = 3;
+    private const int StatusNone = 0, StatusSwapping = 1, StatusTransforming = 2, StatusEmpty = 3, StatusLow = 4;
     // The energy left, as a percentage, in the panel's top right corner
     private Text energyText;
     private int shownEnergy = -1;
@@ -744,7 +744,7 @@ public class HudFeedback : MonoBehaviour
             if (Instance.stampTitleText != null)
                 Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  x{Instance.stampCapshots}";
         }
-        Instance.AddStampKill(victimName, xp, signature: true);
+        if (victimName != null) Instance.AddStampKill(victimName, xp, signature: true);
         return true;
     }
 
@@ -994,7 +994,8 @@ public class HudFeedback : MonoBehaviour
 
         // What's stopping the gun, on its own line (the form's name stays up): rewritten only when it
         // changes, so transforming doesn't build a string every frame
-        int status = reload >= 0f ? StatusSwapping : morph >= 0f ? StatusTransforming : !canAfford ? StatusEmpty : StatusNone;
+        int status = reload >= 0f ? StatusSwapping : morph >= 0f ? StatusTransforming : !canAfford ? StatusEmpty :
+            TouchControls.UsingTouch && shots * 4 <= full ? StatusLow : StatusNone;
         if (statusText != null && (status != shownStatus || (status == StatusTransforming && !ReferenceEquals(formName, shownStatusForm))))
         {
             shownStatus = status;
@@ -1004,6 +1005,7 @@ public class HudFeedback : MonoBehaviour
                 case StatusSwapping: statusText.text = "SWAPPING CELL"; statusText.color = UITheme.HudText; break;
                 // While transforming the equipped form is already the one it's becoming
                 case StatusTransforming: statusText.text = "TRANSFORMING  \u203A  " + formName; statusText.color = UITheme.HudAccent; break;
+                case StatusLow: statusText.text = "LOW ENERGY"; statusText.color = UITheme.Warning; break;
                 case StatusEmpty: statusText.text = "NO ENERGY"; statusText.color = UITheme.Danger; break;
                 default: statusText.text = ""; break;
             }

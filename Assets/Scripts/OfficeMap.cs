@@ -769,6 +769,96 @@ public class OfficeMap : MonoBehaviour
     // its rooms above the doors and the HUD prompt gives the price), the detail shown by door state, the infected spawn
     // points, arc traps, modification stations' emblems, Workshop, Reactor objective points, boss
     // landing point and main-quest markers, for the Manager
+    // Independent of the moving leaves and the main light circuit. Static luminous inlays
+    // share one mesh per sector colour and add no lights, colliders or shadow casters.
+    private readonly List<Mesh> routeMeshes = new List<Mesh>();
+
+    private void OnDestroy()
+    {
+        foreach (Mesh mesh in routeMeshes) if (mesh != null) Destroy(mesh);
+    }
+
+    private void BuildRouteLights(Transform parent, OfficeMapData data)
+    {
+        var routes = new Dictionary<Color, MeshBuilder>();
+        Color hub = new Color(.26f, .62f, .76f);
+        Color reactor = new Color(.94f, .53f, .16f);
+        Color engineering = new Color(.63f, .43f, .87f);
+        foreach (var door in data.doors)
+        {
+            if (door.cost <= 0 || door.id == 10 || door.id == 11 || door.size.y < 3f) continue;
+            Color tint = door.id switch
+            {
+                1 => engineering,
+                2 => new Color(.87f, .42f, .54f),
+                4 or 6 => new Color(.22f, .76f, .51f),
+                5 or 7 => reactor,
+                8 or 12 or 13 => new Color(.42f, .53f, .94f),
+                9 => new Color(.9f, .73f, .35f),
+                _ => hub
+            };
+            if (!routes.TryGetValue(tint, out MeshBuilder mesh)) routes[tint] = mesh = new MeshBuilder();
+            bool alongX = door.size.x > door.size.z;
+            Vector3 across = alongX ? Vector3.right : Vector3.forward;
+            Vector3 normal = alongX ? Vector3.forward : Vector3.right;
+            float width = Mathf.Max(door.size.x, door.size.z);
+            Vector3 sill = door.center - Vector3.up * (door.size.y * .5f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int edge = -1; edge <= 1; edge += 2)
+                {
+                    Vector3 foot = sill + across * ((width * .5f - .24f) * edge);
+                    AddBox(mesh, foot + normal * (side * 1.42f) + Vector3.up * .024f,
+                        normal * 1.54f + across * .055f + Vector3.up * .018f, 1f);
+                    AddBox(mesh, sill + across * (width * .5f * edge) + normal * (side * .59f)
+                        + Vector3.up * 1.08f, across * .055f + Vector3.up * 1.76f + normal * .035f, 1f);
+                    // Two half strokes meet at the tip, pointing into the opening.
+                    AddBox(mesh, sill + normal * (side * 1.65f) + across * (edge * .21f) + Vector3.up * .028f,
+                        new Vector3(.52f, .017f, .065f), 1f, true, true, (alongX ? 0f : 90f) + (alongX ? -1f : 1f) * side * edge * 32f);
+                }
+            }
+        }
+        foreach (var route in routes)
+        {
+            var go = new GameObject("Emergency route", typeof(MeshFilter), typeof(MeshRenderer)) { layer = gameObject.layer };
+            go.transform.SetParent(parent, false);
+            var mesh = new Mesh { name = "Threshold inlays" };
+            route.Value.Fill(mesh);
+            mesh.UploadMeshData(true);
+            routeMeshes.Add(mesh);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = DroneBody.GlowMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_BaseColor", route.Key * .55f);
+            block.SetColor("_EmissionColor", route.Key * .4f);
+            renderer.SetPropertyBlock(block);
+        }
+
+        // The blind returns at the two approaches to the Hub.
+        foreach (var zone in data.zones)
+        {
+            if (zone.name != "hub") continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var sign = new GameObject("Hub turn", typeof(TextMeshPro)) { layer = gameObject.layer };
+                sign.transform.SetParent(parent, false);
+                sign.transform.localPosition = new Vector3(27f * side, 2.15f, -19.52f);
+                var text = sign.GetComponent<TextMeshPro>();
+                UITheme.SetWorldFont(text);
+                text.richText = false;
+                text.text = side < 0 ? "CENTRAL HUB  >>" : "<<  CENTRAL HUB";
+                text.fontSize = 4.2f;
+                text.color = hub;
+                text.rectTransform.sizeDelta = new Vector2(4.7f, .62f);
+                UITheme.FitWorldSign(text);
+            }
+            break;
+        }
+    }
+
     private void BuildCoopMap(OfficeMapData data, Material[] materials)
     {
         if (data.doors.Count == 0 && data.infectedSpawns.Count == 0 && data.launchPads.Count == 0 && data.traps.Count == 0
@@ -779,6 +869,7 @@ public class OfficeMap : MonoBehaviour
         if (materials == null) materials = new Material[data.materials.Count];
         Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index]);
 
+        if (data.questPoints.Count > 0 && data.hasPowerConsole) BuildRouteLights(parent, data);
         var doors = new List<CoopMapDoor>();
         foreach (OfficeMapData.Door door in data.doors)
         {

@@ -108,6 +108,7 @@ public partial class Manager
         {
             if (!FacilityAccessible(point.door) || !NearObjective(me.transform.position, point.position, SecretReach)) continue;
             int action = point.action;
+            if (action < RelayAction && CoopCombatActive && HudFeedback.RecentCombat) continue;
             if (action == CacheAction && (SecretRelayProgress < SecretRules.RelayCount || SecretPuzzleComplete)) continue;
             if (action >= RelayAction && action < CacheAction)
             {

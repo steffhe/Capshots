@@ -390,6 +390,7 @@ public partial class Manager
         {
             nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
             UpdateBossBar();
+            UpdateInfectedFocus();
             latchedAllies.Clear();
             foreach (InfectedDrone enemy in InfectedDrone.All)
                 if (enemy != null && enemy.Object != null && enemy.Object.IsValid && enemy.Latched && !enemy.IsDead)
@@ -676,9 +677,8 @@ public partial class Manager
         {
             target = ExtractionTarget;
             label = ExtractionLabel;
-            return true;
         }
-        if (!TryFacilityObjective(from, out target, out label)) return false;
+        else if (!TryFacilityObjective(from, out target, out label)) return false;
         int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
         int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
         if (start < 0 || end < 0 || start == end) return true;
@@ -705,23 +705,28 @@ public partial class Manager
             }
         }
         if (guidancePrevious[end] < 0) return true;
-        int locked = 0;
-        for (int node = end; node != start && guidancePrevious[node] >= 0; node = guidancePrevious[node])
-            if (!CoopRules.IsDoorOpen(OpenDoors, guidanceGate[node])) locked = guidanceGate[node];
-        if (locked == 0) return true;
+        // Follow open thresholds as well as locked gates. Advance past the threshold
+        // before the sector changes, so the marker never sits under the player's feet.
+        int nextSector = end;
+        while (guidancePrevious[nextSector] != start) nextSector = guidancePrevious[nextSector];
+        int gateId = guidanceGate[nextSector];
+        bool opened = CoopRules.IsDoorOpen(OpenDoors, gateId);
         CoopMapDoor nearest = null;
         float distance = float.MaxValue;
         foreach (var door in coopDoors)
         {
-            if (door.id != locked || !door.ForSale) continue;
+            if (door.id != gateId || !door.ForSale) continue;
+            // The two Hub entrances share an unlock, but lead to different branches.
+            if (gateId == 3 && start == 3 && (door.bounds.center.x < 0f) != (nextSector == 1)) continue;
             float d = door.bounds.SqrDistance(from);
             if (d >= distance) continue;
             distance = d; nearest = door;
         }
-        if (nearest != null)
+        if (nearest != null && (!opened || distance > 9f))
         {
             target = new Vector3(nearest.bounds.center.x, nearest.bounds.min.y, nearest.bounds.center.z);
-            label = $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
+            label = opened ? FacilitySectorName(GuidanceSectors[nextSector])
+                : $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
         }
         return true;
     }
@@ -1042,12 +1047,12 @@ public partial class Manager
     {
         switch (kind)
         {
-            case NearbyKind.Door: return NearDoor(coopDoors[index], from, 0f);
-            case NearbyKind.Workshop: return NearObjective(from, position, CoopRules.WorkshopReach);
+            case NearbyKind.Door: return NearDoor(coopDoors[index], from, TouchReachBonus);
+            case NearbyKind.Workshop: return NearObjective(from, position, CoopRules.WorkshopReach + TouchReachBonus);
             case NearbyKind.Station: return NearObjective(from, position, StationRules.StationReach);
             case NearbyKind.Console:
             case NearbyKind.Contract: return NearObjective(from, position, FacilityRules.Reach);
-            case NearbyKind.Energy: return NearObjective(from, position, CoolingTerminalReach);
+            case NearbyKind.Energy: return NearObjective(from, position, CoolingTerminalReach + TouchReachBonus);
             default: return false;
         }
     }
@@ -1287,6 +1292,13 @@ public partial class Manager
             {
                 if (used >= stragglerMarkers.Length) break;
                 if (enemy == null || enemy.IsDead) continue;
+                // Recovery markers are for finding distant stragglers, never for close combat.
+                Vector3 contact = enemy.transform.position + Vector3.up * 1.1f;
+                Vector3 screen = cam.WorldToViewportPoint(contact);
+                if ((contact - cam.transform.position).sqrMagnitude < 100f && screen.z > 0f &&
+                    screen.x > .05f && screen.x < .95f && screen.y > .05f && screen.y < .95f &&
+                    !Physics.Linecast(cam.transform.position, contact,
+                        Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                 ObjectiveHudMarker card = stragglerMarkers[used];
                 Vector3 at = enemy.CombatTransform.position + Vector3.up * 1.2f;
                 float distance = Vector3.Distance(cam.transform.position, at);
@@ -1296,7 +1308,7 @@ public partial class Manager
                 if (stragglerKeys[used] != key)
                 {
                     stragglerKeys[used] = key;
-                    string title = enemy.Elite != EliteAffix.None ? "ELITE " + InfectedRules.EliteName(enemy.Elite) : "INFECTED";
+                    string title = enemy.Elite != EliteAffix.None ? "ELITE " + InfectedRules.EliteName(enemy.Elite) : "CONTACT";
                     SetMarkerText(card, title, card.Compact ? metres + "m" : $"STRAGGLER \u00B7 {metres}m");
                 }
                 PlaceMarker(coopHudLayer, card, cam, at);
@@ -1729,6 +1741,48 @@ public partial class Manager
         if (!compact && encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
         encounterStatusTitle.color = encounterStatusAccent.color = encounterStatusFillImage.color = accent;
         encounterStatusFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+    }
+
+    private Image focusTrack, focusHealth;
+
+    // One small meter for a wounded drone under the sights. No world-space nameplates.
+    private void UpdateInfectedFocus()
+    {
+        Camera cam = CoopViewCamera();
+        InfectedDrone focus = null;
+        float depth = 36f;
+        if (cam != null && Player.Local != null && !Player.Local.IsDead && !Player.Local.IsDowned &&
+            CoopCombatActive && HudFeedback.RecentCombat && !Pause.paused && !MenuDialog.IsOpen)
+        {
+            Vector3 eye = cam.transform.position, forward = cam.transform.forward;
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+            {
+                if (enemy == null || enemy.IsDead) continue;
+                Vector3 delta = enemy.transform.position + Vector3.up * 1.1f - eye;
+                float z = Vector3.Dot(delta, forward);
+                if (z <= .2f || z >= depth || (delta - forward * z).sqrMagnitude > .44f) continue;
+                focus = enemy;
+                depth = z;
+            }
+            if (focus != null && (focus.Kind == InfectedKind.PatientZero || focus.Health >= focus.CombatMaxHealth ||
+                Physics.Linecast(eye, focus.transform.position + Vector3.up * 1.1f, Player.WorldMask, QueryTriggerInteraction.Ignore)))
+                focus = null;
+        }
+        if (focus == null)
+        {
+            if (focusTrack != null) focusTrack.gameObject.SetActive(false);
+            return;
+        }
+        if (focusTrack == null)
+        {
+            focusTrack = UITheme.NewImage("Target health", coopHudLayer, UITheme.HudTrack, 2f);
+            UITheme.Place(focusTrack.rectTransform, new Vector2(.5f, .5f), Vector2.up * 52f, new Vector2(54f, 4f));
+            focusHealth = UITheme.NewImage("Remaining", focusTrack.rectTransform, UITheme.Danger, 2f);
+            UITheme.Stretch(focusHealth.rectTransform);
+            focusTrack.raycastTarget = focusHealth.raycastTarget = false;
+        }
+        focusTrack.gameObject.SetActive(true);
+        focusHealth.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)focus.Health / Mathf.Max(1, focus.CombatMaxHealth)), 1f);
     }
 
     private void UpdateBossBar()

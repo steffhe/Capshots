@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 // A bot's mind in Outbreak (host only): a squadmate against the infected rather than a rival.
 // Downed, it keeps shooting the nearest infected it can see with the downed pistol. Up, it goes to
@@ -129,6 +130,14 @@ public partial class BotBrain
                 moveDirection = Vector3.zero; hasGoal = false;
             }
             else moveDirection = FollowMovement(now, feet, out sprint);
+        }
+
+        // Give the human a clear firing lane without interrupting rescues, escapes or holds.
+        if (!downed && !danger && !defendingObjective && ally == null && !jumpNextTick &&
+            (fighting || (!doorWanted && !workshopWanted)) && YieldToSquadmate(feet, out Vector3 sideStep))
+        {
+            moveDirection = sideStep;
+            sprint = false;
         }
 
         // Where to look: at the infected being fought, the ally being revived, or the way it's going
@@ -338,6 +347,35 @@ public partial class BotBrain
                 Vector3 step = Quaternion.Euler(0f, i == 1 ? 60f : i == 2 ? -60f : 0f, 0f) * direction;
                 if (!CanWalkStraight(feet, feet + step * 2.5f)) continue;
                 movement = step; return true;
+            }
+        }
+        return false;
+    }
+
+    private bool YieldToSquadmate(Vector3 feet, out Vector3 direction)
+    {
+        direction = Vector3.zero;
+        foreach (Player human in Player.All)
+        {
+            if (human == null || human.IsBot || human.Object == null || !human.Object.IsValid ||
+                human.IsDead || human.IsDowned) continue;
+            Vector3 delta = feet - (human.transform.position + Vector3.up * human.bodyBottom);
+            if (Mathf.Abs(delta.y) > 1.2f || delta.sqrMagnitude > 9f) continue;
+            delta.y = 0f;
+            float front = Vector3.Dot(delta, human.transform.forward);
+            float lateral = Vector3.Dot(delta, human.transform.right);
+            if (delta.sqrMagnitude > 1.65f * 1.65f && (front <= 0f || Mathf.Abs(lateral) > 1.05f)) continue;
+            float sign = Mathf.Abs(lateral) < .05f ? ((player.ActorId & 1) == 0 ? 1f : -1f) : Mathf.Sign(lateral);
+            Vector3 side = human.transform.right * sign;
+            if (!NavMesh.SamplePosition(feet, out NavMeshHit start, .65f, NavMesh.AllAreas)) continue;
+            // A narrow corridor may only have space ahead. Never back across the human.
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 step = i == 0 ? side : delta.normalized;
+                if (step.sqrMagnitude < .5f || NavMesh.Raycast(start.position, start.position + step * .85f,
+                    out _, NavMesh.AllAreas)) continue;
+                direction = step;
+                return true;
             }
         }
         return false;

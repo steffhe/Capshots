@@ -828,7 +828,7 @@ public partial class Manager
         if (capshot) CountCapshot(attacker);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
         int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, KeepsChain(weapon), out int chain, elite ? InfectedRules.EliteBonusScrap : 0, noScrap);
-        RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
+        RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255), kind, elite);
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
             ChainReaction(attacker, position);
@@ -1072,10 +1072,13 @@ public partial class Manager
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot, int scrap, byte chain)
+    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot, int scrap, byte chain, InfectedKind kind, NetworkBool elite)
     {
         Summary.Kill(weapon, capshot);
-        FeedbackUI.KillAnnounced("INFECTED", capshot, 0, weapon == SnatchWeaponName);
+        string title = elite ? "ELITE" : kind == InfectedKind.Standard ? null :
+            kind == InfectedKind.PatientZero ? InfectedRules.BossName(OutbreakBossVariant) :
+            kind == InfectedKind.EnergyNode ? "ENERGY NODE" : kind.ToString().ToUpperInvariant();
+        FeedbackUI.KillAnnounced(title, capshot, 0, weapon == SnatchWeaponName);
         if (capshot && chain >= 2)
             FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow + StationRules.ChainWindowBonus(CoopModsOf(target)):0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
     }

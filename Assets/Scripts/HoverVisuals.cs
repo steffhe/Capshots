@@ -65,8 +65,9 @@ public class HoverVisuals : MonoBehaviour
     private bool trailSliding;
     private Renderer glowRenderer;
     private Light glowLight;
+    private Color droneTint;
     // Set by ContainmentAtmosphere, 0 to 1: on emergency power the glow light reaches further, brighter
-    // and whiter, so each drone lights the dark room round it
+    // and fully coloured, so each drone lights the room in its own hue
     public static float DarkLightBoost;
     private MaterialPropertyBlock block;
     private Color color;
@@ -419,7 +420,8 @@ public class HoverVisuals : MonoBehaviour
     private void RefreshColor()
     {
         colorVersion = Manager.TeamsVersion;
-        color = Color.Lerp(PlayerCap.ColorFor(player.ActorId), Color.white, 0.25f);
+        droneTint = PlayerCap.ColorFor(player.ActorId);
+        color = Color.Lerp(droneTint, Color.white, 0.25f);
         if (glowLight != null) glowLight.color = color;
         RefreshTrailColor();
     }
@@ -645,7 +647,7 @@ public class HoverVisuals : MonoBehaviour
             glowLight.enabled = strength > 0.01f && IsLit();
             glowLight.intensity = 1.6f * strength * Mathf.Lerp(1f, AtmosphereRules.EmergencyDroneLightBoost, DarkLightBoost);
             glowLight.range = Mathf.Lerp(2.5f, AtmosphereRules.EmergencyDroneLightRange, DarkLightBoost);
-            glowLight.color = Color.Lerp(color, Color.white, 0.5f * DarkLightBoost);
+            glowLight.color = Color.Lerp(color, droneTint, DarkLightBoost);
         }
     }
 

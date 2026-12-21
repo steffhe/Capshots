@@ -113,7 +113,7 @@ public partial class Manager
     private bool LocalUpgradeReady(bool checkWorkshop)
     {
         if (Object == null || !Object.IsValid || !Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return false;
-        if (!CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f, checkWorkshop)) return false;
+        if (!CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, TouchReachBonus, checkWorkshop)) return false;
         bool powered = PowerRestored;
         // Asked every frame during preparation: the offer only changes with these
         if (availableWave == OutbreakWave && availableUpgrades == stats.Upgrades && availableScrap == stats.Scrap
@@ -568,14 +568,14 @@ public partial class Manager
     }
 
     // Local: standing at a Workshop terminal, which sells the drone modifications at any time
-    private bool LocalAtModWorkshop => HasWorkshop && Object != null && Object.IsValid && AtWorkshop(Runner.LocalPlayer, 0f);
+    private bool LocalAtModWorkshop => HasWorkshop && Object != null && Object.IsValid && AtWorkshop(Runner.LocalPlayer, TouchReachBonus);
 
     // The picker owns the screen whether opened directly or from Pause.
     public void OpenUpgradePicker()
     {
         if (upgradeDialog != null || Object == null || !Object.IsValid) return;
         if (!Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)) return;
-        bool pick = CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, 0f);
+        bool pick = CanPickUpgrade(Runner.LocalPlayer, stats, out bool free, TouchReachBonus);
         List<CoopUpgrade> offer = pick ? OfferFor(stats) : new List<CoopUpgrade>();
         bool mods = LocalAtModWorkshop;
         if (offer.Count == 0 && !mods) return;

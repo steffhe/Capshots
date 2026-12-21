@@ -1107,6 +1107,8 @@ public partial class Manager
     // The interaction prompt as last worked out (RefreshCoopPrompt)
     private float nextCoopPromptRefresh;
     private string coopPromptText;
+    // Stay inside the host's existing movement tolerance. Reactor checks have no slack.
+    private static float TouchReachBonus => TouchControls.UsingTouch ? Mathf.Min(.4f, CoopRules.ReachSlack * .3f) : 0f;
     private float coopPromptRevive = -1f;
     private bool coopPromptAble, passivePrompt;
     private bool HidePassivePrompt => passivePrompt && TouchFacilityCombat;
@@ -1175,7 +1177,7 @@ public partial class Manager
             float best = float.MaxValue;
             foreach (CoopMapDoor door in coopDoors)
             {
-                if (!door.ForSale || CoopRules.IsDoorOpen(OpenDoors, door.id) || !NearDoor(door, me.transform.position, 0f)) continue;
+                if (!door.ForSale || CoopRules.IsDoorOpen(OpenDoors, door.id) || !NearDoor(door, me.transform.position, TouchReachBonus)) continue;
                 float distance = door.bounds.SqrDistance(me.transform.position);
                 if (distance < best)
                 {
@@ -1259,7 +1261,7 @@ public partial class Manager
         text = UpdateCoopQuest(me, able, text);
         bool missionPrompt = text != null && !doorHint;
         if (text == null && able && coopAmmoStation.HasValue
-            && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach))
+            && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach + TouchReachBonus))
         {
             Weapon weapon = me.OwnWeapon;
             if (weapon != null && weapon.Object != null && weapon.Object.IsValid && weapon.CanRefillOutbreakEnergy)
@@ -1270,7 +1272,7 @@ public partial class Manager
             else text = "WEAPON ENERGY FULL";
         }
         text = UpdateCoopStations(me, able, text);
-        if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f))
+        if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, TouchReachBonus))
         {
             promptWorkshop = true;
             if (TouchControls.UsingTouch && HasQuest)
