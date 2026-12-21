@@ -20,11 +20,9 @@ public class ProfileData
     // When the name, cap, face, finish, skin or sensitivity last changed (UTC ticks), so the newest change wins between devices
     public long picksUtc;
     public bool completedRangeDrill;
-    // The range drill's grab steps (shove, then snatch a cap from behind), added after the rest: a
-    // player who finished the drill before them gets just these steps next time in the range
+    // Completed the optional close-combat drill (shove, then snatch a cap from behind) without skipping a step
     public bool completedGrabDrill;
-    // The gun form, movement and grenade steps, added after those: a player who finished the drill before
-    // them gets just the new steps next time in the range
+    // Completed the optional movement drill (sprint-jump, slide and slide-jump) without skipping a step
     public bool completedMovesDrill;
     // First session (MenuRules.FirstSession): began it with no matches played, and was offered Quick Play after it
     public bool newPlayerFlow;

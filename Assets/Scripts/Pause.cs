@@ -391,7 +391,7 @@ public class Pause : MonoBehaviour
     }
 
     private int shownDistance;
-    private UnityEngine.UI.Button rangeMatch, rangeMotion, rangeDistance, rangeReplay;
+    private UnityEngine.UI.Button rangeMatch, rangeMotion, rangeDistance, rangeReplay, rangeSkip, rangeDrills;
     private UnityEngine.UI.Text motionLabel, distanceLabel;
 
     private void RefreshRangeButtons()
@@ -408,6 +408,16 @@ public class Pause : MonoBehaviour
             rangeMatch = CopyMenuButton(buttons, "Try a match", index++, out var label);
             label.text = Launcher.myProfile != null && Launcher.myProfile.wonPractice ? "TRY A MATCH" : "TRY A MATCH  ·  FIRST TO 10 CAPS";
             rangeMatch.onClick.AddListener(range.StartRangeMatch);
+            rangeSkip = CopyMenuButton(buttons, "Skip lesson", index++, out var skipLabel);
+            skipLabel.text = "SKIP THIS LESSON";
+            rangeSkip.onClick.AddListener(() =>
+            {
+                range.SkipRangeLesson();
+                if (paused) TogglePause();
+            });
+            rangeDrills = CopyMenuButton(buttons, "Optional drills", index++, out var drillsLabel);
+            drillsLabel.text = "OPTIONAL DRILLS";
+            rangeDrills.onClick.AddListener(OpenRangeDrillPicker);
             rangeDistance = CopyMenuButton(buttons, "Distance", index++, out distanceLabel);
             rangeDistance.onClick.AddListener(range.CycleRangeDistance);
             rangeMotion = CopyMenuButton(buttons, "Motion", index++, out motionLabel);
@@ -416,6 +426,8 @@ public class Pause : MonoBehaviour
             replayLabel.text = "REPLAY TUTORIAL";
             rangeReplay.onClick.AddListener(range.ReplayRangeTutorial);
         }
+        rangeSkip.gameObject.SetActive(range.RangeLessonActive);
+        rangeDrills.gameObject.SetActive(range.FreeRange);
         rangeReplay.gameObject.SetActive(range.FreeRange);
         rangeDistance.gameObject.SetActive(range.FreeRange);
         rangeMotion.gameObject.SetActive(range.FreeRange);
@@ -425,6 +437,35 @@ public class Pause : MonoBehaviour
             distanceLabel.text = $"TARGET DISTANCE  ·  {shownDistance} M";
         }
         motionLabel.text = range.MovingTarget ? "TARGET  ·  MOVING" : "TARGET  ·  STATIONARY";
+    }
+
+    private void OpenRangeDrillPicker()
+    {
+        Manager range = Manager.Instance;
+        if (range == null || !range.FreeRange || MenuDialog.IsOpen) return;
+        MenuDialog dialog = MenuDialog.Open("OPTIONAL DRILLS", "Choose a short lesson to practice. You can skip any step from the pause menu.",
+            null, UITheme.ButtonStyle.Secondary, null, "BACK", null, 620f);
+        AddDrill("AIM AND WEAPONS", range.StartRangeAimDrill);
+        AddDrill("MOVEMENT", range.StartRangeMovementDrill);
+        AddDrill("SHOVE AND SNATCH", range.StartRangeCloseCombatDrill);
+        AddDrill("PLASMA GRENADE", range.StartRangeGrenadeDrill);
+
+        void AddDrill(string label, System.Action start)
+        {
+            UITheme.NewButton(dialog.Content, label, UITheme.ButtonStyle.Secondary,
+                () =>
+                {
+                    dialog.Close();
+                    start();
+                    StartCoroutine(ResumeRangeAfterDrillSelection());
+                }, UITheme.MenuBodySize, 48f);
+        }
+    }
+
+    private IEnumerator ResumeRangeAfterDrillSelection()
+    {
+        yield return null;
+        if (paused && !MenuDialog.IsOpen) TogglePause();
     }
 
 

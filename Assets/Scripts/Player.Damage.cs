@@ -277,7 +277,9 @@ public partial class Player
             if (capDrops)
             {
                 Vector3 landing = manager.DropCap(ground, ActorId, transform.position + Vector3.up * HeadHeight, death.direction, lessonCap, death.attacker, out droppedCap, DeathTick);
+                manager.TrackRangeLessonCap(droppedCap);
                 manager.TrackBalanceDrop(droppedCap, death.weaponName, death.attacker);
+                manager.ShowPracticeCapTip(death.attacker);
                 death.replay?.SetCapLanding(landing);
             }
             if (goldenVictim && manager.TryGoldenReplayDrop(out Vector3 goldenLanding)) death.replay?.SetCapLanding(goldenLanding);
