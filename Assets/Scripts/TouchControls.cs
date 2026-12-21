@@ -150,6 +150,7 @@ public class TouchControls : MonoBehaviour
 
     private void OnDestroy()
     {
+        EnhancedTouchSupport.Disable();
         if (instance != this) return;
         instance = null;
         MoveValue = LookDelta = Vector2.zero;
@@ -209,7 +210,7 @@ public class TouchControls : MonoBehaviour
     }
 
     // Whether the controller was pushed or pressed this frame (past its sticks' and triggers' drift)
-    private static bool GamepadInUse()
+    internal static bool GamepadInUse()
     {
         Gamepad pad = Gamepad.current;
         if (pad == null || !pad.wasUpdatedThisFrame) return false;
@@ -218,6 +219,7 @@ public class TouchControls : MonoBehaviour
         return pad.buttonSouth.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame ||
             pad.buttonWest.wasPressedThisFrame || pad.buttonNorth.wasPressedThisFrame ||
             pad.leftShoulder.wasPressedThisFrame || pad.rightShoulder.wasPressedThisFrame ||
+            pad.leftStickButton.wasPressedThisFrame || pad.rightStickButton.wasPressedThisFrame ||
             pad.startButton.wasPressedThisFrame || pad.selectButton.wasPressedThisFrame ||
             pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
             pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame;
@@ -484,13 +486,7 @@ public class TouchControls : MonoBehaviour
             if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled) Release(id);
         }
 
-        // Touches the browser dropped without an end event
-        if (fingers.Count > seen.Count)
-        {
-            releasedIds.Clear();
-            foreach (int id in fingers.Keys) if (!seen.Contains(id)) releasedIds.Add(id);
-            foreach (int id in releasedIds) Release(id);
-        }
+        ReleaseMissingFingers();
 
         // Aim is turned off when changing weapon, since the new weapon starts unscoped
         if (aimButton.held && WasPressed(GameInput.WeaponNext)) SetToggle(aimButton, false);
@@ -712,6 +708,16 @@ public class TouchControls : MonoBehaviour
             b.releaseFrame = Time.frameCount;
             b.image.color = Idle;
         }
+    }
+
+    // A dropped end event and an unrelated ended or ignored finger can leave
+    // equal counts but different IDs. Release by identity even in that case.
+    private void ReleaseMissingFingers()
+    {
+        if (fingers.Count == 0) return;
+        releasedIds.Clear();
+        foreach (int id in fingers.Keys) if (!seen.Contains(id)) releasedIds.Add(id);
+        foreach (int id in releasedIds) Release(id);
     }
 
     private void ReleaseAll()

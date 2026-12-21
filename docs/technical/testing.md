@@ -9,6 +9,8 @@
 - CI requires nonempty Unity reports and checks that the bot match, host migration and Outbreak wave smoke tests passed in PlayMode. A missing or skipped required case fails the job. Keep the method list in sync when renaming a smoke test.
 - `NetworkSmokeTests` starts real Fusion sessions in single-player mode (no Photon connection) on Test Site 07. It checks that a bot match starts with everyone in it, and that a host-migration rebuild keeps the clock, bots and scores. It also runs an Outbreak wave, checks Reinforced Shell's health, and checks that a rebuild keeps the wave, enemies, scrap and upgrades. The rebuild is the new host's side of a migration: `SaveForHostMigration`, a `HostMigration` shutdown, then a new session that resumes from the carry. It doesn't cover client reconnection or Photon's host-migration token; those still need play-testing. Gameplay types are reached by reflection because test assemblies can't reference `Assembly-CSharp`.
 
+The PlayMode input checks use a virtual gamepad and exercise the touch stick and aim state directly. They cover controller takeover, look input, missing touch IDs and held-state cleanup. Physical controller mapping, browser event delivery and touch placement still require a device. The arena checks report the overlapping colliders on a blocked spawn. Mode completion runs on Test Site 07, while route tests exercise all five competitive arenas separately.
+
 EditMode tests cover `Assets/Scripts/Core/` and configuration. PlayMode tests can exercise Unity UI and scene behaviour.
 
 | Area | Test files |

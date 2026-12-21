@@ -155,7 +155,7 @@ public partial class FpsCounter : MonoBehaviour
             if (!Browser.IsBrowser && initialSync > 0 && !GameSettings.HasFrameRate)
                 initialGoal = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / initialSync);
             targetBudgetMs = initialGoal > 0 ? 1000f / initialGoal : 0f;
-            benchmarkKey = $"{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
+            benchmarkKey = $"touch={TouchControls.UsingTouch}|{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
             if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
             else benchmarkKey += $"|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
@@ -179,6 +179,7 @@ public partial class FpsCounter : MonoBehaviour
         benchmarkPrevious = now;
         if (ms > 0f && float.IsFinite(ms))
         {
+            SampleControls(ms);
             benchmarkTotal++;
             benchmarkMs += ms;
             benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
@@ -200,6 +201,7 @@ public partial class FpsCounter : MonoBehaviour
         if (benchmarkCount == 0) { FinishBenchmark("Benchmark cancelled: no valid frame samples.", false); return; }
         FrameTimeStats.Summarize(benchmarkFrames, benchmarkCount, out float low, out float p99, out float lowPointOne);
         float average = (float)(1000d * benchmarkTotal / benchmarkMs);
+        workloadChanged |= touchSwitches > 0;
         lastSummary = $"{average:0.0} AVG FPS   |   {low:0.0} 1% LOW   |   {lowPointOne:0.0} 0.1% LOW\nP99 {p99:0.0} ms   |   MAX {benchmarkWorst:0.0} ms   |   >33 ms: {benchmarkSpikes}\nWORLD {minScale:P0}–{maxScale:P0}";
         int comparable = 0;
         float avgSum = 0f, lowSum = 0f;
