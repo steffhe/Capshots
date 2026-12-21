@@ -109,7 +109,7 @@ public class DeathCam : MonoBehaviour
     // Respawning: this camera stops drawing and lets go (a new death can start another), and its
     // overlay goes from black to clear over the new view
     private float respawnFadeAge = -1f;
-    private const float RespawnFadeTime = 0.35f, ReducedRespawnFadeTime = 0.15f;
+    private const float RespawnFadeTime = 0.23f, ReducedRespawnFadeTime = 0.12f;
 
     private void StartRespawnFade()
     {
@@ -142,6 +142,7 @@ public class DeathCam : MonoBehaviour
     {
         cam = gameObject.AddComponent<Camera>();
         cam.CopyFrom(eyes);
+        cam.nearClipPlane = Mathf.Min(cam.nearClipPlane, .05f);
         // Your own body is hidden from your own eyes (its layer), but the ragdoll isn't on that layer,
         // so the copied mask is fine as it is
         gameObject.AddComponent<AudioListener>();
@@ -226,6 +227,18 @@ public class DeathCam : MonoBehaviour
         orbiting = target != null;
     }
 
+    private void LateUpdate()
+    {
+        if (instance != this || respawnFadeAge >= 0f || Manager.Instance == null) return;
+        bool covered = Manager.Instance.IsReplaying || Manager.Instance.FramingWinner;
+        if (!covered && !cam.enabled && spectating && !Manager.Instance.MatchOver)
+        {
+            fadeInAge = 0f;
+            fade.color = Color.black;
+        }
+        overlay.enabled = cam.enabled = !covered;
+    }
+
     private void Update()
     {
         // The match presentation cuts away from this camera once its fade reaches black.
@@ -243,9 +256,8 @@ public class DeathCam : MonoBehaviour
             return;
         }
 
-        overlay.enabled = !manager.IsReplaying;
-        // The replay camera covers the whole screen: stop drawing the scene a second time underneath
-        if (cam.enabled == manager.IsReplaying) cam.enabled = !manager.IsReplaying;
+        // Keep tracking the killer under the replay. Set visibility after the manager's
+        // Update so a skip and a camera handoff cannot leave a frame without a view.
         if (manager.MatchOver)
         {
             fade.color = Color.clear;
@@ -385,7 +397,7 @@ public class DeathCam : MonoBehaviour
                 if (!IsLoose(hits[i])) clear = Mathf.Min(clear, hits[i].distance - CameraRadius);
             }
         }
-        return Mathf.Max(0.3f, clear);
+        return Mathf.Max(0f, clear);
     }
 
     private static bool IsLoose(RaycastHit hit)
@@ -405,8 +417,9 @@ public class DeathCam : MonoBehaviour
         // Straight to the spot behind them, under cover of the black
         Vector3 position, aimAt;
         SpectatePose(body, out position, out aimAt);
-        transform.position = position;
-        transform.rotation = Quaternion.LookRotation(aimAt - position, Vector3.up);
+        Vector3 eye = body.transform.position + Vector3.up * SpectateHeight;
+        transform.position = eye + ClipOffset(eye, position - eye, SpectateMask);
+        transform.rotation = Quaternion.LookRotation(aimAt - transform.position, Vector3.up);
     }
 
     // Over the killer's shoulder, looking where they aim. When they die or leave: fade to the map view.
@@ -424,11 +437,15 @@ public class DeathCam : MonoBehaviour
         }
 
         fadeInAge += dt;
-        fade.color = new Color(0f, 0f, 0f, 1f - Mathf.Clamp01(fadeInAge / FadeTime));
+        float reveal = GameSettings.ReducedMotion ? .1f : FadeTime;
+        fade.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(1f, 0f, fadeInAge / reveal));
 
         SpectatePose(body, out Vector3 wanted, out Vector3 aimAt);
         float follow = 1f - Mathf.Exp(-10f * dt);
-        transform.position = Vector3.Lerp(transform.position, wanted, follow);
+        // Clamp the actual interpolated position, including when rounding a corner.
+        Vector3 eye = body.transform.position + Vector3.up * SpectateHeight;
+        Vector3 offset = Vector3.Lerp(transform.position, wanted, follow) - eye;
+        transform.position = eye + ClipOffset(eye, offset, SpectateMask);
         Vector3 look = aimAt - transform.position;
         if (look.sqrMagnitude > 0.0001f)
         {
@@ -451,14 +468,23 @@ public class DeathCam : MonoBehaviour
         flatForward = flatForward.sqrMagnitude > 0.001f ? flatForward.normalized : Vector3.forward;
         Vector3 offset = -flatForward * SpectateDistance + t.right * SpectateSide + Vector3.up * 0.35f;
 
-        // Not through walls: pulled in towards them if something is behind
-        int mask = ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Glass) | (1 << 2));
-        float length = offset.magnitude;
-        if (Physics.SphereCast(eye, 0.2f, offset / length, out RaycastHit hit, length, mask, QueryTriggerInteraction.Ignore))
-        {
-            offset = offset / length * Mathf.Max(0.4f, hit.distance - 0.1f);
-        }
         position = eye + offset;
+    }
+
+    private static int SpectateMask => Player.WorldMask & ~(1 << Layers.Glass);
+
+    // A sweep can miss a surface already touching the starting sphere. Also check the
+    // sight line, and never push the camera past a hit to satisfy a minimum distance.
+    internal static Vector3 ClipOffset(Vector3 pivot, Vector3 offset, int mask, float radius = .2f)
+    {
+        float length = offset.magnitude;
+        if (length < .0001f) return Vector3.zero;
+        Vector3 direction = offset / length;
+        if (Physics.SphereCast(pivot, radius, direction, out RaycastHit wall, length, mask, QueryTriggerInteraction.Ignore))
+            length = Mathf.Max(0f, wall.distance - .05f);
+        if (length > 0f && Physics.Raycast(pivot, direction, out RaycastHit hit, length, mask, QueryTriggerInteraction.Ignore))
+            length = Mathf.Max(0f, hit.distance - radius);
+        return direction * length;
     }
 
     private void OnDestroy()

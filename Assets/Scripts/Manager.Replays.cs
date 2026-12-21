@@ -535,6 +535,12 @@ public partial class Manager
             return;
         }
 
+        // Release the replay before Manager chooses this frame's map or spectator camera.
+        if (replayView != null && replayView.ExitRequested)
+        {
+            StopReplay();
+            if (!DeathCam.Active) StartCoroutine(RevealMapAfterReplay());
+        }
         if (pendingDeathReplay == null)
             return;
 
@@ -547,6 +553,7 @@ public partial class Manager
 
     private void StartReplay(KillReplayClip clip, bool final, string highlightLabel = null)
     {
+        EndWinnerShot();
         StopReplay();
         Camera template = mapcam.GetComponentInChildren<Camera>(true);
         int team = GetTeam(clip.Victim);

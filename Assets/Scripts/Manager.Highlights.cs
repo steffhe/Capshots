@@ -365,6 +365,8 @@ public partial class Manager
         Vector3 target = best ? BestObjectiveTarget : FinalHighlightTarget;
         NetworkArray<Vector4> frames = best ? BestObjectiveFrames : FinalHighlightFrames;
         Color color = best ? UITheme.Reward : UITheme.HudAccent;
+        EndWinnerShot();
+        camera.enabled = true;
         objectiveReplayActive = true;
         DeathCam.End();
         GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
@@ -467,10 +469,7 @@ public partial class Manager
                 float arc = kind == HighlightKind.GoldenHold ? 70f : 30f;
                 if (!HudFeedback.DecorativeMotion) arc = 0f;
                 Vector3 offset = Quaternion.Euler(0f, cameraYaw + 25f + arc * settle, 0f) * framing;
-                float safeDistance = offset.magnitude;
-                if (Physics.SphereCast(focus, 0.2f, offset.normalized, out RaycastHit hit, safeDistance,
-                    Player.WorldMask, QueryTriggerInteraction.Ignore))
-                    safeDistance = Mathf.Max(0.08f, hit.distance - 0.12f);
+                float safeDistance = DeathCam.ClipOffset(focus, offset, Player.WorldMask).magnitude;
                 // Contract immediately at a wall; recover smoothly after the obstruction clears.
                 easedDistance = easedDistance < 0f ? safeDistance : Mathf.Min(safeDistance,
                     Mathf.Lerp(easedDistance, safeDistance, 1f - Mathf.Exp(-6f * Time.unscaledDeltaTime)));
@@ -522,9 +521,7 @@ public partial class Manager
 
         private static float Clearance(Vector3 origin, Vector3 direction, float distance)
         {
-            return Physics.SphereCast(origin, 0.2f, direction, out RaycastHit hit, distance,
-                Player.WorldMask, QueryTriggerInteraction.Ignore)
-                ? Mathf.Max(0.05f, hit.distance - 0.12f) : distance;
+            return DeathCam.ClipOffset(origin, direction * distance, Player.WorldMask).magnitude;
         }
 
         // Hold a clear angle through the shot. Only search again when a wall crowds the subject.
@@ -714,7 +711,7 @@ public partial class Manager
             Vector3 offset = eye - look;
             if (offset.sqrMagnitude < 0.01f) offset = -forward;
             Vector3 view = ClearView(offset, dt);
-            camera.transform.SetPositionAndRotation(look + view, Quaternion.LookRotation(-view));
+            camera.transform.SetPositionAndRotation(look + view, Quaternion.LookRotation(view.sqrMagnitude > .0001f ? -view : -offset));
             camera.fieldOfView = cut ? fov : Mathf.Lerp(camera.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
         }
     }

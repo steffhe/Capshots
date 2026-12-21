@@ -167,10 +167,14 @@ internal sealed class KillReplayView : MonoBehaviour
         public float Started;
     }
     private Vector3 chaseHeading;
+    private float chaseSide;
+    private float respawnFadeEnd = -1f;
     private PlasmaGrenade projectile;
     private PlasmaBlast blast;
     private RectTransform overlay;
     private Image entryFade;
+    internal bool ExitRequested { get; private set; }
+    private void SkipDeathReplay() => ExitRequested = true;
     private Text respawnLabel, replayTimeLabel;
     private int shownReplayTenths = -1, shownReplayPhase = -1;
     private RectTransform replaySafe, killerCard;
@@ -1516,7 +1520,7 @@ internal sealed class KillReplayView : MonoBehaviour
         }
 
         LayoutReplay();
-        entryFade = Bar("Replay transition", overlay, new Color(0.015f, .025f, .04f, .72f)).GetComponent<Image>();
+        entryFade = Bar("Replay transition", overlay, new Color(0f, 0f, 0f, final ? .72f : 1f)).GetComponent<Image>();
         if (final) return;
         respawnLabel = UITheme.NewText("Respawn countdown", card, 16, UITheme.HudText, TextAnchor.MiddleCenter);
         FeedbackUI.StyleRespawnLabel(respawnLabel);
@@ -1531,7 +1535,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Button button = skip.gameObject.AddComponent<Button>();
         button.targetGraphic = skip;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(Close);
+        button.onClick.AddListener(SkipDeathReplay);
         skip.gameObject.AddComponent<MenuSoundHook>();
         Text hint = UITheme.NewText("Skip hint", skip.transform, 17, UITheme.TextColor, TextAnchor.MiddleCenter);
         hint.text = TouchControls.UsingTouch ? "SKIP" : "SKIP  /  JUMP";
@@ -1588,16 +1592,29 @@ internal sealed class KillReplayView : MonoBehaviour
         if (contextOnly) return;
         LayoutReplay();
         float elapsed = Time.unscaledTime - startedAt;
-        if (entryFade != null && entryFade.gameObject.activeSelf)
+        float left = clip.ClipDuration - startOffset - elapsed;
+        if (entryFade != null)
         {
-            float alpha = .72f * (1f - Mathf.Clamp01(elapsed / .16f));
-            Color tint = entryFade.color; tint.a = alpha; entryFade.color = tint;
-            if (alpha <= 0f) entryFade.gameObject.SetActive(false);
+            float duration = GameSettings.ReducedMotion ? .08f : .16f;
+            float alpha = Mathf.SmoothStep(final ? .72f : 1f, 0f, elapsed / duration);
+            if (!final)
+            {
+                // Ease out during the existing slot. Never wait on an estimated respawn.
+                float remaining = respawnSeconds != null ? respawnSeconds() : 0f;
+                if (remaining > 0f && remaining <= duration && respawnFadeEnd < 0f)
+                    respawnFadeEnd = elapsed + remaining;
+                // Bound the blackout if network delivery of the new body is late.
+                if (respawnFadeEnd >= 0f)
+                    alpha = Mathf.Max(alpha, Mathf.SmoothStep(1f, 0f, Mathf.Max(respawnFadeEnd - elapsed, elapsed - respawnFadeEnd - .08f) / duration));
+                alpha = Mathf.Max(alpha, Mathf.SmoothStep(1f, 0f, left / duration));
+            }
+            if (entryFade.gameObject.activeSelf != (alpha > 0f)) entryFade.gameObject.SetActive(alpha > 0f);
+            if (alpha > 0f) entryFade.color = new Color(0f, 0f, 0f, alpha);
         }
         if (!final && (elapsed + startOffset >= clip.ClipDuration ||
             (elapsed > .2f && !GameInput.Blocked && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Jump))))
         {
-            Close();
+            ExitRequested = true;
             return;
         }
         if (!final) RefreshRespawnLabel();
@@ -1928,10 +1945,7 @@ internal sealed class KillReplayView : MonoBehaviour
                     ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathTime / 0.42f)) : 0f;
                 Quaternion aim = Quaternion.Euler(-viewAngles.x, viewAngles.y, 0f);
                 Vector3 cameraOffset = aim * new Vector3(2.1f, 0.85f, -2.25f) * blendToImpact;
-                float distance = cameraOffset.magnitude;
-                if (distance > 0.001f && Physics.SphereCast(eye, 0.12f, cameraOffset.normalized,
-                    out RaycastHit obstruction, distance, Player.WorldMask, QueryTriggerInteraction.Ignore))
-                    cameraOffset = cameraOffset.normalized * Mathf.Max(0f, obstruction.distance - 0.08f);
+                cameraOffset = DeathCam.ClipOffset(eye, cameraOffset, Player.WorldMask, .16f);
                 Vector3 position = eye + cameraOffset;
                 Vector3 direction = focus - position;
                 if (direction.sqrMagnitude > 0.01f)
@@ -1977,10 +1991,22 @@ internal sealed class KillReplayView : MonoBehaviour
         // Keep the grenade framed through bounces, sticks and the blast, clear of nearby walls.
         Vector3 focus = elapsed >= clip.LeadSeconds ? clip.Impact : point;
         Vector3 offset = Vector3.up * 0.8f - chaseHeading * 2.4f;
-        float distance = offset.magnitude;
-        if (Physics.SphereCast(focus, 0.08f, offset.normalized, out RaycastHit wall, distance,
-            Player.WorldMask, QueryTriggerInteraction.Ignore)) distance = Mathf.Max(0.05f, wall.distance - 0.04f);
-        replayCamera.transform.SetPositionAndRotation(focus + offset.normalized * distance, Quaternion.LookRotation(-offset));
+        Vector3 chase = DeathCam.ClipOffset(focus, offset, Player.WorldMask, .12f);
+        // Hold a side through a bounce until the trailing shot has room again.
+        if (chase.sqrMagnitude < (chaseSide == 0f ? .36f : 1.44f))
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, chaseHeading) * 2f;
+            Vector3 right = DeathCam.ClipOffset(focus, Vector3.up * .8f + side, Player.WorldMask, .12f);
+            Vector3 left = DeathCam.ClipOffset(focus, Vector3.up * .8f - side, Player.WorldMask, .12f);
+            if (chaseSide == 0f || (chaseSide > 0f ? right : left).sqrMagnitude < .36f)
+                chaseSide = right.sqrMagnitude > left.sqrMagnitude ? 1f : -1f;
+            Vector3 alternate = chaseSide > 0f ? right : left;
+            if (alternate.sqrMagnitude > .36f) chase = alternate;
+            else chaseSide = 0f;
+        }
+        else chaseSide = 0f;
+        Quaternion rotation = Quaternion.LookRotation(chase.sqrMagnitude > .0001f ? -chase : -offset);
+        replayCamera.transform.SetPositionAndRotation(focus + chase, rotation);
         if (elapsed >= clip.LeadSeconds) return true;
 
         if (projectile == null)

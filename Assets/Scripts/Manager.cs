@@ -209,6 +209,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         GamePrewarmer.CancelMapWarmup(this);
         StopReplay();
+        EndWinnerShot();
         GameSettings.HatChanged -= SendHat;
         Friends.Changed -= SendCard;
         GameSettings.FaceChanged -= SendFace;
@@ -281,6 +282,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (!ready) return;
         FollowCapTarget();
         UpdateDeathReplay();
+        UpdateWinnerShot();
 
         // The map camera shows while the local player is dead or the match is over, once the death
         // camera has finished lingering on the body
@@ -296,12 +298,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
         // the map underneath (the camera only; its audio listener keeps running)
         if (mapCamera == null) mapCamera = mapcam.GetComponentInChildren<Camera>(true);
-        bool covered = replayView != null || activeAwardsStage != null;
+        bool covered = FramingWinner || replayView != null || activeAwardsStage != null;
         if (mapCamera != null && mapCamera.enabled == covered) mapCamera.enabled = !covered;
         // The final replays play while the local drone is still alive: its own camera (and the gun
         // overlay stacked on it) would otherwise draw the world again underneath the replay
         Camera localCamera = alive ? Player.Local.normalCam : null;
-        bool viewCovered = replayView != null || intro;
+        bool viewCovered = FramingWinner || replayView != null || intro;
         if (alive) Player.Local.ViewCovered = viewCovered;
         if (localCamera != null && localCamera.enabled == viewCovered) localCamera.enabled = !viewCovered;
         // The HUD goes away for the end of match banner and results
