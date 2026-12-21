@@ -427,7 +427,7 @@ public partial class Manager
                     if (drone != null) drone.SetPositionAndRotation(position,
                         Quaternion.Euler(0f, Mathf.LerpAngle(from.w, to.w, clipFrame - sample), 0f));
                     if (contextView != null) contextView.DrawContext(tick, tick / 40f + cinematic.AfterEnd(elapsed));
-                    cinematic.Frame(camera, elapsed, Time.unscaledDeltaTime);
+                    cinematic.Frame(camera, contextView, elapsed, Time.unscaledDeltaTime);
                     yield return null;
                     continue;
                 }
@@ -521,45 +521,94 @@ public partial class Manager
         private readonly float[] bounds, speeds;
         private readonly float playEnd;
         private int shot = -1;
-        private static readonly float[] ViewAngles = { 0f, 60f, -60f, 120f, -120f, 180f };
-        private float angleOffset;
+        private readonly int pickupIndex = -1;
+        private int viewIndex;
+        private float nextCheck;
+        private static readonly float[] ViewAngles = { 0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f };
 
-        private static float Clearance(Vector3 origin, Vector3 direction, float distance)
+        private static Vector3 Candidate(int index, Vector3 offset, float yaw)
         {
-            return DeathCam.ClipOffset(origin, direction * distance, Player.WorldMask).magnitude;
+            if (index < ViewAngles.Length) return Quaternion.Euler(0f, ViewAngles[index], 0f) * offset;
+            // Close shoulder views for narrow corridors, then a high angle over low cover.
+            if (index == ViewAngles.Length + 2) return offset.normalized * 2f + Vector3.up * 2.4f;
+            return Quaternion.Euler(0f, yaw, 0f) * new Vector3(index == ViewAngles.Length ? 1f : -1f, .9f, -2.6f);
         }
 
-        // Hold a clear angle through the shot. Only search again when a wall crowds the subject.
-        private Vector3 ClearView(Vector3 offset, float dt)
+        private static bool Visible(Vector3 eyePosition, Vector3 subject, KillReplayView context)
         {
-            float distance = offset.magnitude;
-            Vector3 direction = offset / distance;
-            Vector3 chosen = Quaternion.Euler(0f, angleOffset, 0f) * direction;
-            float safe = Clearance(look, chosen, distance);
-            float minimum = Mathf.Min(distance * 0.8f, 3.2f);
-            if (safe < minimum)
+            return !Physics.CheckCapsule(eyePosition, subject, .09f, Player.WorldMask, QueryTriggerInteraction.Ignore) &&
+                (context == null || !context.ReplayPaneBetween(eyePosition, subject));
+        }
+
+        // Leave room for the body, the lower caption and narrow screens.
+        private static bool Framed(Vector3 point, float tanHalfFov, float aspect)
+        {
+            float halfHeight = point.z * tanHalfFov;
+            return point.z > .65f && Mathf.Abs(point.x) < halfHeight * aspect * .84f &&
+                point.y > -halfHeight * .63f && point.y < halfHeight * .8f;
+        }
+
+        private static float Score(Vector3 focus, Vector3 view, Vector3 scorer, Vector3 subject,
+            bool pair, float tanHalfFov, float aspect, KillReplayView context)
+        {
+            float distance = view.magnitude;
+            if (distance < .5f) return -100f;
+            Vector3 position = focus + view;
+            Quaternion inverse = Quaternion.Inverse(Quaternion.LookRotation(-view));
+            Vector3 body = inverse * (scorer - position);
+            float score = Mathf.Min(distance, 4f);
+            if (Framed(body, tanHalfFov, aspect) && Visible(position, scorer, context)) score += 16f;
+            if (!pair) return score;
+            Vector3 cap = inverse * (subject - position);
+            if (Framed(cap, tanHalfFov, aspect) && Visible(position, subject, context)) score += 11f;
+            if (body.z > .65f && cap.z > .65f)
             {
-                float bestAngle = angleOffset;
-                foreach (float angle in ViewAngles)
+                // Prefer a side view to lining the cap up directly behind the drone.
+                Vector3 separation = body / body.z - cap / cap.z;
+                score += Mathf.Min(3f, separation.magnitude * 12f);
+            }
+            return score;
+        }
+
+        private Vector3 ClearView(Vector3 offset, Vector3 scorer, Vector3 subject, bool pair, float yaw,
+            Camera camera, KillReplayView context, float elapsed, float dt, bool cut)
+        {
+            Vector3 chosen = DeathCam.ClipOffset(look, Candidate(viewIndex, offset, yaw), Player.WorldMask);
+            float safe = chosen.magnitude;
+            // Clip every frame, but bound the more expensive composition checks on WebGL.
+            if (cut || elapsed >= nextCheck)
+            {
+                nextCheck = elapsed + .125f;
+                float tangent = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
+                float current = Score(look, chosen, scorer, subject, pair, tangent, camera.aspect, context);
+                float best = current;
+                int selected = viewIndex;
+                Vector3 bestView = chosen;
+                if (cut || current < (pair ? 31f : 19f))
                 {
-                    if (angle == angleOffset) continue;
-                    Vector3 candidate = Quaternion.Euler(0f, angle, 0f) * direction;
-                    float room = Clearance(look, candidate, distance);
-                    if (room <= safe + 0.25f) continue;
-                    safe = room;
-                    chosen = candidate;
-                    bestAngle = angle;
-                    if (safe >= minimum) break;
+                    for (int i = 0; i < ViewAngles.Length + 3; i++)
+                    {
+                        if (i == viewIndex) continue;
+                        Vector3 candidate = DeathCam.ClipOffset(look, Candidate(i, offset, yaw), Player.WorldMask);
+                        float score = Score(look, candidate, scorer, subject, pair, tangent, camera.aspect, context);
+                        if (score <= best) continue;
+                        best = score;
+                        selected = i;
+                        bestView = candidate;
+                    }
                 }
-                if (bestAngle != angleOffset)
+                // Do not oscillate between similarly good views or interpolate through walls.
+                if (selected != viewIndex && best > current + (cut ? .35f : 2f))
                 {
-                    angleOffset = bestAngle;
+                    viewIndex = selected;
+                    chosen = bestView;
+                    safe = chosen.magnitude;
                     easedDistance = -1f;
                 }
             }
             easedDistance = easedDistance < 0f ? safe : Mathf.Min(safe,
                 Mathf.Lerp(easedDistance, safe, 1f - Mathf.Exp(-6f * dt)));
-            return chosen * easedDistance;
+            return chosen.normalized * easedDistance;
         }
         private Vector3 eye, look, catchEye;
         private float easedDistance = -1f;
@@ -579,11 +628,15 @@ public partial class Manager
                 int flags = (int)timing.z;
                 if ((flags & KillReplayClip.PickupCollected) == 0 || timing.y == KillReplayClip.PickupStillPresent ||
                     timing.y < endTick - 2f || (flags & (KillReplayClip.PickupStationary | KillReplayClip.PickupCarried)) != 0) continue;
+                // CaptureReplayPickups sorts the scoring pickup first, even for simultaneous collections.
+                if ((flags & KillReplayClip.PickupDenied) != 0) continue;
+                pickupIndex = i / KillReplayClip.PickupStride;
                 // Only an elimination inside the recorded window can be shown
-                if (timing.x < startTick - 8f || timing.x > endTick - 10f) continue;
+                if (timing.x < startTick - 8f || timing.x > endTick - 10f) break;
                 dropTick = Mathf.Max(startTick, timing.x);
                 landing = pickups[i];
                 victim = pickups[i + 1];
+                break;
             }
             bool drop = !float.IsNaN(dropTick);
             flightEnd = drop ? Mathf.Min(dropTick + CapPickup.FlightTime * 40f, endTick - CatchTicks) : startTick;
@@ -632,7 +685,7 @@ public partial class Manager
         private Vector3 CapAt(float tick) => CapFlight.Position(victim, landing + Vector3.up * 0.3f, Vector3.zero, 2.2f,
             Mathf.Clamp01((tick - dropTick) / (CapPickup.FlightTime * 40f)));
 
-        public void Frame(Camera camera, float elapsed, float dt)
+        public void Frame(Camera camera, KillReplayView context, float elapsed, float dt)
         {
             float tick = TickAt(elapsed);
             Vector3 scorer = Scorer(tick, out float yaw) + Vector3.up * 0.55f;
@@ -640,6 +693,8 @@ public partial class Manager
             bool drop = !float.IsNaN(dropTick);
             int next = elapsed >= playEnd + CatchHold ? 4 : tick >= endTick - CatchTicks ? 3 :
                 drop && tick < dropTick + 6f ? 0 : drop && tick < flightEnd ? 1 : 2;
+            Vector3 pickup = drop ? CapAt(tick) : target + Vector3.up * .3f;
+            if (context != null && next < 4) pickup = context.ReplayPickupPosition(pickupIndex, pickup);
             Vector3 wantEye, wantLook;
             float fov;
             // Across the line from the scorer to the victim, so both read in one frame
@@ -662,7 +717,7 @@ public partial class Manager
                 }
                 case 1:
                     // Keep the approaching scorer in the composition during the flight.
-                    Vector3 airborne = CapAt(tick);
+                    Vector3 airborne = pickup;
                     Vector3 approach = Vector3.ClampMagnitude(scorer - airborne, 8f);
                     wantLook = airborne + approach * .38f;
                     wantEye = wantLook + side * (4.4f + approach.magnitude * .5f)
@@ -671,7 +726,6 @@ public partial class Manager
                     break;
                 case 2:
                 {
-                    Vector3 pickup = drop ? landing + Vector3.up * 0.3f : target + Vector3.up * 0.4f;
                     wantLook = scorer + Vector3.ClampMagnitude((pickup - scorer) * 0.35f, 1.6f);
                     wantEye = scorer + Quaternion.Euler(0f, yaw + 30f, 0f) * new Vector3(1.9f, 1.8f, -5.2f);
                     fov = 60f;
@@ -684,7 +738,7 @@ public partial class Manager
                         Scorer(endTick, out float catchYaw);
                         catchEye = target + Vector3.up * 1.15f + Quaternion.Euler(0f, catchYaw + 45f, 0f) * Vector3.forward * 4.3f;
                     }
-                    wantLook = Vector3.Lerp(scorer, target + Vector3.up * 0.4f, 0.4f);
+                    wantLook = Vector3.Lerp(scorer, pickup, 0.4f);
                     wantEye = catchEye;
                     fov = Mathf.Lerp(52f, 47f, Mathf.InverseLerp(endTick - CatchTicks, endTick, tick));
                     break;
@@ -703,7 +757,7 @@ public partial class Manager
             shot = next;
             if (cut)
             {
-                angleOffset = 0f;
+                viewIndex = 0;
                 eye = wantEye;
                 look = wantLook;
                 easedDistance = -1f;
@@ -713,11 +767,16 @@ public partial class Manager
                 eye = Vector3.Lerp(eye, wantEye, 1f - Mathf.Exp(-3.5f * dt));
                 look = Vector3.Lerp(look, wantLook, 1f - Mathf.Exp(-6f * dt));
             }
+            // A midpoint between two subjects can itself be inside a divider.
+            if (Physics.CheckSphere(look, .2f, Player.WorldMask, QueryTriggerInteraction.Ignore))
+                look = scorer;
             Vector3 offset = eye - look;
             if (offset.sqrMagnitude < 0.01f) offset = -forward;
-            Vector3 view = ClearView(offset, dt);
-            camera.transform.SetPositionAndRotation(look + view, Quaternion.LookRotation(view.sqrMagnitude > .0001f ? -view : -offset));
             camera.fieldOfView = cut ? fov : Mathf.Lerp(camera.fieldOfView, fov, 1f - Mathf.Exp(-4f * dt));
+            Vector3 subject = next == 0 && tick < dropTick ? victim : pickup;
+            bool pair = next != 4 && (next != 0 || tick >= dropTick - 20f);
+            Vector3 view = ClearView(offset, scorer, subject, pair, yaw, camera, context, elapsed, dt, cut);
+            camera.transform.SetPositionAndRotation(look + view, Quaternion.LookRotation(view.sqrMagnitude > .0001f ? -view : -offset));
         }
     }
 }
