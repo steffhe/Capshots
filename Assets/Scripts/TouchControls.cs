@@ -73,7 +73,7 @@ public class TouchControls : MonoBehaviour
         public Text text;
     }
 
-    private enum Owner { Stick, Look, Button, Radar, WeaponName, Ammo }
+    private enum Owner { Stick, Look, Button, Radar, WeaponName, Ammo, Board }
 
     private class Finger
     {
@@ -85,6 +85,21 @@ public class TouchControls : MonoBehaviour
     }
 
     private static TouchControls instance;
+    private static int deviceFrame = -1;
+    private static bool phone;
+    internal static bool PhoneHud
+    {
+        get
+        {
+            if (deviceFrame != Time.frameCount)
+            {
+                deviceFrame = Time.frameCount;
+                phone = UITheme.PhoneScale >= (UITheme.MaxPhoneScale + UITheme.TabletScale) * .5f;
+            }
+            return phone;
+        }
+    }
+    internal static float HudFactor => !UsingTouch ? 1f : PhoneHud ? GameSettings.PhoneHud : GameSettings.TabletHud;
     private int processedFrame = -1;
     // Fusion may poll before Update. Leave the latch open for touch presses
     // until this component has processed the current frame's fingers.
@@ -128,7 +143,7 @@ public class TouchControls : MonoBehaviour
     private int selected = -1, requestFrame = -1, requested;
     internal static int RequestedSlot => UsingTouch && instance.requestFrame == Time.frameCount ? instance.requested : -1;
     internal static bool CombatActive => UsingTouch && instance.isActiveAndEnabled && !Pause.paused && !GameInput.Blocked && !GameInput.LookCaptured &&
-        !instance.WheelOpen && Manager.Instance != null && Manager.Instance.Object != null && Manager.Instance.Object.IsValid &&
+        !instance.WheelOpen && !(instance.scoreButton?.held ?? false) && Manager.Instance != null && Manager.Instance.Object != null && Manager.Instance.Object.IsValid &&
         !Manager.Instance.Ending && !Manager.Instance.Deploying && !Manager.Instance.InLobby;
     private bool WheelOpen => wheel != null && wheel.gameObject.activeSelf;
     internal static Vector2 GyroLook { get; private set; }
@@ -187,6 +202,7 @@ public class TouchControls : MonoBehaviour
         StopGyro();
         EnhancedTouchSupport.Disable();
         if (instance != this) return;
+        Shader.SetGlobalFloat("_CapshotsTouchRim", 0f);
         instance = null;
         MoveValue = LookDelta = Vector2.zero;
         EnableMouse(true);
@@ -196,6 +212,7 @@ public class TouchControls : MonoBehaviour
     private void SetUsingTouch(bool on)
     {
         usingTouch = on;
+        Shader.SetGlobalFloat("_CapshotsTouchRim", on ? 1f : 0f);
         EnableMouse(!on);
         if (on)
         {
@@ -439,6 +456,7 @@ public class TouchControls : MonoBehaviour
         pauseButton = AddButton("II", null, new Vector2(0.5f, 1f), new Vector2(topX, -70f), 45f);
         pauseButton.onPress = OpenPauseMenu;
         scoreButton = AddButton("SCORE", new[] { GameInput.Scoreboard }, new Vector2(0.5f, 1f), new Vector2(-topX, -70f), 45f);
+        scoreButton.toggle = true;
         interactButton = AddButton("USE", null, new Vector2(0.5f, 0f), new Vector2(0f, 260f), 58f);
         interactButton.onPress = () =>
         {
@@ -614,6 +632,7 @@ public class TouchControls : MonoBehaviour
                     break;
                 }
 
+        bool boardCaptures = scoreButton.held;
         foreach (Touch touch in Touch.activeTouches)
         {
             int id = touch.touchId;
@@ -625,7 +644,9 @@ public class TouchControls : MonoBehaviour
             {
                 // Only new touches are picked up, so the tap that closed the pause menu doesn't shoot
                 if (touch.phase != TouchPhase.Began || wheelCaptures) continue;
-                finger = Assign(id, pos, unit);
+                finger = boardCaptures || scoreButton.held
+                    ? new Finger { owner = Owner.Board, origin = pos, last = pos }
+                    : Assign(id, pos, unit);
                 fingers[id] = finger;
             }
 
@@ -633,7 +654,21 @@ public class TouchControls : MonoBehaviour
             Vector2 delta = pos - finger.last;
             finger.last = pos;
 
-            if (!wheelCaptures && touch.phase != TouchPhase.Canceled &&
+            if (finger.owner == Owner.Board && touch.phase == TouchPhase.Ended && scoreButton.held)
+            {
+                Vector2 drag = (pos - finger.origin) / unit;
+                if (drag.sqrMagnitude < 45f * 45f) SetToggle(scoreButton, false);
+                else if (Manager.Instance != null)
+                {
+                    float travel = Mathf.Abs(drag.x) > Mathf.Abs(drag.y) ? -drag.x : drag.y;
+                    Manager.Instance.SwipeLiveBoard(travel > 0f ? 1 : -1);
+                }
+            }
+            // A quick tap pins the live scores. A hold remains a momentary peek.
+            if (finger.button == scoreButton && (touch.phase == TouchPhase.Canceled ||
+                (touch.phase == TouchPhase.Ended && Time.unscaledTime - finger.started >= .3f)))
+                SetToggle(scoreButton, false);
+            if (!boardCaptures && !scoreButton.held && !wheelCaptures && touch.phase != TouchPhase.Canceled &&
                 (finger.owner == Owner.Radar || finger.owner == Owner.WeaponName || finger.owner == Owner.Ammo))
                 HudGesture(finger, pos, unit, touch.phase == TouchPhase.Ended);
             if (finger.button == swapButton && touch.phase != TouchPhase.Canceled)
@@ -673,7 +708,7 @@ public class TouchControls : MonoBehaviour
         }
 
         // Aim is turned off when changing weapon, since the new weapon starts unscoped
-        if (WheelOpen || GameInput.Blocked) GyroLook = LookDelta = Vector2.zero;
+        if (WheelOpen || boardCaptures || scoreButton.held || GameInput.Blocked) GyroLook = LookDelta = Vector2.zero;
         if (aimButton.held && aimButton.toggle && (WasPressed(GameInput.WeaponNext) || RequestedSlot >= 0)) SetToggle(aimButton, false);
     }
 
@@ -916,6 +951,49 @@ public class TouchControls : MonoBehaviour
     {
         yield return null;
         if (!MenuDialog.IsOpen && !Pause.paused) action();
+    }
+
+    // Three screen-space regions bound the live controls without adding every button
+    // to the marker solver's Cartesian search. Rebuild once per rendered frame.
+    private readonly Rect[] thumbZones = new Rect[3];
+    private int zoneFrame = -1;
+
+    internal static void ReserveControls(List<Rect> exclusions, RectTransform layer, Camera camera)
+    {
+        if (!UsingTouch || !instance.canvas.enabled) return;
+        if (instance.zoneFrame != Time.frameCount) instance.MeasureControls();
+        foreach (Rect zone in instance.thumbZones)
+        {
+            if (zone.width <= 0f) continue;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, zone.min, camera, out Vector2 lo) ||
+                !RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, zone.max, camera, out Vector2 hi)) continue;
+            exclusions.Add(new Rect(lo - layer.rect.center, hi - lo));
+        }
+    }
+
+    private void MeasureControls()
+    {
+        zoneFrame = Time.frameCount;
+        System.Array.Clear(thumbZones, 0, thumbZones.Length);
+        void Include(int group, RectTransform control)
+        {
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(null, control.position);
+            Vector2 half = control.rect.size * (.54f * control.lossyScale.x);
+            Rect old = thumbZones[group];
+            Vector2 lo = center - half, hi = center + half;
+            if (old.width > 0f)
+            {
+                lo = Vector2.Min(lo, old.min);
+                hi = Vector2.Max(hi, old.max);
+            }
+            thumbZones[group] = new Rect(lo, hi - lo);
+        }
+        Include(0, stickBase);
+        foreach (TouchButton b in buttons)
+        {
+            if (!b.image.gameObject.activeSelf || b == scoreButton || b == pauseButton) continue;
+            Include(b == leftFire ? 0 : b.anchor.x == 1f ? 1 : 2, b.image.rectTransform);
+        }
     }
 
     private void LayoutControls()
@@ -1204,7 +1282,11 @@ public class TouchControls : MonoBehaviour
         if (fingers.Count == 0) return;
         releasedIds.Clear();
         foreach (int id in fingers.Keys) if (!seen.Contains(id)) releasedIds.Add(id);
-        foreach (int id in releasedIds) Release(id);
+        foreach (int id in releasedIds)
+        {
+            if (fingers[id].button == scoreButton) SetToggle(scoreButton, false);
+            Release(id);
+        }
     }
 
     private void ReleaseAll()

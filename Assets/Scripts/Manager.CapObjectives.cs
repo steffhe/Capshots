@@ -767,15 +767,30 @@ public partial class Manager
     // Hysteresis prevents rapid size/layout changes around the distance and view thresholds
     private static bool ObjectiveMarkerCompact(bool wasCompact, float distance, Vector2 dir, bool behind)
     {
-        if (TouchControls.UsingTouch && distance > (wasCompact ? 13f : 17f)) return true;
+        if (TouchControls.UsingTouch && (behind || dir.sqrMagnitude > .22f ||
+            distance > (wasCompact ? 11f : 15f))) return true;
         return distance > (wasCompact ? 26f : 30f) &&
             (distance > (wasCompact ? 46f : 50f) || dir.sqrMagnitude > (wasCompact ? .025f : .045f) || behind);
+    }
+
+    private static void SizeMarker(ObjectiveHudMarker marker, Vector2 area, float pulse = 1f)
+    {
+        float scale = 1f;
+        if (TouchControls.UsingTouch)
+        {
+            float desired = (marker.Compact ? 1.25f : 1.12f) * TouchControls.HudFactor;
+            scale = Mathf.Min(desired, area.x * .36f / marker.Root.sizeDelta.x);
+        }
+        scale *= pulse;
+        marker.Root.localScale = Vector3.one * scale;
+        marker.Half = marker.Root.sizeDelta * (.5f * scale);
     }
 
     // Points the marker's arrow along 'way' (normalised), just outside its card
     private static void PointObjectiveMarkerArrow(ObjectiveHudMarker marker, Vector2 way)
     {
-        marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((marker.Half.x + 10f) / Mathf.Max(.001f, Mathf.Abs(way.x)), (marker.Half.y + 10f) / Mathf.Max(.001f, Mathf.Abs(way.y)));
+        Vector2 localHalf = marker.Root.sizeDelta * .5f;
+        marker.Arrow.rectTransform.anchoredPosition = way * Mathf.Min((localHalf.x + 10f) / Mathf.Max(.001f, Mathf.Abs(way.x)), (localHalf.y + 10f) / Mathf.Max(.001f, Mathf.Abs(way.y)));
         marker.Arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(way.y, way.x) * Mathf.Rad2Deg - 90f);
     }
 
@@ -895,7 +910,7 @@ public partial class Manager
                 string status = statusCode == 0 ? "CAPTURE" : statusCode == 1 ? "CAP AWAY" : statusCode == 2 ? "RETURN " + seconds + "s" : statusCode == 3 ? "CARRIED" : "AVAILABLE";
                 marker.Detail.text = compact ? distanceText : status + " \u00B7 " + distanceText;
             }
-            marker.Half = marker.Root.sizeDelta * .5f;
+            SizeMarker(marker, hud.rect.size);
             Vector2 half = new Vector2(Mathf.Max(20f, hud.rect.width * .5f - marker.Half.x - 24f), Mathf.Max(20f, hud.rect.height * .5f - marker.Half.y - 42f));
             Vector2 pos = new Vector2(dir.x * hud.rect.width, dir.y * hud.rect.height);
             bool offscreen = v.z <= 0f || Mathf.Abs(pos.x) > half.x || Mathf.Abs(pos.y) > half.y;
@@ -935,11 +950,10 @@ public partial class Manager
         // Kill feed and mobile controls are outside this HUD hierarchy.
         float top = size.y * .5f;
         float right = size.x * .5f;
-        objectiveHudExclusions.Add(new Rect(right - Mathf.Min(320f, size.x * .3f), top - 150f, Mathf.Min(320f, size.x * .3f), 150f));
+        objectiveHudExclusions.Add(FeedbackUI.FeedBounds(right, top));
         if (TouchControls.UsingTouch)
         {
-            objectiveHudExclusions.Add(new Rect(-right, -top, size.x * .27f, size.y * .34f));
-            objectiveHudExclusions.Add(new Rect(right - size.x * .30f, -top, size.x * .30f, size.y * .40f));
+            TouchControls.ReserveControls(objectiveHudExclusions, hud, HudCanvasCamera(hud));
         }
     }
 

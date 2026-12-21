@@ -1180,13 +1180,22 @@ public class HudFeedback : MonoBehaviour
     {
         appliedTouch = TouchControls.UsingTouch;
         float s = HudRules.ClusterScale(GameSettings.HudScale, appliedTouch);
-        if (appliedTouch && hudRect != null) s = Mathf.Min(s, HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height));
+        if (appliedTouch && hudRect != null)
+        {
+            Vector2 area = hudRect.rect.size;
+            float fit = Mathf.Min(area.x * .28f / UITheme.HudClusterWidth, area.y * .15f / UITheme.HudClusterHeight);
+            s = Mathf.Min(fit, Mathf.Min(s, HudRules.TouchSideHudScale(area.x, area.y)) * TouchControls.HudFactor);
+        }
         Vector3 scale = new Vector3(s, s, 1f);
-        if (healthRoot != null) healthRoot.localScale = scale;
+        if (healthRoot != null)
+        {
+            healthRoot.localScale = scale;
+            healthRoot.anchoredPosition = appliedTouch ? new Vector2(16f, 8f) : Vector2.one * UITheme.HudMargin;
+        }
         if (ammoRoot != null)
         {
             ammoRoot.localScale = scale;
-            if (appliedTouch) UITheme.Place(ammoRoot, new Vector2(0.5f, 0f), new Vector2(0f, UITheme.HudMargin), ammoRoot.sizeDelta);
+            if (appliedTouch) UITheme.Place(ammoRoot, new Vector2(0.5f, 0f), new Vector2(0f, 8f), ammoRoot.sizeDelta);
             else UITheme.Place(ammoRoot, new Vector2(1f, 0f), new Vector2(-UITheme.HudMargin, UITheme.HudMargin), ammoRoot.sizeDelta);
         }
         if (strip != null)

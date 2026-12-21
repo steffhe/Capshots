@@ -410,9 +410,8 @@ public partial class Manager
             SetMarkerText(card, CoopName(ping.from), card.Compact ? metres + "m" : kind + " \u00B7 " + metres + "m");
         }
         card.Fill.fillAmount = Mathf.Clamp01(1f - age / life);
-        PlaceMarker(layer, card, cam, world);
-        float pop = 1f + 0.2f * Mathf.Clamp01(1f - age / 0.25f);
-        card.Root.localScale = Vector3.one * (HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
+        float pop = 1f + (TouchControls.UsingTouch ? .08f : .2f) * Mathf.Clamp01(1f - age / .25f);
+        PlaceMarker(layer, card, cam, world, true, HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? pop : 1f);
         ping.group.alpha = Mathf.Clamp01(life - age);
     }
 
@@ -434,10 +433,9 @@ public partial class Manager
         Vector2 size = layer.rect.size;
         float top = size.y * .5f, right = size.x * .5f;
         // The kill feed, and the touch controls in the bottom corners
-        markerExclusions.Add(new Rect(right - Mathf.Min(320f, size.x * .3f), top - 150f, Mathf.Min(320f, size.x * .3f), 150f));
+        markerExclusions.Add(FeedbackUI.FeedBounds(right, top));
         if (!TouchControls.UsingTouch) return;
-        markerExclusions.Add(new Rect(-right, -top, size.x * .27f, size.y * .34f));
-        markerExclusions.Add(new Rect(right - size.x * .30f, -top, size.x * .30f, size.y * .40f));
+        TouchControls.ReserveControls(markerExclusions, layer, HudCanvasCamera(layer));
     }
 
     // Keeps this frame's markers off a HUD panel (if it's showing)
@@ -478,7 +476,7 @@ public partial class Manager
     // As the golden cap's markers: clamped inside the layer, stepped aside from what's already placed,
     // eased into place, and the arrow shows the way when off screen or pushed away from the point.
     // edge false: hidden while off screen instead of held at the edge.
-    private void PlaceMarker(RectTransform layer, ObjectiveHudMarker marker, Camera cam, Vector3 world, bool edge = true)
+    private void PlaceMarker(RectTransform layer, ObjectiveHudMarker marker, Camera cam, Vector3 world, bool edge = true, float pulse = 1f)
     {
         Vector3 view = cam.WorldToViewportPoint(world);
         Vector2 dir = MarkerDirection(view);
@@ -487,7 +485,7 @@ public partial class Manager
             HudCanvasCamera(layer), out Vector2 at);
         at -= layer.rect.center;
         Vector2 size = layer.rect.size;
-        marker.Half = marker.Root.sizeDelta * .5f;
+        SizeMarker(marker, size, pulse);
         Vector2 half = Vector2.Max(Vector2.one * 20f, size * .5f - marker.Half - new Vector2(24f, 42f));
         bool offscreen = view.z <= 0f || Mathf.Abs(at.x) > half.x || Mathf.Abs(at.y) > half.y;
         if (offscreen && !edge) { HideMarker(marker); return; }

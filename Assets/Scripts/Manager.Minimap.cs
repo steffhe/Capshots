@@ -99,6 +99,8 @@ public partial class Manager
         if (!minimap.gameObject.activeSelf) minimap.gameObject.SetActive(true);
         RectTransform hudRect = (RectTransform)Hud.transform;
         float fit = TouchControls.UsingTouch ? HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height) : 1f;
+        if (TouchControls.UsingTouch)
+            fit = Mathf.Min(fit * TouchControls.HudFactor, hudRect.rect.height * .24f / MinimapSize);
         if (expandedRadar) fit = Mathf.Max(fit, Mathf.Min(fit * 2.35f,
             Mathf.Min(hudRect.rect.height * .42f, hudRect.rect.width * .32f) / MinimapSize));
         minimap.localScale = new Vector3(fit, fit, 1f);

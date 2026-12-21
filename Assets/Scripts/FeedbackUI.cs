@@ -464,6 +464,7 @@ public class FeedbackUI : MonoBehaviour
         ui.lastHurtAt = Time.unscaledTime;
 
         float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
+        if (TouchControls.UsingTouch) peak *= .72f;
         ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak);
 
         if (fromPosition.HasValue && viewerTransform != null)
@@ -1296,6 +1297,14 @@ public class FeedbackUI : MonoBehaviour
     // Kill feed rows: each on its own dark, see-through plate sized to its text, so the names stay
     // readable over a bright sky. Your own kills and deaths get a raised plate and an accent stripe.
     // Rows are made once and reused (feedPool): a busy match adds one every second or so.
+    internal static Rect FeedBounds(float right, float top)
+    {
+        float width = Mathf.Min(340f, right * .6f);
+        float height = TouchControls.UsingTouch ? 230f : 150f;
+        return new Rect(right - width, top - height, width, height);
+    }
+
+    private static int MobileFeedRows => TouchControls.PhoneHud ? 2 : 3;
     private const float FeedRowHeight = 33f;
     private const float FeedRowGap = 5f;
     private const float FeedPadding = 12f;
@@ -1429,8 +1438,9 @@ public class FeedbackUI : MonoBehaviour
         row.text.horizontalOverflow = HorizontalWrapMode.Overflow;
         row.text.verticalOverflow = VerticalWrapMode.Overflow;
         row.text.resizeTextForBestFit = false;
-        string killer = TextRules.Truncate(row.killerName, FeedNameLength);
-        string victim = TextRules.Truncate(row.victimName, FeedNameLength);
+        int length = TouchControls.UsingTouch ? (TouchControls.PhoneHud ? 8 : 10) : FeedNameLength;
+        string killer = TextRules.Truncate(row.killerName, length);
+        string victim = TextRules.Truncate(row.victimName, length);
         Sprite weaponIcon = WeaponIcon(row.weaponName);
         string weapon = TextRules.Truncate(string.IsNullOrEmpty(row.weaponName) ? "?" : row.weaponName.ToUpperInvariant(), FeedNameLength);
         float weaponWidth = weaponIcon != null
@@ -1484,7 +1494,7 @@ public class FeedbackUI : MonoBehaviour
     {
         row.rect.gameObject.SetActive(true);
         feedRows.Insert(0, row);
-        int limit = Mathf.Clamp(maxKillFeedEntries, 0, MaxFeedRows);
+        int limit = Mathf.Clamp(maxKillFeedEntries, 0, TouchControls.UsingTouch ? MobileFeedRows : MaxFeedRows);
         while (feedRows.Count > limit) ReleaseFeedRow(feedRows[feedRows.Count - 1]);
         LayoutKillFeed();
     }
@@ -1501,6 +1511,7 @@ public class FeedbackUI : MonoBehaviour
     private void UpdateKillFeed()
     {
         bool removed = false;
+        float hold = TouchControls.UsingTouch ? Mathf.Min(killFeedTime, 2.6f) : killFeedTime;
         for (int i = feedRows.Count - 1; i >= 0; i--)
         {
             FeedRow row = feedRows[i];
@@ -1514,9 +1525,9 @@ public class FeedbackUI : MonoBehaviour
                 alpha = k;
                 row.rect.anchoredPosition = new Vector2(24f * (1f - k), row.rect.anchoredPosition.y);
             }
-            if (row.age > killFeedTime)
+            if (row.age > hold)
             {
-                float fade = (row.age - killFeedTime) / FeedFadeTime;
+                float fade = (row.age - hold) / FeedFadeTime;
                 if (fade >= 1f)
                 {
                     ReleaseFeedRow(row);
@@ -1565,9 +1576,12 @@ public class FeedbackUI : MonoBehaviour
                 float lift = Mathf.Clamp((safeHeight - deathCard.sizeDelta.y * scale * 1.05f) * .5f - 12f, 0f, 40f);
                 deathCard.anchoredPosition = new Vector2((left - right) * .5f, (bottom - top) * .5f + lift);
             }
-            float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? safeWidth * 0.23f : safeWidth - 40f));
+            float feedScale = touch ? Mathf.Min(.84f * TouchControls.HudFactor, safeWidth * .25f / 245f) : 1f;
+            feedScale = Mathf.Max(.25f, feedScale);
+            killFeed.localScale = new Vector3(feedScale, feedScale, 1f);
+            float width = Mathf.Min(FeedMaxWidth, Mathf.Max(0f, touch ? Mathf.Min(310f, safeWidth * .25f / feedScale) : safeWidth - 40f));
             if (touch)
-                while (feedRows.Count > 3) ReleaseFeedRow(feedRows[feedRows.Count - 1]);
+                while (feedRows.Count > MobileFeedRows) ReleaseFeedRow(feedRows[feedRows.Count - 1]);
             if (!Mathf.Approximately(width, killFeed.sizeDelta.x))
             {
                 killFeed.sizeDelta = new Vector2(width, killFeed.sizeDelta.y);
@@ -1609,7 +1623,7 @@ public class FeedbackUI : MonoBehaviour
             // stacking two full red layers when a low-health heartbeat peaks.
             bool reduced = GameSettings.ReducedMotion;
             float pulse = lowHealthShown * (reduced ? .11f : .08f + .11f * beat);
-            float edgeLimit = reduced ? .17f : .30f;
+            float edgeLimit = reduced ? .17f : TouchControls.UsingTouch ? .22f : .30f;
             edge.a = Mathf.Min(pulse, Mathf.Max(0f, edgeLimit - flashAlpha) / (1f - flashAlpha));
             lowHealthEdge.color = edge;
         }
@@ -1678,6 +1692,7 @@ public class FeedbackUI : MonoBehaviour
         pick.strength = Mathf.Max(strength, pick.strength * remaining);
         pick.source = source;
         pick.duration = pvp ? indicatorTime * Mathf.Lerp(0.75f, 1.15f, pick.strength) : indicatorTime;
+        if (TouchControls.UsingTouch) pick.duration *= 1.15f;
         pick.timeLeft = pick.duration;
         pick.pop = DamageIndicatorPop;
         // Harder hits get a wider, thicker arc
@@ -1743,7 +1758,14 @@ public class FeedbackUI : MonoBehaviour
         hot *= hot;
         indicator.fill.color = Color.Lerp(DamageArcColor, DamageArcHot, hot);
         float pop = 1f + 0.18f * hot;
-        indicator.arc.localScale = indicator.size * pop;
+        Vector3 size = indicator.size;
+        if (TouchControls.UsingTouch)
+        {
+            size.x *= 1.12f;
+            size.y *= 1.32f;
+            pop = Mathf.Min(pop, 1.08f);
+        }
+        indicator.arc.localScale = size * pop;
         indicator.group.alpha = Mathf.Clamp01(indicator.timeLeft / (indicator.duration * 0.5f))
             * Mathf.Lerp(0.85f, 1f, indicator.strength);
     }

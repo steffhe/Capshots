@@ -648,7 +648,8 @@ public class Weapon : NetworkBehaviour
     {
         Gun gun = CurrentGun;
         if (gun.scopeFov > 0f && distance > 7f && AimProgress < .9f) return false;
-        float radius = distance * CurrentBloom();
+        // PelletDirection adds bloom to a forward vector of length 1000.
+        float radius = distance * CurrentBloom() / 1000f;
         return radius <= (gun.pellets > 1 ? 1.6f : gun.burst == 1 ? .65f : .45f);
     }
 

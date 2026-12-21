@@ -881,6 +881,18 @@ public static class GameSettings
         set { SetFloat("settings.touchOpacity", Mathf.Clamp(value, 0.4f, 1f)); PlayerPrefs.Save(); }
     }
 
+    public static float PhoneHud
+    {
+        get => Mathf.Clamp(GetFloat("touch.phoneHud", 1f), .8f, 1.2f);
+        set { SetFloat("touch.phoneHud", Mathf.Clamp(value, .8f, 1.2f)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static float TabletHud
+    {
+        get => Mathf.Clamp(GetFloat("touch.tabletHud", 1f), .8f, 1.2f);
+        set { SetFloat("touch.tabletHud", Mathf.Clamp(value, .8f, 1.2f)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
     public static float HudScale
     {
         get => Mathf.Clamp(GetFloat(HudScaleKey, 1f), MinHudScale, MaxHudScale);
@@ -1062,6 +1074,8 @@ public static class GameSettings
 
     public static void ResetTouchTab()
     {
+        SetFloat("touch.phoneHud", 1f);
+        SetFloat("touch.tabletHud", 1f);
         SetInt("touch.Run", 1);
         SetInt("touch.Lock", 0);
         SetInt("touch.Hop", 0);
