@@ -213,12 +213,10 @@ public class MapCamera : MonoBehaviour
         if (forward.sqrMagnitude < 0.001f) forward = Vector3.forward;
         forward.Normalize();
         Vector3 wanted = follow.position + Vector3.up * FollowUp - forward * FollowBack;
-        Vector3 toWanted = wanted - pivot;
-        float reach = toWanted.magnitude;
-        if (reach > 0.01f && Physics.SphereCast(pivot, 0.25f, toWanted / reach, out RaycastHit hit, reach, solidMask, QueryTriggerInteraction.Ignore))
-            wanted = pivot + toWanted / reach * Mathf.Max(0.3f, hit.distance - Clearance * 0.5f);
-
-        transform.position = followPlaced ? Vector3.SmoothDamp(transform.position, wanted, ref followVelocity, 0.15f, Mathf.Infinity, dt) : wanted;
+        Vector3 smooth = followPlaced ? Vector3.SmoothDamp(transform.position, wanted, ref followVelocity, 0.15f, Mathf.Infinity, dt) : wanted;
+        Vector3 offset = DeathCam.ClipOffset(pivot, smooth - pivot, solidMask, .25f);
+        if (offset.sqrMagnitude + .001f < (smooth - pivot).sqrMagnitude) followVelocity = Vector3.zero;
+        transform.position = pivot + offset;
         followPlaced = true;
         Vector3 look = pivot + forward * FollowLookAhead - transform.position;
         if (look.sqrMagnitude > 0.01f)

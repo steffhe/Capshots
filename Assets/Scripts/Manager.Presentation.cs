@@ -327,6 +327,7 @@ public partial class Manager
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         Gun form = weapon != null && weapon.loadout != null && BestPlayForm >= 0 && BestPlayForm < weapon.loadout.Length
             ? weapon.loadout[BestPlayForm] : null;
+        EndWinnerShot();
         string name = BestPlayName.ToString();
         var entry = new AwardStage.Entry
         {
@@ -611,6 +612,108 @@ public partial class Manager
         return shuttle;
     }
 
+    // Let the existing camera keep its listener. The result view shows the actual
+    // winning drone (including its victory face) until the next camera is ready.
+    private Camera winnerCamera;
+    private Transform winnerSubject;
+    private Vector3 winnerDirection;
+    private float winnerStarted;
+    internal bool FramingWinner => winnerCamera != null;
+    private static readonly float[] WinnerAngles = { -24f, 24f, 0f, -58f, 58f, -90f, 90f };
+
+    private bool BeginWinnerShot(List<PlayerInfo> standings)
+    {
+        Camera template = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
+        if (template == null) return false;
+        int team = IsTeamMode ? WinningTeam() : -1;
+        foreach (PlayerInfo entry in standings)
+        {
+            if (IsTeamMode && GetTeam(entry.actor) != team) continue;
+            Player subject = null;
+            foreach (Player p in Player.All)
+            {
+                if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead || p.ActorId != entry.actor) continue;
+                subject = p;
+                break;
+            }
+            if (subject != null && TryWinnerAngle(subject.transform, out winnerDirection))
+            {
+                winnerSubject = subject.transform;
+                break;
+            }
+            if (!IsTeamMode) break;
+        }
+        if (winnerSubject == null) return false;
+
+        winnerCamera = new GameObject("Match winner").AddComponent<Camera>();
+        winnerCamera.transform.SetParent(transform, true);
+        winnerCamera.CopyFrom(template);
+        winnerCamera.enabled = true;
+        winnerCamera.depth = template.depth + 10f;
+        winnerCamera.nearClipPlane = .05f;
+        winnerCamera.fieldOfView = 48f;
+        winnerCamera.cullingMask = (template.cullingMask | (1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer))
+            & ~((1 << Layers.LocalGun) | (1 << Layers.Ragdoll) | (1 << Layers.ReplayGun));
+        winnerCamera.GetUniversalAdditionalCameraData().renderPostProcessing = template.GetUniversalAdditionalCameraData().renderPostProcessing;
+        winnerStarted = Time.unscaledTime;
+        UpdateWinnerShot();
+        return FramingWinner;
+    }
+
+    private static bool TryWinnerAngle(Transform subject, out Vector3 direction)
+    {
+        Vector3 focus = subject.position + Vector3.up * .25f;
+        direction = Vector3.zero;
+        float best = 0f;
+        foreach (float angle in WinnerAngles)
+        {
+            Vector3 candidate = Quaternion.Euler(0f, subject.eulerAngles.y + angle, 0f) * new Vector3(0f, .25f, 4.8f);
+            Vector3 clear = DeathCam.ClipOffset(focus, candidate, Player.WorldMask);
+            if (clear.sqrMagnitude <= best || Physics.CheckSphere(focus + clear, .15f, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            best = clear.sqrMagnitude;
+            direction = candidate.normalized;
+            if (best >= 4.4f * 4.4f) break;
+        }
+        return best >= 3.4f * 3.4f;
+    }
+
+    private void UpdateWinnerShot()
+    {
+        if (winnerCamera == null) return;
+        if (winnerSubject == null) { EndWinnerShot(); return; }
+        float progress = HudFeedback.DecorativeMotion ? Mathf.Clamp01((Time.unscaledTime - winnerStarted) / 2f) : 0f;
+        Vector3 focus = winnerSubject.position + Vector3.up * .25f;
+        Vector3 offset = DeathCam.ClipOffset(focus, winnerDirection * Mathf.SmoothStep(4.8f, 4.35f, progress), Player.WorldMask);
+        if (offset.sqrMagnitude < 3f * 3f) { EndWinnerShot(); return; }
+        // Aim slightly below centre so the face clears the lower result band.
+        winnerCamera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset) * Quaternion.Euler(8f, 0f, 0f));
+    }
+
+    // A dead or disconnected killer leaves no DeathCam to lift the black after a replay.
+    private IEnumerator RevealMapAfterReplay()
+    {
+        Image cover = CreateEndFade();
+        cover.color = Color.black;
+        float duration = GameSettings.ReducedMotion ? .08f : .16f;
+        for (float age = 0f; age < duration && !MatchOver && Player.Local == null && !IsReplaying; age += Time.unscaledDeltaTime)
+        {
+            cover.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(1f, 0f, age / duration));
+            yield return null;
+        }
+        Destroy(cover.gameObject);
+    }
+
+    private void EndWinnerShot()
+    {
+        if (winnerCamera != null)
+        {
+            winnerCamera.enabled = false;
+            Destroy(winnerCamera.gameObject);
+        }
+        winnerCamera = null;
+        winnerSubject = null;
+    }
+
     private IEnumerator EndSequence(bool timeUp)
     {
         // The popup and anything waiting for it go: the results show the XP instead
@@ -636,7 +739,8 @@ public partial class Manager
         // The extraction shot brings up its own result band as the shuttle clears the facility.
         DescribeResult(timeUp, out string kicker, out string title, out Color titleColor, out string subtitle);
         MenuAudio.MatchFinished(localOutcome);
-        string winningTitle = ResultWinner(SortPlayers(playerInfo))?.ToUpperInvariant();
+        List<PlayerInfo> standings = SortPlayers(playerInfo);
+        string winningTitle = ResultWinner(standings)?.ToUpperInvariant();
         bool announceWinner = winningTitle != null && title != "VICTORY" && title != "TIED FOR 1ST";
         string openingTitle = announceWinner ? winningTitle : title;
         string openingSubtitle = !announceWinner && winningTitle != null ? winningTitle + "  ·  " + subtitle : subtitle;
@@ -680,6 +784,11 @@ public partial class Manager
         }
         else if (hold > 0f)
         {
+            if (!SkipRequested && winningTitle != null && BeginWinnerShot(standings))
+            {
+                announcement.anchorMin = new Vector2(0f, .23f);
+                announcement.anchorMax = new Vector2(1f, .23f);
+            }
             StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f, BannerRevealTime)));
             yield return WaitCinematic(hold);
         }
@@ -750,6 +859,7 @@ public partial class Manager
         if (black.color.a < 1f) yield return FadeImage(black, 0f, 1f, CutFadeTime);
         black.raycastTarget = true;
 
+        EndWinnerShot();
         // Keep the last replay camera alive until the world is covered.
         StopReplay();
         showingFinishView = false;
