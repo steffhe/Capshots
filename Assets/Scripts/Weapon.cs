@@ -357,6 +357,7 @@ public class Weapon : NetworkBehaviour
         {
             ReloadTimer = TickTimer.None;
             Energy = MaxEnergyNow;
+            if (HasInputAuthority && Runner.IsForward) MobileHaptics.Reload();
         }
 
         // The gun steadies while the sights are up; swapping the cell or changing form lowers them
@@ -477,8 +478,7 @@ public class Weapon : NetworkBehaviour
                 {
                     // Swap the cell, unless the refill is about to cover the shot: then a click waits
                     // for it (held fire just keeps trying)
-                    float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
-                    if (GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience)) StartReload();
+                    if (ShouldSwapForShot(gun)) StartReload();
                     else if (gun.burst != 1) FireQueue = TickTimer.CreateFromSeconds(Runner, autoSwapPatience + Runner.DeltaTime);
                     // A click on an empty gun waiting for its refill: an empty click for the shooter
                     if (pressed.IsSet(InputButton.Fire) && HasInputAuthority && Runner.IsForward)
@@ -630,6 +630,36 @@ public class Weapon : NetworkBehaviour
     public bool Unarmed => player != null && Manager.Instance != null && Manager.Instance.GunGameUnarmed(player.ActorId);
 
     // A snatch or shove can be tried now (bots)
+    internal bool TouchEmpty => Object != null && Object.IsValid && CurrentGun != null &&
+        !GunEnergy.CanFire(Energy, CurrentGun.energyPerShot);
+    internal bool TouchCanAim => Object != null && Object.IsValid && CurrentGun != null && GunReady && !Unarmed;
+    internal bool TouchFireReady => TouchCanAim && !TouchEmpty && BurstLeft == 0 && FireCooldown.ExpiredOrNotRunning(Runner);
+    internal bool TouchNeedsCell => TouchCanAim && BurstLeft == 0 && TouchEmpty && ShouldSwapForShot(CurrentGun);
+
+    // Touch auto-fire waits for a useful spread. Manual fire never goes through this gate.
+    internal bool TouchInRange(float distance)
+    {
+        Gun gun = CurrentGun;
+        if (gun == null || distance <= 0f) return false;
+        if (gun.pellets > 1) return distance <= Mathf.Clamp(gun.falloffEnd, 8f, 16f);
+        return gun.scopeFov > 0f || gun.minDamageMultiplier >= 1f || distance <= Mathf.Max(12f, gun.falloffEnd);
+    }
+
+    internal bool TouchAccurate(float distance)
+    {
+        Gun gun = CurrentGun;
+        if (gun.scopeFov > 0f && distance > 7f && AimProgress < .9f) return false;
+        // PelletDirection adds bloom to a forward vector of length 1000.
+        float radius = distance * CurrentBloom() / 1000f;
+        return radius <= (gun.pellets > 1 ? 1.6f : gun.burst == 1 ? .65f : .45f);
+    }
+
+    private bool ShouldSwapForShot(Gun gun)
+    {
+        float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
+        return GunEnergy.ShouldSwapCell(Energy, gun.energyPerShot, regenRate, untilRegen, autoSwapPatience);
+    }
+
     public bool SnatchReady => Object != null && Object.IsValid && SnatchCooldown.ExpiredOrNotRunning(Runner);
 
     // How far the next grenade has recharged, 0 to 1 (1 when there's nothing recharging)
@@ -1020,6 +1050,8 @@ public class Weapon : NetworkBehaviour
             (unresolvedCount > 0 ? shotManager.TryTraceLobbyCombat(player.ActorId, true) :
                 contactCount == 0 && shotManager.TryTraceLobbyMiss(player.ActorId))))
             Debug.Log($"FFA combat: shooter={player.ActorId}/{player.Owner.RawEncoded} mode={shotManager.mode} tick={Runner.Tick.Raw} pellets={pellets} contacts={contactCount} scenery={worldCount} friendly={friendlyCount} unresolved={unresolvedCount} targets={pelletHits.Count} selfFallbacks={selfFallbacks} sampledFallbackMs={(double)fallbackTicks*1000/System.Diagnostics.Stopwatch.Frequency:F3}");
+        if (dealDamage && Runner.IsForward && player.IsLocal && shotManager != null && shotManager.InRange && TouchControls.UsingTouch)
+            shotManager.RecordTouchShot(pelletHits.Count > 0);
         pelletHits.Clear();
         if (trackBalance)
         {
@@ -1222,6 +1254,11 @@ public class Weapon : NetworkBehaviour
         recoilStreak = now - lastKickTime <= gun.fireRate * 2f + 0.1f ? recoilStreak + 1 : 0;
         lastKickTime = now;
         float sideways = gun.patternedRecoil ? ShotRules.RecoilPattern(recoilStreak) * side : Random.Range(-side, side);
+        if (TouchControls.UsingTouch && GameSettings.TouchRecoil)
+        {
+            up *= .88f;
+            sideways *= .92f;
+        }
         look.AddRecoil(up, sideways, gun.kickRecovery);
 
         // Through a scope the view is zoomed in, so the same shake would look several times bigger
@@ -1250,6 +1287,7 @@ public class Weapon : NetworkBehaviour
             }
             look.FireKick(gun.shake * zoom * shake, gun.fovPunch * zoom * punch);
         }
+        MobileHaptics.Shot(gun);
         Rumble.Shot(gun);
     }
 

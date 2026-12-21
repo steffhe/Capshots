@@ -299,4 +299,12 @@ public static class HudRules
     }
 
     #endregion
+
+    // Touch form picker, clockwise from the top. Release near the origin to cancel.
+    public static int WheelSlot(Vector2 delta)
+    {
+        if (delta.sqrMagnitude < 48f * 48f) return -1;
+        if (Mathf.Abs(delta.x) > Mathf.Abs(delta.y)) return delta.x > 0f ? 1 : 3;
+        return delta.y > 0f ? 0 : 2;
+    }
 }

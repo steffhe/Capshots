@@ -219,7 +219,13 @@ public partial class Manager
         Rect safe = Screen.safeArea;
         float unit = parent.lossyScale.x;
         if (unit <= 0f) return;
-        float scale = TouchControls.UsingTouch ? Mathf.Clamp(safe.width * 0.40f / (520f * unit), 0.35f, 0.9f) : 1f;
+        float scale = 1f;
+        if (TouchControls.UsingTouch)
+        {
+            float available = safe.width / (520f * unit);
+            float desired = Mathf.Min(.9f, available * .40f) * TouchControls.HudFactor;
+            scale = Mathf.Clamp(Mathf.Min(available * .44f, desired), .35f, 1.05f);
+        }
         strip.localScale = new Vector3(scale, scale, 1f);
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle(parent,
             new Vector2(safe.center.x, safe.yMax - UITheme.ScoreStripTop * unit), camera, out Vector3 world))

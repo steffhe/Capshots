@@ -47,6 +47,8 @@ public class InputCollector
     private Look bodyLook;
     private int sampledFrame = -1;
     private double firstPressAt;
+    private bool lastFire, slideJump;
+    private Vector2 dashDirection;
 
     // A new body (just spawned) starts by asking for the form picked in the settings
     private void SyncBody(Player local)
@@ -54,6 +56,7 @@ public class InputCollector
         if (ReferenceEquals(local, inputBody)) return;
         Clear();
         inputBody = local;
+        lastFire = false;
         bodyWeapon = local != null ? local.GetComponent<Weapon>() : null;
         bodyLook = local != null ? local.GetComponent<Look>() : null;
         if (bodyWeapon != null) form.NewBody(bodyWeapon.PreferredStartingSlot);
@@ -80,10 +83,15 @@ public class InputCollector
             return;
         }
 
+        if (TouchControls.SlideJump) slideJump = true;
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
         // Keep the grounded Jump tick clear of the dash bit. A second tap on
         // the very next tick must still be a fresh edge for NetworkButtons.
-        if (!local.IsGrounded && GameInput.AirDashPressed) dash = true;
+        if (!local.IsGrounded && GameInput.AirDashPressed)
+        {
+            dash = true;
+            dashDirection = TouchControls.DashSwipe;
+        }
         // Keeps a toggled sprint up to date every frame, so its presses are never missed
         _ = GameInput.SprintWanted;
         // One button for both: the player slides if sprinting, else crouches (Player.Move picks)
@@ -102,6 +110,8 @@ public class InputCollector
         // Next and previous wrap round, so the touch SWAP button (next only) reaches every form. They
         // step from the form asked for, so quick notches mid-transformation all count.
         form.Step(GameInput.WeaponSwitch, bodyWeapon.EquippedIndex, count);
+        int slot = TouchControls.RequestedSlot;
+        if (slot >= 0 && slot < count) form.Pick(slot);
         if (GameInput.Pressed(GameInput.Weapon1)) form.Pick(0);
         if (GameInput.Pressed(GameInput.Weapon2) && count >= 2) form.Pick(1);
         if (GameInput.Pressed(GameInput.Weapon3) && count >= 3) form.Pick(2);
@@ -117,7 +127,10 @@ public class InputCollector
         SampleButtons(local);
         if (GameInput.Blocked) Clear();
 
-        data.Move = GameInput.MoveValue;
+        // A quick slide swipe can arrive between two ticks. Send slide before jump.
+        bool deferJump = slideJump && slide;
+        if (slideJump && !deferJump) jump = true;
+        data.Move = dash && dashDirection.sqrMagnitude > 0f ? dashDirection : GameInput.MoveValue;
         data.Buttons.Set(InputButton.Jump, jump);
         data.Buttons.Set(InputButton.AirDash, dash);
         data.Buttons.Set(InputButton.Sprint, GameInput.SprintWanted);
@@ -140,8 +153,22 @@ public class InputCollector
             data.Pitch = look.Pitch;
         }
 
+        if (TouchControls.CombatActive && bodyWeapon != null && !local.IsDead && !local.IsDowned)
+        {
+            // Keep sight intent across cooldown and burst ticks. Only pulse the fire bit when ready.
+            bool tracking = GameSettings.TouchAutoFire && look != null && bodyWeapon.TouchCanAim && look.TouchOnTarget &&
+                bodyWeapon.TouchInRange(look.TouchDistance);
+            bool trigger = tracking && bodyWeapon.TouchFireReady && bodyWeapon.TouchAccurate(look.TouchDistance) && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
+            if (trigger) data.Buttons.Set(InputButton.Fire, true);
+            if (GameSettings.TouchAutoAim && (tracking || data.Buttons.IsSet(InputButton.Fire)))
+                data.Buttons.Set(InputButton.Aim, true);
+            if (GameSettings.TouchAutoReload && bodyWeapon.TouchNeedsCell)
+                data.Buttons.Set(InputButton.Reload, true);
+        }
+        lastFire = data.Buttons.IsSet(InputButton.Fire);
         if (firstPressAt > 0d) FpsCounter.PressSubmitted(firstPressAt);
         Clear();
+        slideJump = deferJump;
         return data;
     }
 
@@ -149,6 +176,8 @@ public class InputCollector
     {
         // The form asked for stays: it's sent with every input
         firstPressAt = 0d;
+        slideJump = false;
+        dashDirection = Vector2.zero;
         jump = dash = crouch = slide = fire = reload = grenade = snatch = false;
     }
 }

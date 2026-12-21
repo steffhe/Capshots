@@ -310,6 +310,21 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform healthRoot, ammoRoot;
 
+    internal static bool TouchPanelAvailable => Instance != null && Instance.ammoRoot != null &&
+        Instance.ammoRoot.gameObject.activeInHierarchy;
+
+    // The name and count share a panel with overlapping text rectangles.
+    internal static bool TouchAmmoPanel(Vector2 screen, out bool weapon)
+    {
+        weapon = false;
+        RectTransform panel = Instance != null ? Instance.ammoRoot : null;
+        if (panel == null || !panel.gameObject.activeInHierarchy ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, screen, null, out Vector2 point) ||
+            !panel.rect.Contains(point)) return false;
+        weapon = point.x < panel.rect.center.x;
+        return true;
+    }
+
     private Image dashPanel, dashCharge;
     private Text dashLabel;
     private int dashState;
@@ -1157,6 +1172,9 @@ public class HudFeedback : MonoBehaviour
         if (outline != null) outline.enabled = on;
     }
 
+    // Reserve the maximum footprint including margins, even while editing outside a match.
+    internal const float HealthRight = .31f, AmmoHalfWidth = .14f, PanelTop = .17f;
+
     // The HUD as the settings have it: the clusters scaled round their own corners (never the canvas,
     // so the crosshair and its spread stay true), the form strip moved up to stay above the scaled
     // weapon panel, and the panels' opacity. With the touch controls in use the clusters shrink and
@@ -1165,13 +1183,24 @@ public class HudFeedback : MonoBehaviour
     {
         appliedTouch = TouchControls.UsingTouch;
         float s = HudRules.ClusterScale(GameSettings.HudScale, appliedTouch);
-        if (appliedTouch && hudRect != null) s = Mathf.Min(s, HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height));
+        if (appliedTouch && hudRect != null)
+        {
+            Vector2 area = hudRect.rect.size;
+            float width = Mathf.Min(area.x * (2f * AmmoHalfWidth), area.x * HealthRight - 16f);
+            float height = Mathf.Min(area.y * .15f, area.y * PanelTop - 8f);
+            float fit = Mathf.Max(0f, Mathf.Min(width / UITheme.HudClusterWidth, height / UITheme.HudClusterHeight));
+            s = Mathf.Min(fit, Mathf.Min(s, HudRules.TouchSideHudScale(area.x, area.y)) * TouchControls.HudFactor);
+        }
         Vector3 scale = new Vector3(s, s, 1f);
-        if (healthRoot != null) healthRoot.localScale = scale;
+        if (healthRoot != null)
+        {
+            healthRoot.localScale = scale;
+            healthRoot.anchoredPosition = appliedTouch ? new Vector2(16f, 8f) : Vector2.one * UITheme.HudMargin;
+        }
         if (ammoRoot != null)
         {
             ammoRoot.localScale = scale;
-            if (appliedTouch) UITheme.Place(ammoRoot, new Vector2(0.5f, 0f), new Vector2(0f, UITheme.HudMargin), ammoRoot.sizeDelta);
+            if (appliedTouch) UITheme.Place(ammoRoot, new Vector2(0.5f, 0f), new Vector2(0f, 8f), ammoRoot.sizeDelta);
             else UITheme.Place(ammoRoot, new Vector2(1f, 0f), new Vector2(-UITheme.HudMargin, UITheme.HudMargin), ammoRoot.sizeDelta);
         }
         if (strip != null)

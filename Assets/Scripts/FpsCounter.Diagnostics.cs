@@ -215,7 +215,8 @@ public partial class FpsCounter
     private string CounterReport() =>
         $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
         $"\nTouch mode: {touchFrames.frames} frames, {touchSwitches} switches | controller activity: {controllerFrames.frames} frames" +
-        $"\nTouch mode frame timing: {touchFrames}\nController-active frame timing: {controllerFrames}" +
+        $"\nTouch settings at report time: {GameSettings.TouchAssistNames[GameSettings.TouchAssist]} assist, auto-fire {GameSettings.TouchAutoFire}, gyro {GameSettings.TouchGyro}" +
+            $"\nTouch mode frame timing: {touchFrames}\nController-active frame timing: {controllerFrames}" +
         (lookDelay.frames == 0 ? "" : $"\nLook sample to camera pose: {lookDelay.ms / lookDelay.frames:0.00} ms mean, {lookDelay.worst:0.00} ms max (excludes device and display)") +
         (pressDelay.frames == 0 ? "" : $"\nAction latch to Fusion input ({pressDelay.frames} packets): {pressDelay.ms / pressDelay.frames:0.00} ms mean, {pressDelay.worst:0.00} ms max (excludes device, network and display)") +
         $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +

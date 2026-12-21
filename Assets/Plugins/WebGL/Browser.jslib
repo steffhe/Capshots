@@ -1,5 +1,12 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs, and GoogleSignIn.cs for Sign in with Google.
 mergeInto(LibraryManager.library, {
+  CapshotsVibrate: function(first, second) {
+    try {
+      if (!navigator.vibrate || (first && document.hidden)) return 0;
+      return navigator.vibrate(second ? [first, 48, second] : first) ? 1 : 0;
+    } catch (e) { return 0; }
+  },
+
   // Sign in with Google (GoogleSignIn.cs): Google Identity Services' own button in a card over the
   // game, since only its button reliably returns an ID token. The result waits in
   // window.capshotsGoogleResult for CapshotsGoogleSignInResult: "token:...", "cancel:" or "error:...".

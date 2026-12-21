@@ -753,6 +753,116 @@ public static class GameSettings
     public const float MinHudScale = 0.75f, MaxHudScale = 1.25f;
     public const float MinHudOpacity = 0.4f, MaxHudOpacity = 1f;
 
+    public static readonly string[] TouchAssistNames = { "OFF", "LIGHT", "STANDARD", "STRONG" };
+    public static int TouchAssist
+    {
+        get => Mathf.Clamp(GetInt("touch.assist", 2), 0, 3);
+        set { SetInt("touch.assist", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); }
+    }
+    public static bool TouchRun
+    {
+        get => GetInt("touch.Run", 1) == 1;
+        set { SetInt("touch.Run", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchLock
+    {
+        get => GetInt("touch.Lock", 0) == 1;
+        set { SetInt("touch.Lock", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchHop
+    {
+        get => GetInt("touch.Hop", 0) == 1;
+        set { SetInt("touch.Hop", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchSwipe
+    {
+        get => GetInt("touch.Swipe", 1) == 1;
+        set { SetInt("touch.Swipe", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchAdaptive
+    {
+        get => GetInt("touch.Adaptive", 1) == 1;
+        set { SetInt("touch.Adaptive", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchRecoil
+    {
+        get => GetInt("touch.Recoil", 1) == 1;
+        set { SetInt("touch.Recoil", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static float TouchScope
+    {
+        get => Mathf.Clamp(GetFloat("touch.Scope", .8f), .3f, 1.5f);
+        set { SetFloat("touch.Scope", Mathf.Clamp(value, .3f, 1.5f)); PlayerPrefs.Save(); }
+    }
+
+    public static bool TouchHoldAim
+    {
+        get => GetInt("touch.HoldAim", 0) == 1;
+        set { SetInt("touch.HoldAim", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchAutoAim
+    {
+        get => GetInt("touch.AutoAim", 0) == 1;
+        set { SetInt("touch.AutoAim", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchAutoFire
+    {
+        get => GetInt("touch.AutoFire", 0) == 1;
+        set { SetInt("touch.AutoFire", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchAutoReload
+    {
+        get => GetInt("touch.AutoReload", 1) == 1;
+        set { SetInt("touch.AutoReload", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchLeftFire
+    {
+        get => GetInt("touch.LeftFire", 0) == 1;
+        set { SetInt("touch.LeftFire", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchGyro
+    {
+        get => GetInt("touch.Gyro", 0) == 1;
+        set { SetInt("touch.Gyro", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchContext
+    {
+        get => GetInt("touch.Context", 1) == 1;
+        set { SetInt("touch.Context", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static float TouchHip
+    {
+        get => Mathf.Clamp(GetFloat("touch.Hip", 1f), 0.4f, 2f);
+        set { SetFloat("touch.Hip", Mathf.Clamp(value, 0.4f, 2f)); PlayerPrefs.Save(); }
+    }
+    public static float TouchAds
+    {
+        get => Mathf.Clamp(GetFloat("touch.Ads", 0.8f), 0.3f, 1.6f);
+        set { SetFloat("touch.Ads", Mathf.Clamp(value, 0.3f, 1.6f)); PlayerPrefs.Save(); }
+    }
+    public static float TouchSprint
+    {
+        get => Mathf.Clamp(GetFloat("touch.Sprint", 1.15f), 0.75f, 1.6f);
+        set { SetFloat("touch.Sprint", Mathf.Clamp(value, 0.75f, 1.6f)); PlayerPrefs.Save(); }
+    }
+    public const float DefaultTouchHaptics = .6f;
+    public static float TouchHaptics
+    {
+        get => Mathf.Clamp01(GetFloat("touch.Haptics", DefaultTouchHaptics));
+        set
+        {
+            SetFloat("touch.Haptics", Mathf.Clamp01(value));
+            if (value <= 0f) MobileHaptics.Stop();
+            PlayerPrefs.Save();
+        }
+    }
+
+    public static float TouchGyroScale
+    {
+        get => Mathf.Clamp(GetFloat("touch.GyroScale", 0.6f), 0.1f, 2f);
+        set { SetFloat("touch.GyroScale", Mathf.Clamp(value, 0.1f, 2f)); PlayerPrefs.Save(); }
+    }
+
     public const float MinTouchSize = 0.8f, MaxTouchSize = 1.1f;
     public static float TouchSize
     {
@@ -760,22 +870,39 @@ public static class GameSettings
         set { SetFloat("settings.touchSize", Mathf.Clamp(value, MinTouchSize, MaxTouchSize)); PlayerPrefs.Save(); }
     }
     // Stable control IDs (never the changing contextual caption). Bounded offsets in touch units.
-    public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING" };
+    public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING", "LEFT FIRE" };
     internal static int TouchLayoutRevision { get; private set; }
     public static Vector2 TouchOffset(string control) => new Vector2(
-        Mathf.Clamp(GetFloat("settings.touch." + control + ".x", 0f), -40f, 40f),
-        Mathf.Clamp(GetFloat("settings.touch." + control + ".y", 0f), -40f, 40f));
+        Mathf.Clamp(GetFloat("settings.touch." + control + ".x", 0f), -100f, 100f),
+        Mathf.Clamp(GetFloat("settings.touch." + control + ".y", 0f), -100f, 100f));
     public static void SetTouchOffset(string control, Vector2 offset)
     {
-        SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -40f, 40f));
-        SetFloat("settings.touch." + control + ".y", Mathf.Clamp(offset.y, -40f, 40f));
-        TouchLayoutRevision++;
+        StoreTouchOffset(control, offset);
         PlayerPrefs.Save();
+    }
+
+    private static void StoreTouchOffset(string control, Vector2 offset)
+    {
+        SetFloat("settings.touch." + control + ".x", Mathf.Clamp(offset.x, -100f, 100f));
+        SetFloat("settings.touch." + control + ".y", Mathf.Clamp(offset.y, -100f, 100f));
+        TouchLayoutRevision++;
     }
     public static float TouchOpacity
     {
         get => Mathf.Clamp(GetFloat("settings.touchOpacity", 1f), 0.4f, 1f);
         set { SetFloat("settings.touchOpacity", Mathf.Clamp(value, 0.4f, 1f)); PlayerPrefs.Save(); }
+    }
+
+    public static float PhoneHud
+    {
+        get => Mathf.Clamp(GetFloat("touch.phoneHud", 1f), .8f, 1.2f);
+        set { SetFloat("touch.phoneHud", Mathf.Clamp(value, .8f, 1.2f)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
+    }
+
+    public static float TabletHud
+    {
+        get => Mathf.Clamp(GetFloat("touch.tabletHud", 1f), .8f, 1.2f);
+        set { SetFloat("touch.tabletHud", Mathf.Clamp(value, .8f, 1.2f)); PlayerPrefs.Save(); HudChanged?.Invoke(); }
     }
 
     public static float HudScale
@@ -917,8 +1044,71 @@ public static class GameSettings
         CrosshairChanged?.Invoke();
     }
 
+    public static readonly string[] TouchProfiles = { "CASUAL", "STANDARD", "COMPETITIVE" };
+    public static int TouchProfile => Mathf.Clamp(GetInt("touch.Profile", 1), 0, 2);
+
+    internal static void ApplyTouchProfile(int index)
+    {
+        index = Mathf.Clamp(index, 0, 2);
+        bool casual = index == 0, competitive = index == 2;
+        SetInt("touch.Profile", index);
+        SetInt("touch.assist", 3 - index);
+        SetInt("touch.Context", competitive ? 0 : 1);
+        SetInt("touch.AutoFire", casual ? 1 : 0);
+        SetInt("touch.AutoAim", casual ? 1 : 0);
+        SetInt("touch.AutoReload", competitive ? 0 : 1);
+        SetInt("touch.Run", competitive ? 0 : 1);
+        SetInt("touch.Lock", casual ? 1 : 0);
+        SetInt("touch.Hop", casual ? 1 : 0);
+        SetInt("touch.Swipe", 1);
+        SetInt("touch.Adaptive", competitive ? 0 : 1);
+        SetInt("touch.Recoil", competitive ? 0 : 1);
+        SetFloat("touch.Sprint", casual ? .8f : 1f);
+        if (!competitive)
+        {
+            SetInt("touch.HoldAim", 0);
+            SetInt("touch.LeftFire", 0);
+        }
+        PlayerPrefs.Save();
+        HudChanged?.Invoke();
+    }
+
+    internal static void ApplyTwoThumbPreset()
+    {
+        ApplyTouchProfile(1);
+        SetFloat("settings.touchSize", 1.05f);
+        foreach (string id in TouchLayoutControls)
+            StoreTouchOffset(id, id == "FIRE" ? new Vector2(-10f, 0f) :
+                id == "AIM" ? new Vector2(-20f, 0f) : Vector2.zero);
+        PlayerPrefs.Save();
+        HudChanged?.Invoke();
+    }
+
     public static void ResetTouchTab()
     {
+        SetFloat("touch.Haptics", DefaultTouchHaptics);
+        SetFloat("touch.phoneHud", 1f);
+        SetFloat("touch.tabletHud", 1f);
+        SetInt("touch.Run", 1);
+        SetInt("touch.Lock", 0);
+        SetInt("touch.Hop", 0);
+        SetInt("touch.Swipe", 1);
+        SetInt("touch.Adaptive", 1);
+        SetInt("touch.Recoil", 1);
+        SetFloat("touch.Scope", .8f);
+        SetInt("touch.Profile", 1);
+        SetInt("touch.assist", 2);
+        SetInt("touch.HoldAim", 0);
+        SetInt("touch.AutoAim", 0);
+        SetInt("touch.AutoFire", 0);
+        SetInt("touch.AutoReload", 1);
+        SetInt("touch.LeftFire", 0);
+        SetInt("touch.Gyro", 0);
+        SetInt("touch.Context", 1);
+        SetFloat("touch.Hip", 1f);
+        SetFloat("touch.Ads", 0.8f);
+        SetFloat("touch.Sprint", 1.15f);
+        SetFloat("touch.GyroScale", 0.6f);
         SetFloat("settings.touchSize", 1f);
         SetFloat("settings.touchOpacity", 1f);
         foreach (string control in TouchLayoutControls) SetTouchOffset(control, Vector2.zero);

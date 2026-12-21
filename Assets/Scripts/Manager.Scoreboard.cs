@@ -46,28 +46,54 @@ public partial class Manager
         liveBoard.gameObject.SetActive(false);
     }
 
-    private void RefreshLiveBoard()
+    private int livePage, livePageCount;
+    private bool liveTouch;
+
+    internal void SwipeLiveBoard(int direction)
+    {
+        if (liveBoard == null || !liveBoard.gameObject.activeInHierarchy || !liveTouch || livePageCount < 2) return;
+        livePage = (livePage + direction + livePageCount) % livePageCount;
+        RefreshLiveBoard();
+    }
+
+    private void RefreshLiveBoard(bool opening = false)
     {
         string modeName = IsTeamMode ? TeamHeader() : LoadingScreen.ModeName((int)mode);
         string code = NetworkSession.RoomCode;
-        liveBoardContext.text = $"{modeName}  ·  {CurrentMapName()}" + (code != null ? $"  ·  CODE {code}" : "");
-
+        liveTouch = TouchControls.UsingTouch;
         List<PlayerInfo> sorted = SortPlayers(playerInfo);
         int me = LocalActor;
-        for (int index = 0; index < sorted.Count; index++)
+        int pageSize = liveTouch ? (TouchControls.PhoneHud ? 6 : 9) : Mathf.Max(1, sorted.Count);
+        livePageCount = Mathf.Max(1, (sorted.Count + pageSize - 1) / pageSize);
+        if (opening)
         {
-            if (index == liveRows.Count) liveRows.Add(CreateBoardRow(liveBoard, index, 82f));
-            ScoreboardRow row = liveRows[index];
-            FillBoardRow(row, sorted[index], index, sorted[index].actor == me, PingLabel(sorted[index].actor));
+            livePage = 0;
+            if (liveTouch)
+                for (int i = 0; i < sorted.Count; i++)
+                    if (sorted[i].actor == me) { livePage = i / pageSize; break; }
+        }
+        livePage = Mathf.Clamp(livePage, 0, livePageCount - 1);
+        int first = livePage * pageSize;
+        int count = Mathf.Min(pageSize, sorted.Count - first);
+        liveBoardContext.text = liveTouch
+            ? modeName + (livePageCount > 1 ? $"  ·  SWIPE  {livePage + 1}/{livePageCount}" : "") + "  ·  TAP TO CLOSE"
+            : $"{modeName}  ·  {CurrentMapName()}" + (code != null ? $"  ·  CODE {code}" : "");
+        for (int i = 0; i < count; i++)
+        {
+            if (i == liveRows.Count) liveRows.Add(CreateBoardRow(liveBoard, i, 82f));
+            int rank = first + i;
+            ScoreboardRow row = liveRows[i];
+            FillBoardRow(row, sorted[rank], rank, sorted[rank].actor == me,
+                liveTouch ? "" : PingLabel(sorted[rank].actor), liveTouch);
             row.Plate.gameObject.SetActive(true);
         }
-        for (int index = sorted.Count; index < liveRows.Count; index++)
-            liveRows[index].Plate.gameObject.SetActive(false);
+        for (int i = count; i < liveRows.Count; i++)
+            liveRows[i].Plate.gameObject.SetActive(false);
 
-        float height = 94f + sorted.Count * ScoreboardRowHeight;
+        float height = 94f + count * ScoreboardRowHeight;
         if (IsCoop && !InLobby) height += RefreshLiveUpgradePanel(height);
         else if (liveUpgradePanel != null) liveUpgradePanel.gameObject.SetActive(false);
-        liveBoard.sizeDelta = new Vector2(LiveBoardWidth, height);
+        liveBoard.sizeDelta = new Vector2(liveTouch && !IsCoop ? 760f : LiveBoardWidth, height);
     }
 
     // Personal loadout ledger, deliberately separate from squad performance. Read the replicated
@@ -168,7 +194,16 @@ public partial class Manager
 
     private void ResizeLiveBoard()
     {
+        if (liveTouch != TouchControls.UsingTouch) RefreshLiveBoard(true);
         Rect canvas = ((RectTransform)liveBoard.parent).rect;
+        if (liveTouch)
+        {
+            Rect safe = Screen.safeArea;
+            Vector2 unit = new Vector2(canvas.width / Mathf.Max(1, Screen.width), canvas.height / Mathf.Max(1, Screen.height));
+            liveBoard.anchoredPosition = Vector2.Scale(safe.center, unit) - canvas.size * .5f;
+            canvas.size = Vector2.Scale(safe.size, unit);
+        }
+        else liveBoard.anchoredPosition = Vector2.zero;
         float scale = Mathf.Clamp(Mathf.Min((canvas.width - 32f) / liveBoard.rect.width,
             (canvas.height - 32f) / liveBoard.rect.height), 0.01f, 1f);
         liveBoard.localScale = new Vector3(scale, scale, 1f);
@@ -205,13 +240,15 @@ public partial class Manager
         };
     }
 
-    private void FillBoardRow(ScoreboardRow row, PlayerInfo player, int index, bool mine, string ping = "")
+    private void FillBoardRow(ScoreboardRow row, PlayerInfo player, int index, bool mine, string ping = "", bool compact = false)
     {
         row.Plate.color = mine ? LocalScoreboardRow : index % 2 == 0 ? UITheme.Surface : UITheme.SurfaceAlt;
         row.LocalMarker.gameObject.SetActive(mine);
         string team = IsTeamMode ? $"<color={TeamHex(player.team)}>{TeamNames[player.team]}</color>  " : "";
         string you = mine ? $"<color={UITheme.Hex(UITheme.AccentText)}>YOU</color>  " : "";
-        string name = $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
+        string name = compact
+            ? you + team + TextRules.Escape(TextRules.Truncate(player.profile.username, IsTeamMode ? 12 : 18))
+            : $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
         string[] values = BoardValues(player);
         SetBoardCells(row.Cells, (index + 1).ToString(), name, values[0], values[1], values[2], values[3]);
     }

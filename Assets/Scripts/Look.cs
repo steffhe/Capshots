@@ -93,6 +93,8 @@ public class Look : MonoBehaviour
         currentRecovery = -1f;
         fireShakeAge = fireShakeTime;
         FovKick = 0f;
+        tracked = null;
+        aligned = false;
         initialized = true;
     }
 
@@ -118,6 +120,8 @@ public class Look : MonoBehaviour
     public void SampleLook()
     {
         if (!initialized || owner == null || !owner.IsLocal || Pause.paused) return;
+        // Fusion can poll before EnhancedTouch. Do not consume yesterday's drag twice.
+        if (TouchControls.UsingTouch && TouchControls.PendingFrame) return;
         if (sampledFrame == Time.frameCount) return;
         sampledFrame = Time.frameCount;
         sampleStarted = FpsCounter.BenchmarkRunning ? Time.realtimeSinceStartupAsDouble : 0d;
@@ -129,8 +133,9 @@ public class Look : MonoBehaviour
         ApplyRecoil();
 
         Vector2 look = LookInput();
-        Yaw = Mathf.Repeat(Yaw + look.x, 360f);
         if (GameSettings.InvertY) look.y = -look.y;
+        look = AssistTouch(look);
+        Yaw = Mathf.Repeat(Yaw + look.x, 360f);
         Pitch = Mathf.Clamp(Pitch + look.y, -maxAngle, maxAngle);
     }
 
@@ -160,19 +165,17 @@ public class Look : MonoBehaviour
         Vector2 curved = LookRules.StickResponse(GameInput.StickLookValue, StickCurve);
         Vector2 stick = new Vector2(curved.x * StickYawSpeed, curved.y * StickPitchSpeed) * GameSettings.StickSensitivity * Time.deltaTime;
         Vector2 pointer = GameInput.MouseLookValue;
-        // Aim assist for a stick or a thumb (not a mouse): slower turning over an enemy
-        bool touch = TouchControls.UsingTouch;
-        if (stick.sqrMagnitude > 0f || (touch && pointer.sqrMagnitude > 0f))
-        {
-            float slowdown = AimSlowdown();
-            stick *= slowdown;
-            // With touch controls the drag arrives as pointer movement
-            if (touch) pointer *= slowdown;
-        }
-        Vector2 look = new Vector2(pointer.x * xSensitivity, pointer.y * ySensitivity) * SensitivityScale + stick;
+        if (stick.sqrMagnitude > 0f) stick *= AimSlowdown();
+        if (TouchControls.UsingTouch && GameSettings.TouchAdaptive)
+            pointer *= AimAssist.DragGain(pointer.magnitude * GameSettings.DefaultSensitivity * SensitivityScale /
+                Mathf.Max(.001f, Time.unscaledDeltaTime));
+        Vector2 look = TouchControls.UsingTouch
+            ? pointer * (GameSettings.DefaultSensitivity * SensitivityScale * GameSettings.TouchHip) + TouchControls.GyroLook
+            : new Vector2(pointer.x * xSensitivity, pointer.y * ySensitivity) * SensitivityScale + stick;
 
         // Aiming zooms in, so turning slows by as much as the view narrows (the same mouse movement
         // sweeps the same distance on screen), then the player's own aim multiplier on top
+        unzoomedTurn = look.magnitude;
         if (weaponComponent != null) look *= AimZoomSensitivity();
 
         return look;
@@ -187,7 +190,129 @@ public class Look : MonoBehaviour
         float view = owner != null ? owner.SightFov : 0f;
         if (view <= 0f || view >= baseFov) return 1f;
         float zoom = LookRules.ZoomSensitivity(view, baseFov);
-        return zoom * Mathf.Lerp(1f, GameSettings.AdsSensitivity, owner.SightBlend);
+        float sensitivity = TouchControls.UsingTouch ? GameSettings.TouchAds : GameSettings.AdsSensitivity;
+        if (TouchControls.UsingTouch && weaponComponent.CurrentGun != null && weaponComponent.CurrentGun.scopeFov > 0f)
+            sensitivity *= GameSettings.TouchScope;
+        return zoom * Mathf.Lerp(1f, sensitivity, owner.SightBlend);
+    }
+
+    private Component tracked;
+    private Vector2 bearing;
+    private bool aligned;
+    private double alignmentTime;
+    private float unzoomedTurn;
+
+    private bool Eligible(Player p, Manager m) =>
+        p != null && p != owner && p.Object != null && p.Object.IsValid && p.Runner == owner.Runner &&
+        !p.IsDead && !p.IsDowned && !p.IsProtected && m.AreEnemies(owner.ActorId, p.ActorId);
+
+    private bool Eligible(InfectedDrone d, Manager m) =>
+        m.IsCoop && d != null && !d.IsDead && d.Runner == owner.Runner && !d.Latched;
+
+    private static Vector3 AimPoint(Player p) => p.EyePosition - Vector3.up * .45f;
+    private static Vector3 AimPoint(InfectedDrone d) => d.transform.position + Vector3.up * 1.1f;
+
+    private static bool OnRay(Vector3 ray, Vector3 delta, out float depth)
+    {
+        depth = Vector3.Dot(ray, delta);
+        return depth > 0f && delta.sqrMagnitude <= AimAssist.Range * AimAssist.Range &&
+            (delta - ray * depth).sqrMagnitude < .0784f;
+    }
+
+    // An early poll can reuse the last view, but the target and cover may have moved.
+    internal float TouchDistance { get; private set; }
+    internal bool TouchOnTarget
+    {
+        get
+        {
+            if (!aligned || tracked == null || owner == null || !owner.IsLocal || owner.IsProtected ||
+                owner.IsDead || owner.IsDowned || !TouchControls.CombatActive) return false;
+            if (sampledFrame != Time.frameCount && (!TouchControls.PendingFrame ||
+                sampledFrame != Time.frameCount - 1 || Time.realtimeSinceStartupAsDouble - alignmentTime > .08)) return false;
+
+            Manager m = Manager.Instance;
+            Vector3 point;
+            if (tracked is Player p && Eligible(p, m)) point = AimPoint(p);
+            else if (tracked is InfectedDrone d && Eligible(d, m)) point = AimPoint(d);
+            else return false;
+
+            Vector3 eye = owner.EyePosition;
+            Vector3 ray = Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
+            TouchDistance = Vector3.Distance(eye, point);
+            return OnRay(ray, point - eye, out float depth) &&
+                !Physics.Linecast(eye, point, Player.WorldMask, QueryTriggerInteraction.Ignore) &&
+                !Physics.Linecast(eye, eye + ray * depth, Player.WorldMask, QueryTriggerInteraction.Ignore);
+        }
+    }
+
+    Vector2 AssistTouch(Vector2 input)
+    {
+        aligned = false;
+        Component previous = tracked;
+        tracked = null;
+        if (!TouchControls.CombatActive || owner.IsDead || owner.IsDowned) return input;
+        int preset = GameSettings.TouchAssist;
+        bool auto = GameSettings.TouchAutoFire && !owner.IsProtected;
+        bool steering = input.sqrMagnitude > .000001f || TouchControls.MoveValue.sqrMagnitude > .01f;
+        if (!auto && (!steering || preset == 0)) return input;
+
+        Manager m = Manager.Instance;
+        Vector3 eye = owner.EyePosition;
+        Vector3 forward = Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
+        Gun gun = weaponComponent != null ? weaponComponent.CurrentGun : null;
+        bool scope = gun != null && gun.scopeFov > 0f && owner.SightBlend > .1f;
+        float dt = Time.unscaledDeltaTime;
+        float speed = unzoomedTurn / Mathf.Max(.001f, dt);
+        float best = 0f, weight = 0f;
+        Vector3 target = default;
+
+        void Consider(Component candidate, Vector3 point)
+        {
+            Vector3 delta = point - eye;
+            float depth = Vector3.Dot(forward, delta);
+            if (depth <= .01f || depth > AimAssist.Range) return;
+            float lateral = (delta - forward * depth).sqrMagnitude;
+            if (lateral > .09f + depth * depth * .1f) return;
+            float distance = delta.magnitude;
+            if (distance > AimAssist.Range) return;
+            float w = AimAssist.TouchWeight(preset, Vector3.Angle(forward, delta), distance, speed, scope);
+            // Prefer the current visible body during a crossing, but never retain beyond the cone.
+            float rank = w;
+            if (candidate == previous && w > .05f && speed < 85f) rank += .22f;
+            if (auto && lateral < .09f) rank += 2f - lateral;
+            if (rank <= best || Physics.Linecast(eye, point, Player.WorldMask, QueryTriggerInteraction.Ignore)) return;
+            best = rank;
+            weight = w;
+            tracked = candidate;
+            target = delta;
+        }
+
+        foreach (Player p in Player.All)
+            if (Eligible(p, m)) Consider(p, AimPoint(p));
+        if (m.IsCoop)
+            foreach (InfectedDrone d in InfectedDrone.All)
+                if (Eligible(d, m)) Consider(d, AimPoint(d));
+        if (tracked == null) return input;
+
+        // Follow a fraction of relative motion only. Never steer towards an absolute aim point.
+        Vector2 next = new Vector2(Mathf.Atan2(target.x, target.z), Mathf.Asin(Mathf.Clamp(target.normalized.y, -1f, 1f))) * Mathf.Rad2Deg;
+        Vector2 motion = new Vector2(Mathf.DeltaAngle(bearing.x, next.x), next.y - bearing.y);
+        bearing = next;
+        if (steering && weight > 0f)
+        {
+            float strength = preset == 3 ? .67f : preset == 2 ? .55f : .32f;
+            if (gun != null && gun.pellets > 1) strength *= .85f;
+            input *= 1f - strength * weight;
+            if (previous == tracked && Vector2.Dot(input, motion) >= 0f)
+                input += AimAssist.FollowMotion(motion, weight, preset, scope, dt, AimAssist.CloseTracking(target.magnitude));
+        }
+        if (auto && speed < 85f)
+        {
+            Vector3 ray = Quaternion.Euler(-Mathf.Clamp(Pitch + input.y, -maxAngle, maxAngle), Yaw + input.x, 0f) * Vector3.forward;
+            alignmentTime = Time.realtimeSinceStartupAsDouble;
+            aligned = OnRay(ray, target, out _);
+        }
+        return input;
     }
 
     // AimAssist's slowdown for the enemy nearest the crosshair that can be seen, or 1 for none

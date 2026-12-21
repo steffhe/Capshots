@@ -19,6 +19,34 @@ public partial class Player
     // Presentation only. Never consult this prediction when consuming input.
     internal bool SharedDashReady { get; private set; }
 
+    // Local input suggestion only. Normal jump buffering, clearance and collision still apply.
+    internal bool TouchObstacleAhead(Vector2 move)
+    {
+        if (!IsLocal || !IsGrounded || IsSliding || IsDowned || IsDead || controller == null ||
+            !controller.enabled || move.y < .75f || Mathf.Abs(move.x) > .45f) return false;
+        Vector3 direction = transform.TransformDirection(new Vector3(move.x, 0f, move.y).normalized);
+        Vector3 foot = transform.TransformPoint(controller.center) - Vector3.up * (controller.height * .5f);
+        float step = controller.stepOffset + .06f;
+        float reach = controller.radius + Mathf.Clamp(SprintSpeed * .14f, .45f, 1.2f);
+        if (step >= .85f || !Physics.Raycast(foot + Vector3.up * step, direction, out RaycastHit face,
+            reach, WorldMask, QueryTriggerInteraction.Ignore) || IsWalkableSupport(face.normal)) return false;
+
+        // Require a walkable top, room above the head and a clear capsule over the lip.
+        Vector3 above = foot + direction * (face.distance + controller.radius) + Vector3.up * .95f;
+        if (!Physics.Raycast(above, Vector3.down, out RaycastHit top, .95f - step, WorldMask,
+            QueryTriggerInteraction.Ignore) || !IsWalkableSupport(top.normal)) return false;
+        float radius = controller.radius * .95f;
+        Vector3 head = foot + Vector3.up * (controller.height - controller.radius);
+        if (Physics.SphereCast(head, radius, Vector3.up, out _, 1f, WorldMask, QueryTriggerInteraction.Ignore)) return false;
+        return !Physics.CheckCapsule(top.point + Vector3.up * (controller.radius + .05f),
+            top.point + Vector3.up * (controller.height - controller.radius + .05f),
+            radius, WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
+    internal bool CanSwipeDash => DashEnabled && !IsGrounded && AirDashTick == 0 && !IsSliding &&
+        !MovementRules.WithinTicks(Runner.Tick.Raw, LastGroundedTick, SecondsToTicks(coyoteTime)) &&
+        !LandingWithinBuffer(new Vector2(Velocity.x, Velocity.z), Velocity.y, Runner.DeltaTime);
+
     private void Move(PlayerInputData input, NetworkButtons pressed)
     {
         float dt = Runner.DeltaTime;

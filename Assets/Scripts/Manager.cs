@@ -333,7 +333,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (leaderboard.gameObject.activeSelf != showBoard)
         {
             leaderboard.gameObject.SetActive(showBoard);
-            if (showBoard) RefreshLiveBoard();
+            if (showBoard) RefreshLiveBoard(true);
         }
         if (showBoard) ResizeLiveBoard();
     }

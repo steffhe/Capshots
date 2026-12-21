@@ -195,7 +195,9 @@ public class ShotEffects : MonoBehaviour
     {
         ShotEffects fx = this;
         bool reduced = GameSettings.ReducedMotion;
+        bool mobile = TouchControls.UsingTouch;
         count = GameSettings.CosmeticCount(reduced ? (count + 1) / 2 : count);
+        if (mobile && count > 1) count = (count + 1) / 2;
         bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
         if (fx.sparkBlock == null) fx.sparkBlock = new MaterialPropertyBlock();
         Vector3 away = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
@@ -225,7 +227,7 @@ public class ShotEffects : MonoBehaviour
             Vector3 direction = (away + Random.insideUnitSphere * (dust || surface == Surface.Glass ? 0.9f : 0.55f)).normalized;
             fx.sparkVelocity[i] = direction * (dust ? Random.Range(0.5f, 1.6f) :
                 surface == Surface.Glass ? Random.Range(1.5f, 4f) : Random.Range(2f, 5f));
-            fx.sparkLife[i] = Random.Range(0.15f, 0.35f);
+            fx.sparkLife[i] = Random.Range(0.15f, 0.35f) * (mobile ? .7f : 1f);
             if (contact)
             {
                 float diameter = surface == Surface.Metal ? .085f : .06f;
