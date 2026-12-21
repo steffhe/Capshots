@@ -1,5 +1,89 @@
 // Small helpers for the browser build. Called from Assets/Scripts/Browser.cs, and GoogleSignIn.cs for Sign in with Google.
 mergeInto(LibraryManager.library, {
+  // Whether CapshotsStartQrScan can work here: a secure page, a camera API and the browser's own QR detector
+  CapshotsCanScanQr: function() {
+    return window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+      window.BarcodeDetector ? 1 : 0;
+  },
+
+  CapshotsStartQrScan: function() {
+    if (window.capshotsQrScan || !window.isSecureContext || !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia || !window.BarcodeDetector) return 0;
+    var detector;
+    try { detector = new BarcodeDetector({ formats: ["qr_code"] }); }
+    catch (e) { return 0; }
+    var state = { stream: null, active: true };
+    window.capshotsQrResult = "";
+    window.capshotsQrScan = state;
+    var overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#07101d;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;box-sizing:border-box;font:18px sans-serif";
+    var label = document.createElement("div");
+    label.textContent = "Point the camera at a Capshots invite";
+    var video = document.createElement("video");
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true;
+    video.style.cssText = "width:min(90vw,640px);max-height:65vh;object-fit:contain;background:#000";
+    var cancel = document.createElement("button");
+    cancel.textContent = "CANCEL";
+    cancel.style.cssText = "min-width:160px;min-height:52px;font:inherit;cursor:pointer";
+    overlay.appendChild(label);
+    overlay.appendChild(video);
+    overlay.appendChild(cancel);
+    document.body.appendChild(overlay);
+    state.finish = function(result) {
+      if (!state.active) return;
+      state.active = false;
+      document.removeEventListener("visibilitychange", state.visibility);
+      if (state.stream) state.stream.getTracks().forEach(function(track) { track.stop(); });
+      video.srcObject = null;
+      overlay.remove();
+      if (window.capshotsQrScan === state) window.capshotsQrScan = null;
+      window.capshotsQrResult = result;
+    };
+    state.visibility = function() { if (document.hidden) state.finish("cancel"); };
+    document.addEventListener("visibilitychange", state.visibility);
+    cancel.onclick = function() { state.finish("cancel"); };
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+      .then(function(stream) {
+        if (!state.active) { stream.getTracks().forEach(function(track) { track.stop(); }); return; }
+        state.stream = stream;
+        video.srcObject = stream;
+        return video.play();
+      })
+      .then(function() {
+        if (!state.active) return;
+        function scan() {
+          if (!state.active) return;
+          if (video.readyState < 2) { setTimeout(scan, 150); return; }
+          detector.detect(video).then(function(codes) {
+            if (!state.active) return;
+            if (codes.length && codes[0].rawValue)
+              state.finish(codes[0].rawValue.length <= 2048 ? "ok:" + codes[0].rawValue : "error:Invite is too long.");
+            else setTimeout(scan, 150);
+          }).catch(function() { state.finish("error:Camera scanning failed."); });
+        }
+        scan();
+      })
+      .catch(function() { state.finish("error:Camera unavailable or permission denied."); });
+    return 1;
+  },
+
+  CapshotsPollQrScan: function() {
+    var value = window.capshotsQrResult || "";
+    window.capshotsQrResult = "";
+    if (!value) return 0;
+    var size = lengthBytesUTF8(value) + 1;
+    var buffer = _malloc(size);
+    stringToUTF8(value, buffer, size);
+    return buffer;
+  },
+
+  CapshotsStopQrScan: function() {
+    if (window.capshotsQrScan) window.capshotsQrScan.finish("");
+    window.capshotsQrResult = "";
+  },
+
   CapshotsVibrate: function(first, second) {
     try {
       if (!navigator.vibrate || (first && document.hidden)) return 0;

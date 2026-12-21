@@ -37,10 +37,10 @@ public partial class Manager
     private int displayedDevice = -1;
     private PlayerRef targetAwaitingPickup;
     // Steps are shared by the first-time basics and the optional drills.
-    private enum RangeStep { None, FirstCap, AimMove, GunForms, LongShot, MovingTarget, CollectCap, SprintJump, Slide, SlideJump, Shove, Snatch, Grenade }
+    private enum RangeStep { None, FirstCap, AimMove, GunForms, LongShot, MovingTarget, CollectCap, SprintJump, Slide, SlideJump, Shove, Snatch, Grenade, AirDash }
     private enum RangeDrill { Basics, AimAndWeapons, Movement, CloseCombat, Grenade }
     private RangeDrill rangeDrill;
-    private const RangeStep LastStep = RangeStep.Grenade;
+    private const RangeStep LastStep = RangeStep.AirDash;
     private const string LongShotForm = "Sniper Rifle";
     private RangeStep rangeStep;
     // Gun forms step: the loadout slots the player has held, as bits
@@ -49,11 +49,13 @@ public partial class Manager
     // Movement steps, from the local body each frame
     private float lastSlideAt = -10f;
     private bool rangeWasSliding, rangeWasAirborne, rangeWasCrouched;
+    private int rangeDashBaseline;
     private string rangeHintText = "";
     public bool NeedsTutorialPickup => InRange && !freeRange && rangeDrill == RangeDrill.Basics && rangeStep == RangeStep.MovingTarget;
     public bool InRange => lane != null;
     public bool FreeRange => freeRange;
     public bool RangeLessonActive => InRange && !freeRange;
+    internal bool RangeAllowsDash => InRange && !freeRange && rangeStep == RangeStep.AirDash;
     private int touchShots, touchHits;
     internal void RecordTouchShot(bool hit)
     {
@@ -334,13 +336,13 @@ public partial class Manager
             case RangeDrill.Basics:
                 return step == RangeStep.AimMove || step == RangeStep.LongShot || step == RangeStep.SprintJump
                     || step == RangeStep.Slide || step == RangeStep.SlideJump || step == RangeStep.Shove
-                    || step == RangeStep.Snatch || step == RangeStep.Grenade;
+                    || step == RangeStep.Snatch || step == RangeStep.Grenade || step == RangeStep.AirDash;
             case RangeDrill.AimAndWeapons:
                 return step == RangeStep.FirstCap || step == RangeStep.SprintJump || step == RangeStep.Slide
                     || step == RangeStep.SlideJump || step == RangeStep.CollectCap || step == RangeStep.Shove
-                    || step == RangeStep.Snatch || step == RangeStep.Grenade;
+                    || step == RangeStep.Snatch || step == RangeStep.Grenade || step == RangeStep.AirDash;
             case RangeDrill.Movement:
-                return step != RangeStep.SprintJump && step != RangeStep.Slide && step != RangeStep.SlideJump;
+                return step != RangeStep.SprintJump && step != RangeStep.Slide && step != RangeStep.SlideJump && step != RangeStep.AirDash;
             case RangeDrill.CloseCombat:
                 return step != RangeStep.Shove && step != RangeStep.Snatch;
             case RangeDrill.Grenade:
@@ -384,6 +386,7 @@ public partial class Manager
             : step == RangeStep.GunForms || step == RangeStep.MovingTarget || step == RangeStep.Grenade ? 13 : 8;
         formsTried = 0;
         lastSlideAt = -10f;
+        rangeDashBaseline = Player.Local != null ? Player.Local.AirDashTick : 0;
     }
 
     // Host (the range is offline): the local player grabbed the range target, from behind or not
@@ -461,6 +464,9 @@ public partial class Manager
             case RangeStep.SlideJump:
                 if (takeOff && Time.unscaledTime - lastSlideAt < 0.3f) AdvanceRange();
                 else if (rangeWasSliding && !sliding && !airborne) ShowRangeHint("SLIDING   ·   JUMP BEFORE THE SLIDE ENDS", 2.5f);
+                break;
+            case RangeStep.AirDash:
+                if (body.AirDashTick != 0 && body.AirDashTick != rangeDashBaseline) AdvanceRange();
                 break;
         }
         rangeWasSliding = sliding;
@@ -587,6 +593,11 @@ public partial class Manager
             case RangeStep.SlideJump:
                 ShowRangeHint("JUMP BEFORE THE SLIDE ENDS", 3f);
                 break;
+            case RangeStep.AirDash:
+                ShowRangeHint(TouchControls.UsingTouch && GameSettings.TouchSwipe
+                    ? "JUMP, THEN SWIPE FROM DASH WHILE AIRBORNE"
+                    : "JUMP, MOVE, THEN DASH WHILE AIRBORNE", 3f);
+                break;
             case RangeStep.Shove:
                 ShowRangeHint("GET IN FRONT OF THE DRONE AND USE GRAB", 3f);
                 break;
@@ -613,11 +624,19 @@ public partial class Manager
             case RangeStep.SprintJump:
             case RangeStep.Slide:
             case RangeStep.SlideJump: return "MOVEMENT";
+            case RangeStep.AirDash: return "AIR DASH";
             case RangeStep.Shove: return "SHOVE IT";
             case RangeStep.Snatch: return "SNATCH ITS CAP";
             case RangeStep.Grenade: return "STICK A GRENADE";
             default: return null;
         }
+    }
+
+    // The action whose binding dashes on this device: Jump's, until Air Dash is rebound separately
+    private static InputAction DashAction(bool pad)
+    {
+        int index = pad ? GameInput.GamepadBindingIndex(GameInput.AirDash) : GameInput.KeyboardBindingIndex(GameInput.AirDash);
+        return GameInput.DashFollowsJump(index) ? GameInput.Jump : GameInput.AirDash;
     }
 
     private string TutorialPrompt()
@@ -686,6 +705,12 @@ public partial class Manager
                 body = touch && GameSettings.TouchSwipe
                     ? "Sprint, then swipe up on the slide button.\nCarry your speed into the jump."
                     : $"Slide, then {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
+                break;
+            case RangeStep.AirDash:
+                title = "AIR DASH";
+                body = touch && GameSettings.TouchSwipe
+                    ? "Jump, then swipe from DASH in the direction you want to go.\nLand to recharge your dash."
+                    : $"Jump while moving, then {Press(DashAction(pad), "A", "DASH")} in the air.\nLand to recharge your dash.";
                 break;
             case RangeStep.Shove:
                 title = "SHOVE";

@@ -4,9 +4,8 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
-// Keeps the browser version's frame rate up. Browsers draw through WebGL, which costs more than the
-// Windows build's graphics, and when frames are slow the browser queues them up, which delays
-// the mouse. Only the browser build uses this; the Windows build looks as before.
+// Keeps browser and native mobile frame rates up using adaptive resolution and cosmetic reductions.
+// The Windows build is unaffected.
 //
 // Browser quality presets use bounded hard shadows and FXAA instead of SMAA anti-aliasing.
 // The changes are made to the loaded copies of the settings, never saved to the project.
@@ -100,7 +99,7 @@ public class BrowserGraphics : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Create()
     {
-        if (!Browser.IsBrowser || instance != null) return;
+        if (!GameSettings.HasAdaptiveVideo || instance != null) return;
         var go = new GameObject("Browser Graphics");
         DontDestroyOnLoad(go);
         instance = go.AddComponent<BrowserGraphics>();
@@ -136,7 +135,7 @@ public class BrowserGraphics : MonoBehaviour
         if (now >= nextRefreshPoll)
         {
             nextRefreshPoll = now + 2f;
-            refreshHz = Browser.RefreshEstimate;
+            refreshHz = Browser.IsBrowser ? Browser.RefreshEstimate : Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
             browserVisible = Browser.IsVisible;
         }
 
@@ -183,18 +182,24 @@ public class BrowserGraphics : MonoBehaviour
 
             ApplyEffects();
             targetApplied = GameSettings.BrowserTarget;
-            int limit = GameSettings.BrowserFrameLimit;
+            int limit = Browser.IsBrowser ? GameSettings.BrowserFrameLimit : GameSettings.FrameRate;
             if (limit != limitApplied)
             {
-                QualitySettings.vSyncCount = 0;
-                Application.targetFrameRate = limit;
+                if (Browser.IsBrowser)
+                {
+                    QualitySettings.vSyncCount = 0;
+                    Application.targetFrameRate = limit;
+                }
                 limitApplied = limit;
                 ResetMeasurements();
             }
             // A changed effect budget may make the GPU faster. Re-probe without losing the learned scale.
             ResetMeasurements();
         }
-        int goal = FrameTimeStats.EffectiveRefreshGoal(targetApplied, refreshHz, limitApplied);
+        // Native mobile frame pacing rounds down to a display refresh divisor.
+        int goal = Browser.IsBrowser
+            ? FrameTimeStats.EffectiveRefreshGoal(targetApplied, refreshHz, limitApplied)
+            : refreshHz > 0 ? refreshHz / Mathf.Max(1, Mathf.CeilToInt((float)refreshHz / GameSettings.FrameRate)) : GameSettings.FrameRate;
         if (goal != EffectiveGoal)
         {
             EffectiveGoal = goal;

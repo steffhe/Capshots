@@ -70,6 +70,14 @@ public class InputCollector
         if (local != null) SampleButtons(local);
     }
 
+    // The app went to the background: drop latched presses. The form asked for stays, as in Clear.
+    internal void Suspend()
+    {
+        Clear();
+        lastFire = false;
+        sampledFrame = Time.frameCount;
+    }
+
     // Poll whichever comes first. A second simulation tick in one rendered
     // frame must not consume a tap, mouse wheel notch or touch swap twice.
     private void SampleButtons(Player local)

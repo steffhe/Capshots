@@ -301,6 +301,12 @@ public partial class Launcher : MonoBehaviour
 
     private void OnDisable()
     {
+        if (inviteScan != null)
+        {
+            StopCoroutine(inviteScan);
+            inviteScan = null;
+            Browser.StopQrScan();
+        }
         NetworkSession.SessionListUpdated -= OnRoomListUpdate;
         NetworkSession.LobbyFailed -= OnLobbyFailed;
     }
@@ -1176,6 +1182,7 @@ public partial class Launcher : MonoBehaviour
 
     // A friend join is in progress: its region is kept only if it succeeds
     private bool friendJoin;
+    private bool scannedJoin;
 
     // Joins a friend's lobby or match from the friends list: its region first, then the code path
     public bool JoinFriend(string code, string region)
@@ -1195,11 +1202,13 @@ public partial class Launcher : MonoBehaviour
         try { joined = await JoinCode(); }
         finally
         {
-            if (friendJoin)
+            if (friendJoin || scannedJoin)
             {
+                bool wasFriendJoin = friendJoin;
                 friendJoin = false;
+                scannedJoin = false;
                 NetworkSession.EndFriendJoin(joined);
-                Telemetry.Friend("join", joined);
+                if (wasFriendJoin) Telemetry.Friend("join", joined);
             }
         }
     }
@@ -1252,7 +1261,7 @@ public partial class Launcher : MonoBehaviour
         } while (Time.realtimeSinceStartup - began < LobbyInviteRetry.Window);
         starting = false;
         // A failed friend join goes back to this player's own region before the lobby reconnects
-        if (friendJoin) NetworkSession.EndFriendJoin(false);
+        if (friendJoin || scannedJoin) NetworkSession.EndFriendJoin(false);
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
         Telemetry.ConnectFailed("code", result.ShutdownReason);

@@ -314,11 +314,15 @@ public partial class Launcher
     // with a code that isn't one
     private void BuildJoinCode(Transform anchor, int index)
     {
+        // Only where the browser can scan. The Android / iOS build has no scanner, and a camera app
+        // would open the invite link in the browser build, so there the room code is typed in.
+        bool canScan = Browser.CanScanQr;
+        float rowHeight = UITheme.IsPhone ? 54f : 46f;
         RectTransform block = UITheme.NewRect("Join Code", anchor);
         block.SetSiblingIndex(index);
         block.anchorMin = block.anchorMax = new Vector2(0f, 1f);
         block.pivot = new Vector2(0.5f, 0.5f);
-        block.sizeDelta = new Vector2(RoomListWidth, 92f);
+        block.sizeDelta = new Vector2(RoomListWidth, rowHeight + 46f);
 
         Text caption = UITheme.NewText("Caption", block, UITheme.MenuCaptionSize, UITheme.AccentText, TextAnchor.LowerLeft);
         UITheme.Row(caption.rectTransform, 0f, 18f);
@@ -327,7 +331,7 @@ public partial class Launcher
         // A text field built from scratch (the menu's own fields carry the scene's listeners)
         GameObject fieldObject = new GameObject("Code", typeof(RectTransform), typeof(Image), typeof(InputField));
         fieldObject.transform.SetParent(block, false);
-        UITheme.Row((RectTransform)fieldObject.transform, 24f, 46f, 0f, 0.7f);
+        UITheme.Row((RectTransform)fieldObject.transform, 24f, rowHeight, 0f, canScan ? 0.5f : 0.7f);
         ((RectTransform)fieldObject.transform).offsetMax = new Vector2(-6f, ((RectTransform)fieldObject.transform).offsetMax.y);
         Text text = UITheme.NewText("Text", fieldObject.transform, UITheme.MenuHeadingSize, UITheme.TextColor, TextAnchor.MiddleLeft);
         Text hint = UITheme.NewText("Placeholder", fieldObject.transform, UITheme.MenuHeadingSize, UITheme.MutedText, TextAnchor.MiddleLeft);
@@ -354,17 +358,76 @@ public partial class Launcher
         {
             if (MenuNavigation.UsingGamepad && RoomCodes.Normalize(joinCodeField.text).Length == 0) OpenCodePicker();
             else JoinWithCode();
-        }, 20, 46f);
+        }, 20, rowHeight);
         RectTransform buttonRect = (RectTransform)button.transform;
-        UITheme.Row(buttonRect, 24f, 46f, 0.7f, 1f);
+        UITheme.Row(buttonRect, 24f, rowHeight, canScan ? 0.5f : 0.7f, canScan ? 0.75f : 1f);
         buttonRect.offsetMin = new Vector2(6f, buttonRect.offsetMin.y);
+        if (canScan)
+        {
+            buttonRect.offsetMax = new Vector2(-6f, buttonRect.offsetMax.y);
+            Button scan = UITheme.NewButton(block, "SCAN", UITheme.ButtonStyle.Secondary, StartInviteScan, 20, rowHeight);
+            RectTransform scanRect = (RectTransform)scan.transform;
+            UITheme.Row(scanRect, 24f, rowHeight, 0.75f, 1f);
+            scanRect.offsetMin = new Vector2(6f, scanRect.offsetMin.y);
+        }
 
         joinCodeStatus = UITheme.NewText("Status", block, UITheme.MenuCaptionSize, UITheme.DangerText, TextAnchor.MiddleLeft);
-        UITheme.Row(joinCodeStatus.rectTransform, 74f, 18f);
+        UITheme.Row(joinCodeStatus.rectTransform, 28f + rowHeight, 18f);
         joinCodeStatus.horizontalOverflow = HorizontalWrapMode.Overflow;
     }
 
     private Text joinCodeStatus;
+    private Coroutine inviteScan;
+
+    private void StartInviteScan()
+    {
+        if (starting || inviteScan != null || LobbyRoom.IsScene) return;
+        if (!Browser.StartQrScan())
+        {
+            MenuDialog.Open("Scan invite", "The camera scanner couldn't start. Enter the room code instead.",
+                "OK", UITheme.ButtonStyle.Primary, null, null);
+            return;
+        }
+        inviteScan = StartCoroutine(WaitForInviteScan());
+    }
+
+    private System.Collections.IEnumerator WaitForInviteScan()
+    {
+        string result;
+        do
+        {
+            yield return null;
+            if (starting || tabRooms == null || !tabRooms.activeInHierarchy || LobbyRoom.IsScene || MenuDialog.IsOpen)
+            {
+                Browser.StopQrScan();
+                inviteScan = null;
+                yield break;
+            }
+            result = Browser.PollQrScan();
+        } while (string.IsNullOrEmpty(result));
+        inviteScan = null;
+        if (result == "cancel") yield break;
+        if (!result.StartsWith("ok:", System.StringComparison.Ordinal))
+        {
+            ShowJoinCodeStatus(result.StartsWith("error:", System.StringComparison.Ordinal) ? result.Substring(6) : "SCAN FAILED");
+            yield break;
+        }
+        string value = result.Substring(3);
+        string code = RoomCodes.FromUrl(value);
+        if (code == null)
+        {
+            code = RoomCodes.Normalize(value);
+            if (!RoomCodes.IsValid(code)) { ShowJoinCodeStatus("NOT A CAPSHOTS INVITE OR ROOM CODE"); yield break; }
+        }
+        string inviteRegion = RoomCodes.RegionFromUrl(value);
+        if (inviteRegion != null)
+        {
+            NetworkSession.UseRegion(inviteRegion);
+            scannedJoin = true;
+        }
+        joinCodeField.text = code;
+        JoinWithCode();
+    }
 
     // The controller's room code picker: a slot per letter; up / down changes the chosen slot's letter,
     // left / right moves between slots (d-pad or left stick, repeating while held), A joins, B cancels

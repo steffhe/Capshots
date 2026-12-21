@@ -198,19 +198,62 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private static string currentRoom;
     private static string rejoinRoom;
     private static bool autoRejoinPending;
+    private static bool autoRejoinFromMobilePause;
     private static float autoRejoinAt;
     private static float rejoinUntil;
     public const float RejoinWindow = 300f;
     public static string PendingRejoin => rejoinRoom != null && Time.realtimeSinceStartup < rejoinUntil ? rejoinRoom : null;
-    public static void ClearRejoin() { rejoinRoom = null; autoRejoinPending = false; }
-    // One automatic retry for a dropped Outbreak session. Never auto-create a room or retry forever.
+    public static void ClearRejoin() { rejoinRoom = null; autoRejoinPending = autoRejoinFromMobilePause = false; }
+    // One automatic retry for Outbreak, or after a phone was away for at most MobileRejoinPause.
+    // Never auto-create a room or retry forever. A phone waits until it is back in the foreground.
+    private const float MobileRejoinPause = 30f;
     public static string TakeAutoRejoin()
     {
-        if (!autoRejoinPending || LobbyJoining || Time.realtimeSinceStartup < autoRejoinAt) return null;
+        if (!autoRejoinPending || LobbyJoining || MobileInputSuspended || Time.realtimeSinceStartup < autoRejoinAt) return null;
         autoRejoinPending = false;
-        return PendingRejoin;
+        bool away = autoRejoinFromMobilePause &&
+            (instance == null || instance.mobileResumedAt - instance.mobileBackgroundAt > MobileRejoinPause);
+        autoRejoinFromMobilePause = false;
+        return away ? null : PendingRejoin;
     }
-    public static void RememberRoom(NetworkRunner r) => currentRoom = r != null && r.IsRunning && !r.IsSinglePlayer && r.SessionInfo.IsValid && RoomCodes.IsValid(r.SessionInfo.Name) ? r.SessionInfo.Name : null;
+    public static void RememberRoom(NetworkRunner r)
+    {
+        string room = r != null && r.IsRunning && !r.IsSinglePlayer && r.SessionInfo.IsValid && RoomCodes.IsValid(r.SessionInfo.Name) ? r.SessionInfo.Name : null;
+        if (room != currentRoom && instance != null)
+            instance.mobileBackgroundAt = instance.mobileResumedAt = -1000f;
+        currentRoom = room;
+    }
+
+    private bool mobilePaused, mobileUnfocused, mobileSuspended;
+    private float mobileBackgroundAt = -1000f, mobileResumedAt = -1000f;
+    internal static bool MobileInputSuspended => instance != null && instance.mobileSuspended;
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!Application.isMobilePlatform && !(Browser.IsBrowser && Browser.IsTouchDevice)) return;
+        mobileUnfocused = !focused;
+        UpdateMobileSuspension();
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (!Application.isMobilePlatform && !(Browser.IsBrowser && Browser.IsTouchDevice)) return;
+        mobilePaused = paused;
+        UpdateMobileSuspension();
+    }
+
+    private void UpdateMobileSuspension()
+    {
+        bool suspended = mobilePaused || mobileUnfocused;
+        if (suspended == mobileSuspended) return;
+        mobileSuspended = suspended;
+        if (suspended)
+        {
+            if (currentRoom != null) mobileBackgroundAt = Time.realtimeSinceStartup;
+            input.Suspend();
+        }
+        else mobileResumedAt = Time.realtimeSinceStartup;
+    }
 
     // A session property every host sets: 1 when it runs in a browser, whose players always go through
     // Photon's relay, so quick play tries Windows hosts first
@@ -937,7 +980,12 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         {
             rejoinRoom = currentRoom;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;
-            autoRejoinPending = !lobbyConnection && Manager.Instance != null && Manager.Instance.IsCoop;
+            bool outbreakRetry = !lobbyConnection && Manager.Instance != null && Manager.Instance.IsCoop;
+            // Dropped while the phone was away, or just after it came back from a short absence
+            bool mobileRetry = mobileSuspended || (Time.realtimeSinceStartup - mobileResumedAt <= 15f &&
+                mobileResumedAt - mobileBackgroundAt <= MobileRejoinPause);
+            autoRejoinPending = outbreakRetry || mobileRetry;
+            autoRejoinFromMobilePause = mobileRetry && !outbreakRetry;
             autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
         currentRoom = null;

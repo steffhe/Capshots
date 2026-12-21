@@ -198,6 +198,12 @@ public class ShotEffects : MonoBehaviour
         bool mobile = TouchControls.UsingTouch;
         count = GameSettings.CosmeticCount(reduced ? (count + 1) / 2 : count);
         if (mobile && count > 1) count = (count + 1) / 2;
+        if (mobile && count > 1)
+        {
+            Camera camera = Camera.main;
+            if (camera != null && (camera.transform.position - point).sqrMagnitude > 40f * 40f)
+                count = (count + 1) / 2;
+        }
         bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
         if (fx.sparkBlock == null) fx.sparkBlock = new MaterialPropertyBlock();
         Vector3 away = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;

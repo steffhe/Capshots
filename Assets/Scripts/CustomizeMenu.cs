@@ -32,6 +32,9 @@ public class CustomizeMenu : MenuPanel
     private RectTransform lobbyPreviewRegion;
     private RawImage lobbyPreviewImage;
     private int turnTouchId = -1;
+    private UnityEngine.InputSystem.Controls.TouchControl tabSwipe;
+    private Vector2 tabSwipeStart;
+    private int tabSwipeStartTab;
     private float lobbyTurnSpeed;
     private readonly List<ScrollRect> pageScrolls = new List<ScrollRect>();
     private readonly List<Card> visibleIconQueue = new List<Card>();
@@ -365,15 +368,16 @@ public class CustomizeMenu : MenuPanel
 
     private void Update()
     {
-        if (panel == null || !panel.activeSelf) return;
+        if (panel == null || !panel.activeSelf) { tabSwipe = null; return; }
         if (lobbyModal != null && (!CanChangeSelection || lobbyStage == null)) { Close(); return; }
         FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
-        if ((MenuDialog.IsOpen && lobbyModal == null) || OptionPicker.Showing) return;
+        if ((MenuDialog.IsOpen && lobbyModal == null) || OptionPicker.Showing) { tabSwipe = null; return; }
         // The lobby modal owns Back/Esc and focus restoration.
         if (lobbyModal == null && MenuNavigation.TakeBack()) { Close(); return; }
         FillVisibleIcon();
+        UpdateTabSwipe();
         if (lobbyModal != null) TurnLobbyPreview();
         if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  \u00B7  TURN YOUR DRONE" : "DRAG  \u00B7  TURN YOUR DRONE";
         // LB / RB step through the tabs
@@ -390,6 +394,37 @@ public class CustomizeMenu : MenuPanel
         // In the main menu, Esc closes the panel (in a match it unpauses, closing it as above)
         Keyboard keyboard = Keyboard.current;
         if (inMainMenu && keyboard != null && keyboard.escapeKey.wasPressedThisFrame) Close();
+    }
+
+    private void UpdateTabSwipe()
+    {
+        var touch = Touchscreen.current;
+        if (touch == null || currentTab >= pageScrolls.Count) { tabSwipe = null; return; }
+        ScrollRect scroll = pageScrolls[currentTab];
+        if (tabSwipe == null)
+        {
+            if (scroll == null || scroll.viewport == null) return;
+            Rect bounds = Launcher.ScreenBounds(scroll.viewport);
+            foreach (var finger in touch.touches)
+            {
+                if (!finger.press.wasPressedThisFrame || !bounds.Contains(finger.position.ReadValue())) continue;
+                tabSwipe = finger;
+                tabSwipeStart = finger.position.ReadValue();
+                tabSwipeStartTab = currentTab;
+                break;
+            }
+            return;
+        }
+        if (tabSwipeStartTab != currentTab) { tabSwipe = null; return; }
+        if (tabSwipe.press.wasReleasedThisFrame)
+        {
+            Vector2 delta = (tabSwipe.position.ReadValue() - tabSwipeStart) * Browser.DisplayUnitsPerPixel;
+            tabSwipe = null;
+            if (Mathf.Abs(delta.x) < 70f || Mathf.Abs(delta.x) < Mathf.Abs(delta.y) * 1.5f) return;
+            scroll.StopMovement();
+            ShowTab(Mathf.Clamp(currentTab + (delta.x < 0f ? 1 : -1), 0, pages.Count - 1));
+        }
+        else if (!tabSwipe.press.isPressed) tabSwipe = null;
     }
 
     private void TurnLobbyPreview()
@@ -770,7 +805,13 @@ public class CustomizeMenu : MenuPanel
         RectTransform page = UITheme.NewRect("Tab " + name, area);
         UITheme.Stretch(page);
         pages.Add(page.gameObject);
-        pageScrolls.Add(UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true));
+        ScrollRect scroll = UITheme.NewScroll(page, out RectTransform content, UITheme.Space2, true);
+        if (UITheme.IsPhone)
+        {
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.decelerationRate = .135f;
+        }
+        pageScrolls.Add(scroll);
         // Room round the cards for the selection frame
         content.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(2, 2, 2, 8);
         return content;

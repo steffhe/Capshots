@@ -35,6 +35,15 @@ public static class Browser
     [DllImport("__Internal")] private static extern string GetBrowserGamepadName();
     [DllImport("__Internal")] private static extern int GetBrowserGamepadIndex();
     [DllImport("__Internal")] private static extern int GetBrowserGamepadCount();
+    [DllImport("__Internal")] private static extern int CapshotsCanScanQr();
+    [DllImport("__Internal")] private static extern int CapshotsStartQrScan();
+    [DllImport("__Internal")] private static extern string CapshotsPollQrScan();
+    [DllImport("__Internal")] private static extern void CapshotsStopQrScan();
+    // Scanning an invite's QR code with the camera (Launcher's Join Match): only where the browser can
+    public static bool CanScanQr => CapshotsCanScanQr() != 0;
+    public static bool StartQrScan() => CapshotsStartQrScan() != 0;
+    public static string PollQrScan() => CapshotsPollQrScan();
+    public static void StopQrScan() => CapshotsStopQrScan();
 
     // The controller in use, from the browser's Gamepad API (see BrowserGamepad)
     public static int ReadGamepad(float[] values) => ReadBrowserGamepad(values);
@@ -87,6 +96,10 @@ public static class Browser
     public static string GamepadName => "";
     public static int GamepadIndex => -1;
     public static int GamepadCount => 0;
+    public static bool CanScanQr => false;
+    public static bool StartQrScan() => false;
+    public static string PollQrScan() => "";
+    public static void StopQrScan() { }
 #endif
 
     // What ReadGamepad found: no controller, one with the browser's "standard" layout, or another
