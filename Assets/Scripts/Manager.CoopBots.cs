@@ -33,7 +33,15 @@ public partial class Manager
     private static readonly CoopMod[] BotModOrder =
         { CoopMod.ShieldPlus, CoopMod.Reboot, CoopMod.AmmoForge, CoopMod.Overdrive, CoopMod.QuickCharge, CoopMod.CapAmplifier };
 
-    private bool HasLockedRoutes => coopDoors.Exists(door => door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id));
+    private bool HasLockedRoutes
+    {
+        get
+        {
+            foreach (CoopMapDoor door in coopDoors)
+                if (door.ForSale && door.effect != CoopMapDoor.VaultEffect && !CoopRules.IsDoorOpen(OpenDoors, door.id)) return true;
+            return false;
+        }
+    }
 
     // Host, from BotBrain between fights in a preparation: the spot to stand at to fund the next door
     internal bool TryBotDoor(Player bot, UnityEngine.AI.NavMeshPath scratch, out Vector3 stand)

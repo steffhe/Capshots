@@ -2,8 +2,8 @@
 // (Patient Zero, every fifth wave, with breakable armour), the main quest's four-phase Patient Zero and
 // its energy nodes, the Overloader and Corruptor, tougher waves after Containment 09's containment
 // failure (Reactor power restored), Endless scaling past the standard final wave, the four difficulties
-// (one table, DifficultyFor), wave modifiers (WaveModifierFor: worked out from the wave number on
-// every machine, so they need no networked state and survive host migration), late-wave elites
+// (one table, DifficultyFor), wave modifiers (WaveModifierFor: worked out from the wave number and the
+// run's seed on every machine, so they need no state of their own and survive host migration), late-wave elites
 // (ApplyElites: seeded affixes that replace some of a wave's Standards) and the AI Director's specials'
 // acid and bile (DirectorRules sends them).
 using System;
@@ -236,8 +236,20 @@ public static class InfectedRules
 
     public const float BossBoltRange = 26f;
     public const float BossPhaseTwo = 0.5f;
-    // A cap snatch takes this share of the boss's health instead of killing it outright
-    public const float BossSnatchShare = 0.1f;
+    // A cap snatch takes this share of the boss's health instead of killing it outright, and then the
+    // boss shrugs off further snatches for BossSnatchLockoutSeconds
+    public const int BossSnatchShareDenominator = 10;
+    public const float BossSnatchLockoutSeconds = 6f;
+
+    // The health a snatch takes off a boss from its hull damage: capped at its share, and nothing while
+    // the boss is locked out, except the snatch that finishes the quest boss's final breach
+    public static int BossSnatchDamage(int damage, int health, int maxHealth, bool lockedOut, bool finalBreach)
+    {
+        if (damage <= 0) return 0;
+        int share = Math.Min(damage, maxHealth / BossSnatchShareDenominator +
+            (maxHealth % BossSnatchShareDenominator > 0 ? 1 : 0));
+        return !lockedOut || (finalBreach && share >= health) ? share : 0;
+    }
 
     // Overloader blasts: damage to other infected in BlastRadius (survivors take its Damage)
     public const int OverloaderInfectedDamage = 600;
@@ -337,7 +349,7 @@ public static class InfectedRules
     // Waves from this one on may get a modifier; about half of the ordinary ones do
     public const int FirstModifiedWave = 3;
 
-    // The same on every machine: from the wave number alone. questWave: the Vault encounter, never modified.
+    // The same on every machine: from the wave number and the run's seed. questWave: the Vault encounter, never modified.
     public static WaveModifier WaveModifierFor(int wave, bool questWave = false, int runSeed = 0)
     {
         if (wave < FirstModifiedWave || IsBossWave(wave) || questWave) return WaveModifier.None;
@@ -712,6 +724,18 @@ public static class InfectedRules
     // early and the roll leans this far towards the dangerous ones
     public const int PoweredUnlockWaves = 3;
     public const int PoweredRollBoost = 10;
+    // Rolls from here up are the dangerous kinds (Brute, Overloader, Sentinel, Corruptor)
+    private const int DangerousRoll = 75;
+
+    // A powered wave's roll (0-99): Standards give up PoweredRollBoost rolls, which the dangerous kinds
+    // share in proportion (each about 1.4 times as likely) instead of all of them landing on the last kind
+    public static int PoweredRoll(int roll)
+    {
+        int shifted = roll + PoweredRollBoost;
+        if (shifted < DangerousRoll) return shifted;
+        int from = DangerousRoll - PoweredRollBoost;
+        return DangerousRoll + (roll - from) * (100 - DangerousRoll) / (100 - from);
+    }
 
     public static List<InfectedKind> BuildWave(int wave, int survivors, CoopDifficulty difficulty, bool powered = false,
         WaveModifier modifier = WaveModifier.None, int runSeed = 0, WaveEncounter encounter = WaveEncounter.None)
@@ -733,13 +757,13 @@ public static class InfectedRules
         {
             int spawnIndex = composition.Count;
             int roll = SeededRoll((wave * 31 + survivors * 13 + spawnIndex * 37) % 100, runSeed, wave, spawnIndex + survivors * 10000);
-            if (powered) roll = Math.Min(99, roll + PoweredRollBoost);
+            if (powered) roll = PoweredRoll(roll);
             InfectedKind kind = InfectedKind.Standard;
             // New kinds take rolls that fall back to what earlier waves already had
             if (roll >= 95 && tier >= Definition(InfectedKind.Corruptor).UnlockWave) kind = InfectedKind.Corruptor;
             else if (roll >= 90 && tier >= Definition(InfectedKind.Sentinel).UnlockWave) kind = InfectedKind.Sentinel;
             else if (roll >= 82 && tier >= Definition(InfectedKind.Overloader).UnlockWave) kind = InfectedKind.Overloader;
-            else if (roll >= 75 && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
+            else if (roll >= DangerousRoll && tier >= Definition(InfectedKind.Brute).UnlockWave) kind = InfectedKind.Brute;
             else if (roll >= 50 && tier >= Definition(InfectedKind.Rusher).UnlockWave) kind = InfectedKind.Rusher;
             // Rolls that were always Standards before the Latcher's wave
             else if (roll >= 42 && tier >= Definition(InfectedKind.Latcher).UnlockWave) kind = InfectedKind.Latcher;

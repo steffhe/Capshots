@@ -176,6 +176,10 @@ public static class OperationRules
 
     public static float AlarmScale(int streak) => 1f + AlarmGrowth * Math.Max(0, Math.Min(MaxAlarmStreak, streak));
 
+    // Alarms in a row (1 = the first since an objective was cleared) pay less Scrap for their eliminations,
+    // and none for damage after the first, so letting preparations run out isn't a way to earn
+    public static float AlarmScrapScale(int alarmsInARow) => alarmsInARow <= 1 ? 1f : alarmsInARow == 2 ? 0.5f : 0.25f;
+
     // The wave an encounter's composition is drawn from: the effective wave, stepped off a boss wave (an
     // operation brings its bosses as objectives, not every fifth wave)
     public static int CompositionWave(int threat)

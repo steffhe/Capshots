@@ -8,6 +8,8 @@
 // familiar drone and cap locally (a glowing pylon for a node), made broken and twitching by
 // InfectedLook (cosmetic, per peer); its telegraphs, strikes and powers are drawn by InfectedFx (the landing
 // effects through the unreliable, cosmetic RPC_Strike); a quest boss finished by a capshot tumbles in slow motion.
+// Its dead body and its bursts are shown from the Manager's RPCs (Manager.CoopDirector.cs: ShowDeath, ShowBurst),
+// because it is despawned in the tick it dies. A boss shrugs off cap snatches for a while after one.
 using System.Collections.Generic;
 using Fusion;
 using UnityEngine;
@@ -89,6 +91,10 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private Renderer powerMark;
     private InfectedAttack CurrentAttack => IsBoss ? BossAttack : InfectedRules.Definition(Kind).Attack;
     public Transform CombatTransform => transform;
+    // For squad bots' aim (BotBrain.Outbreak.cs): its head, and the middle of its body (a clinging
+    // Latcher's body collider is off, so its bounds would be empty)
+    internal Transform Head => head;
+    internal Vector3 BodyCenter => controller != null && controller.enabled ? controller.bounds.center : CombatTransform.position + Vector3.up;
 
     private CharacterController controller;
     private DroneBody drone;
@@ -124,6 +130,14 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // Host only: a clinging Latcher's next drain and how many times its victim has shoved at it
     private TickTimer latchPulse;
     private int latchShakes;
+    // Host only, set as it spawns (Manager.SpawnInfected) and carried through host migration by the Manager:
+    // it pays no Scrap, and the AI Director sent it itself (it counts against the Director's special slots)
+    internal bool NoScrap;
+    internal bool DirectorSpecial;
+    // Host only: the lowest its health has been (what a Regenerating elite heals back pays no damage Scrap again)
+    private int lowestHealth;
+    // Host only: a boss takes no health damage from snatches while this runs (not carried through host migration)
+    private TickTimer snatchLockout;
     private TickTimer recoveryRetry;
     // Host only and host-local: when it may dash again and how long the dash it's telling lasts, and
     // its stutter-steps (the next one, the freeze, the lurch after it)
@@ -153,6 +167,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             // Spawn callbacks can restore health before Spawned during migration.
             if (Health == 0) Health = CombatMaxHealth;
             if (SpawnHealth == 0) SpawnHealth = Mathf.Max(Health, CombatMaxHealth);
+            lowestHealth = Health;
             decisionTimer = TickTimer.CreateFromSeconds(Runner, (Object.Id.Raw % 10) * Runner.DeltaTime);
             strandedTimer = TickTimer.CreateFromSeconds(Runner, 12f);
             lastPosition = transform.position;
@@ -184,6 +199,12 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        All.Remove(this);
+    }
+
+    // Destroyed without Despawned (a scene unload or runner shutdown): it must not stay in All
+    private void OnDestroy()
     {
         All.Remove(this);
     }
@@ -337,7 +358,13 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
                     ResolveAttack(definition, wave, difficulty);
             }
             if (Move != InfectedMove.None && MoveTimer.ExpiredOrNotRunning(Runner)) Move = InfectedMove.None;
-            if (!Telegraphing && Move == InfectedMove.None) decisionTimer = TickTimer.None;
+            // A target that just fell is replaced at once. With nobody left to chase (the squad's last
+            // stand) it keeps its staggered decisions instead of searching for a path every tick.
+            if (target != null && !Telegraphing && Move == InfectedMove.None)
+            {
+                target = null;
+                decisionTimer = TickTimer.None;
+            }
             if (match.CoopOverrun && !Telegraphing) Swarm(match.CoopFallPosition, InfectedRules.Speed(Kind, wave, difficulty, CurrentModifier));
             return;
         }
@@ -793,7 +820,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!HasStateAuthority || IsDead) return;
         Health = 0;
         Telegraphing = false;
-        RPC_Death(Vector3.up, Vector3.zero, false, false);
+        Manager.Instance?.InfectedDeath(this, Vector3.up, Vector3.zero, false, false);
         Runner.Despawn(Object);
     }
 
@@ -1028,7 +1055,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         Health = 0;
         Telegraphing = false;
-        RPC_Death(Vector3.up, Vector3.zero, false, false);
+        Manager.Instance?.InfectedDeath(this, Vector3.up, Vector3.zero, false, false);
         if (Kind == InfectedKind.Bloater) BileBurst();
         else Detonate(PlayerRef.None, true);
         if (Elite == EliteAffix.Splitter && Manager.Instance != null) Manager.Instance.SplitInfected(transform.position);
@@ -1042,7 +1069,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         InfectedDefinition definition = InfectedRules.Definition(Kind);
         Vector3 center = transform.position + Vector3.up;
         float radius = definition.BlastRadius;
-        RPC_Blast(center);
+        Manager.Instance?.InfectedBurst(center, InfectedKind.Overloader);
         if (hurtSurvivors)
         {
             int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave);
@@ -1063,11 +1090,23 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         }
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_Blast(Vector3 center)
+    // Everyone, cosmetic (Manager.RPC_InfectedBurst): a Volatile elite's burst, a Bloater's bile or an Overloader's blast
+    internal static void ShowBurst(Vector3 center, InfectedKind kind, EliteAffix elite)
     {
-        PlasmaBlast.Spawn(center, AccentColor(InfectedKind.Overloader));
-        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.Definition(InfectedKind.Overloader).BlastRadius, AccentColor(InfectedKind.Overloader), 0.45f);
+        if (elite == EliteAffix.Volatile)
+        {
+            PlasmaBlast.Spawn(center, EliteColor(EliteAffix.Volatile));
+            InfectedFx.ShockRing(center - Vector3.up, InfectedRules.VolatileRadius, EliteColor(EliteAffix.Volatile), 0.45f);
+            return;
+        }
+        bool bile = kind == InfectedKind.Bloater;
+        Color color = AccentColor(bile ? InfectedKind.Bloater : InfectedKind.Overloader);
+        float radius = InfectedRules.Definition(bile ? InfectedKind.Bloater : InfectedKind.Overloader).BlastRadius;
+        PlasmaBlast.Spawn(center, color);
+        InfectedFx.ShockRing(center - Vector3.up, radius, color, bile ? 0.55f : 0.45f);
+        if (!bile) return;
+        KillSpark.SpawnSmall(center, Vector3.up * 4f, color, 10);
+        GameSfx.PlayAt(GameSfx.InfectedScreech, center, 0.5f, 45f, 0.5f);
     }
 
     // Host: the Bloater bursts (by itself or killed): survivors close by in sight take a little damage and
@@ -1075,7 +1114,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private void BileBurst()
     {
         float radius = InfectedRules.Definition(Kind).BlastRadius;
-        RPC_BileBurst(transform.position + Vector3.up);
+        Manager.Instance?.InfectedBurst(transform.position + Vector3.up, InfectedKind.Bloater);
         int damage = InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave);
         List<PlayerRef> biled = null;
         foreach (Player survivor in Player.All.ToArray())
@@ -1087,17 +1126,6 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             DamageSurvivor(survivor, damage, "BLOATER BILE", offset);
         }
         if (biled != null) Manager.Instance?.BileSurvivors(biled, transform.position);
-    }
-
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_BileBurst(Vector3 center)
-    {
-        Color bile = AccentColor(InfectedKind.Bloater);
-        float radius = InfectedRules.Definition(InfectedKind.Bloater).BlastRadius;
-        PlasmaBlast.Spawn(center, bile);
-        InfectedFx.ShockRing(center - Vector3.up, radius, bile, 0.55f);
-        KillSpark.SpawnSmall(center, Vector3.up * 4f, bile, 10);
-        GameSfx.PlayAt(GameSfx.InfectedScreech, center, 0.5f, 45f, 0.5f);
     }
 
     private static bool IsLivingSurvivor(Player survivor) =>
@@ -1674,14 +1702,22 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             damage = QuestBoss
                 ? InfectedRules.QuestBossDamage(damage, BossPhase, plates, headshot)
                 : InfectedRules.BossHullDamage(damage, plates, headshot);
-            // The boss loses a share of its health to a snatch instead of dying outright
-            if (snatched) damage = Mathf.Min(damage, Mathf.CeilToInt(CombatMaxHealth * InfectedRules.BossSnatchShare));
+            // The boss loses a share of its health to a snatch instead of dying outright, then shrugs
+            // snatches off for a while (the one that finishes the quest boss's final breach always lands)
+            if (snatched)
+            {
+                damage = InfectedRules.BossSnatchDamage(damage, Health, CombatMaxHealth, !snatchLockout.ExpiredOrNotRunning(Runner), QuestBoss && BossPhase == 4);
+                if (damage <= 0) return false;
+                snatchLockout = TickTimer.CreateFromSeconds(Runner, InfectedRules.BossSnatchLockoutSeconds);
+            }
         }
         int before = Health;
         Health = QuestBoss
             ? InfectedRules.QuestBossHealthAfter(Health, damage, CombatMaxHealth, BossPhase, headshot || snatched)
             : Mathf.Max(0, Health - damage);
-        match.InfectedDamaged(attacker, before, Health);
+        // Damage Scrap only for health it hasn't lost before, and none from an infected that pays no Scrap
+        match.InfectedDamaged(attacker, before, Health, NoScrap ? Health : Mathf.Min(before, lowestHealth));
+        lowestHealth = Mathf.Min(lowestHealth, Health);
         if (Elite == EliteAffix.Regenerating) regenerateHold = TickTimer.CreateFromSeconds(Runner, InfectedRules.RegenerateDelay);
         // The attacker's Weapon Overcharger arcs, pierces or bursts on from this hit (Manager.CoopStations.cs)
         match.Overcharge(attacker, weaponName, headshot, this, bulletDirection, damage);
@@ -1692,9 +1728,9 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             else if (Elite == EliteAffix.Phasing && !snatched) Phase(bulletDirection);
             return false;
         }
-        RPC_Death(bulletDirection, hitOffset, headshot, snatched);
+        match.InfectedDeath(this, bulletDirection, hitOffset, headshot, snatched);
         if (!IsBoss) match.Overkill(attacker, weaponName, damage - before, transform.position);
-        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss, Elite != EliteAffix.None);
+        match.InfectedKilled(attacker, weaponName, headshot, Kind, transform.position, QuestBoss, Elite != EliteAffix.None, NoScrap);
         if (Kind == InfectedKind.Overloader) Detonate(attacker, false);
         else if (Kind == InfectedKind.Bloater) BileBurst();
         else if (Kind == InfectedKind.Spitter)
@@ -1757,7 +1793,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     {
         Vector3 center = transform.position + Vector3.up;
         float radius = InfectedRules.VolatileRadius;
-        RPC_EliteBurst(center);
+        Manager.Instance?.InfectedBurst(center, Kind, EliteAffix.Volatile);
         int damage = Mathf.RoundToInt(InfectedRules.Damage(Kind, CurrentWave, CurrentDifficulty, CurrentFinalWave) * InfectedRules.VolatileSurvivorDamage);
         foreach (Player survivor in Player.All.ToArray())
         {
@@ -1773,13 +1809,6 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (offset.sqrMagnitude > radius * radius) continue;
             enemy.TakeDamage(InfectedRules.VolatileInfectedDamage, credit, Manager.OverloaderWeaponName, false, offset.normalized);
         }
-    }
-
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_EliteBurst(Vector3 center)
-    {
-        PlasmaBlast.Spawn(center, EliteColor(EliteAffix.Volatile));
-        InfectedFx.ShockRing(center - Vector3.up, InfectedRules.VolatileRadius, EliteColor(EliteAffix.Volatile), 0.45f);
     }
 
     internal static Color EliteColor(EliteAffix affix)
@@ -1819,8 +1848,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (part != null) yield return part;
     }
 
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_Death(Vector3 direction, Vector3 offset, NetworkBool capshot, NetworkBool snatched)
+    // Everyone, cosmetic (Manager.RPC_InfectedDeath, while this machine still has the enemy): its dead body
+    internal void ShowDeath(Vector3 direction, Vector3 offset, bool capshot, bool snatched)
     {
         if (IsNode)
         {
@@ -1858,8 +1887,27 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (!finale) return;
         // The finishing capshot: the body and cap tumble in slow motion
         dead.PlaySlowMotion(2.5f, 0.2f);
-        PlasmaBlast.Spawn(transform.position + Vector3.up * 1.8f, CurrentAccent);
-        GameSfx.PlayAt(GameSfx.PowerRestored, transform.position, 1f, 80f, 0.55f);
+        ShowFinale(transform.position, CurrentAccent);
+    }
+
+    // Everyone, cosmetic (Manager.RPC_InfectedDeath): this machine's copy was despawned before its death
+    // arrived, so there is no body to dress; only the burst where it was
+    internal static void ShowDeathAt(Vector3 position, Vector3 direction, InfectedKind kind, bool finale)
+    {
+        Color accent = AccentColor(kind);
+        if (kind == InfectedKind.EnergyNode)
+        {
+            PlasmaBlast.Spawn(position + Vector3.up * 1.1f, accent);
+            return;
+        }
+        KillSpark.SpawnDestruction(position + Vector3.up, direction, accent);
+        if (finale) ShowFinale(position, accent);
+    }
+
+    private static void ShowFinale(Vector3 position, Color accent)
+    {
+        PlasmaBlast.Spawn(position + Vector3.up * 1.8f, accent);
+        GameSfx.PlayAt(GameSfx.PowerRestored, position, 1f, 80f, 0.55f);
         FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3, priority: HudAttention.Priority.High);
     }
 }

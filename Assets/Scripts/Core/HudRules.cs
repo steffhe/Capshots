@@ -35,8 +35,48 @@ public static class HudRules
     public static string DeckName(FacilityDeck deck) => deck == FacilityDeck.Lower ? "LOWER"
         : deck == FacilityDeck.Upper ? "UPPER" : "GROUND";
 
+    // Containment 09's sectors and the doors between them (sector a, sector b, door id): the routes the
+    // facility map's guidance follows and what a squad can walk to
+    public static readonly string[] FacilitySectors = { "landing", "workshop", "crew", "hub", "labs", "reactor", "biodome", "cargo", "observatory", "vault" };
+    public static readonly int[,] FacilityRoutes =
+    {
+        { 0, 1, 1 }, { 0, 2, 2 }, { 1, 3, 3 }, { 2, 3, 3 }, { 3, 4, 4 }, { 3, 5, 5 }, { 4, 6, 6 }, { 5, 7, 7 },
+        { 6, 8, 8 }, { 7, 8, 13 }, { 3, 8, 12 }, { 1, 4, 10 }, { 2, 5, 11 }, { 8, 9, 9 }
+    };
+    // The sector each door leads into (0: a tunnel door, which is its own way in)
+    private static readonly int[] doorSectors = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 8, 8 };
+
+    // Sectors the squad can walk to from the Landing Bay through open doors, one bit per FacilitySectors index
+    public static int FacilityReachable(ushort doors)
+    {
+        int reached = 1;
+        for (bool grew = true; grew;)
+        {
+            grew = false;
+            for (int i = 0; i < FacilityRoutes.GetLength(0); i++)
+            {
+                int a = 1 << FacilityRoutes[i, 0], b = 1 << FacilityRoutes[i, 1];
+                if (!CoopRules.IsDoorOpen(doors, FacilityRoutes[i, 2]) || ((reached & a) != 0) == ((reached & b) != 0)) continue;
+                reached |= a | b;
+                grew = true;
+            }
+        }
+        return reached;
+    }
+
+    // What lies behind a door can be used once that door is open, or once the squad can walk into its
+    // sector another way (Engineering through the Hub, the Observatory through a side gate)
+    public static bool FacilityRoomOpen(int door, ushort doors)
+    {
+        if (CoopRules.IsDoorOpen(doors, door)) return true;
+        int sector = door > 0 && door < doorSectors.Length ? doorSectors[door] : 0;
+        return sector > 0 && (FacilityReachable(doors) & (1 << sector)) != 0;
+    }
+
     public static bool FacilitySectorUnlocked(string sector, ushort doors)
     {
+        int index = System.Array.IndexOf(FacilitySectors, sector);
+        if (index > 0 && (FacilityReachable(doors) & (1 << index)) != 0) return true;
         switch (sector)
         {
             case "landing": return true;

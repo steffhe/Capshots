@@ -342,7 +342,7 @@ public partial class Manager
     private void RPC_ReactorFaultRepaired(byte terminal)
     {
         GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
-        ShowMessage($"COOLANT TERMINAL {terminal} RESTORED / HOLD THE CONSOLE", PopupQueue.Kind.Urgent);
+        ShowMessage($"COOLANT TERMINAL {terminal} RESTORED / HOLD THE CONSOLE");
     }
 
     // Traps use the shared simulation tick for phase, so the warning and discharge match on every peer.
@@ -369,14 +369,23 @@ public partial class Manager
                     default, default, trap.bounds.center);
             }
             int infectedDamage = boosted ? StationRules.TrapBoostInfectedDamage : TrapInfectedDamage;
-            foreach (InfectedDrone infected in InfectedDrone.All.ToArray())
+            // A bought discharge credits its buyer (kills and damage Scrap), like the facility consoles
+            PlayerRef owner = boosted ? trapOwners[i] : PlayerRef.None;
+            if (!Stats.ContainsKey(owner)) owner = PlayerRef.None;
+            trapTargets.Clear();
+            foreach (InfectedDrone infected in InfectedDrone.All)
+                if (infected != null && !infected.IsDead && trap.bounds.Contains(infected.transform.position)) trapTargets.Add(infected);
+            foreach (InfectedDrone infected in trapTargets)
             {
-                if (infected == null || infected.IsDead || !trap.bounds.Contains(infected.transform.position)) continue;
-                infected.TakeDamage(infectedDamage, PlayerRef.None, TrapWeaponName, false,
+                if (infected == null || infected.IsDead) continue;
+                infected.TakeDamage(infectedDamage, owner, TrapWeaponName, false,
                     default, default, trap.bounds.center);
             }
+            trapTargets.Clear();
         }
     }
+
+    private readonly List<InfectedDrone> trapTargets = new List<InfectedDrone>();
 
     private int TrapPhase(CoopMapTrap trap)
     {
@@ -481,14 +490,16 @@ public partial class Manager
         }
     }
 
-    // Host, from InfectedDrone.TakeDamage: Scrap for the health a survivor's hit took off
-    internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter)
+    // Host, from InfectedDrone.TakeDamage: the damage stat, and Scrap for the health a survivor's hit took
+    // off below paidFrom (the lowest health already paid for, so regained health doesn't pay twice; the
+    // health after the hit for an infected that pays nothing)
+    internal void InfectedDamaged(PlayerRef attacker, int healthBefore, int healthAfter, int paidFrom)
     {
         if (!IsCoop || !HasStateAuthority || !Stats.TryGet(attacker, out PlayerStats stats)) return;
         int damage = Mathf.Max(0, healthBefore - Mathf.Max(0, healthAfter));
         if (damage == 0) return;
         stats.DamageDealt = (int)System.Math.Min(int.MaxValue, (long)stats.DamageDealt + damage);
-        int scrap = hasScrapDoors ? CoopRules.DamageScrap(healthBefore, healthAfter) : 0;
+        int scrap = hasScrapDoors && !RepeatedAlarm ? CoopRules.DamageScrap(paidFrom, healthAfter) : 0;
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
@@ -663,8 +674,11 @@ public partial class Manager
             Vector3 wanted = entry.leafRest + (opened ? entry.leafTravel : Vector3.zero);
             if (entry.breachCore != null && entry.breachCore.activeSelf != opened) entry.breachCore.SetActive(opened);
             entry.leaf.localPosition = Vector3.MoveTowards(entry.leaf.localPosition, wanted, Time.unscaledDeltaTime * 5f);
-            if (entry.warning != null) entry.warning.SetActive(accessible && (EntranceStage[i] != 0 || now < entranceFlashUntil[i]));
-            for (int j = 0; j < entry.bars.Length; j++) entry.bars[j].SetActive(accessible && j < BarricadeIntegrity[i]);
+            bool warn = accessible && (EntranceStage[i] != 0 || now < entranceFlashUntil[i]);
+            if (entry.warning != null && entry.warning.activeSelf != warn) entry.warning.SetActive(warn);
+            int bars = accessible ? BarricadeIntegrity[i] : 0;
+            for (int j = 0; j < entry.bars.Length; j++)
+                if (entry.bars[j].activeSelf != j < bars) entry.bars[j].SetActive(j < bars);
         }
     }
 
@@ -1034,7 +1048,8 @@ public partial class Manager
         GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
         if (coopPowerConsole.HasValue) GameSfx.PlayAt(GameSfx.ReactorStartup, coopPowerConsole.Value, 0.65f, 48f);
         ShowFacilityPa("REACTOR SYNCHRONIZED / MAIN POWER RESTORED / FACILITY SYSTEMS ONLINE");
-        ShowMessage("WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);
+        ShowMessage(IsOperation ? "WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM THE NEXT FIGHT"
+            : "WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);
         ShowMessage($"REACTOR POWER RESTORED  /  +{CoopRules.PowerRestoredScrap} SCRAP  /  UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER  /  LAUNCH PADS ONLINE",
             PopupQueue.Kind.Urgent);
     }
@@ -1088,6 +1103,18 @@ public partial class Manager
         ShowTip(TipText(tip), icon);
     }
 
+    // The interaction prompt as last worked out (RefreshCoopPrompt)
+    private float nextCoopPromptRefresh;
+    private string coopPromptText;
+    private float coopPromptRevive = -1f;
+    private bool coopPromptAble;
+
+    // Something the Ready key acts on is in reach, so Ready doesn't also open the upgrade picker
+    private bool OutbreakPromptShown => promptDoor != null || promptCoolingTerminal.HasValue || promptPowerConsole || promptQuest >= 0
+        || promptAmmoStation || promptSecret >= 0 || promptFacility >= 0 || promptBarricade >= 0 || promptWorkshop
+        || promptStation != null || promptTrap != null;
+
+    // Local, every frame in Outbreak: the map's visuals, the interaction prompt and the Ready key
     private void UpdateCoopMap()
     {
         ApplyCoopDoors();
@@ -1095,6 +1122,27 @@ public partial class Manager
         UpdateBreachEntrances();
         UpdateFacilitySystemsVisuals();
         UpdateContainmentSecretVisuals();
+        UpdateStationVisuals();
+        if (HasQuest)
+        {
+            UpdateQuestMarkers();
+            UpdateQuestTracker();
+        }
+        // What's in reach and its text only need a few refreshes a second (formatting them every frame
+        // churns garbage on WebGL); a revive's bar and a press of Ready always get a fresh one
+        bool pressed = GameInput.Pressed(GameInput.Ready);
+        if (pressed || coopPromptRevive >= 0f || Time.unscaledTime >= nextCoopPromptRefresh)
+        {
+            nextCoopPromptRefresh = Time.unscaledTime + 0.1f;
+            RefreshCoopPrompt();
+        }
+        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : coopPromptText, coopPromptRevive);
+        if (!coopPromptAble || Pause.paused || MenuDialog.IsOpen || !pressed) return;
+        InteractWithOutbreakPrompt();
+    }
+
+    private void RefreshCoopPrompt()
+    {
         promptSecret = -1;
         promptFacility = -1;
         promptBarricade = -1;
@@ -1176,7 +1224,16 @@ public partial class Manager
                     bestDistance = distance;
                     promptCoolingTerminal = (byte)i;
                 }
-                if (promptCoolingTerminal.HasValue)
+                // As the host takes it (ProcessCoopPowerRequests): on the operation the first terminal starts
+                // the coolant run from a preparation, the rest are started during it
+                if (promptCoolingTerminal.HasValue && IsOperation && !CoolantRunOpen
+                    && !(OutbreakPhase == CoopPhase.Preparing && PendingEncounter == OperationEncounter.None
+                        && OperationRules.Available(OperationProgress, OperationEncounter.CoolantRun)))
+                {
+                    promptCoolingTerminal = null;
+                    text = PendingEncounter == OperationEncounter.CoolantRun ? "COOLANT RUN  ·  STARTING" : "COOLING TERMINAL  ·  START IT DURING PREPARATION";
+                }
+                else if (promptCoolingTerminal.HasValue)
                     text = $"{InteractKey()}  ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
             }
             else if (coopPowerConsole.HasValue && NearObjective(me.transform.position, coopPowerConsole.Value, PowerConsoleReach))
@@ -1187,7 +1244,7 @@ public partial class Manager
                     : ReactorFault != 0 ? $"COOLANT FAILURE  ·  RESTART TERMINAL {ReactorFault}"
                     : PowerConsoleContested
                         ? "REACTOR CONSOLE CONTESTED  ·  CLEAR INFECTED"
-                        : !CoopCombatActive ? "REACTOR DEFENSE  ·  AWAITING NEXT WAVE"
+                        : !CoopCombatActive ? "REACTOR DEFENSE  ·  STARTING"
                         : $"DEFEND REACTOR CONSOLE  ·  {ReactorDefenseSecondsRemaining}s";
             }
         }
@@ -1209,7 +1266,7 @@ public partial class Manager
             promptWorkshop = true;
             text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
                 : $"{InteractKey()}  WORKSHOP  ·  MODIFICATIONS"
-                    + (OutbreakPhase == CoopPhase.Preparing ? "" : "  ·  UPGRADE CARDS BETWEEN WAVES");
+                    + (OutbreakPhase == CoopPhase.Preparing ? "" : IsOperation ? "  ·  UPGRADE CARDS DURING PREPARATION" : "  ·  UPGRADE CARDS BETWEEN WAVES");
         }
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
@@ -1218,15 +1275,15 @@ public partial class Manager
         {
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP", UITheme.EquipmentIcon((int)CoopMod.ShieldPlus, true));
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION", UITheme.EquipmentIcon((int)CoopMod.QuickCharge, true));
-            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD EACH PREPARATION / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME", UITheme.UpgradeIcon);
+            else if (promptWorkshop) ShowFacilityContextTip("workshop", "WORKSHOP: ONE UPGRADE CARD PER CLEARED OBJECTIVE / DRONE MODS SOLD AT EVERY WORKSHOP, ANY TIME", UITheme.UpgradeIcon);
             else if (OperationRules.IsDeviceStage(ActiveEncounter) && questDevicePoint >= 0 && NearObjective(me.transform.position, questPoints[questDevicePoint].position, QuestRules.ChargeRadius))
                 ShowFacilityContextTip("device", "KEEP INFECTED OFF THE DEVICE / RESTART TRIPPED CONDUITS, OR IT LOSES INTEGRITY", UITheme.Sparkle);
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
-        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : text, revive);
-        if (!able || Pause.paused || MenuDialog.IsOpen || !GameInput.Pressed(GameInput.Ready)) return;
-        InteractWithOutbreakPrompt();
+        coopPromptText = text;
+        coopPromptRevive = revive;
+        coopPromptAble = able;
     }
 
     // The grab (revive) key as the player is using it: touch's GRAB button, the controller's or the keyboard's binding

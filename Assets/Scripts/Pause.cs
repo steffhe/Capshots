@@ -375,7 +375,8 @@ public class Pause : MonoBehaviour
             if (readyButton.activeSelf != (inLobby || coopReady)) readyButton.SetActive(inLobby || coopReady);
             if (readyLabel != null)
             {
-                if (coopReady) readyLabel.text = m.LocalCoopReady ? "CANCEL WAVE READY" : "READY FOR NEXT WAVE";
+                if (coopReady) readyLabel.text = m.IsOperation ? (m.LocalCoopReady ? "CANCEL READY" : "READY FOR THE NEXT OBJECTIVE")
+                    : m.LocalCoopReady ? "CANCEL WAVE READY" : "READY FOR NEXT WAVE";
                 else if (inLobby) readyLabel.text = m.LocalReady ? "CANCEL READY" : "READY UP";
             }
         }

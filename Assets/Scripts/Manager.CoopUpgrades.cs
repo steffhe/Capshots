@@ -101,7 +101,8 @@ public partial class Manager
 
     private List<CoopUpgrade> OfferFor(PlayerStats stats) =>
         CoopRules.Offer(OutbreakWave, stats.Upgrades,
-            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed, HasWorkshop);
+            CoopRules.RerollSeed(CoopRules.NameSeed(stats.Username.ToString()), CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave)), OutbreakRunSeed, HasWorkshop,
+            Stats.Count == 1);
 
     private int LocalRerolls => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats)
         ? CoopRules.RerollsThisWave(stats.Rerolls, OutbreakWave) : 0;
@@ -135,6 +136,8 @@ public partial class Manager
     public int LocalFreePicks => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.FreePicks : 0;
 
     public int LocalScrap => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.Scrap : 0;
+
+    private int LocalScrapEarned => Object != null && Object.IsValid && Stats.TryGet(Runner.LocalPlayer, out PlayerStats stats) ? stats.ScrapEarned : 0;
 
     #region Host
 
@@ -262,14 +265,17 @@ public partial class Manager
         }
     }
 
-    // Kills that follow on from a hit by themselves (station arcs, Epic card arcs and pulses, Reactive
-    // Plating, a blast the player set off) neither add to nor break the killer's Capshot Chain
+    // Kills that follow on from a hit by themselves (station arcs, card lightning, arcs and pulses, Reactive
+    // Plating, a blast the player set off, a trap or console the player bought) neither add to nor break
+    // the killer's Capshot Chain, and don't feed Siphon Core
     private static bool KeepsChain(string weapon) =>
         weapon == OverchargeWeaponName || weapon == ArcCapshotWeaponName || weapon == RevivePulseWeaponName || weapon == OverkillWeaponName
-        || weapon == PlatingWeaponName || weapon == OverloaderWeaponName;
+        || weapon == PlatingWeaponName || weapon == OverloaderWeaponName || weapon == ChainReactionWeaponName
+        || weapon == TrapWeaponName || FacilityRules.IsUtilityWeapon(weapon);
 
-    // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date
-    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain, int bonus = 0)
+    // Scrap for one elimination, with the attacker's chain and multi-kill brought up to date.
+    // noScrap: an infected a boss called up pays nothing (it still counts for the chain and the multi-kill).
+    private int AwardCoopKill(PlayerRef attacker, InfectedKind kind, bool capshot, bool snatched, bool keepChain, out int chain, int bonus = 0, bool noScrap = false)
     {
         chain = 0;
         if (!Stats.TryGet(attacker, out PlayerStats stats)) return 0;
@@ -283,8 +289,8 @@ public partial class Manager
         coopStreaks[attacker] = streak;
         chain = streak.chain;
         int scrap = CoopRules.KillScrap(kind, capshot, snatched, streak.chain, streak.multi, stats.Upgrades) + bonus;
-        // Scrap Surge waves pay half as much again
-        scrap = Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier));
+        // Scrap Surge waves pay half as much again; alarms in a row pay less
+        scrap = noScrap ? 0 : Mathf.CeilToInt(scrap * InfectedRules.ModifierScrap(OutbreakModifier) * AlarmScrapScale);
         stats.Scrap += scrap;
         stats.ScrapEarned += scrap;
         Stats.Set(attacker, stats);
@@ -368,7 +374,7 @@ public partial class Manager
         GameSfx.PlayAt(GameSfx.ArcZap, to, 0.4f, 40f, Random.Range(0.9f, 1.15f));
     }
 
-    // Host, Siphon Core: an elimination restores a share of the attacker's health
+    // Host, Siphon Core: the attacker's own elimination (not a follow-on kill, KeepsChain) restores a share of their health
     private void SiphonHeal(PlayerRef attacker)
     {
         if (CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.SiphonCore) <= 0) return;
@@ -411,7 +417,7 @@ public partial class Manager
     // capshots, the Overcharger's sustained machine gun fire). Guns start weak (CoopRules.GunStartScale).
     internal int CoopOutgoingDamage(PlayerRef attacker, string weapon, int damage, bool headshot, InfectedDrone target)
     {
-        if (FacilityRules.IsUtilityWeapon(weapon)) return damage;
+        if (weapon == TrapWeaponName || FacilityRules.IsUtilityWeapon(weapon)) return damage;
         damage = StationOutgoingDamage(attacker, weapon, damage, headshot);
         long packed = CoopUpgradesOf(attacker);
         CoopUpgrade? form = null;
@@ -503,7 +509,8 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_BossDefeated(byte variant)
     {
-        ShowMessage($"{InfectedRules.BossName((BossVariant)variant)} DESTROYED  /  FREE UPGRADE FOR EVERYONE", PopupQueue.Kind.Urgent);
+        // A callout, not the popup: on Containment the cleared objective's popup follows at once
+        FeedbackUI.Callout($"{InfectedRules.BossName((BossVariant)variant)} DESTROYED", "FREE UPGRADE FOR EVERYONE", 3, true, false, priority: HudAttention.Priority.High);
         if (!FacilityBalanceEnabled && !InRange && Stats.ContainsKey(Runner.LocalPlayer))
         {
             Profile.outbreak.bossesDefeated++;
@@ -555,7 +562,7 @@ public partial class Manager
             string ready = LocalFreePicks > 0 ? "FREE UPGRADE READY" : "UPGRADE READY";
             ShowMessage(available ? $"{ready}  /  {key} TO CHOOSE" : $"{ready}  /  VISIT THE WORKSHOP");
         }
-        if (available && !Pause.paused && !CoopMigrationPaused && promptDoor == null && promptStation == null && promptTrap == null && promptQuest < 0 && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
+        if (available && !Pause.paused && !CoopMigrationPaused && !OutbreakPromptShown && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();
     }
 
     // Local: standing at a Workshop terminal, which sells the drone modifications at any time
@@ -573,14 +580,15 @@ public partial class Manager
         bool paidPickLeft = stats.UpgradeWave != OutbreakWave + 1;
         string message = $"{stats.Scrap} SCRAP";
         if (offer.Count == 0)
-            message += "  /  " + (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION."
-                : IsOperation ? "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE." : "UPGRADE CARDS RETURN BETWEEN WAVES.");
+            message += "  /  " + (IsOperation ? (OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN. " : "") + "UPGRADE CARDS RETURN AFTER THE NEXT CLEARED OBJECTIVE."
+                : OutbreakPhase == CoopPhase.Preparing ? "UPGRADE TAKEN THIS PREPARATION." : "UPGRADE CARDS RETURN BETWEEN WAVES.");
         else if (free)
             message += $"  /  BOSS REWARD: THIS PICK COSTS NOTHING"
                 + (stats.FreePicks > 1 ? $" ({stats.FreePicks} FREE PICKS SAVED)" : "")
                 + (paidPickLeft ? (HasWorkshop ? ". YOUR PAID PICK STILL WAITS AT ANY WORKSHOP." : ". YOUR PAID PICK COMES RIGHT AFTER IT.") : ".");
         else
-            message += "  /  BUY ONE CARD EACH PREPARATION. PRICES RISE AS THE RUN GOES ON.";
+            message += IsOperation ? "  /  BUY ONE CARD PER CLEARED OBJECTIVE. PRICES RISE AS THE RUN GOES ON."
+                : "  /  BUY ONE CARD EACH PREPARATION. PRICES RISE AS THE RUN GOES ON.";
         string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
         upgradeDialogMods = mods;
@@ -802,7 +810,7 @@ public partial class Manager
             receipt.finished = true;
             receipt.journalVictory = OutbreakPhase == CoopPhase.Victory;
             receipt.journalSeconds = Mathf.CeilToInt(SecretRunTicks * Runner.DeltaTime);
-            records.FinishRun(OutbreakPhase == CoopPhase.Victory, LocalScrap); changed = true;
+            records.FinishRun(OutbreakPhase == CoopPhase.Victory, LocalScrapEarned); changed = true;
         }
         if (!changed) return;
         Data.SaveProfile(Launcher.myProfile);
@@ -829,7 +837,7 @@ public partial class Manager
         bool infectedFace = Profile.outbreak.InfectedFaceEarned;
         // The last survival wave is already clear even if the squad falls during evacuation.
         if (victory || ExtractionStarted) RecordCoopWave(ContainmentClearedWave);
-        Profile.outbreak.FinishRun(victory, LocalScrap);
+        Profile.outbreak.FinishRun(victory, LocalScrapEarned);
 
         Data.SaveProfile(Launcher.myProfile);
         AnnounceInfectedFace(infectedFace);

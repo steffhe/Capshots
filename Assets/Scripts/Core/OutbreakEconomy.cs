@@ -47,7 +47,9 @@ public static class OutbreakEconomy
     public const int Donation = 100;
     // Containment 09's doors by door id (0 unused; which door is which: docs/gameplay/match-and-modes.md,
     // Scrap doors). Other maps keep their authored prices.
-    public static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 1200, 1500, 300, 300, 400, 1200 };
+    // The Observatory's two side gates (8, 13) are loops off the Biodome and Cargo Yard, priced below the
+    // rooms they lead from: the Hub Transit (12) is the direct way in.
+    public static readonly int[] DoorPrices = { 0, 400, 400, 600, 800, 800, 1000, 1000, 600, 1500, 300, 300, 400, 600 };
 }
 
 // Where Scrap comes from and goes. Reported by name (Telemetry): append only, keep the names.

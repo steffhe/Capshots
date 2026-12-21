@@ -14,6 +14,11 @@ public partial class Manager
         public Renderer light;
         public TMPro.TextMeshPro status;
         public string shownStatus;
+        // What the status line and the light last showed, so they're only rebuilt when they change
+        public int stateKey = -1;
+        public string stateText;
+        public Color litColor;
+        public bool lit;
         public bool wasActive;
         public float activatedAt;
         public LineRenderer field;
@@ -62,10 +67,9 @@ public partial class Manager
         RecoveryPickup = pickups[0].position;
     }
 
-    private bool FacilityAccessible(int door) => CoopRules.IsDoorOpen(OpenDoors, door)
-        || (door == 12 && (CoopRules.IsDoorOpen(OpenDoors, 8) || CoopRules.IsDoorOpen(OpenDoors, 13)))
-        || (door == 4 && CoopRules.IsDoorOpen(OpenDoors, 10))
-        || (door == 5 && CoopRules.IsDoorOpen(OpenDoors, 11));
+    // A console, contract, archive or relay can be used once its room's door is open or the squad can
+    // walk into that room another way (HudRules.FacilityRoomOpen)
+    private bool FacilityAccessible(int door) => HudRules.FacilityRoomOpen(door, OpenDoors);
 
     private void AddFacility(Transform parent, int door, Vector3 position, int action)
     {
@@ -251,6 +255,8 @@ public partial class Manager
             int active = FacilityActive[i], cooldown = FacilityCooldown[i];
             if (active > 0)
             {
+                // What was paid for only runs down in combat (the repair's one second anywhere)
+                if (!CoopCombatActive && i != (int)FacilityUtility.Repair) continue;
                 FacilityActive.Set(i, active - 1);
                 if (active == 1) FacilityCooldown.Set(i, TicksFor(FacilityRules.Cooldown((FacilityUtility)i)));
                 if (CoopCombatActive && active % TicksFor(1f) == 0) FacilityPulse(i);
@@ -453,6 +459,8 @@ public partial class Manager
                 if (c.status.color != color) c.status.color = color;
             }
             if (c.field != null && c.field.enabled != active) c.field.enabled = active;
+            if (c.lit && c.litColor == color) return;
+            c.lit = true; c.litColor = color;
             facilityBlock.SetColor("_BaseColor", color); facilityBlock.SetColor("_Color", color);
             facilityBlock.SetColor("_EmissionColor", color * 2f); c.light.SetPropertyBlock(facilityBlock);
         }
@@ -461,9 +469,15 @@ public partial class Manager
             var utility = facilityUtilities[i];
             bool active = FacilityActive[i] > 0;
             int cooldown = FacilityCooldown[i];
-            string state = !PowerRestored ? "OFFLINE / POWER" : active ? $"ACTIVE {Mathf.CeilToInt(FacilityActive[i] * Runner.DeltaTime)}s"
-                : cooldown > 0 ? $"COOLDOWN {Mathf.CeilToInt(cooldown * Runner.DeltaTime)}s" : "SYSTEM READY";
-            Visual(utility, active, !PowerRestored ? UITheme.Danger : active ? UITheme.HudAccent : cooldown > 0 ? UITheme.Warning : OptionalColor, state);
+            int seconds = Mathf.CeilToInt((active ? FacilityActive[i] : cooldown) * Runner.DeltaTime);
+            int key = (!PowerRestored ? 0 : active ? 1 : cooldown > 0 ? 2 : 3) * 4096 + seconds;
+            if (utility.stateKey != key)
+            {
+                utility.stateKey = key;
+                utility.stateText = !PowerRestored ? "OFFLINE / POWER" : active ? $"ACTIVE {seconds}s"
+                    : cooldown > 0 ? $"COOLDOWN {seconds}s" : "SYSTEM READY";
+            }
+            Visual(utility, active, !PowerRestored ? UITheme.Danger : active ? UITheme.HudAccent : cooldown > 0 ? UITheme.Warning : OptionalColor, utility.stateText);
             if (!utility.root.activeSelf) continue;
             float pulse = Mathf.Clamp01(1f - (Time.unscaledTime - utility.lastPulseAt) / 0.28f);
             bool motion = HudFeedback.DecorativeMotion;
@@ -477,7 +491,7 @@ public partial class Manager
                 utility.movingPart.localPosition = utility.movingRest - Vector3.up * (motion ? pulse * 0.38f : 0f);
             else if (i == (int)FacilityUtility.Decoy)
             {
-                utility.movingPart.gameObject.SetActive(active);
+                if (utility.movingPart.gameObject.activeSelf != active) utility.movingPart.gameObject.SetActive(active);
                 utility.movingPart.localPosition = utility.movingRest + Vector3.up * (motion ? 0.12f * Mathf.Sin(Time.unscaledTime * 3f) : 0f);
             }
             if (i == (int)FacilityUtility.Turret && pulse <= 0f) utility.movingPart.localPosition = utility.movingRest;

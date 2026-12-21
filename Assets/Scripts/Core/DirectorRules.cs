@@ -91,6 +91,11 @@ public static class DirectorRules
     public static bool IsSpecial(InfectedKind kind) =>
         kind == InfectedKind.Spitter || kind == InfectedKind.Bloater || kind == InfectedKind.Latcher;
 
+    // Whether a living special counts against MaxSpecials: a Latcher only when the Director sent it
+    // (one rolled into a wave's composition leaves the slots to the Director)
+    public static bool TakesSpecialSlot(InfectedKind kind, bool directorSent) =>
+        IsSpecial(kind) && (kind != InfectedKind.Latcher || directorSent);
+
     // Which special to send (seeded by the run, the wave and how many came before): one of the kinds open
     // at this wave, preferring one that isn't alive already (aliveMask: bit per InfectedKind)
     public static InfectedKind PickSpecial(int seed, int wave, int index, int aliveMask)

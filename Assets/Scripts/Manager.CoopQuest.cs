@@ -374,7 +374,8 @@ public partial class Manager
         }
     }
 
-    // Host: the quest boss calls infected up round itself (while there's room)
+    // Host: a boss calls infected up round itself (while there's room). They pay no Scrap, so a boss
+    // fight can't be drawn out to earn from them.
     internal void SummonInfected(Vector3 near, int count)
     {
         if (!HasStateAuthority) return;
@@ -385,7 +386,8 @@ public partial class Manager
             if (!BotNavigation.Snap(point, 3f, out Vector3 ground)) continue;
             InfectedKind kind = i % 2 == 1 && ScalingWave >= InfectedRules.Definition(InfectedKind.Rusher).UnlockWave
                 ? InfectedKind.Rusher : InfectedKind.Standard;
-            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave));
+            SpawnInfected(kind, ground + Vector3.up * 0.1f, InfectedRules.Health(kind, ScalingWave, OutbreakDifficulty, WaveModifier.None, OutbreakFinalWave),
+                noScrap: true);
         }
     }
 
@@ -455,14 +457,12 @@ public partial class Manager
         // Persistent operation rewards reconcile from QuestComplete, not this transient cue.
     }
 
-    // Local, every frame in Outbreak (from UpdateCoopMap): markers and the tracker follow quest state;
-    // returns the prompt for the nearest quest location (or the text it was given)
+    // Local, with the interaction prompt (Manager.RefreshCoopPrompt; the markers and the tracker are
+    // UpdateCoopMap's): returns the prompt for the nearest quest location (or the text it was given)
     private string UpdateCoopQuest(Player me, bool able, string text)
     {
         promptQuest = -1;
         if (!HasQuest) return text;
-        UpdateQuestMarkers();
-        UpdateQuestTracker();
         if (text != null || !able) return text;
         Vector3 position = me.transform.position;
         int nearest = -1;
@@ -523,12 +523,7 @@ public partial class Manager
                 promptQuest = index;
                 return $"{InteractKey()}  RESTART CONDUIT {(char)('A' + ConduitTripped - 1)}";
             case QuestPointKind.Extraction:
-                if (!ExtractionStarted)
-                {
-                    promptQuest = index;
-                    return $"{InteractKey()}  CALL EXTRACTION";
-                }
-                return ExtractionStatus();
+                return ExtractionStarted ? ExtractionStatus() : OperationStartPrompt(index, OperationEncounter.Extraction, "CALL EXTRACTION");
         }
         return null;
     }
@@ -688,7 +683,8 @@ public partial class Manager
         nextQuestTrackerRefresh = Time.unscaledTime + 0.1f;
         int completed = OperationRules.ObjectivesDone(OperationProgress);
         bool done = QuestComplete && OperationRules.Done(OperationProgress, OperationEncounter.Extraction);
-        string stage = done ? "COMPLETE" : $"{Mathf.Min(completed + 1, QuestStageCount):00}/{QuestStageCount:00}";
+        // Objectives cleared, as on the score strip, the facility map and the Workshop
+        string stage = done ? "COMPLETE" : $"{completed}/{QuestStageCount} DONE";
         string heading, objective;
         OperationEncounter encounter = OutbreakPhase == CoopPhase.WaveActive ? ActiveEncounter : PendingEncounter;
         if (encounter != OperationEncounter.None)
@@ -702,7 +698,7 @@ public partial class Manager
             OperationEncounter auto = OperationRules.NextAuto(OperationProgress);
             objective = auto != OperationEncounter.None ? $"{OperationRules.Name(auto)} when preparation ends."
                 : QuestDecoded && !QuestComplete ? VaultGatherStatus()
-                : (OperationRules.NextStep(OperationProgress) + ". Or the facility alarm sounds.").ToLowerInvariant();
+                : OperationRules.NextStep(OperationProgress).ToLowerInvariant() + ". Or the alarm sounds.";
             if (objective.Length > 0) objective = char.ToUpperInvariant(objective[0]) + objective.Substring(1);
         }
         if (questStage.text != stage) questStage.text = stage;

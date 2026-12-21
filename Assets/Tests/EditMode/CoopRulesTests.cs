@@ -73,6 +73,28 @@ public class CoopRulesTests
         Assert.IsEmpty(CoopRules.Offer(3, CoopRules.AddLevel(nearlyFull, CoopUpgrade.LastStand), seed));
     }
 
+    [Test]
+    public void Offer_LeavesSquadCardsOutForASurvivorWhoIsAlone()
+    {
+        int seed = CoopRules.NameSeed("PILOT");
+        for (int wave = 0; wave < 60; wave++)
+        {
+            var offer = CoopRules.Offer(wave, 0, seed, wave, false, true);
+            Assert.AreEqual(CoopRules.OfferSize, offer.Count);
+            Assert.IsFalse(offer.Exists(CoopRules.NeedsSquad), $"wave {wave}");
+        }
+        // Only squad cards left to take: nothing to offer alone, all of them with a squad
+        long rest = 0;
+        for (int i = 0; i < CoopRules.UpgradeCount; i++)
+        {
+            if (CoopRules.NeedsSquad((CoopUpgrade)i)) continue;
+            for (int level = 0; level < CoopRules.Definition((CoopUpgrade)i).MaxLevel; level++)
+                rest = CoopRules.AddLevel(rest, (CoopUpgrade)i);
+        }
+        Assert.IsEmpty(CoopRules.Offer(3, rest, seed, 0, false, true));
+        Assert.AreEqual(CoopRules.OfferSize, CoopRules.Offer(3, rest, seed).Count);
+    }
+
     [TestCase(0, 0f, true, 1)]
     [TestCase(1, 2f, true, 2)]
     [TestCase(4, 2.9f, true, 5)]
