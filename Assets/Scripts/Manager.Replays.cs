@@ -335,7 +335,12 @@ public partial class Manager
         if (localReplayBody != body) deathReplayRespawn = default;
         localReplayBody = body;
         if (pendingDeathReplay != null && pendingDeathReplay.VictimBody != body) pendingDeathReplay = null;
-        if (!Ending && !MatchOver) StopReplay();
+        if (!Ending && !MatchOver && replayView != null)
+        {
+            StopReplay();
+            // A surviving DeathCam supplies its own respawn fade.
+            if (!DeathCam.Active) StartCoroutine(RevealAfterDeathReplay(0f));
+        }
     }
     private TickTimer deathReplayRespawn;
     private float estimatedRespawnAt;
@@ -539,7 +544,7 @@ public partial class Manager
         if (replayView != null && replayView.ExitRequested)
         {
             StopReplay();
-            if (!DeathCam.Active) StartCoroutine(RevealMapAfterReplay());
+            if (!DeathCam.Active) StartCoroutine(RevealAfterDeathReplay(DeathReplayRespawnSeconds()));
         }
         if (pendingDeathReplay == null)
             return;

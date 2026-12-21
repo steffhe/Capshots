@@ -689,18 +689,26 @@ public partial class Manager
         winnerCamera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset) * Quaternion.Euler(8f, 0f, 0f));
     }
 
-    // A dead or disconnected killer leaves no DeathCam to lift the black after a replay.
-    private IEnumerator RevealMapAfterReplay()
+    // No spectator camera survived to reveal the next view. Cover a last-moment
+    // skip or late camera activation, but never wait indefinitely for the network.
+    private IEnumerator RevealAfterDeathReplay(float remaining)
     {
         Image cover = CreateEndFade();
         cover.color = Color.black;
+        float deadline = Time.unscaledTime + (remaining <= .25f ? remaining + .12f : 0f);
         float duration = GameSettings.ReducedMotion ? .08f : .16f;
-        for (float age = 0f; age < duration && !MatchOver && Player.Local == null && !IsReplaying; age += Time.unscaledDeltaTime)
+        float age = 0f;
+        while (cover != null && ready && !Ending && !MatchOver && !IsReplaying && age < duration)
         {
-            cover.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(1f, 0f, age / duration));
+            Camera eyes = Player.Local != null ? Player.Local.normalCam : null;
+            if ((eyes != null && eyes.isActiveAndEnabled) || Time.unscaledTime >= deadline)
+            {
+                cover.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(1f, 0f, age / duration));
+                age += Time.unscaledDeltaTime;
+            }
             yield return null;
         }
-        Destroy(cover.gameObject);
+        if (cover != null) Destroy(cover.gameObject);
     }
 
     private void EndWinnerShot()

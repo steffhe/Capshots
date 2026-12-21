@@ -169,6 +169,15 @@ internal sealed class KillReplayView : MonoBehaviour
     private Vector3 chaseHeading;
     private float chaseSide;
     private float respawnFadeEnd = -1f;
+    private float respawnBridge;
+
+    // Only bridge a short gap. A recent attacker spawn can leave several seconds of
+    // spectator time. Sample once so a stalled host clock cannot extend the hold.
+    private static float RespawnBridge(float playback, float remaining)
+    {
+        float gap = remaining - playback;
+        return remaining > 0f && gap <= .85f ? Mathf.Max(0f, gap + .18f) : 0f;
+    }
     private PlasmaGrenade projectile;
     private PlasmaBlast blast;
     private RectTransform overlay;
@@ -246,6 +255,8 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
         view.BuildAimTrack();
         view.startOffset = clip.StartTime;
+        if (!final && respawnSeconds != null)
+            view.respawnBridge = RespawnBridge(clip.ClipDuration - view.startOffset, respawnSeconds());
         view.previousDrawTime = clip.StartTime;
         while (view.nextShot < clip.Shots.Length && KillReplayClip.ShotTick(clip.Shots[view.nextShot]) < clip.KillerStart)
             view.nextShot++;
@@ -1595,31 +1606,41 @@ internal sealed class KillReplayView : MonoBehaviour
         LayoutReplay();
         float elapsed = Time.unscaledTime - startedAt;
         float left = clip.ClipDuration - startOffset - elapsed;
+        float untilExit = left + respawnBridge;
         if (entryFade != null)
         {
             float duration = GameSettings.ReducedMotion ? .08f : .16f;
             float alpha = Mathf.SmoothStep(final ? .72f : 1f, 0f, elapsed / duration);
             if (!final)
             {
-                // Ease out during the existing slot. Never wait on an estimated respawn.
+                // Fade toward the host deadline, or the bounded spectator fallback.
                 float remaining = respawnSeconds != null ? respawnSeconds() : 0f;
                 if (remaining > 0f && remaining <= duration && respawnFadeEnd < 0f)
                     respawnFadeEnd = elapsed + remaining;
                 // Bound the blackout if network delivery of the new body is late.
                 if (respawnFadeEnd >= 0f)
                     alpha = Mathf.Max(alpha, Mathf.SmoothStep(1f, 0f, Mathf.Max(respawnFadeEnd - elapsed, elapsed - respawnFadeEnd - .08f) / duration));
-                alpha = Mathf.Max(alpha, Mathf.SmoothStep(1f, 0f, left / duration));
+                alpha = Mathf.Max(alpha, Mathf.SmoothStep(1f, 0f, untilExit / duration));
             }
             if (entryFade.gameObject.activeSelf != (alpha > 0f)) entryFade.gameObject.SetActive(alpha > 0f);
             if (alpha > 0f) entryFade.color = new Color(0f, 0f, 0f, alpha);
         }
-        if (!final && (elapsed + startOffset >= clip.ClipDuration ||
+        if (!final && (untilExit <= 0f ||
             (elapsed > .2f && !GameInput.Blocked && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Jump))))
         {
             ExitRequested = true;
             return;
         }
-        if (!final) RefreshRespawnLabel();
+        if (!final)
+        {
+            RefreshRespawnLabel();
+            // Keep the final pose without sampling past the clip or replaying effects.
+            if (left <= 0f)
+            {
+                if (previousDrawTime < clip.ClipDuration) Draw(clip.ClipDuration);
+                return;
+            }
+        }
         Draw(final ? clip.EndReplayTime(bestPlay, elapsed) : startOffset + elapsed);
     }
 
