@@ -147,7 +147,7 @@ public partial class Launcher
         starting = true;
         if (rejoinButton != null) { rejoinButton.gameObject.SetActive(false); RewireHomeNavigation(); }
         PrepareProfile();
-        LoadingScreen.Show((automatic ? "RECONNECTING TO OUTBREAK " : "REJOINING ") + code);
+        LoadingScreen.Show((automatic ? "RECONNECTING TO MATCH " : "REJOINING ") + code);
         Fusion.StartGameResult result;
         try { result = await NetworkSession.JoinByCode(code); }
         catch (System.OperationCanceledException) { return; }

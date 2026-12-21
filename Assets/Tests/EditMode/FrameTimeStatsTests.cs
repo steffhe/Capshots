@@ -65,6 +65,9 @@ public class FrameTimeStatsTests
     [TestCase(0, 144, 60, 60)]
     [TestCase(0, 120, 60, 60)]
     [TestCase(0, 90, 30, 30)]
+    [TestCase(0, 60, 45, 45)]
+    [TestCase(0, 90, 45, 45)]
+    [TestCase(0, 120, 90, 90)]
     [TestCase(120, 0, -1, 60)]
     [TestCase(30, 144, -1, 30)]
     public void EffectiveGoalRespectsObservedCadenceAndLimit(int requested, int observed, int limit, int expected)

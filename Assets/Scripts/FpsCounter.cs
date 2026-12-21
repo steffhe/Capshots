@@ -63,7 +63,8 @@ public partial class FpsCounter : MonoBehaviour
         return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
             $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | Unity-reported logical processors: {SystemInfo.processorCount}\n" +
             $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
-            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\nAdaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {GameSettings.BrowserTarget}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {GameSettings.BrowserFrameLimit} | auto effect step: {BrowserGraphics.EffectStep} (post {BrowserGraphics.EffectivePost}, shadows {BrowserGraphics.EffectiveShadows}, particles {BrowserGraphics.EffectiveParticles}) | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
+            (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\n" : "") +
+            (GameSettings.HasAdaptiveVideo ? $"Adaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {(Browser.IsBrowser ? GameSettings.BrowserTarget : GameSettings.FrameRate)}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {(Browser.IsBrowser ? GameSettings.BrowserFrameLimit : GameSettings.FrameRate)} | auto effect step: {BrowserGraphics.EffectStep} (post {BrowserGraphics.EffectivePost}, shadows {BrowserGraphics.EffectiveShadows}, particles {BrowserGraphics.EffectiveParticles}) | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
     }
 
     private void BeginBenchmark(int seconds)
@@ -151,12 +152,12 @@ public partial class FpsCounter : MonoBehaviour
             rollbackStart = BrowserGraphics.RollbackCount;
             hitchStart = BrowserGraphics.HitchCount;
             gcWindowStart = BrowserGraphics.GcWindowCount;
-            initialGoal = Browser.IsBrowser ? BrowserGraphics.EffectiveGoal : initialLimit;
+            initialGoal = GameSettings.HasAdaptiveVideo ? BrowserGraphics.EffectiveGoal : initialLimit;
             if (!Browser.IsBrowser && initialSync > 0 && !GameSettings.HasFrameRate)
                 initialGoal = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / initialSync);
             targetBudgetMs = initialGoal > 0 ? 1000f / initialGoal : 0f;
             benchmarkKey = $"touch={TouchControls.UsingTouch}|{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
-            if (Browser.IsBrowser) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{GameSettings.BrowserFrameLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
+            if (GameSettings.HasAdaptiveVideo) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{initialLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
             else benchmarkKey += $"|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
                 (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : $" | participants: {benchmarkPlayers}") + $" | {role} | bots: {botCount}";
@@ -225,8 +226,9 @@ public partial class FpsCounter : MonoBehaviour
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
-            (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB | adaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
-                "\nGPU time and input-to-display latency not measured; WebGL frame intervals are a pressure proxy." : "") +
+            (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
+            (GameSettings.HasAdaptiveVideo ? $"\nAdaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
+                "\nGPU time and input-to-display latency not measured; frame intervals are a pressure proxy." : "") +
             CounterReport() + repeated + (benchmarkTotal > benchmarkCount ? " | percentile sample truncated" : ""), true);
     }
 
@@ -330,8 +332,7 @@ public partial class FpsCounter : MonoBehaviour
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (!GamePrewarmer.Ready) readout.Append("   <color=#FFFFFF99>WARMING</color>");
 #endif
-        // The browser lowers the resolution when frames are slow (BrowserGraphics)
-        if (Browser.IsBrowser) readout.Append("   <color=#FFFFFF99>RES ").Append(Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)).Append("%</color>");
+        if (GameSettings.HasAdaptiveVideo) readout.Append("   <color=#FFFFFF99>RES ").Append(Mathf.RoundToInt(BrowserGraphics.RenderScale * 100f)).Append("%</color>");
         if (benchmarking)
         {
             double now = Time.realtimeSinceStartupAsDouble;

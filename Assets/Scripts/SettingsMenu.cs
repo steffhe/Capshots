@@ -40,6 +40,7 @@ public class SettingsMenu : MenuPanel
     private Slider touchHorizontal, touchVertical;
     private int touchControlIndex;
     private Button sprintButton, qualityButton, frameRateButton, coloursButton, crosshairColourButton;
+    private Button mobilePresetButton, mobileSustainedButton;
     private Button vsyncButton, browserScaleButton, browserAdaptiveButton, browserTargetButton;
     private Button browserParticlesButton, browserPostButton, browserLimitButton, browserShadowButton, browserFxaaButton, browserCanvasButton, browserMsaaButton;
     private Text browserActualLabel, benchmarkSummary, benchmarkGraphLabel;
@@ -501,6 +502,23 @@ public class SettingsMenu : MenuPanel
     private void BuildVideoTab(RectTransform page)
     {
         Section(page, "VIDEO");
+        if (GameSettings.HasMobileVideo)
+        {
+            mobilePresetButton = SelectorSetting(page, "MOBILE PRESET", "Apply a starting point; individual settings remain adjustable.", () =>
+            {
+                OptionPicker.Open(mobilePresetButton, GameSettings.MobilePresetNames, 1, i =>
+                {
+                    GameSettings.ApplyMobilePreset(i);
+                    Resync();
+                    Changed();
+                });
+            }, false);
+            UITheme.SetLabel(mobilePresetButton, "APPLY");
+        }
+#if UNITY_ANDROID && !UNITY_EDITOR
+        mobileSustainedButton = SwitchSetting(page, "ANDROID SUSTAINED PERFORMANCE",
+            "Requests sustained mode when supported; device behavior varies.", GameSettings.MobileSustained, v => GameSettings.MobileSustained = v);
+#endif
         qualityButton = SelectorSetting(page, Browser.IsBrowser ? "GRAPHICS PRESET" : "GRAPHICS QUALITY",
             Browser.IsBrowser ? "Sets shadows, graphics quality and world resolution" : null, () =>
         {
@@ -526,7 +544,7 @@ public class SettingsMenu : MenuPanel
         }, false);
         if (GameSettings.HasFrameRate)
         {
-            frameRateButton = SelectorSetting(page, "FRAME RATE", "Higher is smoother but uses more battery and heat", () =>
+            frameRateButton = SelectorSetting(page, "FRAME RATE", "Targets depend on display refresh; higher uses more battery and heat", () =>
             {
                 int[] rates = GameSettings.FrameRates;
                 string[] options = new string[rates.Length];
@@ -540,9 +558,9 @@ public class SettingsMenu : MenuPanel
         }
         if (GameSettings.HasVSync)
             vsyncButton = SwitchSetting(page, "VSYNC", "Off: less input lag, but the picture may tear", GameSettings.VSync, v => GameSettings.VSync = v);
-        if (Browser.IsBrowser)
+        if (GameSettings.HasAdaptiveVideo)
         {
-            Section(page, "BROWSER PERFORMANCE");
+            Section(page, Browser.IsBrowser ? "BROWSER PERFORMANCE" : "MOBILE PERFORMANCE");
             browserScaleButton = SelectorSetting(page, "WORLD RESOLUTION", "3D render scale (the maximum when adaptive); HUD stays sharp", () =>
             {
                 int[] values = GameSettings.BrowserScales;
@@ -555,7 +573,7 @@ public class SettingsMenu : MenuPanel
                 });
             }, false);
             browserAdaptiveButton = SwitchSetting(page, "ADAPTIVE RESOLUTION", "Lowers world resolution under load, raises it again when FPS allows", GameSettings.BrowserAdaptive, v => GameSettings.BrowserAdaptive = v);
-            browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "FPS adaptive resolution aims for; Auto matches the display, up to 120", () =>
+            if (Browser.IsBrowser) browserTargetButton = SelectorSetting(page, "ADAPTIVE FPS GOAL", "FPS adaptive resolution aims for; Auto matches the display, up to 120", () =>
             {
                 int[] values = GameSettings.BrowserTargets;
                 string[] options = new string[values.Length];
@@ -566,10 +584,11 @@ public class SettingsMenu : MenuPanel
                     Changed();
                 });
             }, false);
-            browserLimitButton = SelectorSetting(page, "FRAME RATE LIMIT", "Native uses browser pacing; limits reduce heat", () =>
+            if (Browser.IsBrowser) browserLimitButton = SelectorSetting(page, "FRAME RATE LIMIT", "Best effort; browser pacing and display refresh may lower the result", () =>
             {
                 int[] values = GameSettings.BrowserFrameLimits;
-                string[] options = { "BROWSER NATIVE", "30 FPS", "60 FPS", "120 FPS" };
+                string[] options = new string[values.Length];
+                for (int i = 0; i < values.Length; i++) options[i] = values[i] < 0 ? "BROWSER NATIVE" : values[i] + " FPS";
                 OptionPicker.Open(browserLimitButton, options, Array.IndexOf(values, GameSettings.BrowserFrameLimit), i =>
                 {
                     GameSettings.BrowserFrameLimit = values[i];
@@ -613,7 +632,7 @@ public class SettingsMenu : MenuPanel
                     Changed();
                 });
             }, false);
-            browserCanvasButton = SelectorSetting(page, "CANVAS RESOLUTION", "Pixel budget at page load; reload to apply", () =>
+            if (Browser.IsBrowser) browserCanvasButton = SelectorSetting(page, "CANVAS RESOLUTION", "Pixel budget at page load; reload to apply", () =>
             {
                 OptionPicker.Open(browserCanvasButton, GameSettings.BrowserCanvasNames, GameSettings.BrowserCanvasMode, i => { GameSettings.BrowserCanvasMode = i; Changed(); });
             }, false);
@@ -1227,6 +1246,9 @@ public class SettingsMenu : MenuPanel
         if (telemetryButton != null) UITheme.SetSwitchState(telemetryButton, Telemetry.Enabled);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
         if (browserAdaptiveButton != null) UITheme.SetSwitchState(browserAdaptiveButton, GameSettings.BrowserAdaptive);
+#if UNITY_ANDROID && !UNITY_EDITOR
+        if (mobileSustainedButton != null) UITheme.SetSwitchState(mobileSustainedButton, GameSettings.MobileSustained);
+#endif
         if (browserFxaaButton != null) UITheme.SetSwitchState(browserFxaaButton, GameSettings.BrowserFxaa);
         if (vsyncButton != null) UITheme.SetSwitchState(vsyncButton, GameSettings.VSync);
         UITheme.SetSwitchState(reducedMotionButton, GameSettings.ReducedMotion);

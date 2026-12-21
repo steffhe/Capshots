@@ -13,7 +13,7 @@ public partial class Player
     // Zero means recharged. Replicate the activation tick for rollback and rendered feedback.
     [Networked] private int DashTick { get; set; }
     internal int AirDashTick => Object != null && Object.IsValid ? DashTick : 0;
-    internal bool DashEnabled => manager != null && (!manager.InRange || manager.FreeRange)
+    internal bool DashEnabled => manager != null && (!manager.InRange || manager.FreeRange || manager.RangeAllowsDash)
         && !manager.Deploying && !manager.Ending && !IsDowned && !IsDead;
 
     // Presentation only. Never consult this prediction when consuming input.

@@ -3,7 +3,7 @@ using UnityEngine;
 // Player settings. Mouse sensitivity is saved in the profile (profile.json), where it always was;
 // everything else is stored in PlayerPrefs (look, audio, graphics, colours, the FPS counter, the
 // crosshair, the HUD's size, opacity, animations, kill feed and minimap, sprint mode, camera effects and reduced motion).
-// On phones it also sets the frame rate target (30, 60 or 120 FPS; 60 by default). CloudProfile carries
+// On phones it also sets the frame rate target (30 to 120 FPS; 60 by default). CloudProfile carries
 // the portable ones (CloudSettingsRules.Keys) to the player's other devices.
 public static class GameSettings
 {
@@ -353,10 +353,19 @@ public static class GameSettings
         }
     }
 
-    // Browser-only video controls. Scale is a ceiling in adaptive mode and a fixed value otherwise.
+    // Browser and mobile video controls. Scale is a ceiling in adaptive mode and a fixed value otherwise.
     public static readonly int[] BrowserScales = { 60, 70, 75, 80, 90, 100 };
-    public static readonly int[] BrowserTargets = { 0, 30, 60, 120 };
+    public static readonly int[] BrowserTargets = { 0, 30, 45, 60, 90, 120 };
     public static readonly string[] BrowserPresetNames = { "COMPETITIVE", "BALANCED", "ULTRA" };
+    public static readonly string[] MobilePresetNames = { "BATTERY SAVER", "BALANCED", "SUSTAINED" };
+    // Adaptive resolution and the effect controls (BrowserGraphics) run in the browser and in phone
+    // builds. Never in the Editor, where they would rewrite the project's own pipeline assets.
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    public static readonly bool HasAdaptiveVideo = true;
+#else
+    public static readonly bool HasAdaptiveVideo = Browser.IsBrowser;
+#endif
+    public static bool HasMobileVideo => HasAdaptiveVideo && (!Browser.IsBrowser || Browser.IsTouchDevice);
     private const string BrowserScaleKey = "settings.browserScale";
     private const string BrowserAdaptiveKey = "settings.browserAdaptive";
     private const string BrowserTargetKey = "settings.browserTarget";
@@ -407,7 +416,7 @@ public static class GameSettings
     }
 
     public static readonly string[] BrowserParticleNames = { "REDUCED", "STANDARD", "FULL" };
-    public static readonly int[] BrowserFrameLimits = { -1, 30, 60, 120 };
+    public static readonly int[] BrowserFrameLimits = { -1, 30, 45, 60, 90, 120 };
     private const string BrowserParticlesKey = "settings.browserParticles";
     private const string BrowserPostKey = "settings.browserPost";
     private const string BrowserLimitKey = "settings.browserLimit";
@@ -428,7 +437,7 @@ public static class GameSettings
     // Only secondary, local visual effects use this. Never use it for simulation, hit detection,
     // objective cues, projectile paths, audio or the capshot stars.
     // Follows BrowserGraphics.EffectiveParticles, which adaptive may lower below the setting.
-    public static float CosmeticDensity => !Browser.IsBrowser || BrowserGraphics.EffectiveParticles == 2 ? 1f : BrowserGraphics.EffectiveParticles == 1 ? 0.75f : 0.5f;
+    public static float CosmeticDensity => !HasAdaptiveVideo || BrowserGraphics.EffectiveParticles == 2 ? 1f : BrowserGraphics.EffectiveParticles == 1 ? 0.75f : 0.5f;
 
     public static int CosmeticCount(int original, int minimum = 1)
     {
@@ -517,6 +526,19 @@ public static class GameSettings
         BrowserTarget = 0;
     }
 
+    // Explicit, one-shot starting points; players can adjust any setting afterwards.
+    public static void ApplyMobilePreset(int preset)
+    {
+        if (!HasMobileVideo || preset < 0 || preset >= MobilePresetNames.Length) return;
+        ApplyBrowserPreset(preset == 1 ? 1 : 0);
+        int rate = preset == 0 ? 30 : 60;
+        if (Browser.IsBrowser) BrowserFrameLimit = rate;
+        else FrameRate = rate;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        MobileSustained = preset == 2;
+#endif
+    }
+
     public static int MatchingBrowserPreset
     {
         get
@@ -552,7 +574,7 @@ public static class GameSettings
 #else
     public static readonly bool HasFrameRate = false;
 #endif
-    public static readonly int[] FrameRates = { 30, 60, 120 };
+    public static readonly int[] FrameRates = { 30, 45, 60, 90, 120 };
     private const int DefaultFrameRate = 60;
     private const string FrameRateKey = "settings.frameRate";
     public static int FrameRate
@@ -564,7 +586,9 @@ public static class GameSettings
         }
         set
         {
-            SetInt(FrameRateKey, System.Array.IndexOf(FrameRates, value) >= 0 ? value : DefaultFrameRate);
+            int rate = System.Array.IndexOf(FrameRates, value) >= 0 ? value : DefaultFrameRate;
+            if (rate != FrameRate) BrowserVideoRevision++;
+            SetInt(FrameRateKey, rate);
             PlayerPrefs.Save();
             ApplyFrameRate();
         }
@@ -574,6 +598,19 @@ public static class GameSettings
     {
         if (HasFrameRate) Application.targetFrameRate = FrameRate;
     }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    public static bool MobileSustained
+    {
+        get => GetInt("settings.mobileSustained", 0) == 1;
+        set
+        {
+            SetInt("settings.mobileSustained", value ? 1 : 0);
+            PlayerPrefs.Save();
+            UnityEngine.Android.AndroidDevice.SetSustainedPerformanceMode(value);
+        }
+    }
+#endif
 
     // Desktop builds: vsync on (no tearing) or off (frames reach the screen sooner, so less input
     // latency; capped at MaxUnsyncedFrameRate). Either way at most one frame is queued for the GPU, the
@@ -1003,7 +1040,7 @@ public static class GameSettings
     {
         Quality = defaultQuality >= 0 ? defaultQuality : Quality;
         if (HasVSync) VSync = true;
-        if (Browser.IsBrowser)
+        if (HasAdaptiveVideo)
         {
             BrowserScale = 100;
             BrowserAdaptive = true;
@@ -1013,12 +1050,18 @@ public static class GameSettings
             BrowserPostMode = 2;
             BrowserFxaa = true;
             BrowserMsaa = 1;
-            BrowserCanvasMode = 0;
-            BrowserFrameLimit = -1;
+            if (Browser.IsBrowser)
+            {
+                BrowserCanvasMode = 0;
+                BrowserFrameLimit = -1;
+            }
         }
         Colourblind = false;
         ShowFps = false;
         if (HasFrameRate) FrameRate = DefaultFrameRate;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        MobileSustained = false;
+#endif
         ReducedMotion = false;
         PlayerPrefs.Save();
     }
@@ -1138,6 +1181,9 @@ public static class GameSettings
     {
         defaultQuality = QualitySettings.GetQualityLevel();
         ApplyFrameRate();
+#if UNITY_ANDROID && !UNITY_EDITOR
+        UnityEngine.Android.AndroidDevice.SetSustainedPerformanceMode(MobileSustained);
+#endif
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
         ApplyVSync();

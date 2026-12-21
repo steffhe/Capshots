@@ -201,6 +201,7 @@ public class TouchControls : MonoBehaviour
     private void OnApplicationPause(bool paused)
     {
         if (paused) MobileHaptics.Stop();
+        if (paused && stickBase != null) ReleaseAll();
     }
 
     private void OnDestroy()

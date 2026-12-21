@@ -137,7 +137,7 @@ public static class GameInput
 
     // Gameplay input is ignored while paused, typing in chat or changing a key binding, and on touch
     // or a controller while a dialog is up (its buttons take the taps and A / B presses)
-    public static bool Blocked => Pause.paused || ChatUI.IsTyping || IsRebinding
+    public static bool Blocked => NetworkSession.MobileInputSuspended || Pause.paused || ChatUI.IsTyping || IsRebinding
         || ((TouchControls.UsingTouch || MenuNavigation.UsingGamepad) && MenuDialog.IsOpen)
         || (TouchControls.UsingTouch && (OptionPicker.Showing || LookCaptured));
     public static bool IsRebinding { get; set; }
