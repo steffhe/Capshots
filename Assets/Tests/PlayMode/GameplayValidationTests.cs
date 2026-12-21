@@ -263,8 +263,9 @@ public partial class NetworkSmokeTests
             ProbeShortcuts(floor, label);
             foreach (Vector3 direction in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
             {
-                var args = new object[] { floor + Vector3.up * 0.4f, direction };
-                var cap = (Vector3)ManagerType.GetMethod("CapLanding", Any).Invoke(Manager, args);
+                // DropCap's origin is the dead drone's centre, a metre above its spawn floor
+                var args = new object[] { floor + Vector3.up * 0.4f, direction, floor + Vector3.up };
+                var cap = (Vector3)ManagerType.GetMethod("CapLanding", Any).Invoke(null, args);
                 Route(start, Walkable(cap - Vector3.up * 0.4f, label + " pickup"), label);
             }
         }
