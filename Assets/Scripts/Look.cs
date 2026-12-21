@@ -166,6 +166,9 @@ public class Look : MonoBehaviour
         Vector2 stick = new Vector2(curved.x * StickYawSpeed, curved.y * StickPitchSpeed) * GameSettings.StickSensitivity * Time.deltaTime;
         Vector2 pointer = GameInput.MouseLookValue;
         if (stick.sqrMagnitude > 0f) stick *= AimSlowdown();
+        if (TouchControls.UsingTouch && GameSettings.TouchAdaptive)
+            pointer *= AimAssist.DragGain(pointer.magnitude * GameSettings.DefaultSensitivity * SensitivityScale /
+                Mathf.Max(.001f, Time.unscaledDeltaTime));
         Vector2 look = TouchControls.UsingTouch
             ? pointer * (GameSettings.DefaultSensitivity * SensitivityScale * GameSettings.TouchHip) + TouchControls.GyroLook
             : new Vector2(pointer.x * xSensitivity, pointer.y * ySensitivity) * SensitivityScale + stick;
@@ -187,7 +190,10 @@ public class Look : MonoBehaviour
         float view = owner != null ? owner.SightFov : 0f;
         if (view <= 0f || view >= baseFov) return 1f;
         float zoom = LookRules.ZoomSensitivity(view, baseFov);
-        return zoom * Mathf.Lerp(1f, TouchControls.UsingTouch ? GameSettings.TouchAds : GameSettings.AdsSensitivity, owner.SightBlend);
+        float sensitivity = TouchControls.UsingTouch ? GameSettings.TouchAds : GameSettings.AdsSensitivity;
+        if (TouchControls.UsingTouch && weaponComponent.CurrentGun != null && weaponComponent.CurrentGun.scopeFov > 0f)
+            sensitivity *= GameSettings.TouchScope;
+        return zoom * Mathf.Lerp(1f, sensitivity, owner.SightBlend);
     }
 
     private Component tracked;
@@ -214,6 +220,7 @@ public class Look : MonoBehaviour
     }
 
     // An early poll can reuse the last view, but the target and cover may have moved.
+    internal float TouchDistance { get; private set; }
     internal bool TouchOnTarget
     {
         get
@@ -231,6 +238,7 @@ public class Look : MonoBehaviour
 
             Vector3 eye = owner.EyePosition;
             Vector3 ray = Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
+            TouchDistance = Vector3.Distance(eye, point);
             return OnRay(ray, point - eye, out float depth) &&
                 !Physics.Linecast(eye, point, Player.WorldMask, QueryTriggerInteraction.Ignore) &&
                 !Physics.Linecast(eye, eye + ray * depth, Player.WorldMask, QueryTriggerInteraction.Ignore);
@@ -268,7 +276,9 @@ public class Look : MonoBehaviour
             float distance = delta.magnitude;
             if (distance > AimAssist.Range) return;
             float w = AimAssist.TouchWeight(preset, Vector3.Angle(forward, delta), distance, speed, scope);
-            float rank = w * (candidate == previous ? 1.15f : 1f);
+            // Prefer the current visible body during a crossing, but never retain beyond the cone.
+            float rank = w;
+            if (candidate == previous && w > .05f && speed < 85f) rank += .22f;
             if (auto && lateral < .09f) rank += 2f - lateral;
             if (rank <= best || Physics.Linecast(eye, point, Player.WorldMask, QueryTriggerInteraction.Ignore)) return;
             best = rank;
@@ -294,7 +304,7 @@ public class Look : MonoBehaviour
             if (gun != null && gun.pellets > 1) strength *= .85f;
             input *= 1f - strength * weight;
             if (previous == tracked && Vector2.Dot(input, motion) >= 0f)
-                input += AimAssist.FollowMotion(motion, weight, preset, scope, dt);
+                input += AimAssist.FollowMotion(motion, weight, preset, scope, dt, AimAssist.CloseTracking(target.magnitude));
         }
         if (auto && speed < 85f)
         {

@@ -672,7 +672,7 @@ public partial class Manager
                 body = "Walk into the glowing ring under the fallen cap to score.\nIn a match, reclaim your own cap to deny the enemy that point.";
                 break;
             case RangeStep.SprintJump:
-                string sprint = touch ? "Push the left pad past its ring" : pad ? $"Click {ControlsHint.PadKey(GameInput.Sprint, "L3")}" : $"Hold {ControlsHint.Key(GameInput.Sprint)}";
+                string sprint = touch ? (GameSettings.TouchRun ? "Push the left pad forward" : "Push well past the stick rim") : pad ? $"Click {ControlsHint.PadKey(GameInput.Sprint, "L3")}" : $"Hold {ControlsHint.Key(GameInput.Sprint)}";
                 title = "SPRINT AND JUMP";
                 body = $"{sprint} to sprint, then {jump} while running.\nA jump keeps your sprint speed in the air.";
                 break;
@@ -683,7 +683,9 @@ public partial class Manager
                 break;
             case RangeStep.SlideJump:
                 title = "SLIDE JUMP";
-                body = $"Slide, then {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
+                body = touch && GameSettings.TouchSwipe
+                    ? "Sprint, then swipe up on the slide button.\nCarry your speed into the jump."
+                    : $"Slide, then {jump} before the slide ends.\nThe jump carries the slide's speed into the air.";
                 break;
             case RangeStep.Shove:
                 title = "SHOVE";
@@ -768,7 +770,10 @@ public partial class Manager
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
                 string dashKey = device == 2 ? (GameSettings.TouchContext ? "DASH" : "JUMP") : device == 1
                     ? ControlsHint.PadKey(GameInput.AirDash, "A") : ControlsHint.Key(GameInput.AirDash);
-                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>Move and tap {dashKey} midair to dash once per jump.</size>";
+                string dashTip = device == 2 && GameSettings.TouchSwipe
+                    ? "Swipe from the jump button in midair to choose a dash direction."
+                    : $"Move and tap {dashKey} midair to dash once per jump.";
+                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>{dashTip}</size>";
             }
             FitRangePanel();
         }

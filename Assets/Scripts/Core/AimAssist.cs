@@ -31,6 +31,15 @@ public static class AimAssist
         return Mathf.Lerp(StrongestSlowdown, 1f, Mathf.Clamp01(angle / cone));
     }
 
+    // Measure thumb speed before zoom or gyro. The two flat ends keep fine aim and flicks predictable.
+    public static float DragGain(float speed)
+    {
+        return Mathf.Lerp(.78f, 1f, Mathf.InverseLerp(15f, 85f, speed)) +
+            .36f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(120f, 340f, speed));
+    }
+
+    public static float CloseTracking(float metres) => 1f - Mathf.InverseLerp(3f, 11f, metres);
+
     // Help small corrections and let a deliberate flick leave the target immediately.
     public static float TouchWeight(int preset, float angle, float distance, float swipeSpeed, bool scope)
     {
@@ -39,11 +48,12 @@ public static class AimAssist
         return (1f - Mathf.Clamp01(angle / cone)) * (1f - Mathf.InverseLerp(85f, 230f, swipeSpeed));
     }
 
-    public static Vector2 FollowMotion(Vector2 motion, float weight, int preset, bool scope, float dt)
+    public static Vector2 FollowMotion(Vector2 motion, float weight, int preset, bool scope, float dt, float close = 0f)
     {
         if (preset < 2 || dt <= 0f || motion.sqrMagnitude > 144f) return Vector2.zero;
         float speed = scope ? 6f : preset == 3 ? 30f : 18f;
-        return Vector2.ClampMagnitude(motion * ((preset == 3 ? .46f : .28f) * weight),
-            speed * Mathf.Min(dt, .05f));
+        float boost = scope ? 1f : 1f + .26f * Mathf.Clamp01(close);
+        return Vector2.ClampMagnitude(motion * ((preset == 3 ? .46f : .28f) * weight * boost),
+            speed * boost * Mathf.Min(dt, .05f));
     }
 }

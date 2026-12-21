@@ -55,11 +55,41 @@ public partial class Manager
     private static readonly Color32 MinimapOtherFloor = new Color32(69, 92, 112, 112);
     private static readonly Color32 MinimapLowerCover = new Color32(117, 144, 165, 136);
 
+    private bool expandedRadar;
+    internal bool TouchRadarVisible => minimap != null && minimap.gameObject.activeInHierarchy && GameSettings.ShowMinimap;
+    internal bool TouchRadarHit(Vector2 screen) => TouchRadarVisible &&
+        RectTransformUtility.RectangleContainsScreenPoint(minimap, screen, null);
+
+    internal void ToggleTouchRadar()
+    {
+        if (TouchRadarVisible) expandedRadar = !expandedRadar;
+    }
+
+    internal void PingTouchRadar(Vector2 screen)
+    {
+        Player local = Player.Local;
+        if (!TouchRadarHit(screen) || local == null || local.IsDead || Object == null || !Object.IsValid ||
+            State != GameState.Playing || (!IsCoop && !CanTeamPing) || Time.unscaledTime - localPingAt < PingCooldown ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(minimap, screen, null, out Vector2 point)) return;
+        // Inverse of RadarPoint. Mark a location on the local floor, never an enemy lock.
+        float half = MinimapSize * .5f - MinimapDotSize;
+        Vector2 offset = point - minimap.rect.center;
+        offset.x = Mathf.Clamp(offset.x, -half, half);
+        offset.y = Mathf.Clamp(offset.y, -half, half);
+        Transform view = local.normalCam != null ? local.normalCam.transform : local.transform;
+        Vector3 world = local.transform.position + Quaternion.Euler(0f, view.eulerAngles.y, 0f) *
+            new Vector3(offset.x, 0f, offset.y) * (MinimapRange / half);
+        localPingAt = Time.unscaledTime;
+        if (IsCoop) RPC_RequestPing(world, default, (byte)PingCategory.Position);
+        else RPC_RequestTeamPing(world, false);
+    }
+
     // Every frame, from Update
     private void UpdateMinimap()
     {
         Player local = Player.Local;
         bool show = GameSettings.ShowMinimap && local != null && Hud != null && Hud.activeInHierarchy && !InLobby && !InRange;
+        if (!TouchControls.UsingTouch || !show || Pause.paused) expandedRadar = false;
         if (!show)
         {
             if (minimap != null && minimap.gameObject.activeSelf) minimap.gameObject.SetActive(false);
@@ -69,6 +99,8 @@ public partial class Manager
         if (!minimap.gameObject.activeSelf) minimap.gameObject.SetActive(true);
         RectTransform hudRect = (RectTransform)Hud.transform;
         float fit = TouchControls.UsingTouch ? HudRules.TouchSideHudScale(hudRect.rect.width, hudRect.rect.height) : 1f;
+        if (expandedRadar) fit = Mathf.Max(fit, Mathf.Min(fit * 2.35f,
+            Mathf.Min(hudRect.rect.height * .42f, hudRect.rect.width * .32f) / MinimapSize));
         minimap.localScale = new Vector3(fit, fit, 1f);
 
         Transform view = local.normalCam != null ? local.normalCam.transform : local.transform;

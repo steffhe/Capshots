@@ -759,6 +759,42 @@ public static class GameSettings
         get => Mathf.Clamp(GetInt("touch.assist", 2), 0, 3);
         set { SetInt("touch.assist", Mathf.Clamp(value, 0, 3)); PlayerPrefs.Save(); }
     }
+    public static bool TouchRun
+    {
+        get => GetInt("touch.Run", 1) == 1;
+        set { SetInt("touch.Run", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchLock
+    {
+        get => GetInt("touch.Lock", 0) == 1;
+        set { SetInt("touch.Lock", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchHop
+    {
+        get => GetInt("touch.Hop", 0) == 1;
+        set { SetInt("touch.Hop", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchSwipe
+    {
+        get => GetInt("touch.Swipe", 1) == 1;
+        set { SetInt("touch.Swipe", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchAdaptive
+    {
+        get => GetInt("touch.Adaptive", 1) == 1;
+        set { SetInt("touch.Adaptive", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static bool TouchRecoil
+    {
+        get => GetInt("touch.Recoil", 1) == 1;
+        set { SetInt("touch.Recoil", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+    public static float TouchScope
+    {
+        get => Mathf.Clamp(GetFloat("touch.Scope", .8f), .3f, 1.5f);
+        set { SetFloat("touch.Scope", Mathf.Clamp(value, .3f, 1.5f)); PlayerPrefs.Save(); }
+    }
+
     public static bool TouchHoldAim
     {
         get => GetInt("touch.HoldAim", 0) == 1;
@@ -984,15 +1020,38 @@ public static class GameSettings
         CrosshairChanged?.Invoke();
     }
 
+    public static readonly string[] TouchProfiles = { "CASUAL", "STANDARD", "COMPETITIVE" };
+    public static int TouchProfile => Mathf.Clamp(GetInt("touch.Profile", 1), 0, 2);
+
+    internal static void ApplyTouchProfile(int index)
+    {
+        index = Mathf.Clamp(index, 0, 2);
+        bool casual = index == 0, competitive = index == 2;
+        SetInt("touch.Profile", index);
+        SetInt("touch.assist", 3 - index);
+        SetInt("touch.Context", competitive ? 0 : 1);
+        SetInt("touch.AutoFire", casual ? 1 : 0);
+        SetInt("touch.AutoAim", casual ? 1 : 0);
+        SetInt("touch.AutoReload", competitive ? 0 : 1);
+        SetInt("touch.Run", competitive ? 0 : 1);
+        SetInt("touch.Lock", casual ? 1 : 0);
+        SetInt("touch.Hop", casual ? 1 : 0);
+        SetInt("touch.Swipe", 1);
+        SetInt("touch.Adaptive", competitive ? 0 : 1);
+        SetInt("touch.Recoil", competitive ? 0 : 1);
+        SetFloat("touch.Sprint", casual ? .8f : 1f);
+        if (!competitive)
+        {
+            SetInt("touch.HoldAim", 0);
+            SetInt("touch.LeftFire", 0);
+        }
+        PlayerPrefs.Save();
+        HudChanged?.Invoke();
+    }
+
     internal static void ApplyTwoThumbPreset()
     {
-        // Tap to toggle sights, then drag the right fire button while moving with the left thumb.
-        SetInt("touch.HoldAim", 0);
-        SetInt("touch.LeftFire", 0);
-        SetInt("touch.Context", 1);
-        SetInt("touch.AutoReload", 1);
-        SetInt("touch.assist", 2);
-        SetFloat("touch.Sprint", 1f);
+        ApplyTouchProfile(1);
         SetFloat("settings.touchSize", 1.05f);
         foreach (string id in TouchLayoutControls)
             StoreTouchOffset(id, id == "FIRE" ? new Vector2(-10f, 0f) :
@@ -1003,6 +1062,14 @@ public static class GameSettings
 
     public static void ResetTouchTab()
     {
+        SetInt("touch.Run", 1);
+        SetInt("touch.Lock", 0);
+        SetInt("touch.Hop", 0);
+        SetInt("touch.Swipe", 1);
+        SetInt("touch.Adaptive", 1);
+        SetInt("touch.Recoil", 1);
+        SetFloat("touch.Scope", .8f);
+        SetInt("touch.Profile", 1);
         SetInt("touch.assist", 2);
         SetInt("touch.HoldAim", 0);
         SetInt("touch.AutoAim", 0);

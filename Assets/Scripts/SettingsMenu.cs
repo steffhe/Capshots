@@ -916,6 +916,8 @@ public class SettingsMenu : MenuPanel
 
     private Button touchAssist, touchHoldAim, touchAutoAim, touchAutoFire, touchAutoReload, touchLeftFire, touchGyro, touchContext;
     private Slider touchHip, touchAds, touchSprint, touchGyroScale;
+    private Button touchProfileButton, touchRun, touchLock, touchHop, touchSwipe, touchAdaptive, touchRecoil;
+    private Slider touchScope;
     private int draggingTouch = -1;
     private Vector2 dragOffset;
     private bool touchLimited;
@@ -991,15 +993,28 @@ public class SettingsMenu : MenuPanel
 
     private void BuildTouchTab(RectTransform page)
     {
-        Text hint = UITheme.NewLabel(page, "Drag a control to position it. Tap SWAP to cycle or hold and slide to choose.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
+        Text hint = UITheme.NewLabel(page, "Drag controls to position them. Tap the weapon name to cycle or ammo to reload.", UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 40f);
         hint.horizontalOverflow = HorizontalWrapMode.Wrap;
-        UITheme.NewButton(page, "APPLY TWO-THUMB PRESET", UITheme.ButtonStyle.Secondary, () =>
+        touchProfileButton = SelectorSetting(page, "APPLY PROFILE", "Casual enables auto-fire. Profiles keep custom positions.", () =>
+        {
+            OptionPicker.Open(touchProfileButton, GameSettings.TouchProfiles, GameSettings.TouchProfile, index =>
+            {
+                draggingTouch = -1;
+                GameSettings.ApplyTouchProfile(index);
+                Resync();
+                Changed();
+            });
+        }, false);
+        UITheme.NewButton(page, "RESET TO TWO THUMBS", UITheme.ButtonStyle.Secondary, () =>
         {
             draggingTouch = -1;
             GameSettings.ApplyTwoThumbPreset();
             Resync();
             Changed();
         }, UITheme.MenuBodySize, 48f);
+        Text mapHint = UITheme.NewLabel(page, "Double-tap the minimap to resize it. Hold a location to ping in team modes or Outbreak.",
+            UITheme.MenuBodySize, UITheme.MutedText, TextAnchor.MiddleLeft, 64f);
+        mapHint.horizontalOverflow = HorizontalWrapMode.Wrap;
         Section(page, "TOUCH LAYOUT PREVIEW");
         Image preview = UITheme.NewImage("Touch Layout", page, UITheme.Backdrop, UITheme.ControlRadius);
         UITheme.Size(preview, 244f);
@@ -1033,6 +1048,14 @@ public class SettingsMenu : MenuPanel
         touchAds = SliderSetting(page, "ADS SENSITIVITY", null, 0.3f, 1.6f, false, GameSettings.TouchAds, Percent, v => GameSettings.TouchAds = v);
         touchSprint = SliderSetting(page, "SPRINT THRESHOLD", null, 0.75f, 1.6f, false, GameSettings.TouchSprint, Percent, v => GameSettings.TouchSprint = v);
         touchGyroScale = SliderSetting(page, "GYRO SENSITIVITY", null, 0.1f, 2f, false, GameSettings.TouchGyroScale, Percent, v => GameSettings.TouchGyroScale = v);
+        touchScope = SliderSetting(page, "SCOPE PRECISION", "Multiplier on top of ADS sensitivity", .3f, 1.5f, false, GameSettings.TouchScope, Percent, v => GameSettings.TouchScope = v);
+        touchAdaptive = SwitchSetting(page, "ADAPTIVE TURNING", "Fine control on slow drags and faster turns on flicks.", GameSettings.TouchAdaptive, v => GameSettings.TouchAdaptive = v);
+        touchRecoil = SwitchSetting(page, "RECOIL ASSIST", "Lightly soften weapon kick on touch.", GameSettings.TouchRecoil, v => GameSettings.TouchRecoil = v);
+        Section(page, "TOUCH MOVEMENT");
+        touchRun = SwitchSetting(page, "AUTO-SPRINT", "Run on a strong forward push. Otherwise push past the rim.", GameSettings.TouchRun, v => GameSettings.TouchRun = v);
+        touchLock = SwitchSetting(page, "SPRINT LOCK", "Drag well beyond the rim and release. Touch the stick to stop.", GameSettings.TouchLock, v => GameSettings.TouchLock = v);
+        touchHop = SwitchSetting(page, "LOW OBSTACLE JUMP", "Jump over low cover while sprinting forward.", GameSettings.TouchHop, v => GameSettings.TouchHop = v);
+        touchSwipe = SwitchSetting(page, "MOVEMENT SWIPES", "Swipe up on SLIDE to jump. Swipe midair on JUMP to dash.", GameSettings.TouchSwipe, v => GameSettings.TouchSwipe = v);
         Section(page, "TOUCH ACTIONS");
         touchHoldAim = SwitchSetting(page, "HOLD TO AIM", null, GameSettings.TouchHoldAim, v => GameSettings.TouchHoldAim = v);
         touchAutoAim = SwitchSetting(page, "AIM WHILE FIRING", null, GameSettings.TouchAutoAim, v => GameSettings.TouchAutoAim = v);
@@ -1226,6 +1249,14 @@ public class SettingsMenu : MenuPanel
             UITheme.SetSwitchState(touchLeftFire, GameSettings.TouchLeftFire);
             UITheme.SetSwitchState(touchGyro, GameSettings.TouchGyro);
             UITheme.SetSwitchState(touchContext, GameSettings.TouchContext);
+            UITheme.SetLabel(touchProfileButton, GameSettings.TouchProfiles[GameSettings.TouchProfile]);
+            UITheme.SetSlider(touchScope, GameSettings.TouchScope, Percent);
+            UITheme.SetSwitchState(touchRun, GameSettings.TouchRun);
+            UITheme.SetSwitchState(touchLock, GameSettings.TouchLock);
+            UITheme.SetSwitchState(touchHop, GameSettings.TouchHop);
+            UITheme.SetSwitchState(touchSwipe, GameSettings.TouchSwipe);
+            UITheme.SetSwitchState(touchAdaptive, GameSettings.TouchAdaptive);
+            UITheme.SetSwitchState(touchRecoil, GameSettings.TouchRecoil);
         }
         if (touchSizeSlider != null) UITheme.SetSlider(touchSizeSlider, GameSettings.TouchSize, Percent);
         if (touchOpacitySlider != null) UITheme.SetSlider(touchOpacitySlider, GameSettings.TouchOpacity, Percent);

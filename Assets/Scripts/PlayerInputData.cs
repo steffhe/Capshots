@@ -47,7 +47,8 @@ public class InputCollector
     private Look bodyLook;
     private int sampledFrame = -1;
     private double firstPressAt;
-    private bool lastFire;
+    private bool lastFire, slideJump;
+    private Vector2 dashDirection;
 
     // A new body (just spawned) starts by asking for the form picked in the settings
     private void SyncBody(Player local)
@@ -82,10 +83,15 @@ public class InputCollector
             return;
         }
 
+        if (TouchControls.SlideJump) slideJump = true;
         if (GameInput.Pressed(GameInput.Jump)) jump = true;
         // Keep the grounded Jump tick clear of the dash bit. A second tap on
         // the very next tick must still be a fresh edge for NetworkButtons.
-        if (!local.IsGrounded && GameInput.AirDashPressed) dash = true;
+        if (!local.IsGrounded && GameInput.AirDashPressed)
+        {
+            dash = true;
+            dashDirection = TouchControls.DashSwipe;
+        }
         // Keeps a toggled sprint up to date every frame, so its presses are never missed
         _ = GameInput.SprintWanted;
         // One button for both: the player slides if sprinting, else crouches (Player.Move picks)
@@ -121,7 +127,10 @@ public class InputCollector
         SampleButtons(local);
         if (GameInput.Blocked) Clear();
 
-        data.Move = GameInput.MoveValue;
+        // A quick slide swipe can arrive between two ticks. Send slide before jump.
+        bool deferJump = slideJump && slide;
+        if (slideJump && !deferJump) jump = true;
+        data.Move = dash && dashDirection.sqrMagnitude > 0f ? dashDirection : GameInput.MoveValue;
         data.Buttons.Set(InputButton.Jump, jump);
         data.Buttons.Set(InputButton.AirDash, dash);
         data.Buttons.Set(InputButton.Sprint, GameInput.SprintWanted);
@@ -147,8 +156,9 @@ public class InputCollector
         if (TouchControls.CombatActive && bodyWeapon != null && !local.IsDead && !local.IsDowned)
         {
             // Keep sight intent across cooldown and burst ticks. Only pulse the fire bit when ready.
-            bool tracking = GameSettings.TouchAutoFire && look != null && look.TouchOnTarget && bodyWeapon.TouchCanAim;
-            bool trigger = tracking && bodyWeapon.TouchFireReady && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
+            bool tracking = GameSettings.TouchAutoFire && look != null && bodyWeapon.TouchCanAim && look.TouchOnTarget &&
+                bodyWeapon.TouchInRange(look.TouchDistance);
+            bool trigger = tracking && bodyWeapon.TouchFireReady && bodyWeapon.TouchAccurate(look.TouchDistance) && (!lastFire || bodyWeapon.CurrentGun.burst == 1);
             if (trigger) data.Buttons.Set(InputButton.Fire, true);
             if (GameSettings.TouchAutoAim && (tracking || data.Buttons.IsSet(InputButton.Fire)))
                 data.Buttons.Set(InputButton.Aim, true);
@@ -158,6 +168,7 @@ public class InputCollector
         lastFire = data.Buttons.IsSet(InputButton.Fire);
         if (firstPressAt > 0d) FpsCounter.PressSubmitted(firstPressAt);
         Clear();
+        slideJump = deferJump;
         return data;
     }
 
@@ -165,6 +176,8 @@ public class InputCollector
     {
         // The form asked for stays: it's sent with every input
         firstPressAt = 0d;
+        slideJump = false;
+        dashDirection = Vector2.zero;
         jump = dash = crouch = slide = fire = reload = grenade = snatch = false;
     }
 }

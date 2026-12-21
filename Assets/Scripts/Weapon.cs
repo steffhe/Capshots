@@ -635,6 +635,23 @@ public class Weapon : NetworkBehaviour
     internal bool TouchFireReady => TouchCanAim && !TouchEmpty && BurstLeft == 0 && FireCooldown.ExpiredOrNotRunning(Runner);
     internal bool TouchNeedsCell => TouchCanAim && BurstLeft == 0 && TouchEmpty && ShouldSwapForShot(CurrentGun);
 
+    // Touch auto-fire waits for a useful spread. Manual fire never goes through this gate.
+    internal bool TouchInRange(float distance)
+    {
+        Gun gun = CurrentGun;
+        if (gun == null || distance <= 0f) return false;
+        if (gun.pellets > 1) return distance <= Mathf.Clamp(gun.falloffEnd, 8f, 16f);
+        return gun.scopeFov > 0f || gun.minDamageMultiplier >= 1f || distance <= Mathf.Max(12f, gun.falloffEnd);
+    }
+
+    internal bool TouchAccurate(float distance)
+    {
+        Gun gun = CurrentGun;
+        if (gun.scopeFov > 0f && distance > 7f && AimProgress < .9f) return false;
+        float radius = distance * CurrentBloom();
+        return radius <= (gun.pellets > 1 ? 1.6f : gun.burst == 1 ? .65f : .45f);
+    }
+
     private bool ShouldSwapForShot(Gun gun)
     {
         float untilRegen = RegenDelay.ExpiredOrNotRunning(Runner) ? 0f : RegenDelay.RemainingTime(Runner) ?? 0f;
@@ -1235,6 +1252,11 @@ public class Weapon : NetworkBehaviour
         recoilStreak = now - lastKickTime <= gun.fireRate * 2f + 0.1f ? recoilStreak + 1 : 0;
         lastKickTime = now;
         float sideways = gun.patternedRecoil ? ShotRules.RecoilPattern(recoilStreak) * side : Random.Range(-side, side);
+        if (TouchControls.UsingTouch && GameSettings.TouchRecoil)
+        {
+            up *= .88f;
+            sideways *= .92f;
+        }
         look.AddRecoil(up, sideways, gun.kickRecovery);
 
         // Through a scope the view is zoomed in, so the same shake would look several times bigger

@@ -310,6 +310,21 @@ public class HudFeedback : MonoBehaviour
 
     private RectTransform healthRoot, ammoRoot;
 
+    internal static bool TouchPanelAvailable => Instance != null && Instance.ammoRoot != null &&
+        Instance.ammoRoot.gameObject.activeInHierarchy;
+
+    // The name and count share a panel with overlapping text rectangles.
+    internal static bool TouchAmmoPanel(Vector2 screen, out bool weapon)
+    {
+        weapon = false;
+        RectTransform panel = Instance != null ? Instance.ammoRoot : null;
+        if (panel == null || !panel.gameObject.activeInHierarchy ||
+            !RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, screen, null, out Vector2 point) ||
+            !panel.rect.Contains(point)) return false;
+        weapon = point.x < panel.rect.center.x;
+        return true;
+    }
+
     private Image dashPanel, dashCharge;
     private Text dashLabel;
     private int dashState;
