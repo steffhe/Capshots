@@ -951,6 +951,33 @@ internal sealed class KillReplayView : MonoBehaviour
         for (int i = 0; i < pickupViews.Length; i++) pickupViews[i] = new PickupView();
     }
 
+    // Called after DrawContext, so the director sees the actual flight and collection pose.
+    internal Vector3 ReplayPickupPosition(int index, Vector3 fallback)
+    {
+        if (pickupViews == null || (uint)index >= (uint)pickupViews.Length) return fallback;
+        CapPickup pickup = pickupViews[index].Pickup;
+        return pickup != null && pickup.gameObject.activeInHierarchy && pickup.Pivot != null
+            ? pickup.Pivot.position : fallback;
+    }
+
+    // Historical panes are visual proxies without colliders. Never rewind the live map.
+    internal bool ReplayPaneBetween(Vector3 from, Vector3 to)
+    {
+        if (replayGlass.Count == 0) return false;
+        Vector3 delta = to - from;
+        float distance = delta.magnitude;
+        if (distance < .001f) return false;
+        Ray ray = new Ray(from, delta / distance);
+        foreach (var entry in replayGlass)
+        {
+            Renderer pane = entry.Value;
+            if (pane == null || !pane.enabled) continue;
+            Bounds bounds = pane.bounds;
+            if (bounds.Contains(from) || (bounds.IntersectRay(ray, out float hit) && hit < distance)) return true;
+        }
+        return false;
+    }
+
     private int PickupOffset(int index) => index * KillReplayClip.PickupStride;
 
     private Color PickupColor(int id, int owner, int hat)

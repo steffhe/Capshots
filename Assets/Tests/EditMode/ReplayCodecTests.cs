@@ -172,3 +172,54 @@ public class ReplayCodecTests
         Assert.AreEqual(Get<float>(shortClip, "ClipDuration"), (float)Call(shortClip, "EndReplayTime", false, final), 1e-4f);
     }
 }
+
+// Geometry and framing checks for the decisive cap camera, independent of a network runner.
+public class CapCinematicTests
+{
+    private static readonly MethodInfo ScoreMethod = Type.GetType("Manager+CapCinematic, Assembly-CSharp", true)
+        .GetMethod("Score", BindingFlags.NonPublic | BindingFlags.Static);
+    private static readonly Vector3 Focus = new Vector3(500f, 400f, 500f);
+
+    private static float Score(Vector3 offset, float aspect = 1.6f)
+    {
+        return (float)ScoreMethod.Invoke(null, new object[] { Focus, offset, Focus - Vector3.right,
+            Focus + Vector3.right, true, .55f, aspect, null });
+    }
+
+    [TestCase(-.5f)]
+    [TestCase(.5f)]
+    public void PostAcrossEitherSubjectCostsMoreThanMovingCloser(float x)
+    {
+        var post = new GameObject("Replay window post");
+        try
+        {
+            post.transform.position = Focus + new Vector3(x, 0f, -2f);
+            var collider = post.AddComponent<BoxCollider>();
+            collider.size = new Vector3(.1f, 2f, .1f);
+            Physics.SyncTransforms();
+            Vector3 preferred = Vector3.back * 4f;
+            Assert.IsFalse(Physics.Linecast(Focus, Focus + preferred));
+            float alternate = Score(Vector3.forward * 3f);
+            Assert.Greater(alternate, Score(preferred));
+            collider.enabled = false;
+            Assert.Greater(Score(preferred), alternate);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(post);
+        }
+    }
+
+    [Test]
+    public void PortraitFramePenalizesCroppedSubjects()
+    {
+        Vector3 view = Vector3.back * 3f;
+        Assert.Greater(Score(view), Score(view, .56f));
+    }
+
+    [Test]
+    public void SideViewSeparatesScorerAndPickup()
+    {
+        Assert.Greater(Score(Vector3.back * 4f), Score(Vector3.right * 4f));
+    }
+}
