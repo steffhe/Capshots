@@ -128,8 +128,8 @@ public partial class Manager
         if (!CanOpenSquadTools || me == null || me.IsDead || pingWheel != null || MenuDialog.IsOpen) return;
         if (coopHudLayer == null && !BuildCoopHud()) return;
         Vector3 here = me.transform.position;
-        Vector3 objective, doorPoint = here;
-        bool hasObjective = TryFacilityGuidance(here, out objective, out _);
+        Vector3 doorPoint = here;
+        bool hasObjective = TryCurrentPingObjective(out _);
         bool hasDoor = false; float nearest = float.MaxValue;
         foreach (var door in coopDoors)
         {
@@ -146,7 +146,7 @@ public partial class Manager
         wheel.enabled = new[] { hasObjective, true, coopAmmoStation.HasValue, true, true, hasDoor };
         wheel.send = new System.Action[]
         {
-            () => SendContextPing(objective, PingCategory.Objective),
+            PingCurrentObjective,
             PingAimedTarget,
             () => SendContextPing(coopAmmoStation.GetValueOrDefault(), PingCategory.Energy),
             () => SendContextPing(here, PingCategory.Assistance),
@@ -290,6 +290,20 @@ public partial class Manager
         GameInput.LookCaptured = false;
     }
 
+    private bool TryCurrentPingObjective(out Vector3 destination)
+    {
+        destination = default;
+        Player me = Player.Local;
+        return CanOpenSquadTools && me != null && !me.IsDead &&
+            TryFacilityObjective(me.transform.position, out destination, out _);
+    }
+
+    private void PingCurrentObjective()
+    {
+        // A teammate can advance the mission while the wheel or dialog is open.
+        if (TryCurrentPingObjective(out Vector3 destination)) SendContextPing(destination, PingCategory.Objective);
+    }
+
     private void SendContextPing(Vector3 point, PingCategory category)
     {
         RPC_RequestPing(point, default, (byte)category);
@@ -423,6 +437,7 @@ public partial class Manager
     // PlaceMarker. Cards placed earlier in the frame keep their spot and later ones step aside, as they do
     // round the HUD panels and touch controls (ClearMarkers resets this once a frame, so placement order is
     // priority). layer: a safe-area HUD layer, so markers keep clear of notches and rounded corners.
+    private readonly Rect[] aimExclusion = new Rect[1];
     private readonly List<Rect> markerExclusions = new List<Rect>(16);
     private Camera hudCanvasCamera;
     private bool hudCanvasCameraKnown;
@@ -501,6 +516,9 @@ public partial class Manager
         else marker.Smoothed = Vector2.Lerp(marker.Smoothed, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / .035f));
         marker.Positioned = true;
         marker.Smoothed = HudRules.ObjectiveMarkerPosition(marker.Smoothed, margin, size, markerExclusions);
+        // If every slot is occupied, keep the sight clear even when cards have to overlap.
+        if (layer == coopHudLayer && aimExclusion[0].Overlaps(new Rect(marker.Smoothed - margin, margin * 2f)))
+            marker.Smoothed = HudRules.ObjectiveMarkerPosition(marker.Smoothed, margin, size, aimExclusion);
         marker.Root.anchoredPosition = marker.Smoothed;
         markerExclusions.Add(new Rect(marker.Smoothed - marker.Half - Vector2.one * 12f, marker.Half * 2f + Vector2.one * 24f));
         Vector2 displacement = at - marker.Smoothed;

@@ -417,6 +417,14 @@ public partial class Manager
     {
         if (!IsCoop || coopHudLayer == null || !coopHudLayer.gameObject.activeInHierarchy || Object == null || !Object.IsValid) return;
         ClearMarkers(coopHudLayer);
+        // The camera centre can differ from the safe-area centre on devices with a notch.
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(coopHudLayer,
+            new Vector2(Screen.width * .5f, Screen.height * .5f), HudCanvasCamera(coopHudLayer), out Vector2 centre);
+        centre -= coopHudLayer.rect.center;
+        bool meter = focusTrack != null && focusTrack.gameObject.activeSelf;
+        if (meter) focusTrack.rectTransform.anchoredPosition = centre + Vector2.up * 52f;
+        aimExclusion[0] = new Rect(centre.x - 42f, centre.y - 32f, 84f, meter ? 90f : 64f);
+        markerExclusions.Add(aimExclusion[0]);
         ExcludeFromMarkers(coopHudLayer, bossBar);
         ExcludeFromMarkers(coopHudLayer, encounterStatus);
         ExcludeFromMarkers(coopHudLayer, paBanner);
@@ -437,8 +445,6 @@ public partial class Manager
         UpdateCoopPings();
         UpdateStragglerMarkers();
         UpdateFacilityNavigation();
-        // Optional hints must leave the reticle clear.
-        if (HasQuest) markerExclusions.Add(new Rect(-42f, -32f, 84f, 64f));
         UpdateNearbyMarkers();
     }
 
@@ -673,12 +679,7 @@ public partial class Manager
 
     private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
     {
-        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
-        {
-            target = ExtractionTarget;
-            label = ExtractionLabel;
-        }
-        else if (!TryFacilityObjective(from, out target, out label)) return false;
+        if (!TryFacilityObjective(from, out target, out label)) return false;
         int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
         int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
         if (start < 0 || end < 0 || start == end) return true;
@@ -731,8 +732,15 @@ public partial class Manager
         return true;
     }
 
+    // Squad pings share the actual destination. Only personal guidance substitutes route gates.
     private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
     {
+        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
+        {
+            target = ExtractionTarget;
+            label = ExtractionLabel;
+            return true;
+        }
         target = default; label = "";
         if (!HasQuest) return false;
         int progress = OperationProgress;

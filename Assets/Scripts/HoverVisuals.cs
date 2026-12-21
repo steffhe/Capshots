@@ -632,12 +632,13 @@ public class HoverVisuals : MonoBehaviour
             }
         }
 
+        Color lightTint = Color.Lerp(color, droneTint, DarkLightBoost);
         if (glowRenderer != null)
         {
             glowRenderer.enabled = strength > 0.01f;
             glowRenderer.transform.localScale = new Vector3(GlowSize, GlowSize * (1f + 0.35f * stretch), 1f) * (1f - 0.08f * bob) * spread;
             glowRenderer.GetPropertyBlock(block);
-            Color c = new Color(color.r, color.g, color.b, 0.75f * strength);
+            Color c = new Color(lightTint.r, lightTint.g, lightTint.b, 0.75f * strength);
             block.SetColor(BaseColorId, c); // URP
             block.SetColor(ColorId, c);     // built-in shaders
             glowRenderer.SetPropertyBlock(block);
@@ -647,7 +648,7 @@ public class HoverVisuals : MonoBehaviour
             glowLight.enabled = strength > 0.01f && IsLit();
             glowLight.intensity = 1.6f * strength * Mathf.Lerp(1f, AtmosphereRules.EmergencyDroneLightBoost, DarkLightBoost);
             glowLight.range = Mathf.Lerp(2.5f, AtmosphereRules.EmergencyDroneLightRange, DarkLightBoost);
-            glowLight.color = Color.Lerp(color, droneTint, DarkLightBoost);
+            glowLight.color = lightTint;
         }
     }
 

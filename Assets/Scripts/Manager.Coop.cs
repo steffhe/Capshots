@@ -129,9 +129,9 @@ public partial class Manager
         if (!CanOpenSquadTools || MenuDialog.IsOpen) return;
         var dialog = MenuDialog.Open("SQUAD COMMAND", "Share Scrap during preparation, or send an objective ping.", null,
             UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
-        if (TryFacilityGuidance(Player.Local != null ? Player.Local.transform.position : Vector3.zero, out Vector3 target, out _))
+        if (TryCurrentPingObjective(out _))
             UITheme.NewButton(dialog.Content, "PING CURRENT OBJECTIVE", UITheme.ButtonStyle.Secondary,
-                () => { SendContextPing(target, PingCategory.Objective); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                () => { PingCurrentObjective(); dialog.Close(); }, UITheme.MenuBodySize, 48f);
         if (Player.Local != null)
         {
             Vector3 position = Player.Local.transform.position;

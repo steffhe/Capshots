@@ -70,6 +70,12 @@ public partial class BotBrain
         Vector3 escape = cachedEscape;
         bool danger = !downed && escape.sqrMagnitude > 0.01f;
         defendingObjective = false;
+        Vector3 objective = default;
+        float radius = 0f;
+        bool hasDefense = !downed && !danger && ally == null && manager != null &&
+            manager.TryBotDefenseObjective(out objective, out radius);
+        bool insideDefense = hasDefense && (feet - objective).sqrMagnitude <= radius * radius &&
+            Mathf.Abs(feet.y - objective.y) <= 1.8f;
         if (!downed) CheckStuck(now, position);
         if (downed) hasGoal = false;
         else if (danger)
@@ -89,8 +95,7 @@ public partial class BotBrain
                 sprint = true;
             }
         }
-        else if (manager != null && manager.TryBotDefenseObjective(out Vector3 objective, out float radius)
-            && (!fighting || distance > 4f) && (Vector3.Distance(feet, objective) > radius || Mathf.Abs(feet.y - objective.y) > 1.8f))
+        else if (hasDefense && !insideDefense && (!fighting || distance > 4f))
         {
             defendingObjective = true;
             moveDirection = CoopPathTo(now, feet, objective); sprint = !fighting;
@@ -98,11 +103,11 @@ public partial class BotBrain
         else if (fighting)
         {
             moveDirection = CombatMovement(now, distance, gun, infectedTarget.transform.position);
-            if (manager != null && manager.TryBotDefenseObjective(out Vector3 defended, out float holdRadius))
+            if (hasDefense)
             {
                 defendingObjective = true;
                 Vector3 predicted = feet + moveDirection * 2f;
-                if (Vector3.Distance(predicted, defended) > holdRadius && distance > 4f) moveDirection = Vector3.zero;
+                if (Vector3.Distance(predicted, objective) > radius && distance > 4f) moveDirection = Vector3.zero;
             }
             hasGoal = false;
         }
@@ -124,7 +129,7 @@ public partial class BotBrain
                 moveDirection = Vector3.Distance(feet, doorGoal) > 1f ? CoopPathTo(now, feet, doorGoal) : Vector3.zero;
                 sprint = moveDirection != Vector3.zero;
             }
-            else if (manager != null && manager.TryBotDefenseObjective(out Vector3 hold, out _))
+            else if (hasDefense)
             {
                 defendingObjective = true;
                 moveDirection = Vector3.zero; hasGoal = false;
@@ -133,8 +138,9 @@ public partial class BotBrain
         }
 
         // Give the human a clear firing lane without interrupting rescues, escapes or holds.
-        if (!downed && !danger && !defendingObjective && ally == null && !jumpNextTick &&
-            (fighting || (!doorWanted && !workshopWanted)) && YieldToSquadmate(feet, out Vector3 sideStep))
+        if (!downed && !danger && ally == null && !jumpNextTick &&
+            (defendingObjective ? insideDefense : fighting || (!doorWanted && !workshopWanted)) &&
+            YieldToSquadmate(feet, objective, radius, out Vector3 sideStep))
         {
             moveDirection = sideStep;
             sprint = false;
@@ -352,7 +358,7 @@ public partial class BotBrain
         return false;
     }
 
-    private bool YieldToSquadmate(Vector3 feet, out Vector3 direction)
+    private bool YieldToSquadmate(Vector3 feet, Vector3 objective, float radius, out Vector3 direction)
     {
         direction = Vector3.zero;
         foreach (Player human in Player.All)
@@ -372,8 +378,18 @@ public partial class BotBrain
             for (int i = 0; i < 2; i++)
             {
                 Vector3 step = i == 0 ? side : delta.normalized;
-                if (step.sqrMagnitude < .5f || NavMesh.Raycast(start.position, start.position + step * .85f,
-                    out _, NavMesh.AllAreas)) continue;
+                if (step.sqrMagnitude < .5f) continue;
+                Vector3 offset = step * (defendingObjective ? .65f : .85f);
+                if (defendingObjective)
+                {
+                    // Leave a braking margin near the boundary and stay on the objective's deck.
+                    float limit = Mathf.Max(0f, radius - .2f);
+                    if ((feet + offset - objective).sqrMagnitude > limit * limit ||
+                        !NavMesh.SamplePosition(start.position + offset, out NavMeshHit end, .2f, NavMesh.AllAreas) ||
+                        (end.position - objective).sqrMagnitude > limit * limit ||
+                        Mathf.Abs(end.position.y - objective.y) > 1.8f) continue;
+                }
+                if (NavMesh.Raycast(start.position, start.position + offset, out _, NavMesh.AllAreas)) continue;
                 direction = step;
                 return true;
             }
