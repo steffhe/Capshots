@@ -71,7 +71,7 @@ public partial class Manager
     {
         id = 0;
         if (!HasStateAuthority) return position;
-        position = CapLanding(position, shotDirection);
+        position = CapLanding(position, shotDirection, head - Vector3.up * Player.HeadHeight);
         id = ++capCounter;
         if (!lessonCap && State == GameState.Playing && shooter.IsRealPlayer) capShooters[id] = shooter;
         // The time on the ground starts when the cap lands; aerial catches are allowed after CatchDelay.
@@ -104,24 +104,37 @@ public partial class Manager
         capRuns.Clear();
     }
 
-    // Where a knocked-off cap comes down: a little way on along the shot, if there's open floor there
-    // at about the same height, else where its owner fell
-    private Vector3 CapLanding(Vector3 ground, Vector3 shotDirection)
+    // Host physics only. A narrow capsule covers both endpoints and pane edges in one query.
+    // Live glass colliders stay solid until shattered. Replay panes have no physical presence.
+    private static bool ClearCapPath(Vector3 from, Vector3 to)
     {
+        return !Physics.CheckCapsule(from, to, 0.06f, Player.WorldMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private static Vector3 CapLanding(Vector3 ground, Vector3 shotDirection, Vector3 origin)
+    {
+        // GroundPosition prefers ground layers and can look through a solid desk or ledge.
+        if (!ClearCapPath(origin, ground))
+        {
+            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit support, 50f, Player.WorldMask, QueryTriggerInteraction.Ignore))
+                return origin;
+            ground = support.point + Vector3.up * 0.4f;
+            if (!ClearCapPath(origin, ground)) return origin;
+        }
+
         Vector3 flat = new Vector3(shotDirection.x, 0f, shotDirection.z);
         if (flat.sqrMagnitude < 0.001f) return ground;
         flat.Normalize();
         const float distance = 1.6f;
-        Vector3 from = ground + Vector3.up * 1f;
-        // The world only: not players, their guns or hitboxes (the victim's body is still here)
-        int world = Physics.DefaultRaycastLayers & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
-        // Something in the way (a wall, a desk, glass): it drops where they fell
-        if (Physics.SphereCast(from, 0.2f, flat, out _, distance, world, QueryTriggerInteraction.Ignore)) return ground;
+        Vector3 from = ground + Vector3.up;
+        if (Physics.SphereCast(from, 0.2f, flat, out _, distance, Player.WorldMask, QueryTriggerInteraction.Ignore)) return ground;
         Vector3 above = from + flat * distance;
-        if (!Physics.Raycast(above, Vector3.down, out RaycastHit hit, 3f, world, QueryTriggerInteraction.Ignore)) return ground;
-        // Off a ledge or up onto something: not somewhere to walk over easily
-        if (Mathf.Abs(hit.point.y + 0.4f - ground.y) > 0.5f) return ground;
-        return hit.point + Vector3.up * 0.4f;
+        if (!Physics.Raycast(above, Vector3.down, out RaycastHit hit, 3f, Player.WorldMask, QueryTriggerInteraction.Ignore)) return ground;
+        Vector3 landing = hit.point + Vector3.up * 0.4f;
+        // The high sweep alone can clear a low divider or end inside a shelf.
+        if (hit.normal.y < 0.7f || Mathf.Abs(landing.y - ground.y) > 0.5f ||
+            !ClearCapPath(ground, landing) || !ClearCapPath(above, landing)) return ground;
+        return landing;
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -139,7 +152,7 @@ public partial class Manager
     // Host only, every tick: the first living player on a cap takes it, on the ground or in the air
     private void CheckCaps()
     {
-        if (capExpiry.Count == 0 || State == GameState.Ending) return;
+        if (capExpiry.Count == 0 || !Runner.IsForward || State == GameState.Ending) return;
         float now = Runner.SimulationTime;
         List<int> done = null;
 
@@ -161,14 +174,13 @@ public partial class Manager
             Vector3 at = cap.PickupPointAt(elapsed);
             Player taker = null;
             float best = float.PositiveInfinity;
-            int world = Physics.DefaultRaycastLayers & ~((1 << Layers.LocalPlayer) | (1 << Layers.RemotePlayer) | (1 << Layers.Gun) | (1 << Layers.LocalGun) | (1 << Layers.Hitbox) | (1 << Layers.Ragdoll));
             foreach (Player p in Player.All)
             {
                 if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
                 float distance = (p.transform.position - at).sqrMagnitude;
                 if (distance > CapPickup.PickupRadius * CapPickup.PickupRadius) continue;
                 if (!CapFlight.PreferCollector(distance, p.ActorId, best, taker != null ? taker.ActorId : int.MaxValue)) continue;
-                if (Physics.Linecast(p.transform.position, at, world, QueryTriggerInteraction.Ignore)) continue;
+                if (!ClearCapPath(p.transform.position, at)) continue;
                 taker = p;
                 best = distance;
             }

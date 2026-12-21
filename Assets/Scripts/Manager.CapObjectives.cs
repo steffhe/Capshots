@@ -85,7 +85,7 @@ public partial class Manager
 
     // Spawn anchors are drone centres (feet one metre lower). Marker anchors can be on the floor.
     // Search horizontally on the reference deck and require standing clearance and a real NavMesh path.
-    private bool TryObjectiveFloor(Vector3 expectedFloor, out Vector3 floor, bool requireNavigation = true)
+    private bool TryObjectiveFloor(Vector3 expectedFloor, out Vector3 floor, bool requireNavigation = true, Vector3? dropOrigin = null)
     {
         floor = expectedFloor;
         foreach (Vector3 offset in DominationRules.SearchOffsets(1.25f, 3))
@@ -100,6 +100,7 @@ public partial class Manager
                 !CapObjectiveRules.SameDeck(expectedFloor.y, hit.point.y)) continue;
             if (Physics.CheckCapsule(hit.point + Vector3.up * 0.55f, hit.point + Vector3.up * 1.5f, 0.46f,
                 Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            if (dropOrigin.HasValue && !ClearCapPath(dropOrigin.Value, snapped + Vector3.up * 0.4f)) continue;
             floor = snapped;
             return true;
         }
@@ -265,7 +266,7 @@ public partial class Manager
         {
             ReturnObjective(i);
             if (migratedCapDrops == null || migratedCapSeconds == null || i >= migratedCapDrops.Length || i >= migratedCapSeconds.Length || migratedCapSeconds[i] <= 0f) continue;
-            if (!BotNavigation.Ready || objectiveFallback || !TryObjectiveFloor(migratedCapDrops[i] - Vector3.up * .4f, out Vector3 floor) ||
+            if (!BotNavigation.Ready || objectiveFallback || !TryObjectiveFloor(migratedCapDrops[i] - Vector3.up * .4f, out Vector3 floor, dropOrigin: migratedCapDrops[i]) ||
                 !BotNavigation.ConnectedOnMesh(ObjectiveHomes[i] - Vector3.up * .4f, floor, objectivePath)) continue;
             ObjectivePositions.Set(i, floor + Vector3.up * .4f);
             ObjectiveReturnTicks.Set(i, Runner.Tick.Raw + Mathf.CeilToInt(Mathf.Min(CapObjectiveRules.ReturnSeconds, migratedCapSeconds[i]) / Runner.DeltaTime));
@@ -341,7 +342,7 @@ public partial class Manager
                 RPC_ObjectiveEvent(i, ReturnedObjective, -1);
                 continue;
             }
-            if (objectiveFallback || !BotNavigation.SnapOnDeck(hit.point, 0.8f, CapObjectiveRules.DeckTolerance, out Vector3 snapped) ||
+            if (objectiveFallback || !TryObjectiveFloor(hit.point, out Vector3 snapped, dropOrigin: carrierPosition) ||
                 !BotNavigation.ConnectedOnMesh(ObjectiveHomes[i] - Vector3.up * 0.4f, snapped, objectivePath))
             {
                 ReturnObjective(i);
@@ -381,7 +382,7 @@ public partial class Manager
         Vector3 feet = p.transform.position + Vector3.up * p.bodyBottom;
         return CapObjectiveRules.SameDeck(feet.y, at.y - .4f) &&
             new Vector2(feet.x - at.x, feet.z - at.z).sqrMagnitude <= radius * radius &&
-            !Physics.Linecast(p.transform.position, at, Player.WorldMask, QueryTriggerInteraction.Ignore);
+            ClearCapPath(p.transform.position, at);
     }
 
     private void RecordReplayHeistBases(bool force = false)
@@ -487,10 +488,10 @@ public partial class Manager
                 int team = GetTeam(p.ActorId);
                 if (!CapObjectiveRules.CanTake(i, team, IsGoldenCap, ObjectiveHome(i)) &&
                     !CapObjectiveRules.CanReturn(i, team, ObjectiveHome(i))) continue;
-                if (!ObjectiveReach(p, ObjectivePositions[i], CapObjectiveRules.PickupRadius)) continue;
                 float d = (p.transform.position - ObjectivePositions[i]).sqrMagnitude;
                 if (d < distance || (d == distance && best != null && p.ActorId < best.ActorId))
                 {
+                    if (!ObjectiveReach(p, ObjectivePositions[i], CapObjectiveRules.PickupRadius)) continue;
                     best = p;
                     distance = d;
                 }
