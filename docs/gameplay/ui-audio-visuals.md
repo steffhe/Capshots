@@ -120,7 +120,7 @@ Each custom event must be added, with these parameters, in the Unity dashboard's
 | `match_end` | `mode`, `map`, `end_reason` (finished, left, host_left), `finished`, `won`, `practice` (bool), `seconds`, `humans`, `bots` (int; -1 unless finished) | A match ends, the player leaves it, or a host migration fails or returns to the lobby (not the range or the lobby itself) |
 | `match_perf` | `mode`, `map`, `avg_fps`, `low_fps` (float, 1% low), `ping_ms` (int; -1 as host), `quality` (int), `platform_name`, `browser` (bool) | With `match_end` |
 | `menu_perf` | `screen` (menu, customize), `avg_fps`, `low_fps`, `quality`, `platform_name`, `browser` | Once a session each, after 20 s on the home screen / 10 s in Customize |
-| `range_step` | `step_index` (int), `step_name` (`Manager.RangeStep`, or Complete) | Each drill step reached |
+| `range_step` | `step_index` (int), `step_name` (`Manager.RangeStep`, `<step>:completed`, `<step>:skipped`, Complete, or CompleteWithSkips) | Each drill step started, completed or skipped; completion outcome |
 | `sign_in` | `method` (guest, restore (a saved account's session at startup), create, username, google), `ok` (bool) | Each sign-in or account creation |
 | `client_error` | `error_type`, `frame` | First time each exception is logged |
 | `friend_action` | `action` (request, accept, decline, cancel, remove, join), `ok` (bool) | Each friends list action |
