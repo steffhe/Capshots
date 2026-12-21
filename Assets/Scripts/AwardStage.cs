@@ -112,7 +112,9 @@ public class AwardStage : MonoBehaviour
     private int fireFinger = int.MinValue;
     private RectTransform stageControls;
     private int stageWidth, stageHeight;
-    private Vector2 stageSize, controlsSize;
+    private Vector2 stageSize, controlsSize, stageOrigin;
+    private Transform stageFloor;
+    private readonly Vector3[] stageCorners = new Vector3[4];
     private bool localAwards;
     private const float VoteSpace = 344f;
     private const float FooterSpace = 82f;
@@ -181,7 +183,7 @@ public class AwardStage : MonoBehaviour
         highlightDrone = BuildDrone(entry, 0);
         highlightDrone.root.gameObject.SetActive(true);
         highlightDrone.scale = 1f;
-        highlightDrone.shownAt = Time.time;
+        highlightDrone.shownAt = Time.unscaledTime;
         highlightDrone.home = transform.position;
         highlightDrone.root.SetPositionAndRotation(highlightDrone.home, Quaternion.Euler(0f, 180f, 0f));
         // Fit the actual dressed silhouette, not a spherical envelope plus permanent jump room.
@@ -406,8 +408,9 @@ public class AwardStage : MonoBehaviour
                 highlightRows[i].alpha = Mathf.SmoothStep(0f,1f,Mathf.Clamp01((age - (reduced ? 0f : i * .13f))/.25f));
             if (highlightFade != null)
             {
-                float alpha = Mathf.Max(1f-Mathf.Clamp01(age/.20f), Mathf.Clamp01((Time.unscaledTime-until+.20f)/.20f));
-                highlightFade.color = new Color(.015f,.025f,.04f,alpha);
+                float edge = Mathf.Min(age, until - Time.unscaledTime);
+                float alpha = Mathf.SmoothStep(1f, 0f, edge / (reduced ? .08f : .2f));
+                highlightFade.color = new Color(0f, 0f, 0f, alpha);
             }
             if (highlightWeapon != null && !reduced && highlightDrone != myDrone)
                 highlightWeapon.localRotation = Quaternion.Euler(Mathf.Lerp(-18f,0f,reveal), 0f, Mathf.Sin(reveal*Mathf.PI)*-7f);
@@ -436,16 +439,20 @@ public class AwardStage : MonoBehaviour
         float start = Time.unscaledTime;
         StartCoroutine(Fade(titleGroup, 0.4f));
         float end = until >= 0f ? until : start + Duration(drones.Count);
-        float next = start + IntroTime;
+        // If replay delivery consumed some of the slot, still reveal every award
+        // and reserve the final portion for reading the assembled lineup.
+        float available = Mathf.Max(0f, end - start);
+        float pacing = Mathf.Clamp01(available / Mathf.Max(.01f, IntroTime + drones.Count * PerAward + 1.2f));
+        float next = start + IntroTime * pacing;
         while (!Skip && Time.unscaledTime < next && Time.unscaledTime < end) yield return null;
         for (int i = 0; i < drones.Count; i++)
         {
             if (Skip || Time.unscaledTime >= end) yield break;
-            drones[i].shownAt = Time.time;
+            drones[i].shownAt = Time.unscaledTime;
             drones[i].root.gameObject.SetActive(true);
             StartCoroutine(Fade(cards[i], 0.3f));
             FeedbackUI.AwardShown();
-            next += PerAward;
+            next += PerAward * pacing;
             while (!Skip && Time.unscaledTime < next && Time.unscaledTime < end) yield return null;
         }
         while (Time.unscaledTime < end && !Skip) yield return null;
@@ -775,7 +782,8 @@ public class AwardStage : MonoBehaviour
             // Your own drone aims its gun at the cursor, like the main menu's (see AimMyGun)
             if (entry.mine) myGun = holder;
             holder.SetParent(drone.root, false);
-            holder.localPosition = new Vector3(-0.031f, RootToGun, 0f);
+            holder.localPosition = highlightStage ? new Vector3(-.031f, RootToGun, 0f)
+                : new Vector3(-.14f, RootToGun - .10f, 0f);
             drone.weapon = holder;
             drone.gunPosition = holder.localPosition;
             drone.weaponRest = holder.localRotation;
@@ -885,6 +893,7 @@ public class AwardStage : MonoBehaviour
     private void Floor(float y)
     {
         Transform floor = Primitive(PrimitiveType.Cylinder, "Floor", transform);
+        stageFloor = floor;
         floor.position = new Vector3(transform.position.x, y - 0.01f, transform.position.z + 1f);
         // Out to the backdrop at the back, and past the edges of the shot at the sides
         floor.localScale = new Vector3(40f, 0.01f, 12f);
@@ -963,18 +972,32 @@ public class AwardStage : MonoBehaviour
         return pillar.transform;
     }
 
-    // Each podium as wide as it can be without running into its neighbour's
+    // Fit one diameter to the entire row. The outer lights are wider than the drum
+    // and perspective brings the near rim closer to the edge than the card beneath.
     private void SizePodiums()
     {
-        const float Gap = 0.3f;
+        screen.GetWorldCorners(stageCorners);
+        float inset = (stageCorners[2].x - stageCorners[0].x) * .025f;
+        Plane Edge(float x, float sign)
+        {
+            Ray ray = cam.ScreenPointToRay(new Vector3(x, cam.pixelRect.center.y, 0f));
+            return new Plane(Vector3.Cross(cam.transform.up, ray.direction).normalized * sign, ray.origin);
+        }
+        Plane left = Edge(stageCorners[0].x + inset, 1f);
+        Plane right = Edge(stageCorners[2].x - inset, -1f);
+        float diameter = PodiumWidth * 1.05f;
         for (int i = 0; i < drones.Count; i++)
         {
-            float width = PodiumWidth;
-            for (int j = 0; j < drones.Count; j++)
-                if (j != i) width = Mathf.Min(width, Mathf.Abs(drones[j].home.x - drones[i].home.x) - Gap);
-            width = Mathf.Max(0.4f, width);
-            drones[i].pedestal.localScale = new Vector3(width, 1f, width);
+            Vector3 basePoint = drones[i].pedestal.position;
+            Vector3 top = basePoint + Vector3.up * drones[i].podiumHeight;
+            float room = Mathf.Min(left.GetDistanceToPoint(basePoint), right.GetDistanceToPoint(basePoint));
+            room = Mathf.Min(room, Mathf.Min(left.GetDistanceToPoint(top), right.GetDistanceToPoint(top)));
+            diameter = Mathf.Min(diameter, 2f * room);
+            for (int j = 0; j < i; j++)
+                diameter = Mathf.Min(diameter, Mathf.Abs(drones[j].home.x - drones[i].home.x) * .82f);
         }
+        float width = Mathf.Max(.01f, diameter / 1.05f);
+        foreach (Drone drone in drones) drone.pedestal.localScale = new Vector3(width, 1f, width);
     }
 
     // How high a drone stands from its feet to the top of its tallest hat, at scale 1 (metres): the
@@ -1203,7 +1226,8 @@ public class AwardStage : MonoBehaviour
     private void Update()
     {
         if (highlightDrone != null) return;
-        if (stageWidth != Screen.width || stageHeight != Screen.height || stageSize != screen.rect.size)
+        if (stageWidth != Screen.width || stageHeight != Screen.height || stageSize != screen.rect.size ||
+            stageOrigin != (Vector2)screen.position)
         {
             stageWidth = Screen.width; stageHeight = Screen.height;
             ReflowCards();
@@ -1218,14 +1242,20 @@ public class AwardStage : MonoBehaviour
                 Vector3 feet = stand + Vector3.up * d.podiumHeight;
                 FrameAwardDrone(d, feet, i, drones.Count);
                 d.pedestal.position = stand;
+                if (i == 0 && stageFloor != null)
+                {
+                    stageFloor.position = new Vector3(stageFloor.position.x, stand.y - .01f, stageFloor.position.z);
+                    confettiBottom = stand.y - transform.position.y - .2f;
+                    confettiTop = stand.y - transform.position.y + 5.5f;
+                }
                 d.backGlow.position = stand + Vector3.forward * 1.5f;
                 d.spot.position = feet + d.spotOffset;
             }
             SizePodiums();
         }
         Entrance();
-        float time = Time.time;
-        FallConfetti(Time.deltaTime, time);
+        float time = Time.unscaledTime;
+        if (!GameSettings.ReducedMotion) FallConfetti(Time.unscaledDeltaTime, time);
         foreach (Drone drone in drones)
         {
             if (drone.shownAt < 0f) continue;
@@ -1256,7 +1286,7 @@ public class AwardStage : MonoBehaviour
             if (GameSettings.ReducedMotion) { bob = drop = turn = bank = 0f; drone.root.position = drone.home + Vector3.up * jump; }
             float awardFlourish = GameSettings.ReducedMotion ? 0f : Mathf.Sin(Mathf.Clamp01((age-PopTime)/1.15f)*Mathf.PI);
             if (drone.weapon != null && drone != myDrone)
-                drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(-18f*awardFlourish,0f,7f*awardFlourish);
+                drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(5f - 8f * awardFlourish, 0f, 7f * awardFlourish);
             if (drone.head != null && drone != myDrone)
                 drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*awardFlourish,0f,0f);
             if (drone.prop != null)
@@ -1284,13 +1314,18 @@ public class AwardStage : MonoBehaviour
         int count = cardRects.Count;
         if (count == 0) return;
         stageSize = screen.rect.size;
+        stageOrigin = screen.position;
         RectTransform title = (RectTransform)titleGroup.transform;
         title.sizeDelta = new Vector2(Mathf.Clamp(stageSize.x - 32f, 1f, 640f), 96f);
         title.localScale = Vector3.one * Mathf.Clamp(Mathf.Min(stageSize.y / 800f, title.sizeDelta.x / 560f), .55f, 1f);
-        float width = count * CardWidth + (count - 1) * CardGap;
+        // Spend less width on internal gaps in a full lineup so the outer cards
+        // can move inward without shrinking their text.
+        float gap = count >= 4 ? 72f : CardGap;
+        float width = count * CardWidth + (count - 1) * gap;
         float tallest = 0f;
         foreach (RectTransform card in cardRects) tallest = Mathf.Max(tallest,card.sizeDelta.y);
-        float widthScale = Mathf.Clamp01((stageSize.x - 40f) / Mathf.Max(1f, width));
+        float gutter = Mathf.Max(20f, stageSize.x * .055f);
+        float widthScale = Mathf.Clamp01((stageSize.x - 2f * gutter) / Mathf.Max(1f, width));
         // Reserve the shared skip action even when the local player has no podium.
         float footer = FooterSpace + (localAwards && StackControls(stageSize.x) ? 56f : 0f);
         float height = Mathf.Max(1f, stageSize.y);
@@ -1302,7 +1337,7 @@ public class AwardStage : MonoBehaviour
             int column = count == 3 && i < 2 ? 1-i : count == 4 ? (i == 0 ? 1 : i == 1 ? 2 : i == 2 ? 0 : 3) : i;
             card.anchorMin = card.anchorMax = new Vector2(.5f,cardTop);
             card.localScale = Vector3.one*scale;
-            card.anchoredPosition = new Vector2((-width*.5f+CardWidth*.5f+column*(CardWidth+CardGap))*scale,0f);
+            card.anchoredPosition = new Vector2((-width*.5f+CardWidth*.5f+column*(CardWidth+gap))*scale,0f);
         }
     }
 

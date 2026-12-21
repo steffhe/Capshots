@@ -790,7 +790,7 @@ public partial class Manager
                 announcement.anchorMax = new Vector2(1f, .23f);
             }
             StartCoroutine(FadeGroup(introduction, Mathf.Min(.3f, BannerRevealTime)));
-            yield return WaitCinematic(hold);
+            yield return WaitCinematic(hold, introduction);
         }
         showingFinalPlay = false;
         Destroy(announcement.gameObject);
@@ -1251,10 +1251,18 @@ public partial class Manager
     private int skipLabelState = -1;
 
     // Waits through a cinematic beat, ending at once if the vote to skip passes
-    private IEnumerator WaitCinematic(float seconds)
+    private IEnumerator WaitCinematic(float seconds, CanvasGroup resultBand = null)
     {
         float end = Time.unscaledTime + seconds;
-        while (Time.unscaledTime < end && !SkipRequested) yield return null;
+        // Use the tail of the existing slot. Short late-join slots may still be revealing.
+        float release = GameSettings.ReducedMotion ? .08f : .2f;
+        while (Time.unscaledTime < end && !SkipRequested)
+        {
+            float left = end - Time.unscaledTime;
+            if (resultBand != null && seconds > .55f && left < release)
+                resultBand.alpha = Mathf.SmoothStep(0f, 1f, left / release);
+            yield return null;
+        }
     }
 
     // Everyone, each frame while the match is ending: the skip button (bottom right) with the
