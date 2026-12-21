@@ -462,6 +462,7 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
         ui.lastHurtAt = Time.unscaledTime;
+        if (fraction > 0f) HudFeedback.NoteCombat();
 
         float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
         if (TouchControls.UsingTouch) peak *= .72f;
@@ -688,6 +689,12 @@ public class FeedbackUI : MonoBehaviour
         // A snatched cap gets the Capshot treatment (stamp, gold, sound) under its own title
         capshot |= snatch;
         if (!ui.pendingKill && HudRules.KillSoundFallback(Player.Local == null, Time.unscaledTime - ui.lastKillSoundAt)) ui.PlayKillSound(capshot);
+        // A standard Outbreak kill has no victim label. Keep sound and Capshot stamps.
+        if (victimName == null)
+        {
+            if (capshot && HudFeedback.CapshotNamed(null, xp, snatch)) ui.HideEliminated();
+            return;
+        }
         if (capshot ? HudFeedback.CapshotNamed(victimName, xp, snatch) : HudFeedback.JoinCapshot(victimName, xp))
         {
             ui.HideEliminated();

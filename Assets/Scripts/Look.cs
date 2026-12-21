@@ -302,9 +302,15 @@ public class Look : MonoBehaviour
         {
             float strength = preset == 3 ? .67f : preset == 2 ? .55f : .32f;
             if (gun != null && gun.pellets > 1) strength *= .85f;
+            float close = AimAssist.CloseTracking(target.magnitude);
+            bool assistInfected = tracked is InfectedDrone && !scope && preset >= 2;
+            if (assistInfected) strength += .05f * close;
             input *= 1f - strength * weight;
             if (previous == tracked && Vector2.Dot(input, motion) >= 0f)
-                input += AimAssist.FollowMotion(motion, weight, preset, scope, dt, AimAssist.CloseTracking(target.magnitude));
+            {
+                Vector2 follow = AimAssist.FollowMotion(motion, weight, preset, scope, dt, close);
+                input += assistInfected ? follow * (1f + .12f * close) : follow;
+            }
         }
         if (auto && speed < 85f)
         {

@@ -243,10 +243,28 @@ public partial class Manager
 
     // The radar, persistent objective and squad/effects rows share a single left-side stack.
     // On touch, the bottom half belongs to the movement thumb and health readout.
+    private bool compactSquad;
+
     private void LayoutMobileCoopSidebar()
     {
         if (coopHudLayer == null) return;
         RectTransform tracker = questTracker != null ? questTracker.transform.parent as RectTransform : null;
+        if (compactSquad != TouchFacilityHud)
+        {
+            compactSquad = TouchFacilityHud;
+            float rowWidth = compactSquad ? 300f : TeammateRowWidth;
+            float top = compactSquad ? -3f : -8f;
+            foreach (TeammateRow row in teammateRows)
+            {
+                row.root.sizeDelta = new Vector2(rowWidth, compactSquad ? 34f : TeammateRowHeight);
+                Vector2 half = new Vector2(rowWidth * .5f - 12f, 20f);
+                UITheme.Place(row.name.rectTransform, Vector2.up, new Vector2(12f, top), half);
+                UITheme.Place(row.status.rectTransform, Vector2.one, new Vector2(-12f, top), half);
+                UITheme.Place((RectTransform)row.fill.parent, new Vector2(.5f, 0f),
+                    new Vector2(0f, compactSquad ? 6f : 10f), new Vector2(rowWidth - 24f, compactSquad ? 4f : 6f));
+            }
+            nextCoopSummaryRefresh = 0f;
+        }
         if (!TouchControls.UsingTouch)
         {
             if (tracker != null)
@@ -326,7 +344,7 @@ public partial class Manager
             any = true;
         }
         if (introShowing) StackCard(bossIntro, BossIntroHeight, 0f);
-        if (encounterStatus != null && encounterStatus.gameObject.activeSelf) StackCard(encounterStatus, EncounterStatusHeight, 0f);
+        if (encounterStatus != null && encounterStatus.gameObject.activeSelf) StackCard(encounterStatus, encounterStatus.sizeDelta.y, 0f);
         if (bossBar.gameObject.activeSelf) StackCard(bossBar, BossPanelHeight, 0f);
         // The PA waits behind an encounter card rather than stacking a fourth card under it
         if (paBanner.gameObject.activeSelf && !introShowing) StackCard(paBanner, PaHeight, paJitter);
@@ -372,6 +390,7 @@ public partial class Manager
         {
             nextCoopSummaryRefresh = Time.unscaledTime + 0.1f;
             UpdateBossBar();
+            UpdateInfectedFocus();
             latchedAllies.Clear();
             foreach (InfectedDrone enemy in InfectedDrone.All)
                 if (enemy != null && enemy.Object != null && enemy.Object.IsValid && enemy.Latched && !enemy.IsDead)
@@ -398,6 +417,14 @@ public partial class Manager
     {
         if (!IsCoop || coopHudLayer == null || !coopHudLayer.gameObject.activeInHierarchy || Object == null || !Object.IsValid) return;
         ClearMarkers(coopHudLayer);
+        // The camera centre can differ from the safe-area centre on devices with a notch.
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(coopHudLayer,
+            new Vector2(Screen.width * .5f, Screen.height * .5f), HudCanvasCamera(coopHudLayer), out Vector2 centre);
+        centre -= coopHudLayer.rect.center;
+        bool meter = focusTrack != null && focusTrack.gameObject.activeSelf;
+        if (meter) focusTrack.rectTransform.anchoredPosition = centre + Vector2.up * 52f;
+        aimExclusion[0] = new Rect(centre.x - 42f, centre.y - 32f, 84f, meter ? 90f : 64f);
+        markerExclusions.Add(aimExclusion[0]);
         ExcludeFromMarkers(coopHudLayer, bossBar);
         ExcludeFromMarkers(coopHudLayer, encounterStatus);
         ExcludeFromMarkers(coopHudLayer, paBanner);
@@ -652,12 +679,6 @@ public partial class Manager
 
     private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
     {
-        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
-        {
-            target = ExtractionTarget;
-            label = ExtractionLabel;
-            return true;
-        }
         if (!TryFacilityObjective(from, out target, out label)) return false;
         int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
         int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
@@ -685,29 +706,41 @@ public partial class Manager
             }
         }
         if (guidancePrevious[end] < 0) return true;
-        int locked = 0;
-        for (int node = end; node != start && guidancePrevious[node] >= 0; node = guidancePrevious[node])
-            if (!CoopRules.IsDoorOpen(OpenDoors, guidanceGate[node])) locked = guidanceGate[node];
-        if (locked == 0) return true;
+        // Follow open thresholds as well as locked gates. Advance past the threshold
+        // before the sector changes, so the marker never sits under the player's feet.
+        int nextSector = end;
+        while (guidancePrevious[nextSector] != start) nextSector = guidancePrevious[nextSector];
+        int gateId = guidanceGate[nextSector];
+        bool opened = CoopRules.IsDoorOpen(OpenDoors, gateId);
         CoopMapDoor nearest = null;
         float distance = float.MaxValue;
         foreach (var door in coopDoors)
         {
-            if (door.id != locked || !door.ForSale) continue;
+            if (door.id != gateId || !door.ForSale) continue;
+            // The two Hub entrances share an unlock, but lead to different branches.
+            if (gateId == 3 && start == 3 && (door.bounds.center.x < 0f) != (nextSector == 1)) continue;
             float d = door.bounds.SqrDistance(from);
             if (d >= distance) continue;
             distance = d; nearest = door;
         }
-        if (nearest != null)
+        if (nearest != null && (!opened || distance > 9f))
         {
             target = new Vector3(nearest.bounds.center.x, nearest.bounds.min.y, nearest.bounds.center.z);
-            label = $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
+            label = opened ? FacilitySectorName(GuidanceSectors[nextSector])
+                : $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
         }
         return true;
     }
 
+    // Squad pings share the actual destination. Only personal guidance substitutes route gates.
     private bool TryFacilityObjective(Vector3 from, out Vector3 target, out string label)
     {
+        if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
+        {
+            target = ExtractionTarget;
+            label = ExtractionLabel;
+            return true;
+        }
         target = default; label = "";
         if (!HasQuest) return false;
         int progress = OperationProgress;
@@ -899,7 +932,7 @@ public partial class Manager
     private void UpdateFacilityContractWaypoint(Camera cam)
     {
         bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
-        if (!active) { HideMarker(facilityContractWaypoint); return; }
+        if (!active) { contractShownKey = -1; HideMarker(facilityContractWaypoint); return; }
         if (facilityContractWaypoint == null)
         {
             facilityContractWaypoint = NewObjectiveHudMarker("Optional contract waypoint", coopMarkerLayer);
@@ -911,15 +944,17 @@ public partial class Manager
         if (!facilityContractWaypoint.Root.gameObject.activeSelf) facilityContractWaypoint.Root.gameObject.SetActive(true);
         Vector3 at = target + Vector3.up;
         float distance = Vector3.Distance(cam.transform.position, target);
-        PrepareMarker(facilityContractWaypoint, cam, at, distance);
+        // A live contract needs both lines even at the edge. Use a short progress line
+        // instead of the generic distance-only compact layout.
         int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
-        int key = metres * 2 + (facilityContractWaypoint.Compact ? 1 : 0);
+        int key = FacilityContractActive * 10000 + metres;
         if (key != contractShownKey || Time.unscaledTime >= nextContractStatusRefresh)
         {
             contractShownKey = key;
             nextContractStatusRefresh = Time.unscaledTime + 0.25f;
-            SetMarkerText(facilityContractWaypoint, "OPTIONAL CONTRACT",
-                facilityContractWaypoint.Compact ? metres + "m" : FacilityContractStatus() + " \u00B7 " + metres + "m");
+            int seconds = ContractSecondsLeft;
+            SetMarkerText(facilityContractWaypoint, ContractProgressLabel(true), $"{seconds}s LEFT  ·  {metres}m");
+            facilityContractWaypoint.Detail.color = seconds <= 5 ? UITheme.Danger : UITheme.HudMuted;
         }
         PlaceMarker(coopHudLayer, facilityContractWaypoint, cam, at);
     }
@@ -932,10 +967,10 @@ public partial class Manager
     // terminals, modification stations, the facility's tactical consoles and the energy refill, each with
     // its price or state. Only the nearest few within NearbyRange on the survivor's own deck, and only
     // while on screen (no edge arrows, so they never pile up round the edges); a full card only up close.
-    // Not what the interaction prompt is already about (within NearbyReach), nor the main objective's target.
+    // Hand off to each interaction prompt at the same range it uses.
     private const int NearbyMarkerCount = 3;
-    private const float NearbyRange = 20f, NearbyReach = 3.5f, NearbyFullDistance = 9f, NearbyDeckHeight = 4f;
-    private enum NearbyKind : byte { None, Door, Workshop, Station, Console, Energy }
+    private const float NearbyRange = 20f, NearbyFullDistance = 9f, NearbyDeckHeight = 4f;
+    private enum NearbyKind : byte { None, Door, Workshop, Station, Console, Energy, Contract }
     private struct NearbyTarget
     {
         public NearbyKind kind;
@@ -974,12 +1009,16 @@ public partial class Manager
                 nearbyMarkers[i].card.Root.gameObject.SetActive(false);
             }
         }
-        if (!able) nearbyTargetCount = 0;
+        if (!able || TouchFacilityCombat || (HasQuest && (coopPromptText != null || MenuDialog.IsOpen || Pause.paused)))
+        {
+            nearbyTargetCount = 0;
+            nextNearbyRefresh = 0f;
+        }
         else if (Time.unscaledTime >= nextNearbyRefresh)
         {
             // Which ones, and their prices and states, only need a few refreshes a second
             nextNearbyRefresh = Time.unscaledTime + 0.2f;
-            ChooseNearbyTargets(me.transform.position);
+            ChooseNearbyTargets(me.transform.position, cam);
             for (int i = 0; i < nearbyTargetCount; i++) DescribeNearby(nearbyMarkers[i], nearbyTargets[i]);
         }
         for (int i = 0; i < nearbyMarkers.Length; i++)
@@ -989,7 +1028,18 @@ public partial class Manager
             ObjectiveHudMarker card = marker.card;
             Vector3 at = nearbyTargets[i].position + Vector3.up * 1.2f;
             float distance = Vector3.Distance(me.transform.position, nearbyTargets[i].position);
-            PrepareMarker(card, cam, at, distance, NearbyFullDistance);
+            if (HasQuest)
+            {
+                Vector3 view = cam.WorldToViewportPoint(at);
+                if (view.z <= 0f || Mathf.Abs(view.x - .5f) > .28f || Mathf.Abs(view.y - .5f) > .32f)
+                {
+                    HideMarker(card);
+                    continue;
+                }
+                // Keep the label above the machine and out of the sightline.
+                at += cam.transform.up * Mathf.Max(.45f, view.z * .12f);
+            }
+            PrepareMarker(card, cam, at, distance, HasQuest ? 6f : NearbyFullDistance);
             int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
             int key = (marker.status.GetHashCode() * 31 + metres) * 2 + (card.Compact ? 1 : 0);
             if (key != marker.shownKey)
@@ -1001,20 +1051,51 @@ public partial class Manager
         }
     }
 
-    private void ChooseNearbyTargets(Vector3 from)
+    private bool WithinInteractionReach(NearbyKind kind, int index, Vector3 from, Vector3 position)
+    {
+        switch (kind)
+        {
+            case NearbyKind.Door: return NearDoor(coopDoors[index], from, TouchReachBonus);
+            case NearbyKind.Workshop: return NearObjective(from, position, CoopRules.WorkshopReach + TouchReachBonus);
+            case NearbyKind.Station: return NearObjective(from, position, StationRules.StationReach);
+            case NearbyKind.Console:
+            case NearbyKind.Contract: return NearObjective(from, position, FacilityRules.Reach);
+            case NearbyKind.Energy: return NearObjective(from, position, CoolingTerminalReach + TouchReachBonus);
+            default: return false;
+        }
+    }
+
+    private void ChooseNearbyTargets(Vector3 from, Camera cam)
     {
         nearbyTargetCount = 0;
-        // Fewer on a phone's smaller screen
-        int limit = TouchControls.UsingTouch ? 2 : NearbyMarkerCount;
+        // In Containment only identify what the player is looking at. The objective,
+        // active contract and rescue markers are independent of this optional hint.
+        int limit = HasQuest ? 1 : TouchControls.UsingTouch ? 2 : NearbyMarkerCount;
+        float bestFocus = float.MaxValue;
         void Consider(NearbyKind kind, int index, Vector3 position)
         {
             if (Mathf.Abs(position.y - from.y) > NearbyDeckHeight) return;
             float distance = Vector3.Distance(from, position);
-            if (distance > NearbyRange || distance < NearbyReach) return;
+            if (distance > NearbyRange || WithinInteractionReach(kind, index, from, position)) return;
             if (facilityWaypointShown && (position - facilityWaypointTarget).sqrMagnitude < 4f) return;
+            if (HasQuest)
+            {
+                if (distance > 10f) return;
+                Vector3 view = cam.WorldToViewportPoint(position + Vector3.up * 1.2f);
+                if (view.z <= 0f || Mathf.Abs(view.x - .5f) > .22f || Mathf.Abs(view.y - .5f) > .26f) return;
+                float score = new Vector2((view.x - .5f) * cam.aspect, view.y - .5f).sqrMagnitude + distance * .004f;
+                if (nearbyMarkers[0].kind == kind && nearbyMarkers[0].index == index) score -= .012f;
+                if (score >= bestFocus) return;
+                Vector3 eye = cam.transform.position;
+                Vector3 target = position + Vector3.up * 1.2f;
+                // Stop short of the door or cabinet's own surface.
+                if (Physics.Linecast(eye, Vector3.MoveTowards(target, eye, .65f), Player.WorldMask, QueryTriggerInteraction.Ignore)) return;
+                bestFocus = score;
+            }
             // Insertion into the nearest few, nearest first
             int at = nearbyTargetCount;
-            while (at > 0 && nearbyTargets[at - 1].distance > distance) at--;
+            if (HasQuest) at = 0;
+            else while (at > 0 && nearbyTargets[at - 1].distance > distance) at--;
             if (at >= limit) return;
             for (int i = Mathf.Min(nearbyTargetCount, limit - 1); i > at; i--) nearbyTargets[i] = nearbyTargets[i - 1];
             nearbyTargets[at] = new NearbyTarget { kind = kind, index = index, position = position, distance = distance };
@@ -1030,8 +1111,13 @@ public partial class Manager
         for (int i = 0; i < coopStations.Count; i++)
             if (StationRules.IsValid((int)coopStations[i].kind)) Consider(NearbyKind.Station, i, coopStations[i].position);
         if (HasQuest)
+        {
             for (int i = 0; i < facilityUtilities.Count; i++)
                 if (FacilityAccessible(facilityUtilities[i].door)) Consider(NearbyKind.Console, i, facilityUtilities[i].position);
+            for (int i = 0; i < facilityContracts.Count; i++)
+                if (FacilityAccessible(facilityContracts[i].door) && (FacilityContractsDone & (1 << i)) == 0 && FacilityContractActive != i + 1)
+                    Consider(NearbyKind.Contract, i, facilityContracts[i].position);
+        }
         if (coopAmmoStation.HasValue) Consider(NearbyKind.Energy, 0, coopAmmoStation.Value);
     }
 
@@ -1042,7 +1128,11 @@ public partial class Manager
         bool changed = marker.kind != target.kind || marker.index != target.index;
         marker.kind = target.kind;
         marker.index = target.index;
-        if (changed) card.Positioned = false;
+        if (changed)
+        {
+            card.Positioned = false;
+            marker.shownKey = int.MinValue;
+        }
         Color color;
         Sprite icon;
         switch (target.kind)
@@ -1073,6 +1163,11 @@ public partial class Manager
                 color = UpgradeColor; icon = UITheme.EquipmentIcon((int)kind, true);
                 break;
             }
+            case NearbyKind.Contract:
+                marker.title = FacilityRules.ContractName(target.index);
+                marker.status = PowerRestored ? "OPTIONAL CONTRACT" : "NEEDS POWER";
+                color = OptionalColor; icon = UITheme.OutbreakMarkerIcon(UITheme.MarkerIcon.Contract);
+                break;
             case NearbyKind.Console:
             {
                 int i = target.index;
@@ -1205,6 +1300,13 @@ public partial class Manager
             {
                 if (used >= stragglerMarkers.Length) break;
                 if (enemy == null || enemy.IsDead) continue;
+                // Recovery markers are for finding distant stragglers, never for close combat.
+                Vector3 contact = enemy.transform.position + Vector3.up * 1.1f;
+                Vector3 screen = cam.WorldToViewportPoint(contact);
+                if ((contact - cam.transform.position).sqrMagnitude < 100f && screen.z > 0f &&
+                    screen.x > .05f && screen.x < .95f && screen.y > .05f && screen.y < .95f &&
+                    !Physics.Linecast(cam.transform.position, contact,
+                        Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
                 ObjectiveHudMarker card = stragglerMarkers[used];
                 Vector3 at = enemy.CombatTransform.position + Vector3.up * 1.2f;
                 float distance = Vector3.Distance(cam.transform.position, at);
@@ -1214,7 +1316,7 @@ public partial class Manager
                 if (stragglerKeys[used] != key)
                 {
                     stragglerKeys[used] = key;
-                    string title = enemy.Elite != EliteAffix.None ? "ELITE " + InfectedRules.EliteName(enemy.Elite) : "INFECTED";
+                    string title = enemy.Elite != EliteAffix.None ? "ELITE " + InfectedRules.EliteName(enemy.Elite) : "CONTACT";
                     SetMarkerText(card, title, card.Compact ? metres + "m" : $"STRAGGLER \u00B7 {metres}m");
                 }
                 PlaceMarker(coopHudLayer, card, cam, at);
@@ -1561,8 +1663,22 @@ public partial class Manager
             if (!countdown) lastCountdownSecond = -1;
             return;
         }
+        if (countdown && !extraction)
+        {
+            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
+                GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
+            lastCountdownSecond = seconds;
+            if (FacilityAlarmSeconds > 0)
+            {
+                if (encounterStatus != null) encounterStatus.gameObject.SetActive(false);
+                if (seconds <= 5 && bossIntro != null && encounterIntroPriority < 3) bossIntro.gameObject.SetActive(false);
+                return;
+            }
+        }
         if (encounterStatus == null) BuildEncounterStatus();
         encounterStatus.gameObject.SetActive(true);
+        bool canReady = !extraction && CanReadyForCoop;
+        bool compact = IsOperation && TouchControls.UsingTouch && !extraction && !canReady;
         string title, detail;
         float progress;
         Color accent = UITheme.Warning;
@@ -1597,7 +1713,7 @@ public partial class Manager
                 : $"WAVE {OutbreakWave + 1} IN {seconds}";
             // One short line: what the squad should be doing, then (while there's time) what's ready
             bool last = seconds <= 5 || DedicatedReactor || CoopQuestWave;
-            if (CanReadyForCoop)
+            if (canReady)
             {
                 int ready = CoopReadyCount(out int humans);
                 detail = $"SQUAD READY {ready}/{humans}";
@@ -1605,7 +1721,7 @@ public partial class Manager
             else if (IsOperation && upcoming == OperationEncounter.None) detail = "START AN OBJECTIVE TO STOP THE ALARM";
             else detail = last ? "FINAL PREPARATIONS" : "PREPARE";
             progress = remaining / Mathf.Max(1f, HasReactorPowerSystem ? WaveRules.FacilityPreparationSeconds : WaveRules.PreparationSeconds);
-            if (!last)
+            if (!last && !compact)
             {
                 int next = OutbreakWave + 1;
                 if (!IsOperation && InfectedRules.IsBossWave(next)) detail = InfectedRules.BossName(InfectedRules.BossVariantFor(next, FacilityBalanceEnabled, false)) + " INCOMING  /  " + detail;
@@ -1615,17 +1731,66 @@ public partial class Manager
                     detail += $"  /  ENERGY {Mathf.RoundToInt(weapon.EnergyFraction * 100f)}%";
             }
             if (seconds <= 3) accent = UITheme.Danger;
-            if (seconds <= 5 && lastCountdownSecond != seconds && (lastCountdownSecond < 0 || seconds < lastCountdownSecond))
-                GameSfx.Play2D(seconds <= 3 ? GameSfx.TickFinal : GameSfx.Tick, 0.08f);
-            lastCountdownSecond = seconds;
         }
         // Avoid stacking a routine intro above a critical countdown/evacuation status.
         if ((extraction || seconds <= 5) && bossIntro != null && bossIntro.gameObject.activeSelf && encounterIntroPriority < 3)
             bossIntro.gameObject.SetActive(false);
+        if (compact && seconds > 5 && !promptWorkshop && !CoopQuestWave && !DedicatedReactor && LocalUpgradeReady(false))
+            title += LocalFreePicks > 0 ? "  ·  FREE UPGRADE" : "  ·  UPGRADE AT WORKSHOP";
+        if (encounterStatusDetail.gameObject.activeSelf == compact)
+        {
+            encounterStatusDetail.gameObject.SetActive(!compact);
+            float width = compact ? 440f : 600f;
+            encounterStatus.sizeDelta = new Vector2(width, compact ? 48f : EncounterStatusHeight);
+            encounterStatusTitle.rectTransform.sizeDelta = new Vector2(width - 40f, 29f);
+            ((RectTransform)encounterStatusFill.parent).sizeDelta = new Vector2(width - 40f, 5f);
+        }
         if (encounterStatusTitle.text != title) encounterStatusTitle.text = title;
-        if (encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
+        if (!compact && encounterStatusDetail.text != detail) encounterStatusDetail.text = detail;
         encounterStatusTitle.color = encounterStatusAccent.color = encounterStatusFillImage.color = accent;
         encounterStatusFill.anchorMax = new Vector2(Mathf.Clamp01(progress), 1f);
+    }
+
+    private Image focusTrack, focusHealth;
+
+    // One small meter for a wounded drone under the sights. No world-space nameplates.
+    private void UpdateInfectedFocus()
+    {
+        Camera cam = CoopViewCamera();
+        InfectedDrone focus = null;
+        float depth = 36f;
+        if (cam != null && Player.Local != null && !Player.Local.IsDead && !Player.Local.IsDowned &&
+            CoopCombatActive && HudFeedback.RecentCombat && !Pause.paused && !MenuDialog.IsOpen)
+        {
+            Vector3 eye = cam.transform.position, forward = cam.transform.forward;
+            foreach (InfectedDrone enemy in InfectedDrone.All)
+            {
+                if (enemy == null || enemy.IsDead) continue;
+                Vector3 delta = enemy.transform.position + Vector3.up * 1.1f - eye;
+                float z = Vector3.Dot(delta, forward);
+                if (z <= .2f || z >= depth || (delta - forward * z).sqrMagnitude > .44f) continue;
+                focus = enemy;
+                depth = z;
+            }
+            if (focus != null && (focus.Kind == InfectedKind.PatientZero || focus.Health >= focus.CombatMaxHealth ||
+                Physics.Linecast(eye, focus.transform.position + Vector3.up * 1.1f, Player.WorldMask, QueryTriggerInteraction.Ignore)))
+                focus = null;
+        }
+        if (focus == null)
+        {
+            if (focusTrack != null) focusTrack.gameObject.SetActive(false);
+            return;
+        }
+        if (focusTrack == null)
+        {
+            focusTrack = UITheme.NewImage("Target health", coopHudLayer, UITheme.HudTrack, 2f);
+            UITheme.Place(focusTrack.rectTransform, new Vector2(.5f, .5f), Vector2.up * 52f, new Vector2(54f, 4f));
+            focusHealth = UITheme.NewImage("Remaining", focusTrack.rectTransform, UITheme.Danger, 2f);
+            UITheme.Stretch(focusHealth.rectTransform);
+            focusTrack.raycastTarget = focusHealth.raycastTarget = false;
+        }
+        focusTrack.gameObject.SetActive(true);
+        focusHealth.rectTransform.anchorMax = new Vector2(Mathf.Clamp01((float)focus.Health / Mathf.Max(1, focus.CombatMaxHealth)), 1f);
     }
 
     private void UpdateBossBar()
@@ -1701,7 +1866,7 @@ public partial class Manager
             if (body == null || body.IsDead)
             {
                 fraction = 0f;
-                status = IsOperation ? "OUT  ·  NEXT PREPARATION" : "OUT  ·  NEXT WAVE";
+                status = TouchFacilityHud ? "OUT" : IsOperation ? "OUT  ·  NEXT PREPARATION" : "OUT  ·  NEXT WAVE";
                 color = UITheme.HudMuted;
             }
             else if (body.IsDowned)
@@ -1722,6 +1887,11 @@ public partial class Manager
                 {
                     status = $"COVER · BILED {Mathf.CeilToInt(BileTimeLeft(player))}s";
                     color = UITheme.Warning;
+                }
+                else if (TouchFacilityHud)
+                {
+                    status = $"{body.currentHealth} HP";
+                    color = fraction < .35f ? UITheme.Warning : UITheme.HudAccent;
                 }
                 else
                 {

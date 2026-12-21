@@ -95,9 +95,16 @@ public partial class Manager
             else FillSide(leftSide, "OUTBREAK WAVE", $"{OutbreakWave}/{OutbreakFinalWave}", UITheme.HudAccent, OutbreakWave, OutbreakFinalWave);
             if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive)
                 FillSide(rightSide, ExtractionBoarding ? "BOARDING" : "RELAY", Mathf.FloorToInt(ExtractionFraction * 100f) + "%", UITheme.HudAccent, ExtractionTicks, ExtractionGoal);
+            else if (shownAlarmSeconds > 0 && TouchFacilityHud && OutbreakPhase == CoopPhase.Preparing)
+                FillSide(rightSide, "ALARM", shownAlarmSeconds + "s", shownAlarmSeconds <= 5 ? UITheme.Danger : UITheme.Warning,
+                    shownAlarmSeconds, Mathf.CeilToInt(WaveRules.FacilityPreparationSeconds));
             else FillSide(rightSide, "INFECTED LEFT", (InfectedAlive + InfectedToSpawn + DirectorHordePending).ToString(), UITheme.HudMuted, 0, 0);
             scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
-            scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
+            bool showGoal = scoreGoal.text.Length > 0;
+            if (scoreGoal.gameObject.activeSelf != showGoal) scoreGoal.gameObject.SetActive(showGoal);
+            if (showGoal) scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
+            if (scoreGoalBackdrop != null && scoreGoalBackdrop.gameObject.activeSelf != showGoal)
+                scoreGoalBackdrop.gameObject.SetActive(showGoal);
             return;
         }
 

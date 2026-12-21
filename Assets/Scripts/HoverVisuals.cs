@@ -65,8 +65,9 @@ public class HoverVisuals : MonoBehaviour
     private bool trailSliding;
     private Renderer glowRenderer;
     private Light glowLight;
+    private Color droneTint;
     // Set by ContainmentAtmosphere, 0 to 1: on emergency power the glow light reaches further, brighter
-    // and whiter, so each drone lights the dark room round it
+    // and fully coloured, so each drone lights the room in its own hue
     public static float DarkLightBoost;
     private MaterialPropertyBlock block;
     private Color color;
@@ -419,7 +420,8 @@ public class HoverVisuals : MonoBehaviour
     private void RefreshColor()
     {
         colorVersion = Manager.TeamsVersion;
-        color = Color.Lerp(PlayerCap.ColorFor(player.ActorId), Color.white, 0.25f);
+        droneTint = PlayerCap.ColorFor(player.ActorId);
+        color = Color.Lerp(droneTint, Color.white, 0.25f);
         if (glowLight != null) glowLight.color = color;
         RefreshTrailColor();
     }
@@ -630,12 +632,13 @@ public class HoverVisuals : MonoBehaviour
             }
         }
 
+        Color lightTint = Color.Lerp(color, droneTint, DarkLightBoost);
         if (glowRenderer != null)
         {
             glowRenderer.enabled = strength > 0.01f;
             glowRenderer.transform.localScale = new Vector3(GlowSize, GlowSize * (1f + 0.35f * stretch), 1f) * (1f - 0.08f * bob) * spread;
             glowRenderer.GetPropertyBlock(block);
-            Color c = new Color(color.r, color.g, color.b, 0.75f * strength);
+            Color c = new Color(lightTint.r, lightTint.g, lightTint.b, 0.75f * strength);
             block.SetColor(BaseColorId, c); // URP
             block.SetColor(ColorId, c);     // built-in shaders
             glowRenderer.SetPropertyBlock(block);
@@ -645,7 +648,7 @@ public class HoverVisuals : MonoBehaviour
             glowLight.enabled = strength > 0.01f && IsLit();
             glowLight.intensity = 1.6f * strength * Mathf.Lerp(1f, AtmosphereRules.EmergencyDroneLightBoost, DarkLightBoost);
             glowLight.range = Mathf.Lerp(2.5f, AtmosphereRules.EmergencyDroneLightRange, DarkLightBoost);
-            glowLight.color = Color.Lerp(color, Color.white, 0.5f * DarkLightBoost);
+            glowLight.color = lightTint;
         }
     }
 

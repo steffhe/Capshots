@@ -92,7 +92,7 @@ public class HudFeedback : MonoBehaviour
     private Text statusText;
     private int shownStatus;
     private string shownStatusForm;
-    private const int StatusNone = 0, StatusSwapping = 1, StatusTransforming = 2, StatusEmpty = 3;
+    private const int StatusNone = 0, StatusSwapping = 1, StatusTransforming = 2, StatusEmpty = 3, StatusLow = 4;
     // The energy left, as a percentage, in the panel's top right corner
     private Text energyText;
     private int shownEnergy = -1;
@@ -671,13 +671,21 @@ public class HudFeedback : MonoBehaviour
         Instance.tickAlpha = alpha;
     }
 
-    // The local player fired
+    // Keep secondary touch hints quiet for a short time after the last exchange.
+    private float combatUntil;
+    internal static bool RecentCombat => Instance != null && Time.unscaledTime < Instance.combatUntil;
+    internal static void NoteCombat()
+    {
+        if (Instance != null) Instance.combatUntil = Time.unscaledTime + 2.25f;
+    }
+
     public static void Fired() => Fired(5f);
 
     // ...with the ticks jumping out 'amount' pixels (each gun form's Gun.crosshairKick)
     public static void Fired(float amount)
     {
         if (Instance == null) return;
+        NoteCombat();
         Instance.kick = Mathf.Min(Instance.kick + amount, Mathf.Max(14f, amount));
     }
 
@@ -688,6 +696,7 @@ public class HudFeedback : MonoBehaviour
     {
         // Not while the HUD is hidden (dead): it would freeze and play on the next spawn
         if (Instance == null || Instance.marks == null || !Instance.isActiveAndEnabled) return;
+        NoteCombat();
         HudFeedback hud = Instance;
         if (tier != HudRules.HitTier.Shield)
         {
@@ -735,7 +744,7 @@ public class HudFeedback : MonoBehaviour
             if (Instance.stampTitleText != null)
                 Instance.stampTitleText.text = Instance.stampCapshots == 1 ? "CAPSHOT!" : $"CAPSHOT!  x{Instance.stampCapshots}";
         }
-        Instance.AddStampKill(victimName, xp, signature: true);
+        if (victimName != null) Instance.AddStampKill(victimName, xp, signature: true);
         return true;
     }
 
@@ -985,7 +994,8 @@ public class HudFeedback : MonoBehaviour
 
         // What's stopping the gun, on its own line (the form's name stays up): rewritten only when it
         // changes, so transforming doesn't build a string every frame
-        int status = reload >= 0f ? StatusSwapping : morph >= 0f ? StatusTransforming : !canAfford ? StatusEmpty : StatusNone;
+        int status = reload >= 0f ? StatusSwapping : morph >= 0f ? StatusTransforming : !canAfford ? StatusEmpty :
+            TouchControls.UsingTouch && shots * 4 <= full ? StatusLow : StatusNone;
         if (statusText != null && (status != shownStatus || (status == StatusTransforming && !ReferenceEquals(formName, shownStatusForm))))
         {
             shownStatus = status;
@@ -995,6 +1005,7 @@ public class HudFeedback : MonoBehaviour
                 case StatusSwapping: statusText.text = "SWAPPING CELL"; statusText.color = UITheme.HudText; break;
                 // While transforming the equipped form is already the one it's becoming
                 case StatusTransforming: statusText.text = "TRANSFORMING  \u203A  " + formName; statusText.color = UITheme.HudAccent; break;
+                case StatusLow: statusText.text = "LOW ENERGY"; statusText.color = UITheme.Warning; break;
                 case StatusEmpty: statusText.text = "NO ENERGY"; statusText.color = UITheme.Danger; break;
                 default: statusText.text = ""; break;
             }

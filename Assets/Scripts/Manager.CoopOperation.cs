@@ -483,13 +483,14 @@ public partial class Manager
     {
         var encounter = (OperationEncounter)encounterValue;
         GameSfx.Play2D(GameSfx.PaChime, 0.6f);
-        ShowMessage($"OBJECTIVE CLEARED  ·  {OperationRules.Name(encounter)}  ·  +{OperationRules.ObjectiveScrap} SCRAP"
-            + (fund > 0 ? $"  ·  +{fund} FACILITY FUND" : "")
-            + $"  ·  OPERATION {OperationRules.ObjectivesDone(progress)}/{OperationRules.ObjectiveCount}", PopupQueue.Kind.Urgent);
+        string reward = $"+{OperationRules.ObjectiveScrap} SCRAP" + (fund > 0 ? $"  ·  +{fund} FACILITY FUND" : "");
+        ShowMessage(TouchControls.UsingTouch ? $"{OperationRules.Name(encounter)} CLEARED  ·  {reward}"
+            : $"OBJECTIVE CLEARED  ·  {OperationRules.Name(encounter)}  ·  {reward}  ·  OPERATION {OperationRules.ObjectivesDone(progress)}/{OperationRules.ObjectiveCount}",
+            PopupQueue.Kind.Urgent);
         string next = OperationRules.NextStep(progress);
         if (encounter == OperationEncounter.Overseer) ShowMessage("THE OVERSEER CARRIED THE CIPHER  /  DECODE THE RELEASE CODE AT THE OBSERVATORY RECEIVER");
         else if (encounter == OperationEncounter.Decode) ShowMessage("RELEASE CODE ACCEPTED  /  THE VAULT IS OPEN  ·  " + next);
-        else if (next.Length > 0) ShowMessage("NEXT  ·  " + next);
+        else if (next.Length > 0 && !TouchControls.UsingTouch) ShowMessage("NEXT  ·  " + next);
         string log = encounter == OperationEncounter.CrewLog ? ResearchLogs[0] : encounter == OperationEncounter.TunnelLog ? ResearchLogs[1] : encounter == OperationEncounter.Warden ? ResearchLogs[2] : null;
         if (log != null) ShowMessage((encounter == OperationEncounter.Warden ? "THE WARDEN'S DATA CORE  ·  LOG: " : "LOG: ") + log, PopupQueue.Kind.Tip);
     }

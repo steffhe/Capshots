@@ -129,9 +129,9 @@ public partial class Manager
         if (!CanOpenSquadTools || MenuDialog.IsOpen) return;
         var dialog = MenuDialog.Open("SQUAD COMMAND", "Share Scrap during preparation, or send an objective ping.", null,
             UITheme.ButtonStyle.Primary, null, "CLOSE", null, 680f);
-        if (TryFacilityGuidance(Player.Local != null ? Player.Local.transform.position : Vector3.zero, out Vector3 target, out _))
+        if (TryCurrentPingObjective(out _))
             UITheme.NewButton(dialog.Content, "PING CURRENT OBJECTIVE", UITheme.ButtonStyle.Secondary,
-                () => { SendContextPing(target, PingCategory.Objective); dialog.Close(); }, UITheme.MenuBodySize, 48f);
+                () => { PingCurrentObjective(); dialog.Close(); }, UITheme.MenuBodySize, 48f);
         if (Player.Local != null)
         {
             Vector3 position = Player.Local.transform.position;
@@ -246,6 +246,23 @@ public partial class Manager
     private Dictionary<int, CoopPlayerCarry> returningCoopPlayers;
     private readonly Dictionary<PlayerRef, CoopPlayerCarry> pendingCoopPlayerRestore = new Dictionary<PlayerRef, CoopPlayerCarry>();
     private string shownCoopLabel;
+    private int shownAlarmSeconds, shownInfected;
+    internal bool TouchFacilityHud => IsCoop && HasQuest && TouchControls.UsingTouch;
+    internal bool TouchFacilityCombat => TouchFacilityHud && CoopCombatActive && HudFeedback.RecentCombat &&
+        Player.Local != null && Player.Local.IsLocal && !Player.Local.IsDead && !Player.Local.IsDowned && !CoopMigrationPaused;
+
+    // The preparation slot is free until the first infected spawn. Named encounters
+    // and extraction retain their dedicated countdown and instructions.
+    private int FacilityAlarmSeconds
+    {
+        get
+        {
+            if (!TouchFacilityHud || !IsOperation || OutbreakPhase != CoopPhase.Preparing || CoopMigrationPaused ||
+                ExtractionStarted || DedicatedReactor || CoopQuestWave || PendingEncounter != OperationEncounter.None ||
+                OperationRules.NextAuto(OperationProgress) != OperationEncounter.None) return 0;
+            return Mathf.Max(0, Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f));
+        }
+    }
     private CoopPhase announcedCoopPhase;
     private int announcedCoopWave;
 
@@ -811,7 +828,7 @@ public partial class Manager
         if (capshot) CountCapshot(attacker);
         // Overcharger arcs finish infected without breaking the attacker's Capshot Chain
         int scrap = AwardCoopKill(attacker, kind, capshot, weapon == SnatchWeaponName, KeepsChain(weapon), out int chain, elite ? InfectedRules.EliteBonusScrap : 0, noScrap);
-        RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255));
+        RPC_CoopElimination(attacker, weapon, capshot, scrap, (byte)Mathf.Min(chain, 255), kind, elite);
         // Bursts don't set off more bursts
         if (capshot && weapon != ChainReactionWeaponName && CoopRules.Level(CoopUpgradesOf(attacker), CoopUpgrade.ChainReaction) > 0)
             ChainReaction(attacker, position);
@@ -1029,19 +1046,39 @@ public partial class Manager
         if (DedicatedReactor) label = OutbreakPhase == CoopPhase.Preparing ? "REACTOR ASSAULT INCOMING" : ReactorAssaultActive ? "REACTOR ASSAULT / " + ReactorDefenseSecondsRemaining + "s DEFENSE" : "REACTOR ASSAULT / CLEAR REMAINING INFECTED";
         if (ExtractionStarted && OutbreakPhase == CoopPhase.WaveActive) label = ExtractionLabel;
         if (CoopMigrationPaused) label = "RECONNECTING SQUAD / ENCOUNTER PAUSED";
-        if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
-        if (shownCoopLabel != label || ExtractionStarted)
+        int alarm = FacilityAlarmSeconds;
+        if (alarm > 0)
         {
+            label = alarm <= 5 ? "START AN OBJECTIVE" : !promptWorkshop && LocalUpgradeReady(false)
+                ? LocalFreePicks > 0 ? "FREE UPGRADE" : "UPGRADE AT WORKSHOP"
+                : "PREPARATION";
+        }
+        // During an exchange the right side already counts the remaining infected.
+        // Retain combat modifiers, rescue information and contextual purchase costs.
+        bool hideDetails = TouchFacilityCombat && !GameInput.Held(GameInput.Scoreboard) && !Pause.paused && !MenuDialog.IsOpen &&
+            !OutbreakPromptShown && !DedicatedReactor && !ExtractionStarted &&
+            OutbreakEncounter == WaveEncounter.None && OutbreakModifier == WaveModifier.None && !StragglersMarked &&
+            WaveStage != WaveRules.StageSurge && WaveStage != WaveRules.StageLull;
+        if (hideDetails) label = "";
+        else if (Stats.ContainsKey(Runner.LocalPlayer)) label += $"  ·  {LocalScrap} SCRAP";
+        int remainingInfected = InfectedAlive + InfectedToSpawn + DirectorHordePending;
+        if (shownCoopLabel != label || ExtractionStarted || shownAlarmSeconds != alarm || shownInfected != remainingInfected)
+        {
+            shownInfected = remainingInfected;
+            shownAlarmSeconds = alarm;
             shownCoopLabel = label;
             RefreshScoreStrip();
         }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot, int scrap, byte chain)
+    private void RPC_CoopElimination([RpcTarget] PlayerRef target, string weapon, NetworkBool capshot, int scrap, byte chain, InfectedKind kind, NetworkBool elite)
     {
         Summary.Kill(weapon, capshot);
-        FeedbackUI.KillAnnounced("INFECTED", capshot, 0, weapon == SnatchWeaponName);
+        string title = elite ? "ELITE" : kind == InfectedKind.Standard ? null :
+            kind == InfectedKind.PatientZero ? InfectedRules.BossName(OutbreakBossVariant) :
+            kind == InfectedKind.EnergyNode ? "ENERGY NODE" : kind.ToString().ToUpperInvariant();
+        FeedbackUI.KillAnnounced(title, capshot, 0, weapon == SnatchWeaponName);
         if (capshot && chain >= 2)
             FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow + StationRules.ChainWindowBonus(CoopModsOf(target)):0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
     }

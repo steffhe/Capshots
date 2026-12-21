@@ -103,14 +103,61 @@ public sealed class StationMachine : MonoBehaviour
         float spacing = width / 6f;
         float scale = Mathf.Min(.37f, spacing * .9f);
         float y = tall ? console.Bounds.max.y - origin.y - .32f : 2.22f;
-        float z = tall ? halfDepth + .035f : -.20f;
+        // Bring the modules clear of the raised monitor and support on low desks.
+        float z = tall ? halfDepth + .08f : .04f;
         for (int i = 0; i < 6; i++)
             machine.BuildModule((CoopMod)i, new Vector3((i - 2.5f) * spacing, y, z), scale);
         float half = .43f * scale;
         machine.BuildGantry(width, y, z, half, console.Bounds.max.y - origin.y);
-        machine.BuildLabel(new Vector3(0f, y - half - .11f, z + .16f), width, .12f);
+        if ((interaction - new Vector3(-36f, 0f, -43.5f)).sqrMagnitude < .01f)
+            machine.BuildRepairJig(data);
+        machine.BuildLabel(new Vector3(0f, y - half - .11f, z + .17f), width * .88f, .12f);
         machine.ShowState(false, 0, 0);
         return machine;
+    }
+
+    private Transform inspectionHead;
+
+    // Engineering's disassembled drone is part of the baked mesh. Meet its existing
+    // rotor undersides at y=1.14. Keep all new supports inside the table footprint.
+    private void BuildRepairJig(OfficeMapData data)
+    {
+        Vector3 centre = new Vector3(-29f, 1f, -48.5f);
+        bool found = false;
+        foreach (var box in data.boxes)
+        {
+            if (!box.collider || !box.Bounds.Contains(centre - Vector3.up * .04f) ||
+                Mathf.Abs(box.Bounds.max.y - centre.y) > .02f) continue;
+            found = true;
+            break;
+        }
+        if (!found) return;
+        var root = new GameObject("Rotor repair cradle") { layer = gameObject.layer }.transform;
+        root.SetParent(transform, false);
+        root.SetPositionAndRotation(centre, Quaternion.identity);
+        var parts = new List<Renderer>();
+        void Support(Vector3 p, Vector3 dimensions, Color tint)
+        {
+            parts.Add(Part(root, "Clamping rail", GunDesign.Shape.Box, p, dimensions, Quaternion.identity, tint));
+        }
+        Support(new Vector3(0f, .028f, 0f), new Vector3(1.06f, .056f, 1.92f), Ink);
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 rotor = Quaternion.Euler(0f, 65f + i * 90f, 0f) * Vector3.forward * .75f;
+            Vector3 pad = rotor.normalized * .49f;
+            Support(new Vector3(pad.x, .095f, pad.z), new Vector3(.14f, .09f, .14f), Steel);
+            Support(new Vector3(pad.x, .134f, pad.z), new Vector3(.15f, .014f, .15f), Ceramic);
+        }
+        for (int i = -1; i <= 1; i += 2)
+        {
+            Support(new Vector3(.46f * i, .09f, -1.59f), new Vector3(.07f, .18f, 1.25f), Steel);
+            Support(new Vector3(.46f * i, .185f, -1.59f), new Vector3(.036f, .012f, 1.2f), Ceramic);
+        }
+        MergeStatic(root, parts, "Rotor cradle");
+        inspectionHead = Part(root, "Diagnostic bar", GunDesign.Shape.Chamfer, new Vector3(0f, .21f, -1.5f),
+            new Vector3(.98f, .055f, .085f), Quaternion.identity, new Color(.25f, .7f, .85f), true).transform;
+        Part(root, "Task strip", GunDesign.Shape.Box, new Vector3(0f, .06f, .91f),
+            new Vector3(.91f, .025f, .035f), Quaternion.identity, new Color(.39f, .64f, .78f), true);
     }
 
     // Fits a world-space icon to a size in its parent's units, whatever the sprite's pixel size
@@ -134,12 +181,12 @@ public sealed class StationMachine : MonoBehaviour
         float top = y + half + .05f;
         float shelf = y - half - .11f;
         float bottom = Mathf.Min(shelf - .1f, deskTop);
-        float head = top + .08f;
+        float head = top + .12f;
         var parts = new List<Renderer>
         {
             Part(frame, "Back plate", box, new Vector3(0f, (top + shelf) * .5f, z - .05f), new Vector3(width + .12f, top - shelf + .12f, .04f), id, Ink),
-            Part(frame, "Header", shell, new Vector3(0f, head, z + .02f), new Vector3(width + .38f, .16f, .26f), id, Steel),
-            Part(frame, "Header plate", box, new Vector3(0f, head, z + .152f), new Vector3(.36f, .11f, .01f), id, Ink),
+            Part(frame, "Header", shell, new Vector3(0f, head, z + .02f), new Vector3(width + .38f, .24f, .26f), id, Steel),
+            Part(frame, "Header plate", box, new Vector3(0f, head, z + .152f), new Vector3(.42f, .21f, .01f), id, Ink),
             Part(frame, "Shelf", shell, new Vector3(0f, shelf, z + .03f), new Vector3(width + .26f, .2f, .24f), id, Steel),
             Part(frame, "Shelf plate", box, new Vector3(0f, shelf, z + .148f), new Vector3(width * .92f, .13f, .01f), id, Ink),
         };
@@ -164,7 +211,7 @@ public sealed class StationMachine : MonoBehaviour
         var icon = emblem.AddComponent<SpriteRenderer>();
         icon.sprite = UITheme.UpgradeIcon; icon.color = Manager.UpgradeColor;
         icon.shadowCastingMode = ShadowCastingMode.Off;
-        FitSprite(icon, .09f);
+        FitSprite(icon, .18f);
     }
 
     private static StationMachine Create(Transform parent, string name, Vector3 origin, Vector3 facing, Vector3 at)
@@ -292,6 +339,7 @@ public sealed class StationMachine : MonoBehaviour
         var go = new GameObject("Local equipment status"){layer = gameObject.layer}; go.transform.SetParent(transform, false);
         go.transform.localPosition = position; go.transform.localRotation = Quaternion.Euler(0, 180, 0);
         label = go.AddComponent<TextMeshPro>(); UITheme.SetWorldFont(label);
+        if (workshop) UITheme.MakeWorldSignSingleSided(label);
         label.rectTransform.sizeDelta = new Vector2(width, height); label.enableAutoSizing = true;
         label.fontSizeMin = 1f; label.fontSizeMax = 4f; label.textWrappingMode = TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Truncate; label.alignment = TextAlignmentOptions.Center;
@@ -356,7 +404,14 @@ public sealed class StationMachine : MonoBehaviour
         }
         if (label == null) return;
         string status;
-        if (workshop) status = ready > 0?$"MODS  {installed}/{total}   ·   {ready} READY":$"MODS  {installed}/{total}   ·   {(installed==total?"COMPLETE":"NOT READY")}";
+        if (workshop)
+        {
+            status = $"MODS  {installed}/{total}";
+            if (installed == total) status += "  ·  COMPLETE";
+            else if (ready > 0) status += $"  ·  {ready} READY";
+            else if (!anyLit) status += "  ·  NEEDS POWER";
+            label.color = ready > 0 ? Manager.UpgradeColor : Color.white;
+        }
         else if (modules.Count > 0)
         {
             Module m = modules[0]; status = m.state == 0?"OFFLINE · POWER REQUIRED":m.state == 3?"MAXIMUM TIER":$"TIER {m.level}/{m.lamps.Length} · {(m.state==2?"READY":"SCRAP NEEDED")}";
@@ -387,6 +442,11 @@ public sealed class StationMachine : MonoBehaviour
             m.rotor.localScale = Vector3.one * (1f + (motion?.14f:0f) * pulse);
             float glow = m.lit ? (m.state == 1?.3f:1f) + pulse * .8f : 0f;
             if (Mathf.Abs(glow - m.glow) > .045f) {m.glow = glow; Paint(m.energy, m.lit ? Manager.StationColor(m.kind) : Locked, glow); }
+        }
+        if (inspectionHead != null)
+        {
+            float stroke = motion && Manager.Instance != null && Manager.Instance.PowerRestored ? .46f * Mathf.Sin(now * 1.4f) : 0f;
+            inspectionHead.localPosition = new Vector3(0f, .21f, -1.59f + stroke);
         }
         if (scan != null)
         {

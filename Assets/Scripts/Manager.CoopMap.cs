@@ -1086,7 +1086,8 @@ public partial class Manager
             ? $"  /  POWER RESTORED: UPGRADES {Mathf.RoundToInt((1f - CoopRules.PoweredCostScale) * 100f)}% CHEAPER"
             : door.effect == CoopMapDoor.VaultEffect ? "  /  PATIENT ZERO WAKES WHEN THE WHOLE SQUAD IS INSIDE DURING A PREPARATION"
             : "";
-        ShowMessage($"{door.name} UNLOCKED BY {who}{effect}");
+        if (!TouchControls.UsingTouch || !HasQuest || opener != Runner.LocalPlayer || effect.Length > 0)
+            ShowMessage($"{door.name} UNLOCKED BY {who}{effect}");
     }
 
     // Local, every frame in Outbreak: doors follow network state, with prompts for nearby interactions.
@@ -1106,8 +1107,12 @@ public partial class Manager
     // The interaction prompt as last worked out (RefreshCoopPrompt)
     private float nextCoopPromptRefresh;
     private string coopPromptText;
+    // Stay inside the host's existing movement tolerance. Reactor checks have no slack.
+    private static float TouchReachBonus => TouchControls.UsingTouch ? Mathf.Min(.4f, CoopRules.ReachSlack * .3f) : 0f;
     private float coopPromptRevive = -1f;
-    private bool coopPromptAble;
+    private bool coopPromptAble, passivePrompt;
+    private bool HidePassivePrompt => passivePrompt && TouchFacilityCombat;
+    internal bool HideWorkshopAction => promptWorkshop && HidePassivePrompt;
 
     // Something the Ready key acts on is in reach, so Ready doesn't also open the upgrade picker
     private bool OutbreakPromptShown => promptDoor != null || promptCoolingTerminal.HasValue || promptPowerConsole || promptQuest >= 0
@@ -1136,7 +1141,8 @@ public partial class Manager
             nextCoopPromptRefresh = Time.unscaledTime + 0.1f;
             RefreshCoopPrompt();
         }
-        SetCoopPrompt(MenuDialog.IsOpen || Pause.paused ? null : coopPromptText, coopPromptRevive);
+        bool hide = MenuDialog.IsOpen || Pause.paused || HidePassivePrompt;
+        SetCoopPrompt(hide ? null : coopPromptText, coopPromptRevive);
         if (!coopPromptAble || Pause.paused || MenuDialog.IsOpen || !pressed) return;
         InteractWithOutbreakPrompt();
     }
@@ -1171,7 +1177,7 @@ public partial class Manager
             float best = float.MaxValue;
             foreach (CoopMapDoor door in coopDoors)
             {
-                if (!door.ForSale || CoopRules.IsDoorOpen(OpenDoors, door.id) || !NearDoor(door, me.transform.position, 0f)) continue;
+                if (!door.ForSale || CoopRules.IsDoorOpen(OpenDoors, door.id) || !NearDoor(door, me.transform.position, TouchReachBonus)) continue;
                 float distance = door.bounds.SqrDistance(me.transform.position);
                 if (distance < best)
                 {
@@ -1198,12 +1204,16 @@ public partial class Manager
                     if (amount > 0)
                     {
                         promptDoor = nearest;
-                        text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
+                        if (TouchControls.UsingTouch && HasQuest)
+                            text = $"{nearest.name}  ·  FUND {amount} / {remaining} SCRAP";
+                        else text = $"{InteractKey()}  CONTRIBUTE {amount} SQUAD SCRAP  ·  {nearest.name} ({contributed}/{nearest.cost})" + (FacilityBalanceEnabled ? $"  ·  FUND {FacilityFund}" : "");
                     }
                     else text = $"{nearest.name}  ·  {remaining} SCRAP REMAINING  ({contributed}/{nearest.cost})";
                 }
             }
         }
+        // Revives, reactor faults, quest progress and extraction always take precedence.
+        bool doorHint = text != null && downed == null && promptDoor == null;
         if (text == null && able && HasReactorPowerSystem && !PowerRestored)
         {
             if (ReactorFault != 0 && ReactorFault <= coopCoolingTerminals.Count
@@ -1249,8 +1259,9 @@ public partial class Manager
             }
         }
         text = UpdateCoopQuest(me, able, text);
+        bool missionPrompt = text != null && !doorHint;
         if (text == null && able && coopAmmoStation.HasValue
-            && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach))
+            && NearObjective(me.transform.position, coopAmmoStation.Value, CoolingTerminalReach + TouchReachBonus))
         {
             Weapon weapon = me.OwnWeapon;
             if (weapon != null && weapon.Object != null && weapon.Object.IsValid && weapon.CanRefillOutbreakEnergy)
@@ -1261,17 +1272,21 @@ public partial class Manager
             else text = "WEAPON ENERGY FULL";
         }
         text = UpdateCoopStations(me, able, text);
-        if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, 0f))
+        if (text == null && able && HasWorkshop && AtWorkshop(Runner.LocalPlayer, TouchReachBonus))
         {
             promptWorkshop = true;
-            text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
+            if (TouchControls.UsingTouch && HasQuest)
+                text = LocalUpgradeAvailable ? "WORKSHOP  ·  UPGRADE READY" : "WORKSHOP  ·  DRONE MODS";
+            else text = LocalUpgradeAvailable ? $"{InteractKey()}  WORKSHOP  ·  CHOOSE UPGRADE  ·  MODIFICATIONS"
                 : $"{InteractKey()}  WORKSHOP  ·  MODIFICATIONS"
                     + (OutbreakPhase == CoopPhase.Preparing ? "" : IsOperation ? "  ·  UPGRADE CARDS DURING PREPARATION" : "  ·  UPGRADE CARDS BETWEEN WAVES");
         }
         if (text == null && able) text = SecretPrompt(me);
         if (text == null && able) text = FacilityInteractionPrompt(me);
         if (text == null && able) text = BarricadePrompt(me);
-        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest)
+        passivePrompt = !missionPrompt && text != null && (promptWorkshop || !OutbreakPromptShown ||
+            (promptStation != null && !promptStationReady) || (promptTrap != null && !promptTrapReady));
+        if (able && !Pause.paused && !MenuDialog.IsOpen && HasQuest && !TouchFacilityCombat)
         {
             if (promptStation != null) ShowFacilityContextTip("station", "STATIONS INSTALL PERMANENT RUN MODIFICATIONS / SPEND PERSONAL SCRAP", UITheme.EquipmentIcon((int)CoopMod.ShieldPlus, true));
             else if (promptPowerConsole || promptCoolingTerminal.HasValue) ShowFacilityContextTip("reactor", "ACTIVATE COOLANT TERMINALS, THEN DEFEND THE REACTOR DURING PREPARATION", UITheme.EquipmentIcon((int)CoopMod.QuickCharge, true));
@@ -1281,6 +1296,18 @@ public partial class Manager
         }
         if (text == null) text = CoopSpectatePrompt();
         if (CoopMigrationPaused) text = "RECONNECTING SQUAD / PLEASE WAIT";
+        if (TouchFacilityHud && text != null && !CoopMigrationPaused)
+        {
+            // The on-screen action already supplies the input verb.
+            if (promptAmmoStation) text = "REFILL ENERGY";
+            else if (promptCoolingTerminal.HasValue)
+                text = ReactorFault == promptCoolingTerminal.Value + 1 ? $"RESTART COOLANT {ReactorFault}"
+                    : $"COOLANT {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";
+            else if (promptBarricade >= 0) text = $"REPAIR {BarricadeIntegrity[promptBarricade]}/3  ·  {CoopRules.BarricadeRepairCost} SCRAP";
+            else if (promptTrapReady) text = $"ARC TRAP  ·  {StationRules.TrapCost} SCRAP";
+            else if (text.StartsWith("USE:", System.StringComparison.Ordinal))
+                text = text.Substring("USE:".Length).TrimStart();
+        }
         coopPromptText = text;
         coopPromptRevive = revive;
         coopPromptAble = able;
@@ -1390,7 +1417,17 @@ public partial class Manager
         }
         if (!show) return;
         if (coopPrompt.text != text) coopPrompt.text = text;
-        float width = Mathf.Min(TouchControls.UsingTouch ? coopHudLayer.rect.width * 0.48f : 900f, Mathf.Max(240f, coopHudLayer.rect.width - 48f));
-        coopPromptPanel.sizeDelta = new Vector2(width, 58f);
+        bool compact = TouchFacilityHud;
+        float available = coopHudLayer.rect.width;
+        float width = Mathf.Min(TouchControls.UsingTouch ? available * .48f : 900f, Mathf.Max(240f, available - 48f));
+        float height = 58f;
+        if (compact)
+        {
+            float preferred = coopPrompt.preferredWidth;
+            width = Mathf.Min(Mathf.Min(width, 440f), Mathf.Max(156f, preferred + 32f));
+            bool twoLines = text.IndexOf('\n') >= 0 || preferred > width - 20f;
+            height = twoLines ? 54f : progress >= 0f ? 42f : 34f;
+        }
+        coopPromptPanel.sizeDelta = new Vector2(width, height);
     }
 }

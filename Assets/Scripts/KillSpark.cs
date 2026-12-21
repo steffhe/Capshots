@@ -186,7 +186,8 @@ public class KillSpark : MonoBehaviour
         flash.color = bright;
         reduced = GameSettings.ReducedMotion;
         arcBurst = destruction && !reduced;
-        flashPeak = reduced ? flashIntensity * .35f : flashIntensity;
+        float readability = destruction && transform.parent == null ? CapshotBurst.CombatEffectScale(transform.position) : 1f;
+        flashPeak = (reduced ? flashIntensity * .35f : flashIntensity) * readability;
         flash.intensity = flashPeak;
         flash.enabled = true;
         flashOn = true;
@@ -200,6 +201,7 @@ public class KillSpark : MonoBehaviour
         // Spread across the incoming direction so the burst reads from the shooter's view.
         Quaternion plane = arcBurst ? Quaternion.FromToRotation(Vector3.forward, away) : Quaternion.identity;
         int visibleCount = GameSettings.CosmeticCount(reduced ? (sparkCount + 1) / 2 : sparkCount, Mathf.Min(2, sparkCount));
+        visibleCount = Mathf.Max(1, Mathf.RoundToInt(visibleCount * readability));
         for (int i = 0; i < sparks.Length; i++)
         {
             alive[i] = i < visibleCount;
@@ -245,6 +247,7 @@ public class KillSpark : MonoBehaviour
                 lifetimes[i] = .22f;
             }
             spark.rotation = Quaternion.LookRotation(direction);
+            scales[i] *= readability;
             spark.localScale = scales[i];
         }
     }

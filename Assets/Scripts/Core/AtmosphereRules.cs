@@ -36,7 +36,7 @@ public static class AtmosphereRules
     public const float EmergencySunLevel = 0.04f, EmergencyLampLevel = 0.06f;
     // Rooms are lit mostly by ambient light, so emergency power takes it nearly to black, tinted red,
     // keeping only a faint EmergencyAmbientFloor (grey level) so walls still show as shapes
-    public const float EmergencyAmbientLevel = 0.07f, EmergencyAmbientFloor = 0.035f;
+    public const float EmergencyAmbientLevel = 0.07f, EmergencyAmbientFloor = 0.043f;
     // The drones' own glow lights (HoverVisuals) on emergency power: reach and brightness, so each
     // drone lights the room round it like a lamp
     public const float EmergencyDroneLightRange = 9f, EmergencyDroneLightBoost = 3f;
@@ -44,7 +44,7 @@ public static class AtmosphereRules
     public const float PowerWaveSpeed = 25f, PowerWaveMaxDelay = 3f;
     public const float LightsWaveSeconds = PowerWaveMaxDelay + LightsOnSeconds;
     // The infected's glow on emergency power, so they still stand out in the dark
-    public const float EmergencyInfectedGlow = 2f;
+    public const float EmergencyInfectedGlow = 2.25f;
 
     public static readonly Color EmergencyTint = new Color(0.62f, 0.2f, 0.18f);
     public static readonly Color CorruptionTint = new Color(0.6f, 0.2f, 0.48f);

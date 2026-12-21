@@ -1092,10 +1092,26 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     // transparent one (Resources/ProtectionGhost, an asset so builds keep its shader variant) and
     // given the part's own colour and glow at protectionAlpha. Parts drawn with another shader
     // (effects that manage themselves) and text are left alone.
+    private float friendlyFade;
+
+    private float FriendlyObstruction()
+    {
+        if (IsLocal || IsDead || Local == null || Local.IsDead || Manager.Instance == null ||
+            !Manager.Instance.IsCoop || Local.normalCam == null || !Local.normalCam.isActiveAndEnabled) return 0f;
+        Transform view = Local.normalCam.transform;
+        Vector3 offset = transform.position + Vector3.up * (bodyBottom + .95f) - view.position;
+        float depth = Vector3.Dot(view.forward, offset);
+        if (depth < -.35f || depth > 2.6f) return 0f;
+        float lateral = (offset - view.forward * depth).magnitude;
+        return (1f - Mathf.InverseLerp(1.35f, 2.6f, depth)) * (1f - Mathf.InverseLerp(.48f, .95f, lateral));
+    }
+
     private void UpdateProtectionGhost()
     {
-        UpdateProtectionShell(IsProtected && !HasInputAuthority && !IsDead);
-        if (!IsProtected)
+        float obstruction = FriendlyObstruction();
+        friendlyFade = Mathf.MoveTowards(friendlyFade, obstruction, Time.deltaTime * (obstruction > friendlyFade ? 14f : 7f));
+        UpdateProtectionShell(IsProtected && !HasInputAuthority && !IsDead && friendlyFade < .2f);
+        if (!IsProtected && friendlyFade <= 0f)
         {
             if (ghosted != null) EndGhost();
             return;
@@ -1127,7 +1143,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         foreach (KeyValuePair<Renderer, GhostedRenderer> entry in ghosted)
         {
             if (entry.Key == null) { if (gone == null) gone = new List<Renderer>(); gone.Add(entry.Key); continue; }
-            SetGhostAlpha(entry.Key, entry.Value.materials[0], protectionAlpha);
+            SetGhostAlpha(entry.Key, entry.Value.materials[0],
+                Mathf.Min(IsProtected ? protectionAlpha : 1f, Mathf.Lerp(1f, .14f, friendlyFade)));
         }
         if (gone != null) foreach (Renderer r in gone) ghosted.Remove(r);
     }

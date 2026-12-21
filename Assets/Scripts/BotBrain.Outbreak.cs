@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 // A bot's mind in Outbreak (host only): a squadmate against the infected rather than a rival.
 // Downed, it keeps shooting the nearest infected it can see with the downed pistol. Up, it goes to
@@ -69,6 +70,12 @@ public partial class BotBrain
         Vector3 escape = cachedEscape;
         bool danger = !downed && escape.sqrMagnitude > 0.01f;
         defendingObjective = false;
+        Vector3 objective = default;
+        float radius = 0f;
+        bool hasDefense = !downed && !danger && ally == null && manager != null &&
+            manager.TryBotDefenseObjective(out objective, out radius);
+        bool insideDefense = hasDefense && (feet - objective).sqrMagnitude <= radius * radius &&
+            Mathf.Abs(feet.y - objective.y) <= 1.8f;
         if (!downed) CheckStuck(now, position);
         if (downed) hasGoal = false;
         else if (danger)
@@ -88,8 +95,7 @@ public partial class BotBrain
                 sprint = true;
             }
         }
-        else if (manager != null && manager.TryBotDefenseObjective(out Vector3 objective, out float radius)
-            && (!fighting || distance > 4f) && (Vector3.Distance(feet, objective) > radius || Mathf.Abs(feet.y - objective.y) > 1.8f))
+        else if (hasDefense && !insideDefense && (!fighting || distance > 4f))
         {
             defendingObjective = true;
             moveDirection = CoopPathTo(now, feet, objective); sprint = !fighting;
@@ -97,11 +103,11 @@ public partial class BotBrain
         else if (fighting)
         {
             moveDirection = CombatMovement(now, distance, gun, infectedTarget.transform.position);
-            if (manager != null && manager.TryBotDefenseObjective(out Vector3 defended, out float holdRadius))
+            if (hasDefense)
             {
                 defendingObjective = true;
                 Vector3 predicted = feet + moveDirection * 2f;
-                if (Vector3.Distance(predicted, defended) > holdRadius && distance > 4f) moveDirection = Vector3.zero;
+                if (Vector3.Distance(predicted, objective) > radius && distance > 4f) moveDirection = Vector3.zero;
             }
             hasGoal = false;
         }
@@ -123,12 +129,21 @@ public partial class BotBrain
                 moveDirection = Vector3.Distance(feet, doorGoal) > 1f ? CoopPathTo(now, feet, doorGoal) : Vector3.zero;
                 sprint = moveDirection != Vector3.zero;
             }
-            else if (manager != null && manager.TryBotDefenseObjective(out Vector3 hold, out _))
+            else if (hasDefense)
             {
                 defendingObjective = true;
                 moveDirection = Vector3.zero; hasGoal = false;
             }
             else moveDirection = FollowMovement(now, feet, out sprint);
+        }
+
+        // Give the human a clear firing lane without interrupting rescues, escapes or holds.
+        if (!downed && !danger && ally == null && !jumpNextTick &&
+            (defendingObjective ? insideDefense : fighting || (!doorWanted && !workshopWanted)) &&
+            YieldToSquadmate(feet, objective, radius, out Vector3 sideStep))
+        {
+            moveDirection = sideStep;
+            sprint = false;
         }
 
         // Where to look: at the infected being fought, the ally being revived, or the way it's going
@@ -338,6 +353,45 @@ public partial class BotBrain
                 Vector3 step = Quaternion.Euler(0f, i == 1 ? 60f : i == 2 ? -60f : 0f, 0f) * direction;
                 if (!CanWalkStraight(feet, feet + step * 2.5f)) continue;
                 movement = step; return true;
+            }
+        }
+        return false;
+    }
+
+    private bool YieldToSquadmate(Vector3 feet, Vector3 objective, float radius, out Vector3 direction)
+    {
+        direction = Vector3.zero;
+        foreach (Player human in Player.All)
+        {
+            if (human == null || human.IsBot || human.Object == null || !human.Object.IsValid ||
+                human.IsDead || human.IsDowned) continue;
+            Vector3 delta = feet - (human.transform.position + Vector3.up * human.bodyBottom);
+            if (Mathf.Abs(delta.y) > 1.2f || delta.sqrMagnitude > 9f) continue;
+            delta.y = 0f;
+            float front = Vector3.Dot(delta, human.transform.forward);
+            float lateral = Vector3.Dot(delta, human.transform.right);
+            if (delta.sqrMagnitude > 1.65f * 1.65f && (front <= 0f || Mathf.Abs(lateral) > 1.05f)) continue;
+            float sign = Mathf.Abs(lateral) < .05f ? ((player.ActorId & 1) == 0 ? 1f : -1f) : Mathf.Sign(lateral);
+            Vector3 side = human.transform.right * sign;
+            if (!NavMesh.SamplePosition(feet, out NavMeshHit start, .65f, NavMesh.AllAreas)) continue;
+            // A narrow corridor may only have space ahead. Never back across the human.
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 step = i == 0 ? side : delta.normalized;
+                if (step.sqrMagnitude < .5f) continue;
+                Vector3 offset = step * (defendingObjective ? .65f : .85f);
+                if (defendingObjective)
+                {
+                    // Leave a braking margin near the boundary and stay on the objective's deck.
+                    float limit = Mathf.Max(0f, radius - .2f);
+                    if ((feet + offset - objective).sqrMagnitude > limit * limit ||
+                        !NavMesh.SamplePosition(start.position + offset, out NavMeshHit end, .2f, NavMesh.AllAreas) ||
+                        (end.position - objective).sqrMagnitude > limit * limit ||
+                        Mathf.Abs(end.position.y - objective.y) > 1.8f) continue;
+                }
+                if (NavMesh.Raycast(start.position, start.position + offset, out _, NavMesh.AllAreas)) continue;
+                direction = step;
+                return true;
             }
         }
         return false;

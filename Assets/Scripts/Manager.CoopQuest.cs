@@ -67,7 +67,9 @@ public partial class Manager
     private int questDevicePoint = -1, questDecoderPoint = -1, questExtractionPoint = -1;
     private readonly Dictionary<PlayerRef, byte> pendingQuestRequests = new Dictionary<PlayerRef, byte>();
     private int promptQuest = -1;
-    private Text questTracker, questHeading, questStage;
+    private Text questTracker, questHeading, questStage, questKicker;
+    private RectTransform questRail;
+    private bool compactQuest;
     // The mission card: no scrap or mods line (the score strip has scrap, the Workshop the mods)
     private const float QuestTrackerHeight = 122f;
     private Image[] questStageSegments;
@@ -649,10 +651,13 @@ public partial class Manager
                 new Vector2(UITheme.HudMargin, 120f + TeammateRowHeight / 2f + UITheme.HudGap + height / 2f), new Vector2(width, height));
             Image rail = UITheme.NewImage("Mission accent", panel.transform, UITheme.Warning, 2f);
             UITheme.Place(rail.rectTransform, new Vector2(0f, 1f), new Vector2(0f, -10f), new Vector2(4f, height - 20f));
+            questRail = rail.rectTransform;
+            compactQuest = false;
             Text kicker = UITheme.CreateHudLabel(panel.transform, "Operation", "OPERATION: PATIENT ZERO", UITheme.HudCaptionSize, UITheme.Warning, TextAnchor.MiddleLeft);
             UITheme.SetFont(kicker, UITheme.FontRole.Data);
             UITheme.Place(kicker.rectTransform, new Vector2(0f, 1f), new Vector2(14f, -9f), new Vector2(width - 98f, 18f));
             FitHudText(kicker, 10);
+            questKicker = kicker;
             questStage = UITheme.CreateHudLabel(panel.transform, "Stage", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleRight);
             UITheme.SetFont(questStage, UITheme.FontRole.Data);
             UITheme.Place(questStage.rectTransform, new Vector2(1f, 1f), new Vector2(-12f, -9f), new Vector2(72f, 18f));
@@ -674,6 +679,21 @@ public partial class Manager
                     new Vector2(14f + n * (segmentWidth + 4f), -108f), new Vector2(segmentWidth, 5f));
                 questStageSegments[n] = segment;
             }
+        }
+        // The top strip already counts objectives. Keep the current task and live
+        // instruction readable, including conduit faults and defense progress.
+        if (compactQuest != TouchFacilityHud)
+        {
+            compactQuest = TouchFacilityHud;
+            questKicker.gameObject.SetActive(!compactQuest);
+            questStage.gameObject.SetActive(!compactQuest);
+            foreach (Image segment in questStageSegments) segment.gameObject.SetActive(!compactQuest);
+            float panelHeight = compactQuest ? 84f : QuestTrackerHeight;
+            ((RectTransform)questTracker.transform.parent).sizeDelta = new Vector2(UITheme.HudClusterWidth, panelHeight);
+            questRail.sizeDelta = new Vector2(4f, panelHeight - 20f);
+            questHeading.rectTransform.anchoredPosition = new Vector2(14f, compactQuest ? -4f : -29f);
+            questTracker.rectTransform.anchoredPosition = new Vector2(14f, compactQuest ? -33f : -62f);
+            nextQuestTrackerRefresh = 0f;
         }
         GameObject trackerPanel = questTracker.transform.parent.gameObject;
         if (trackerPanel.activeSelf != show) trackerPanel.SetActive(show);
@@ -698,7 +718,7 @@ public partial class Manager
             OperationEncounter auto = OperationRules.NextAuto(OperationProgress);
             objective = auto != OperationEncounter.None ? $"{OperationRules.Name(auto)} when preparation ends."
                 : QuestDecoded && !QuestComplete ? VaultGatherStatus()
-                : OperationRules.NextStep(OperationProgress).ToLowerInvariant() + ". Or the alarm sounds.";
+                : OperationRules.NextStep(OperationProgress).ToLowerInvariant() + (compactQuest ? "." : ". Or the alarm sounds.");
             if (objective.Length > 0) objective = char.ToUpperInvariant(objective[0]) + objective.Substring(1);
         }
         if (questStage.text != stage) questStage.text = stage;
