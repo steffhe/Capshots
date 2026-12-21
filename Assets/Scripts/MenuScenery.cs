@@ -26,7 +26,7 @@ public class MenuScenery : MonoBehaviour
     // How far the fit may pull the camera back, as a share of its distance to the drone
     private const float MaxPullBack = 0.5f;
     // Never push the home camera closer than this fraction of its authored depth.
-    private const float HomeClosestFactor = 0.46f;
+    private const float HomeClosestFactor = 0.40f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -62,6 +62,7 @@ public class MenuScenery : MonoBehaviour
     }
     private readonly System.Collections.Generic.Dictionary<Gun, PreviewModel> previewModels = new();
     private Transform gunHolder, gunOwner;
+    private RotateTowards menuAim;
     // Eases the camera between its drifting and still (inspecting) poses, so switching tabs doesn't jump
     private float inspectBlend;
     internal static bool CosmeticTabSelected { get; set; }
@@ -396,6 +397,7 @@ public class MenuScenery : MonoBehaviour
             if (sway.transform.parent == null) continue;
             heldGun = sway.gameObject;
             gunHolder = sway.transform.parent;
+            menuAim = gunHolder.GetComponent<RotateTowards>();
             gunOwner = gunHolder.root;
             return;
         }
@@ -605,7 +607,7 @@ public class MenuScenery : MonoBehaviour
     }
 
     // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
-    // region. The volume measured is stable: the body in the model's own space, the gun as a sphere round
+    // region. The volume measured is stable: the body in the model's own space, the aiming gun as a sphere round
     // its pivot (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
     // While Customize lets it be turned, that volume is widened to all it sweeps as it turns and projected
     // unturned, so turning the drone doesn't move the camera. The camera starts from its animated pose every frame (Update), and
@@ -656,13 +658,17 @@ public class MenuScenery : MonoBehaviour
         fitted = false;
         Launcher launcher = Launcher.Instance;
         if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
-        float inset = Mathf.Min(region.width, region.height) * 0.06f;
+        // The non-customize panels already reserve their own safe-area gap.
+        float inset = Mathf.Min(region.width, region.height) * (Turnable ? .06f : .03f);
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f) return Vector3.zero;
         previewRenderers.Clear();
         model.GetComponentsInChildren<Renderer>(false, previewRenderers);
         bool turned = Turnable || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) > 1f;
-        if (!MeasureModel(out Bounds local, out float gunRadius, turned)) return Vector3.zero;
+        // A resting touch weapon does not sweep a sphere around the mount. Measure
+        // its actual corners until pointer or controller aiming resumes.
+        bool resting = !turned && menuAim != null && menuAim.RestingForFit;
+        if (!MeasureModel(out Bounds local, out float gunRadius, turned, resting: resting)) return Vector3.zero;
         Bounds focus = default;
         bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, out _, true, InspectionPart);
         if (inspect) local = focus;
@@ -723,12 +729,19 @@ public class MenuScenery : MonoBehaviour
         // Split spare room equally on both sides, even when the weapon is asymmetric.
         float xOffset = (left + right - (low.x + high.x) * scale) * .5f;
         float yOffset = (bottom + top - (low.y + high.y) * scale) * .5f;
+        // In narrow side panels lift the drone into the spare space above it.
+        // Limit the shift by the measured clearance above the tallest hat.
+        if (!turned && region.width < region.height)
+        {
+            float spare = Mathf.Max(0f, (high.y - low.y) * scale - (top - bottom));
+            yOffset -= Mathf.Min(spare * .2f, (high.y - low.y) * scale * .065f);
+        }
         fitted = true;
         return center - cam.position + cam.rotation * new Vector3(xOffset, yOffset, -depth);
     }
 
     // The drone's framing volume in the model's own space
-    private bool MeasureModel(out Bounds local, out float gunRadius, bool includeGun, int part = 0)
+    private bool MeasureModel(out Bounds local, out float gunRadius, bool includeGun, int part = 0, bool resting = false)
     {
         local = default;
         bool found = false;
@@ -757,7 +770,7 @@ public class MenuScenery : MonoBehaviour
             {
                 Vector3 corner = b.center + Vector3.Scale(b.extents,
                     new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
-                if (gun)
+                if (gun && !resting)
                 {
                     gunRadius = Mathf.Max(gunRadius, Vector3.Distance(world.MultiplyPoint3x4(corner), gunPivot));
                     continue;

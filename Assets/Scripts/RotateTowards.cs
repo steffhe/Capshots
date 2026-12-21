@@ -12,6 +12,9 @@ public class RotateTowards : MonoBehaviour
     private const float GamepadTurnSpeed = 10f;
 
     private Quaternion restingRotation;
+    internal bool RestingForFit => isActiveAndEnabled && !MenuNavigation.UsingGamepad &&
+        (UnityEngine.InputSystem.Mouse.current == null || Browser.LastPointerType == Browser.PointerTouch) &&
+        Quaternion.Angle(transform.localRotation, restingRotation) < 1f;
     private Quaternion transitionFrom;
     private bool customizing;
     private float transitionAge = TransitionTime;

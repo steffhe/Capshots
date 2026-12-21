@@ -402,6 +402,9 @@ public partial class Manager
         }
         RectTransform overlay = BuildMatchComplete(actor >= 0 ? TextRules.Escape(best && !string.IsNullOrEmpty(BestPlayName.ToString()) ? BestPlayName.ToString() : GetPlayerName(actor)).ToUpperInvariant() : team >= 0 ? TeamNames[team] : "OBJECTIVE",
             title: best ? BestPlayLabel(FinalBestPlayReason) : ObjectiveHighlightTitle(kind), tint: color, lower: true);
+        CanvasGroup caption = overlay.gameObject.AddComponent<CanvasGroup>();
+        caption.interactable = caption.blocksRaycasts = false;
+        float captionFade = Mathf.Min(duration * .2f, GameSettings.ReducedMotion ? .08f : .2f);
         float cameraYaw = frames[Mathf.Min(start, count - 1)].w;
         float easedDistance = -1f;
         var cinematic = !best && kind == HighlightKind.CapCollection
@@ -410,6 +413,8 @@ public partial class Manager
         {
             for (float elapsed = 0f; elapsed < duration && !SkipRequested; elapsed += Time.unscaledDeltaTime)
             {
+                float edge = endFade == null ? Mathf.Min(elapsed, duration - elapsed) : elapsed;
+                caption.alpha = Mathf.SmoothStep(0f, 1f, edge / captionFade);
                 if (cinematic != null)
                 {
                     float tick = cinematic.TickAt(elapsed);
