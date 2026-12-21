@@ -50,6 +50,7 @@ public partial class NetworkSmokeTests
             InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(GamepadButton.LeftStick));
             InputSystem.Update();
             Assert.AreSame(pad, Gamepad.current);
+            Assert.IsTrue(pad.leftStickButton.isPressed, "Virtual left stick pressed");
             Assert.IsTrue((bool)controls.GetMethod("GamepadInUse", Any).Invoke(null, null), "Sprint click");
             InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.right });
             InputSystem.Update();
