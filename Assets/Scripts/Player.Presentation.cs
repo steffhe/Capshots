@@ -156,7 +156,9 @@ public partial class Player
             bool scoped = weapon.isAiming && currentGun != null && currentGun.scopeViewmodelFov > 0f;
             if (currentGun != null && currentGun.scopeViewmodelFov > 0f) scopeViewmodelFov = currentGun.scopeViewmodelFov;
             scopeModelBlend = LookRules.ScopeBlend(scopeModelBlend, scoped, t);
-            viewmodelCam.fieldOfView = LookRules.ScopeLens(viewmodelFov, scopeViewmodelFov, scopeModelBlend);
+            float lens = currentGun != null && currentGun.scopeViewmodelFov <= 0f
+                ? LookRules.IronSightLens(viewmodelFov, SightBlend) : viewmodelFov;
+            viewmodelCam.fieldOfView = LookRules.ScopeLens(lens, scopeViewmodelFov, scopeModelBlend);
         }
     }
 

@@ -703,7 +703,7 @@ public class SettingsMenu : MenuPanel
         previewDot = UITheme.NewImage("Dot", plate.transform, Color.white, 0f);
         previewDot.sprite = UITheme.Rounded;
         previewDot.type = Image.Type.Simple;
-        UITheme.AddCombatOutline(previewDot);
+        UITheme.AddAimDotOutline(previewDot);
         UITheme.Place(previewDot.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(5f, 5f));
         for (int i = 0; i < previewTicks.Length; i++)
         {
@@ -1235,7 +1235,7 @@ public class SettingsMenu : MenuPanel
         float size = GameSettings.CrosshairSize;
         previewDot.enabled = GameSettings.CrosshairDot;
         previewDot.color = colour;
-        previewDot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(5f * size);
+        previewDot.rectTransform.sizeDelta = Vector2.one * Mathf.Round(6f * size);
         float length = Mathf.Round(8f * size), width = Mathf.Max(1f, Mathf.Round(GameSettings.CrosshairThickness * size));
         float distance = 11f + GameSettings.CrosshairGap + length / 2f;
         bool outline = GameSettings.CrosshairOutline;

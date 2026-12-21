@@ -302,8 +302,10 @@ internal sealed class KillReplayView : MonoBehaviour
             if (actor != null) HideLights(actor.transform);
         foreach (Component live in ReplayEffectRegistry.Effects)
         {
-            if (live == null || !live.gameObject.activeInHierarchy || ReplayOwned(live)) continue;
-            HideLive(live);
+            if (live == null || !live.gameObject.activeInHierarchy) continue;
+            if (!ReplayOwned(live)) HideLive(live);
+            else if (live is CapPickup pickup && gunCamera != null && gunCamera.enabled)
+                pickup.HideNearEye(camera.transform.position, hiddenLive);
         }
     }
 
@@ -1876,6 +1878,8 @@ internal sealed class KillReplayView : MonoBehaviour
         {
             gunCamera.enabled = !chasing;
             float fov = playerTemplate.viewmodelFov;
+            if (attacker.Form != null && attacker.Form.scopeViewmodelFov <= 0f)
+                fov = LookRules.IronSightLens(fov, sight.Sight);
             gunCamera.fieldOfView = LookRules.ScopeLens(fov, sight.Lens, sight.Scope);
         }
 

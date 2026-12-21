@@ -122,6 +122,14 @@ public static partial class UITheme
         outline.useGraphicAlpha = false;
     }
 
+    public static void AddAimDotOutline(Graphic graphic)
+    {
+        AddCombatOutline(graphic);
+        Outline edge = graphic.GetComponent<Outline>();
+        edge.effectColor = Color.black;
+        edge.effectDistance = new Vector2(2f, -2f);
+    }
+
     // The combat HUD, laid out in four clusters round a clear centre:
     //  - bottom left: the health panel, HEALTH and "72 / 100 HP" over a slim bar marked in quarters,
     //    with the spawn shield's countdown above it;
@@ -323,8 +331,8 @@ public static partial class UITheme
             image.sprite = Rounded;
             image.type = Image.Type.Simple;
             image.color = HudText;
-            ((RectTransform)dot).sizeDelta = new Vector2(5f, 5f);
-            AddCombatOutline(image);
+            ((RectTransform)dot).sizeDelta = new Vector2(6f, 6f);
+            AddAimDotOutline(image);
         }
 
         StyleLeaderboard(hud.Find("Leaderboard"));
