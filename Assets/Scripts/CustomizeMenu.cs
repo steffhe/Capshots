@@ -671,90 +671,237 @@ public class CustomizeMenu : MenuPanel
         Bind(EventTriggerType.PointerUp, false);
     }
 
-    private void OpenLooks()
+    private void OpenLooks() => ShowLoadouts();
+
+    private void ShowLoadouts(int focusSlot = 0, int replacing = -1, int saved = -1)
     {
-        if (!CanChangeSelection) return;
+        if (!IsOpen || !CanChangeSelection) return;
         EndCompare();
-        string[] options = { "SHUFFLE", "LOCK ITEMS", "SAVE LOOK", "LOAD LOOK" };
-        OptionPicker.Open(looksButton, options, 0, choice =>
+        RectTransform sheet = OptionPicker.OpenPanel(looksButton, "Loadouts", new Vector2(852f, 628f));
+        if (sheet == null) return;
+        Weapon weapon = PlayerWeapon();
+        int start = StartingSlot();
+        Gun current = weapon != null && start >= 0 && start < weapon.loadout.Length ? weapon.loadout[start] : null;
+        var rows = new List<Button[]>();
+        Button initial = null;
+        Vector2 corner = new Vector2(0f, 1f);
+
+        Text Line(Transform parent, string value, int size, Color color, float x, float y, float width)
         {
-            if (!CanChangeSelection) return;
-            if (choice == 0) ApplyLook(-1);
-            else if (choice == 1) OpenLocks(0);
+            Text label = UITheme.NewText("Label", parent, size, color, TextAnchor.MiddleLeft);
+            label.supportRichText = false;
+            label.text = value;
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = size;
+            UITheme.Place(label.rectTransform, corner, new Vector2(x, -y), new Vector2(width, size + 8f));
+            return label;
+        }
+
+        Button ActionButton(Transform parent, string title, UITheme.ButtonStyle style, float x, float y, float width, UnityAction click)
+        {
+            Button button = UITheme.NewButton(parent, title, style, click, 17, 52f);
+            UITheme.Place((RectTransform)button.transform, corner, new Vector2(x, -y), new Vector2(width, 52f));
+            return button;
+        }
+
+        Line(sheet, "LOADOUTS", 32, UITheme.TextColor, 24f, 18f, 260f);
+        Button done = ActionButton(sheet, "DONE", UITheme.ButtonStyle.Secondary, 716f, 12f, 112f, OptionPicker.Close);
+        rows.Add(new[] { done });
+        Line(sheet, "SAVED ON THIS DEVICE", 16, UITheme.MutedText, 24f, 184f, 360f);
+        if (saved >= 0) Line(sheet, $"SLOT {saved + 1:00} SAVED", 16, UITheme.Success, 666f, 184f, 162f);
+
+        // Use the same form artwork as Customize. The two bars sample the drone's shell and trim.
+        void Contents(RectTransform card, int slot, Gun gun, bool active)
+        {
+            int Part(int part, int count)
+            {
+                int id = slot < 0 ? Equipped(part) : PlayerPrefs.GetInt(LookKey(slot, part), -1);
+                return id >= 0 && id < count ? id : -1;
+            }
+            int hat = Part(0, Hats.Count), face = Part(1, Faces.Count);
+            int finish = Part(2, GunFinishes.Count), skin = Part(3, DroneSkins.Count);
+            Image tile = UITheme.NewImage("Weapon", card, UITheme.Field, UITheme.ControlRadius);
+            UITheme.Place(tile.rectTransform, corner, new Vector2(14f, -12f), new Vector2(112f, 68f));
+            if (gun != null && gun.image != null)
+            {
+                Image icon = UITheme.NewImage("Form", tile.transform, active ? UITheme.Accent : UITheme.TextColor, 0f);
+                icon.sprite = GunSprite(gun.image);
+                icon.type = Image.Type.Simple;
+                icon.preserveAspect = true;
+                UITheme.Place(icon.rectTransform, corner, new Vector2(8f, -5f), new Vector2(96f, 50f));
+            }
+            if (skin >= 0)
+            {
+                var look = DroneSkins.LookOf(skin);
+                Image shell = UITheme.NewImage("Shell", tile.transform, DroneBody.SkinColor(look.ShellRgb), 2f);
+                Image trim = UITheme.NewImage("Trim", tile.transform, DroneBody.SkinColor(look.TrimRgb), 2f);
+                UITheme.Place(shell.rectTransform, corner, new Vector2(8f, -57f), new Vector2(68f, 5f));
+                UITheme.Place(trim.rectTransform, corner, new Vector2(79f, -57f), new Vector2(25f, 5f));
+            }
+            string caption = slot < 0 ? "CURRENT LOADOUT" : $"SLOT {slot + 1:00}";
+            bool unavailable = gun == null || hat < 0 || face < 0 || skin < 0 || finish < 0 ||
+                !IsUnlocked(hat) || !IsFaceUnlocked(face) || Launcher.myProfile.level < GunFinishes.UnlockLevel(finish) ||
+                Launcher.myProfile.level < DroneSkins.UnlockLevel(skin);
+            if (slot >= 0 && slot != replacing && unavailable) caption += "   /   SOME ITEMS UNAVAILABLE";
+            if (slot == replacing && slot >= 0) caption += "   /   REPLACE WITH EQUIPPED?";
+            Line(card, caption, 15, slot >= 0 && (replacing == slot || unavailable) ? UITheme.Reward : active ? UITheme.Success : UITheme.AccentText,
+                144f, 6f, 404f);
+            string form = gun != null ? gun.gunName : "Unavailable form";
+            string finishName = finish >= 0 ? GunFinishes.Name(finish) : "Unavailable finish";
+            Line(card, form.ToUpperInvariant() + "   /   " + finishName, 21, UITheme.TextColor, 144f, 29f, slot < 0 ? 636f : 404f);
+            string body = skin >= 0 ? DroneSkins.Name(skin) : "Unavailable drone";
+            string cap = hat >= 0 ? Hats.Name(hat) : "Unavailable cap";
+            string expression = face >= 0 ? Faces.Name(face) : "Unavailable face";
+            Line(card, $"{body}  ·  {cap}  ·  {expression}", 17, UITheme.MutedText, 144f, 57f, slot < 0 ? 636f : 404f);
+        }
+
+        for (int i = -1; i < 3; i++)
+        {
+            int slot = i;
+            bool equipped = slot < 0;
+            bool occupied = equipped || PlayerPrefs.HasKey(LookKey(slot, 0));
+            string name = equipped ? current?.gunName : PlayerPrefs.GetString(LookKey(slot, 4) + ".name", "");
+            Gun gun = weapon == null ? null : System.Array.Find(weapon.loadout, g => g != null && g.gunName == name);
+            bool active = equipped || (occupied && current != null && gun == current);
+            if (!equipped)
+                for (int part = 0; active && part < 4; part++)
+                    active = PlayerPrefs.GetInt(LookKey(slot, part), -1) == Equipped(part);
+
+            Image plate = UITheme.NewImage(equipped ? "Equipped" : $"Slot {slot + 1}", sheet,
+                equipped ? UITheme.SurfaceAlt : occupied ? UITheme.Surface : UITheme.Field, UITheme.ControlRadius);
+            RectTransform card = plate.rectTransform;
+            UITheme.Place(card, corner, new Vector2(24f, equipped ? -76f : -216f - slot * 100f), new Vector2(804f, 92f));
+            if (occupied) Contents(card, slot, gun, active);
             else
             {
-                bool save = choice == 2;
-                string[] slots = new string[3];
-                string[] details = new string[slots.Length];
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    bool occupied = PlayerPrefs.HasKey(LookKey(i, 0));
-                    slots[i] = (save ? "SAVE LOOK " : "LOAD LOOK ") + (i + 1) + (occupied ? "" : "  ·  EMPTY");
-                    if (occupied) details[i] = DescribeLook(i);
-                }
-                OptionPicker.Open(looksButton, slots, 0, i =>
-                {
-                    if (!CanChangeSelection || !IsOpen) return;
-                    bool occupied = PlayerPrefs.HasKey(LookKey(i, 0));
-                    if (!save)
-                    {
-                        if (occupied) ApplyLook(i);
-                        else infoText.text = "LOOK " + (i + 1) + " IS EMPTY";
-                        return;
-                    }
-                    if (!occupied) SaveLook(i);
-                    else OptionPicker.Open(looksButton, new[] { "CANCEL", "REPLACE LOOK " + (i + 1) }, 0,
-                        answer => { if (answer == 1) SaveLook(i); }, details: new[] { "", DescribeLook(i) });
-                }, details: details);
+                Line(card, $"0{slot + 1}", 28, UITheme.MutedText, 51f, 27f, 60f);
+                Line(card, "EMPTY SLOT", 18, UITheme.MutedText, 144f, 33f, 340f);
             }
+            if (equipped) continue;
+            if (active)
+            {
+                UITheme.NewTag(card, "EQUIPPED", UITheme.Success, UITheme.AccentInk, new Vector2(1f, .5f), new Vector2(-20f, 0f));
+                continue;
+            }
+
+            void Save()
+            {
+                if (!IsOpen || !CanChangeSelection) return;
+                if (SaveLook(slot)) ShowLoadouts(slot, saved: slot);
+                else OptionPicker.Close();
+            }
+            if (replacing == slot)
+            {
+                Button cancel = ActionButton(card, "CANCEL", UITheme.ButtonStyle.Secondary, 558f, 20f, 112f, () => ShowLoadouts(slot));
+                Button replace = ActionButton(card, "REPLACE", UITheme.ButtonStyle.Danger, 678f, 20f, 112f, Save);
+                rows.Add(new[] { cancel, replace });
+            }
+            else if (!occupied)
+                rows.Add(new[] { ActionButton(card, "SAVE CURRENT", UITheme.ButtonStyle.Secondary, 606f, 20f, 184f, Save) });
+            else
+            {
+                Button use = ActionButton(card, "EQUIP", UITheme.ButtonStyle.Primary, 558f, 20f, 112f, () =>
+                {
+                    OptionPicker.Close();
+                    if (IsOpen && CanChangeSelection) ApplyLook(slot);
+                });
+                Button update = ActionButton(card, "UPDATE", UITheme.ButtonStyle.Secondary, 678f, 20f, 112f, () => ShowLoadouts(slot, slot));
+                rows.Add(new[] { use, update });
+            }
+            if (initial == null || slot == focusSlot) initial = rows[rows.Count - 1][0];
+        }
+
+        int mask = PlayerPrefs.GetInt(LocksKey, 0);
+        var controls = new Button[Parts.Length + 1];
+        Line(sheet, "SHUFFLE", 17, UITheme.TextColor, 24f, 524f, 112f);
+        Text hint = Line(sheet, "", 16, UITheme.MutedText, 146f, 524f, 678f);
+        void RefreshLocks()
+        {
+            bool all = true;
+            for (int j = 0; j < Parts.Length; j++)
+            {
+                bool keep = (mask & (1 << j)) != 0;
+                all &= keep;
+                UITheme.SetLabel(controls[j], (keep ? "KEEP " : "") + Parts[j]);
+                UITheme.StyleButton(controls[j], keep ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 16);
+                UITheme.Inset(controls[j].transform.Find("Text") as RectTransform, 4f, 4f);
+            }
+            hint.text = all ? "Release a part to shuffle." : "Select the parts you want to keep.";
+            controls[Parts.Length].interactable = !all;
+            LinkLoadoutRows(rows);
+        }
+        for (int i = 0; i < Parts.Length; i++)
+        {
+            int part = i;
+            controls[i] = ActionButton(sheet, Parts[i], UITheme.ButtonStyle.Secondary, 24f + i * 128f, 554f, 120f, () =>
+            {
+                if (!IsOpen || !CanChangeSelection) return;
+                mask ^= 1 << part;
+                PlayerPrefs.SetInt(LocksKey, mask);
+                PlayerPrefs.Save();
+                RefreshLocks();
+            });
+        }
+        controls[Parts.Length] = ActionButton(sheet, "SHUFFLE", UITheme.ButtonStyle.Primary, 676f, 554f, 152f, () =>
+        {
+            OptionPicker.Close();
+            if (IsOpen && CanChangeSelection) ApplyLook(-1);
         });
+        rows.Add(controls);
+        RefreshLocks();
+        MenuNavigation.Focus(initial != null ? initial : done);
     }
 
-    private static string DescribeLook(int i)
+    // Keep controller focus inside the sheet, skipping a disabled shuffle button.
+    private static void LinkLoadoutRows(List<Button[]> rows)
     {
-        int Id(int part) => PlayerPrefs.GetInt(LookKey(i, part), 0);
-        string form = PlayerPrefs.GetString(LookKey(i, 4) + ".name", "Default");
-        return $"{Hats.Name(Id(0))}  ·  {Faces.Name(Id(1))}\n{DroneSkins.Name(Id(3))} drone  ·  {form}  ·  {GunFinishes.Name(Id(2))} finish";
+        Button At(int row, int column)
+        {
+            Button[] choices = rows[(row + rows.Count) % rows.Count];
+            int last = choices.Length - 1;
+            if (!choices[last].interactable) last--;
+            return choices[Mathf.Clamp(column, 0, last)];
+        }
+        for (int row = 0; row < rows.Count; row++)
+        {
+            Button[] buttons = rows[row];
+            for (int col = 0; col < buttons.Length; col++)
+                buttons[col].navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnUp = At(row - 1, col), selectOnDown = At(row + 1, col),
+                    selectOnLeft = At(row, col - 1), selectOnRight = At(row, col + 1)
+                };
+        }
     }
 
-    private void SaveLook(int i)
+    private bool SaveLook(int i)
     {
-        if (!CanChangeSelection || !IsOpen) return;
+        if (!CanChangeSelection || !IsOpen) return false;
         Weapon weapon = PlayerWeapon();
         int slot = StartingSlot();
         if (weapon == null || slot < 0 || slot >= weapon.loadout.Length || weapon.loadout[slot] == null)
         {
             infoText.text = "STARTING FORM UNAVAILABLE";
-            return;
+            return false;
         }
         for (int part = 0; part < Parts.Length; part++)
             PlayerPrefs.SetInt(LookKey(i, part), Equipped(part));
         PlayerPrefs.SetString(LookKey(i, 4) + ".name", weapon.loadout[slot].gunName);
         PlayerPrefs.Save();
-        infoText.text = "LOOK " + (i + 1) + " SAVED ON THIS DEVICE";
+        infoText.text = "LOADOUT " + (i + 1) + " SAVED ON THIS DEVICE";
+        return true;
     }
 
     private static string LookKey(int i, int part) => $"customize.look.{i}.{part}";
 
-    private void OpenLocks(int selected)
-    {
-        int mask = PlayerPrefs.GetInt(LocksKey, 0);
-        string[] labels = new string[Parts.Length + 1];
-        for (int i = 0; i < Parts.Length; i++)
-            labels[i] = Parts[i] + ((mask & (1 << i)) != 0 ? "  ·  KEEP" : "  ·  SHUFFLE");
-        labels[Parts.Length] = "DONE";
-        OptionPicker.Open(looksButton, labels, selected, i =>
-        {
-            if (i == Parts.Length || !CanChangeSelection) return;
-            PlayerPrefs.SetInt(LocksKey, mask ^ (1 << i));
-            PlayerPrefs.Save();
-            OpenLocks(i);
-        });
-    }
-
     private void ApplyLook(int slot)
     {
         if (!CanChangeSelection) return;
+        bool skipped = false;
         int locks = PlayerPrefs.GetInt(LocksKey, 0);
         int level = Launcher.myProfile.level;
         int Pick(int part, int count, System.Func<int, bool> allowed)
@@ -762,8 +909,10 @@ public class CustomizeMenu : MenuPanel
             int worn = Equipped(part);
             if (slot >= 0)
             {
-                int saved = PlayerPrefs.GetInt(LookKey(slot, part), worn);
-                return saved >= 0 && saved < count && allowed(saved) ? saved : worn;
+                int saved = PlayerPrefs.GetInt(LookKey(slot, part), -1);
+                if (saved >= 0 && saved < count && allowed(saved)) return saved;
+                skipped = true;
+                return worn;
             }
             if ((locks & (1 << part)) != 0) return worn;
             int pick = worn, choices = 0;
@@ -783,9 +932,11 @@ public class CustomizeMenu : MenuPanel
             string name = slot >= 0 ? PlayerPrefs.GetString(LookKey(slot, 4) + ".name", "") : "";
             int form = slot >= 0 ? System.Array.FindIndex(weapon.loadout, gun => gun != null && gun.gunName == name)
                 : Pick(4, weapon.loadout.Length, i => weapon.loadout[i] != null);
-            if (form >= 0 && form < weapon.loadout.Length && form != StartingSlot())
+            if (form < 0) skipped = true;
+            else if (form < weapon.loadout.Length && form != StartingSlot())
                 GameSettings.StartingGun = weapon.loadout[form].gunName;
         }
+        else skipped = true;
         if (lobbyStage != null)
         {
             ResetLobbyCosmeticPreview();
@@ -799,7 +950,7 @@ public class CustomizeMenu : MenuPanel
             MenuScenery.PreviewWeapon(-1);
         }
         Refresh();
-        infoText.text = slot < 0 ? "SHUFFLED UNLOCKED ITEMS" : "LOOK " + (slot + 1) + " EQUIPPED";
+        infoText.text = slot < 0 ? "SHUFFLED UNLOCKED ITEMS" : skipped ? "UNAVAILABLE ITEMS KEPT AS IS" : $"LOADOUT {slot + 1} EQUIPPED";
     }
 
     // While comparing, track focus without changing the visible model. An old
