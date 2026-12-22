@@ -193,6 +193,17 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private RawImage previewOutput;
     private int previewHat = -1, previewFace = -1, previewGun = -1, inspectionPart;
     private float previewYaw;
+    private bool centeringVisor;
+    internal Transform PreviewRoot
+    {
+        get
+        {
+            if (previewing && !stageReleased)
+                foreach (Slot slot in slots)
+                    if (slot != null && slot.local && slot.avatar != null) return slot.avatar;
+            return null;
+        }
+    }
     private bool previewHatLocked, previewFaceLocked;
     private FaceMood previewMood;
     private bool previewing, dockedPreview;
@@ -710,6 +721,19 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         float now = Time.unscaledTime;
         for (int i = 0; i < stageBeams.Length; i++)
             if (stageBeams[i] != null && stageBeams[i].Line.enabled && stageBeams[i].SampleAge(now - stageBeamTimes[i])) stageBeams[i].Line.enabled = false;
+        // The loading cover suspends stage rendering, but the plume must finish fading.
+        float launchAge = deploymentAt >= 0 ? now - deploymentAt : -1f;
+        float plume = launchAge - LobbyPresentationRules.LaunchCoverAt;
+        bool wash = !GameSettings.ReducedMotion && !previewing && plume > -.15f && plume < .25f;
+        if (exhaustWash.enabled != wash) exhaustWash.enabled = wash;
+        if (wash)
+        {
+            Color tint = exhaustTint;
+            tint.a = .36f * Mathf.SmoothStep(0f, 1f, (plume + .15f) / .18f) * Mathf.SmoothStep(1f, 0f, plume / .25f);
+            exhaustWash.color = tint;
+            float spread = Mathf.SmoothStep(.1f, 1.3f, (plume + .15f) / .24f);
+            exhaustWash.rectTransform.localScale = new Vector3(spread, 1.1f, 1f);
+        }
         bool obscured = room == null || !room.isActiveAndEnabled || (MenuDialog.IsOpen && !previewing) || (StageReady && LoadingScreen.Visible) || (!StageVisible && !previewing);
         if (obscured)
         {
@@ -763,18 +787,6 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             SetAspect(previewing ? normalAspect : aspect);
             visualDirty = true;
         }
-        float launchAge = deploymentAt >= 0 ? now - deploymentAt : -1f;
-        float plume = launchAge - LobbyPresentationRules.LaunchCoverAt;
-        bool wash = !reduced && !previewing && plume > -.15f && plume < .25f;
-        if (exhaustWash.enabled != wash) exhaustWash.enabled = wash;
-        if (wash)
-        {
-            Color tint = exhaustTint;
-            tint.a = .36f * Mathf.SmoothStep(0f, 1f, (plume + .15f) / .18f) * Mathf.SmoothStep(1f, 0f, plume / .25f);
-            exhaustWash.color = tint;
-            float spread = Mathf.SmoothStep(.1f, 1.3f, (plume + .15f) / .24f);
-            exhaustWash.rectTransform.localScale = new Vector3(spread, 1.1f, 1f);
-        }
         // The drones have gone: cover the empty hangar now, on every machine, rather than when this
         // machine's scene load starts (the host deploys at 3 s; a guest hears of it later)
         if (launchAge >= LobbyPresentationRules.LaunchCoverAt && !launchCovered)
@@ -816,6 +828,16 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
             Gun held = HeldForm(slot);
             if (held != null && now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
+        }
+        if (previewing && centeringVisor && !CustomizeMenu.HoldingLook)
+        {
+            previewYaw = Mathf.LerpAngle(previewYaw, 0f, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
+            if (reduced || Mathf.Abs(Mathf.DeltaAngle(previewYaw, 0f)) < .1f)
+            {
+                previewYaw = 0f;
+                centeringVisor = false;
+            }
+            visualDirty = true;
         }
         bool moving = tilting || cameraLeading || (!reduced && (localVisible || handoffAt >= 0f)) || deploymentAt >= 0 || Mathf.Abs(frameSize - desiredSize) > .005f || (frameCenter - desiredCenter).sqrMagnitude > .0001f;
         foreach (Slot slot in slots)
@@ -934,7 +956,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
             float yaw = deploymentAt >= 0 ? 0 : Mathf.Clamp(slot.displayHome.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f);
-            if (previewing && slot.local) yaw += previewYaw;
+            if (previewing && slot.local) yaw = inspectionPart == 2 ? previewYaw : yaw + previewYaw;
             slot.avatar.localRotation = Quaternion.Euler(0, yaw, cheer) * avatarAngle;
 
             if (lowBody != null && lowHead != null && Mathf.Abs(slot.appliedStance - blend) > .001f)

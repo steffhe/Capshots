@@ -23,7 +23,7 @@ public class OptionPicker : MonoBehaviour
     private Action<int> onPreview;
 
     // Opens the list for owner (the option's button). onPick gets the index of the choice picked.
-    public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null, Sprite[] artwork = null)
+    public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null, Sprite[] artwork = null, string[] details = null)
     {
         Close();
         if (owner == null || options == null || options.Length == 0) return;
@@ -66,8 +66,8 @@ public class OptionPicker : MonoBehaviour
                 Mathf.Min(screen.xMax, safeMax.x), Mathf.Min(screen.yMax, safeMax.y));
             if (bounded.width > 12f && bounded.height > 12f) screen = bounded;
         }
-        float width = Mathf.Min(screen.width, Mathf.Max(max.x - min.x, artwork != null ? 420f : 220f));
-        float rowHeight = artwork != null ? 78f : Mathf.Clamp((max.y - min.y) * 0.85f, MinRowHeight, MaxRowHeight);
+        float width = Mathf.Min(screen.width, Mathf.Max(max.x - min.x, details != null ? 480f : artwork != null ? 420f : 220f));
+        float rowHeight = details != null ? 92f : artwork != null ? 78f : Mathf.Clamp((max.y - min.y) * 0.85f, MinRowHeight, MaxRowHeight);
         float height = Mathf.Min(options.Length * rowHeight + Padding * 2f, Mathf.Max(1f, screen.height - 12f));
 
         // Under the button, or over it if it would run off the bottom; kept on screen either way
@@ -116,6 +116,19 @@ public class OptionPicker : MonoBehaviour
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 12;
             label.resizeTextMaxSize = 18;
+            if (details != null && i < details.Length && !string.IsNullOrEmpty(details[i]))
+            {
+                label.rectTransform.anchorMin = new Vector2(0f, .62f);
+                Text summary = UITheme.NewText("Summary", row.transform, 15, label.color, TextAnchor.MiddleLeft);
+                UITheme.Inset(summary.rectTransform, 14f, 14f);
+                summary.rectTransform.anchorMax = new Vector2(1f, .62f);
+                summary.supportRichText = false;
+                summary.resizeTextForBestFit = true;
+                summary.resizeTextMinSize = 11;
+                summary.resizeTextMaxSize = 15;
+                summary.horizontalOverflow = HorizontalWrapMode.Wrap;
+                summary.text = details[i];
+            }
             row.AddComponent<MenuSoundHook>();
             if (artwork != null && i < artwork.Length && artwork[i] != null && width >= 240f)
             {

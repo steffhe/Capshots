@@ -88,6 +88,8 @@ public class MenuScenery : MonoBehaviour
     private Volume volume;
     private bool lobbyStageReady;
     private static MenuScenery activeScenery;
+    internal static Transform PreviewRoot => Turnable && activeScenery != null && activeScenery.stageOwner == null
+        ? activeScenery.model : null;
     // The menu scene is being unloaded (a map is loading over it). Anything built now, from OnDisable or
     // OnDestroy, would outlive the menu and turn up in the map, so restoring the display drone is skipped.
     internal static bool MenuTearingDown => activeScenery == null || !activeScenery.gameObject.scene.isLoaded ||

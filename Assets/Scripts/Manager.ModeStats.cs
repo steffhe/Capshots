@@ -206,7 +206,7 @@ public partial class Manager
         hits[attacker] = (amount, now);
     }
 
-    private int RecentDuelDamage(PlayerRef killer, PlayerRef victim)
+    internal int RecentDuelDamage(PlayerRef killer, PlayerRef victim)
     {
         return assistDamage.TryGetValue(killer, out var hits) && hits.TryGetValue(victim, out var hit) &&
             Runner.SimulationTime - hit.time <= AssistWindow ? hit.damage : 0;

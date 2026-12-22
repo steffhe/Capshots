@@ -443,6 +443,7 @@ public sealed partial class LobbyShowcase
         previewHatLocked = previewFaceLocked = false;
         previewMood = FaceMood.Normal;
         previewYaw = 0;
+        centeringVisor = false;
         inspectionPart = 0;
         if (!dockedPreview) framed = false;
         SetAspect(normalAspect);
@@ -601,6 +602,8 @@ public sealed partial class LobbyShowcase
     {
         if (!previewing || inspectionPart == part) return;
         inspectionPart = part;
+        centeringVisor = part == 2;
+        if (centeringVisor && GameSettings.ReducedMotion) previewYaw = 0f;
         Frame();
         visualDirty = true;
     }
@@ -608,6 +611,7 @@ public sealed partial class LobbyShowcase
     internal void TurnCosmetic(float degrees)
     {
         if (!previewing || Mathf.Abs(degrees) < .001f) return;
+        centeringVisor = false;
         previewYaw = Mathf.Repeat(previewYaw + degrees, 360f);
         visualDirty = true;
     }
@@ -667,6 +671,7 @@ public sealed partial class LobbyShowcase
         previewHat = previewFace = previewGun = -1;
         previewHatLocked = previewFaceLocked = false;
         previewYaw = 0;
+        centeringVisor = false;
         inspectionPart = 0;
         framed = false;
         foreach (Slot slot in slots)

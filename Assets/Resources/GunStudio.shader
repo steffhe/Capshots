@@ -7,6 +7,7 @@ Shader "Capshots/GunStudio"
         _Smoothness("Smoothness", Range(0,1)) = 0.5
         _Panel("Inset panel", Float) = 0
         _WorldGun("World lighting", Float) = 0
+        [PerRendererData] _CapshotsPreviewSweep("Preview highlight", Float) = 0
         _Coating("Decorative coating", Float) = 0
         _Brush("Brushed finish", Float) = 0
         _Grip("Grip texture", Float) = 0
@@ -35,8 +36,8 @@ Shader "Capshots/GunStudio"
                 half4 _BaseColor;
                 half4 _EmissionColor;
                 half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip;
+                float _CapshotsPreviewSweep;
             CBUFFER_END
-            float _CapshotsPreviewSweep;
             TEXTURECUBE(_Studio);
             SAMPLER(sampler_Studio);
 

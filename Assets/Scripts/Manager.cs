@@ -660,6 +660,13 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         chatAllowance.Remove(player);
         RemovePvPDamage(player);
         rivalry.Remove(player);
+        lastKillers.Remove(player);
+        foreach (var victim in new List<PlayerRef>(lastKillers.Keys))
+        {
+            if (lastKillers[victim] != player) continue;
+            lastKillers.Remove(victim);
+            rivalry.Remove(victim);
+        }
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
         pendingScrapDonations.Remove(player);
@@ -959,7 +966,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     }
 
     // Host only: a player died. Updates the score, tells everyone and schedules the respawn.
-    internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay)
+    internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay,
+        int remainingHp, int dealt)
     {
         if (!HasStateAuthority) return;
         if (IsCoop)
@@ -1024,9 +1032,11 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
 
         bool duel = counts && killer.IsRealPlayer && killer != victim;
-        Player opponent = duel ? Player.FindPlayer(killer) : null;
-        int remainingHp = opponent != null ? opponent.currentHealth : -1;
-        int dealt = duel ? RecentDuelDamage(killer, victim) : 0;
+        if (!duel)
+        {
+            remainingHp = -1;
+            dealt = 0;
+        }
         int repeats = duel && rivalry.TryGetValue(victim, out int run) ? run : 0;
         if (counts) AwardEliminationAssists(victim, killer);
         else ClearPvPDamage(victim);
