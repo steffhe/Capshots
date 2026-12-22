@@ -211,16 +211,21 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     {
         if (!autoRejoinPending || LobbyJoining || MobileInputSuspended || Time.realtimeSinceStartup < autoRejoinAt) return null;
         autoRejoinPending = false;
-        bool away = autoRejoinFromMobilePause &&
-            (instance == null || instance.mobileResumedAt - instance.mobileBackgroundAt > MobileRejoinPause);
-        autoRejoinFromMobilePause = false;
-        return away ? null : PendingRejoin;
+        if (autoRejoinFromMobilePause)
+        {
+            autoRejoinFromMobilePause = false;
+            return null; // The suspended session was destroyed before it resumed.
+        }
+        return PendingRejoin;
     }
     public static void RememberRoom(NetworkRunner r)
     {
         string room = r != null && r.IsRunning && !r.IsSinglePlayer && r.SessionInfo.IsValid && RoomCodes.IsValid(r.SessionInfo.Name) ? r.SessionInfo.Name : null;
         if (room != currentRoom && instance != null)
-            instance.mobileBackgroundAt = instance.mobileResumedAt = -1000f;
+        {
+            instance.mobileBackgroundAt = instance.mobileSuspended ? Time.realtimeSinceStartup : -1000f;
+            instance.mobileResumedAt = -1000f;
+        }
         currentRoom = room;
     }
 
@@ -252,7 +257,17 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             if (currentRoom != null) mobileBackgroundAt = Time.realtimeSinceStartup;
             input.Suspend();
         }
-        else mobileResumedAt = Time.realtimeSinceStartup;
+        else if (currentRoom != null || autoRejoinFromMobilePause)
+        {
+            mobileResumedAt = Time.realtimeSinceStartup;
+            // Resolve the original interruption once. A second focus change in the
+            // menu must not extend it or cancel a retry that already qualified.
+            if (autoRejoinFromMobilePause)
+            {
+                if (mobileResumedAt - mobileBackgroundAt > MobileRejoinPause) autoRejoinPending = false;
+                autoRejoinFromMobilePause = false;
+            }
+        }
     }
 
     // A session property every host sets: 1 when it runs in a browser, whose players always go through
@@ -985,7 +1000,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             bool mobileRetry = mobileSuspended || (Time.realtimeSinceStartup - mobileResumedAt <= 15f &&
                 mobileResumedAt - mobileBackgroundAt <= MobileRejoinPause);
             autoRejoinPending = outbreakRetry || mobileRetry;
-            autoRejoinFromMobilePause = mobileRetry && !outbreakRetry;
+            autoRejoinFromMobilePause = mobileSuspended && !outbreakRetry;
             autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
         currentRoom = null;

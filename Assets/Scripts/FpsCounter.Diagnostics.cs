@@ -1,4 +1,4 @@
-// Bounded, local-only startup history. Detailed counters run only during Performance Lab.
+// Bounded, local-only match and Outbreak combat history. Detailed counters run only during Performance Lab.
 using Unity.Profiling;
 using UnityEngine;
 
@@ -26,6 +26,15 @@ public partial class FpsCounter
             $"{ms / 1000d:0.0}s, {1000d * frames / ms:0.0} FPS, {worst:0.0} ms max at {worstAt:0.0}s{(worstGc ? " (GC)" : "")}, {spikes} over 33 ms, {stalls} over 50 ms";
     }
 
+    private struct CombatSample
+    {
+        public int wave, peakInfected;
+        public Intervals timing;
+
+        public override string ToString() =>
+            $"wave/objective {wave}, peak {peakInfected} infected, {timing}";
+    }
+
     private struct MatchSample
     {
         public string scene, role;
@@ -33,10 +42,23 @@ public partial class FpsCounter
         public long managed, allocated;
         public float initialScale;
         public Intervals opening, following, replay, finish, awards;
+        public CombatSample latest, busiest;
+        public bool inCombat;
+
+        public void RecordCombat(int wave, float duration, bool gc)
+        {
+            if (!inCombat || wave != latest.wave)
+                latest = new CombatSample { wave = wave };
+            inCombat = true;
+            latest.peakInfected = Mathf.Max(latest.peakInfected, InfectedDrone.All.Count);
+            latest.timing.Add(duration, gc);
+            if (latest.peakInfected >= busiest.peakInfected) busiest = latest;
+        }
 
         public override string ToString() =>
             $"\n#{number} {scene} {role} | {players} players | {width}x{height} Q{quality} {initialScale:P0} | start managed {managed / 1048576d:0.0} MiB, Unity allocated {allocated / 1048576d:0.0} MiB" +
-            $"\nOpening: {opening} ({warmFrames} during warmup) | following: {following}\nDeath replay: {replay}\nMatch finish and highlights: {finish}\nAwards and highlight intro: {awards}";
+            $"\nOpening: {opening} ({warmFrames} during warmup) | following: {following}\nDeath replay: {replay}\nMatch finish and highlights: {finish}\nAwards and highlight intro: {awards}" +
+            (latest.timing.frames == 0 ? "" : $"\nOutbreak latest: {latest}\nOutbreak busiest: {busiest}");
     }
 
     private readonly MatchSample[] matches = new MatchSample[3];
@@ -97,7 +119,7 @@ public partial class FpsCounter
     {
         var manager = Manager.Instance;
         if (manager == null) { observed = null; return; }
-        if (!Application.isFocused || !Browser.IsVisible || Pause.paused || manager.InRange) { lastObservedFrame = -1; return; }
+        if (!Application.isFocused || NetworkSession.MobileInputSuspended || !Browser.IsVisible || Pause.paused || manager.InRange) { lastObservedFrame = -1; return; }
         double now = Time.realtimeSinceStartupAsDouble;
         if (manager != observed)
         {
@@ -127,6 +149,9 @@ public partial class FpsCounter
         else if (manager.MatchOver && manager.ShowingReplay) sample.finish.Add(ms, gc);
         else if (manager.IsReplaying) sample.replay.Add(ms, gc);
         if (!manager.CountsForSummary) return;
+        if (manager.Object != null && manager.Object.IsValid && manager.CoopCombatActive && !manager.IsReplaying)
+            sample.RecordCombat(manager.OutbreakWave, ms, gc);
+        else if (!manager.IsReplaying) sample.inCombat = false;
         if (sample.opening.ms < 15000d)
         {
             sample.opening.Add(ms, gc);

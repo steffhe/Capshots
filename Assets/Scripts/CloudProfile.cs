@@ -175,9 +175,13 @@ public class CloudProfile : MonoBehaviour
             }
 
             bool settingsChanged = false;
+            // Preferences can change while the cloud read is in flight. Stamp the
+            // current snapshot before comparing timestamps or writing it back.
+            bool deferSettings = GameInput.IsRebinding;
+            if (!deferSettings && !preferCloud) SettingsChanged();
             long localUtc = SettingsUtc;
             CloudSettings cloudCopy = string.IsNullOrEmpty(cloudSettings) ? null : JsonUtility.FromJson<CloudSettings>(cloudSettings);
-            if (cloudCopy != null && cloudCopy.values != null && cloudCopy.values.Count > 0 && (preferCloud || cloudCopy.utc > localUtc) && !GameInput.IsRebinding)
+            if (cloudCopy != null && cloudCopy.values != null && cloudCopy.values.Count > 0 && (preferCloud || cloudCopy.utc > localUtc) && !deferSettings)
             {
                 ApplySettings(cloudCopy);
                 localUtc = cloudCopy.utc;
@@ -185,15 +189,19 @@ public class CloudProfile : MonoBehaviour
             }
 
             // Settings arriving mid-rebind wait for the next sync. Changes made while this sync waited go up with the next one.
-            dirty = false;
+            dirty = deferSettings;
             string profileJson = JsonUtility.ToJson(local);
-            string settingsJson = JsonUtility.ToJson(CaptureSettings(localUtc));
+            string settingsJson = deferSettings ? null : JsonUtility.ToJson(CaptureSettings(localUtc));
             Dictionary<string, SaveItem> save = new Dictionary<string, SaveItem>();
             if (profileJson != cloudProfile) save[ProfileKey] = new SaveItem(profileJson, profileLock);
-            if (settingsJson != cloudSettings) save[SettingsKey] = new SaveItem(settingsJson, settingsLock);
+            if (!deferSettings && settingsJson != cloudSettings) save[SettingsKey] = new SaveItem(settingsJson, settingsLock);
             if (save.Count > 0) await CloudSaveService.Instance.Data.Player.SaveAsync(save);
 
-            SyncNote = "Synced at " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+            // A settings edit during the upload must also keep sign-out from
+            // discarding the unsent snapshot.
+            if (GameInput.IsRebinding || SettingsChanged()) dirty = true;
+            SyncNote = dirty ? "Changes pending sync." :
+                "Synced at " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
             if (profileChanged || settingsChanged) ProfileUpdated(settingsChanged);
             NudgeGuest();
         }
