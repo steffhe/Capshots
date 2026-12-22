@@ -714,14 +714,11 @@ def _hub():
     deco("trim", -4.2, -0.8, BALCONY + 2.3, BALCONY + 2.7, -9.4, -9.36)
     _label(-2.5, BALCONY + 2.5, -9.42, 180, 0.3, WARM, "ONE-WAY DROP", 3.0)
     _label(-2.5, BALCONY + 2.5, -9.18, 0, 0.3, WARM, "ONE-WAY DROP", 3.0)
-    # Launch pads: across the atrium between the balconies, dark red until Reactor power is restored. The
-    # game keeps the upward 11 m/s and aims the rest at the landing from where the player stands
-    # (MovementRules.PadLaunch); 24 m/s is about what the pad's centre needs with air drag
+    # Launch pads: across the atrium between the balconies, red until Reactor power is restored (the
+    # game draws them, OutbreakLaunchPad, the same on every map). The game keeps the upward 11 m/s
+    # and aims the rest at the landing from where the player stands (MovementRules.PadLaunch); 24 m/s
+    # is about what the pad's centre needs with air drag
     for x, z, vz, land in ((13, -29, 24, -7), (-13, -7, -24, -29)):
-        deco("hub_accent", x - 1.4, x + 1.4, BALCONY, BALCONY + 0.03, z - 1.4, z + 1.4)
-        for state, light in (("open", "glow_warm"), ("closed", "glow_red")):
-            kit.state_box(-1, state, light, x - 1.1, x + 1.1, BALCONY + 0.03, BALCONY + 0.06, z - 1.1, z + 1.1)
-        kit.chevron("trim", x, z, 0 if vz > 0 else 180, 0.9, BALCONY + 0.075)
         kit.launch_pads.append(((x, BALCONY, z), (0, 11, vz), (x, BALCONY, land)))
         _label(x, BALCONY + 2.6, -31.45 if vz > 0 else -4.55, 0 if vz > 0 else 180, 0.28, WARM, "LAUNCH PAD", 3.0)
     # The plinth and its hologram of the facility

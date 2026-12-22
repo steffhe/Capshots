@@ -1036,10 +1036,6 @@ public class OfficeMap : MonoBehaviour
             var go = new GameObject("Launch Pad (" + i + ")") { layer = gameObject.layer };
             go.transform.SetParent(parent, false);
             go.transform.position = launchPad.position;
-            BoxCollider trigger = go.AddComponent<BoxCollider>();
-            trigger.isTrigger = true;
-            trigger.center = Vector3.up * 0.5f;
-            trigger.size = new Vector3(3f, 1f, 3f);
             OutbreakLaunchPad pad = go.AddComponent<OutbreakLaunchPad>();
             pad.LaunchVelocity = launchPad.velocity;
             pad.Landing = launchPad.landing;

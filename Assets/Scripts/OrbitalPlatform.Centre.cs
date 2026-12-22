@@ -23,8 +23,8 @@ public partial class OrbitalPlatform
     // The roof block's middle (world x/z) and top. Each pad is found by a search round it, on its
     // team's side, nearest the preferred bearing first and at most 40 degrees off it: west for team 0
     // (south-west), north for team 1 (north-east), at least 12 m apart. A spot must be clear ground,
-    // and the flight to its landing (1.6 m in from where its line meets the roof edge, so the bots'
-    // drop link 2 m back goes off the edge) must miss everything on the way up.
+    // and the flights to its landing (1.6 m in from where its line meets the roof edge, so the bots'
+    // drop link 2 m back goes off the edge) must miss everything (OutbreakLaunchPad.FlightClear).
     private static readonly Vector2 RoofMiddle = new Vector2(8.77f, 16.84f);
     private const float RoofTop = 11.07f;
     private const float CentrePadSpeed = 23f;
@@ -43,7 +43,7 @@ public partial class OrbitalPlatform
         }
         // Pads already built: the other team's pad stays at least 12 m away
         var placed = new List<Vector3>();
-        bool Search(float bearing, out Vector3 pad, out Vector3 landing)
+        bool Search(float bearing, bool wholePad, out Vector3 pad, out Vector3 landing)
         {
             pad = landing = default;
             foreach (float radius in new[] { 10.3f, 12f, 14f, 16f, 18f, 20f, 22f, 24f })
@@ -67,7 +67,7 @@ public partial class OrbitalPlatform
                 Vector2 land = spot - toward * (edge + 1.6f);
                 if (!Roof(land, out float top) || Roof(spot - toward * (edge - .6f), out _)) continue;
                 landing = new Vector3(land.x, top, land.y);
-                if (!FlightClear(at, landing)) continue;
+                if (!OutbreakLaunchPad.FlightClear(at, landing, CentrePadSpeed, wholePad)) continue;
                 pad = at;
                 return true;
             }
@@ -75,7 +75,9 @@ public partial class OrbitalPlatform
         }
         for (int team = 0; team < 2; team++)
         {
-            if (Search(team == 0 ? 270f : 0f, out Vector3 pad, out Vector3 landing))
+            float bearing = team == 0 ? 270f : 0f;
+            // Launched from anywhere on the pad if such a spot exists, else from its middle at least
+            if (Search(bearing, true, out Vector3 pad, out Vector3 landing) || Search(bearing, false, out pad, out landing))
             {
                 BuildLaunchPad(pad, landing, layer);
                 placed.Add(pad);
@@ -84,62 +86,15 @@ public partial class OrbitalPlatform
         }
     }
 
-    // A drone-sized sphere along the launch arc (no drag: PadLaunch only trims the horizontal speed)
-    // until just before it comes down on the landing
-    private static bool FlightClear(Vector3 pad, Vector3 landing)
-    {
-        float up = CentrePadSpeed, g = Physics.gravity.y;
-        float drop = landing.y - pad.y, square = up * up + 2f * g * drop;
-        if (square <= 0f || g >= 0f) return false;
-        float time = (up + Mathf.Sqrt(square)) / -g;
-        Vector3 across = new Vector3(landing.x - pad.x, 0f, landing.z - pad.z) / time;
-        Vector3 Point(float t) => pad + across * t + Vector3.up * (up * t + .5f * g * t * t + .6f);
-        const int steps = 40;
-        Vector3 from = Point(.05f);
-        for (int i = 1; i <= steps; i++)
-        {
-            Vector3 to = Point(.05f + (time - .2f) * i / steps);
-            Vector3 step = to - from;
-            if (Physics.SphereCast(from, .45f, step.normalized, out _, step.magnitude, ~0, QueryTriggerInteraction.Ignore)) return false;
-            from = to;
-        }
-        return true;
-    }
-
     private void BuildLaunchPad(Vector3 at, Vector3 landing, int layer)
     {
-        float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
-        Quaternion facing = Quaternion.Euler(0f, yaw, 0f);
-        Matrix4x4 toLocal = transform.worldToLocalMatrix;
-        void Plate(Color tint, Vector3 offset, Vector3 size, float turn = 0f)
-            => serviceAssets.Add(PrimitiveType.Cube, tint, toLocal * Matrix4x4.TRS(at + facing * offset, Quaternion.Euler(0f, yaw + turn, 0f), size));
-
-        var glow = new List<Matrix4x4>();
-        void Glow(Vector3 offset, Vector3 size)
-            => glow.Add(Matrix4x4.TRS(at + facing * offset, facing, size));
-
-        Plate(HullDark, new Vector3(0f, .015f, 0f), new Vector3(3.2f, .03f, 3.2f));
-        foreach (int edge in new[] { -1, 1 })
-        {
-            Glow(new Vector3(edge * 1.5f, .035f, 0f), new Vector3(.14f, .012f, 3.1f));
-            Glow(new Vector3(0f, .036f, edge * 1.5f), new Vector3(2.86f, .012f, .14f));
-        }
-        foreach (float v in new[] { -.55f, .35f })
-        foreach (int side in new[] { -1, 1 })
-            Plate(Amber, new Vector3(side * .3f, .038f, v), new Vector3(.16f, .012f, .9f), -side * 35f);
-
         var trigger = new GameObject("Centre Launch Pad") { layer = layer };
         trigger.transform.SetParent(transform, true);
         trigger.transform.position = at;
-        BoxCollider box = trigger.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.center = Vector3.up * .5f;
-        box.size = new Vector3(3f, 1f, 3f);
         OutbreakLaunchPad pad = trigger.AddComponent<OutbreakLaunchPad>();
         pad.LaunchVelocity = Vector3.up * CentrePadSpeed;
         pad.Landing = landing;
         pad.BotLink = true;
-        Merged("Centre pad lights", PrimitiveType.Cube, glow, Cyan, true);
     }
 
     private static Transform FindNamed(Transform parent, string name)
