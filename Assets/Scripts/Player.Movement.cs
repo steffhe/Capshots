@@ -245,6 +245,11 @@ public partial class Player
             LastGroundedTick = 0;
             Grounded = false;
             LaunchPadLatched = true;
+            if (Runner.IsForward)
+            {
+                if (HasInputAuthority) launchPad.Pulse();
+                if (HasStateAuthority) RPC_LaunchPadFx(launchPad.transform.position);
+            }
         }
 
         Velocity = velocity;
@@ -273,6 +278,13 @@ public partial class Player
     private bool SupportBelow(Vector3 foot, float radius, float reach) =>
         Physics.SphereCast(foot, radius, Vector3.down, out RaycastHit hit, reach, WorldMask, QueryTriggerInteraction.Ignore)
             && IsWalkableSupport(hit.normal);
+
+    // The owner already saw the predicted launch. Observers also see bot launches.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    private void RPC_LaunchPadFx(Vector3 padPosition)
+    {
+        if (!HasInputAuthority) OutbreakLaunchPad.PulseAt(padPosition);
+    }
 
     private OutbreakLaunchPad FindLaunchPad()
     {
