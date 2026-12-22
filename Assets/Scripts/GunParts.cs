@@ -32,13 +32,12 @@ public static class GunParts
         { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
         // Arctic: frosted ice-blue alloy, white panels
         { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
-        // Gold: deep polished gold body, dark burnished bronze mechanisms, mirror gold panels, pale
-        // champagne accents (rails, trigger, barrel) for the highlights, near-black grips
-        { new Surface(0xb07f22, 1f, .97f), new Surface(0x3b3026, .95f, .82f), new Surface(0xffd56a, 1f, .92f), new Surface(0xffe9b4, 1f, .96f), new Surface(0x2a2119, .30f, .40f) }
+        // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
+        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
-    private static readonly float[] Brush = { .55f, .25f, .30f, .45f, .65f, .40f, .30f };
+    private static readonly float[] Brush = { .55f, .25f, .30f, .45f, .65f, .40f, .25f };
 
     private static int Role(GunDesign.Finish finish)
     {

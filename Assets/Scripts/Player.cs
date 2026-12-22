@@ -217,6 +217,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     [Networked] private Vector3 Velocity { get; set; }
     [Networked] private NetworkBool Grounded { get; set; }
     [Networked] private NetworkBool LaunchPadLatched { get; set; }
+    // Rising from a launch pad: no steering or dash until the top of the arc (Player.Movement)
+    [Networked] private NetworkBool LaunchPadRising { get; set; }
     // The last tick the body stood on something, and the last tick jump was pressed (0 = none, or used
     // up by a jump): coyote time and the jump buffer
     [Networked] private int LastGroundedTick { get; set; }

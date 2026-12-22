@@ -54,6 +54,13 @@ public partial class Player
 
         float hmove = input.Move.x;
         float vmove = input.Move.y;
+        // A launch pad's flight is ballistic on the way up: steering or dashing into the structure it
+        // throws you onto would end the flight under its deck. Control comes back at the top of the arc.
+        if (LaunchPadRising)
+        {
+            if (Velocity.y > 0f) hmove = vmove = 0f;
+            else LaunchPadRising = false;
+        }
 
         bool sprint = input.Buttons.IsSet(InputButton.Sprint);
         bool crouch = pressed.IsSet(InputButton.Crouch);
@@ -245,6 +252,7 @@ public partial class Player
             LastGroundedTick = 0;
             Grounded = false;
             LaunchPadLatched = true;
+            LaunchPadRising = true;
             if (Runner.IsForward)
             {
                 if (HasInputAuthority) launchPad.Pulse();

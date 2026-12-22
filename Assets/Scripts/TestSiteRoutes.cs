@@ -21,12 +21,13 @@ public static class TestSiteRoutes
     public const float WorkshopStairX = 11.7f;
     public const float WorkshopLandingX = WorkshopStairX + 8f;
     public const float WorkshopWallX = 21.7f;
-    // The shot cab's deck top (world) and where on it the pads land: 3.1 m out from the tower's
-    // middle (square distance), mid-way between the cab (2.1 m) and the deck edge (4 m), on the side
-    // facing the pad; 22.5 m/s up peaks about 1.5 m over the deck
+    // The shot cab's deck top (world) and where on it the pads land: 2.9 m out from the tower's
+    // middle (square distance), between the cab (2.1 m) and the deck's rail (3.95 m, 1.06 m tall), on
+    // the side facing the pad. 24 m/s up peaks about 3.3 m over the deck and comes down steeply, so
+    // the body clears the rail by 0.2 m or more (22.5 m/s and 3.1 m out brushed it)
     public const float TowerDeckTop = 10.95f;
-    public const float TowerLandingReach = 3.1f;
-    public const float TowerPadSpeed = 22.5f;
+    public const float TowerLandingReach = 2.9f;
+    public const float TowerPadSpeed = 24f;
     private static readonly Vector3 TowerBase = new Vector3(60f, 0f, 45f);
 
     public static Transform Install(Scene scene)
@@ -168,23 +169,9 @@ public static class TestSiteRoutes
         }
         void Pad(Vector3 at)
         {
-            Vector3 landing = TowerLanding(at);
-            float yaw = Mathf.Atan2(landing.x - at.x, landing.z - at.z) * Mathf.Rad2Deg;
-            Box("Tower pad", "Asphalt", at + Vector3.up * .02f, new Vector3(3f, .04f, 3f), true, yaw);
-            foreach (int edge in new[] { -1, 1 })
-            {
-                Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(edge * 1.42f, .045f, 0f), .16f, 3f, yaw);
-                Stripe(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .046f, edge * 1.42f), 2.68f, .16f, yaw);
-            }
-            Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, -.4f), yaw);
-            Arrow(at + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, .05f, .4f), yaw);
             var trigger = new GameObject("Tower Launch Pad") { layer = layer };
             trigger.transform.SetParent(parent.transform, false);
             trigger.transform.position = at;
-            BoxCollider box = trigger.AddComponent<BoxCollider>();
-            box.isTrigger = true;
-            box.center = Vector3.up * .5f;
-            box.size = new Vector3(3f, 1f, 3f);
             ConfigureTowerPad(trigger.AddComponent<OutbreakLaunchPad>());
         }
         // The deck's top rail (TestSite07.Props: 8 m long, 1.4 m over the tower's 10.4 m legs, 3.95 m
@@ -204,7 +191,12 @@ public static class TestSiteRoutes
                 rail.AddComponent<BoxCollider>().size = new Vector3(8.1f, .12f, .12f);
             }
         else Debug.LogWarning("Test Site 07: no Test Tower found for its rail colliders");
+        // The rail colliders above count in the flights
+        Physics.SyncTransforms();
         bool placed = false;
+        // First a spot whose launches all land, from anywhere on the pad (OutbreakLaunchPad.FlightClear,
+        // which the tower's legs, deck edge and rail rule out close in); failing that, any clear floor
+        foreach (bool flights in new[] { true, false })
         foreach (float radius in new[] { 7.5f, 8.5f, 9.5f, 6.5f, 10.5f })
         {
             for (int k = 0; k <= 12 && !placed; k++)
@@ -215,6 +207,9 @@ public static class TestSiteRoutes
                 if (!Clear(south, out float southY) || !Clear(north, out float northY)) continue;
                 south.y = southY;
                 north.y = northY;
+                if (flights && (!OutbreakLaunchPad.FlightClear(south, TowerLanding(south), TowerPadSpeed, true) ||
+                    !OutbreakLaunchPad.FlightClear(north, TowerLanding(north), TowerPadSpeed, true)))
+                    continue;
                 Pad(south);
                 Pad(north);
                 placed = true;

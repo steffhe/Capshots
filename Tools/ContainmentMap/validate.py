@@ -358,7 +358,7 @@ def door_orders(door_ids, effects):
 # the Player prefab; ContainmentMapTests flies the launch pads with the real rules.
 GRAVITY, JUMP_SPEED, SPRINT_SPEED, AIR_DRAG, TICK = -20.0, 10.4, 15.0, 8.0, 1.0 / 40
 DASH_SPEEDS = (2.0, 6.0, 10.0, 15.0, 19.0)  # up to a slide jump's carry with Overdrive and an air dash
-PAD_TRIGGER = 1.5                            # OfficeMap's launch-pad trigger reaches 1.5 m from its centre
+PAD_TRIGGER = 1.5                            # a body is launched within 1.5 m of a pad's centre (OutbreakLaunchPad)
 
 
 def _index(solid):

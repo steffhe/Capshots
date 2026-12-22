@@ -5,7 +5,11 @@ using UnityEngine.Rendering;
 // Marks a launch-pad trigger (Outbreak's generated pads, Test Site 07's and Downtown's tower pads, Orbit's centre pads) with its launch
 // and landing point. Player.Move keeps the upward speed and aims the horizontal one at the landing
 // from where the body stands (Core/MovementRules.PadLaunch). Counts the pads in the loaded map, so Player skips its per-tick pad
-// query on maps without any. Visuals are local, collider-free and reuse the WorldRibbon shader.
+// query on maps without any. Sizes its own trigger (a body is launched once it stands on the plate);
+// FlightClear lets a map test a spot's flights before it puts a pad there.
+// Every pad is drawn here, so they look alike on every map: a dark plate, two lit rails with chevrons
+// pointing at the landing (red and still while Outbreak's Reactor power is off) and a rising pulse on a
+// launch. Visuals are local, collider-free and reuse the WorldRibbon shader.
 public sealed class OutbreakLaunchPad : MonoBehaviour
 {
     public Vector3 LaunchVelocity { get; set; }
@@ -16,12 +20,74 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
     private static readonly List<OutbreakLaunchPad> pads = new List<OutbreakLaunchPad>();
     public static int Count => pads.Count;
 
-    private static Mesh rails, burst;
+    private const int PlateLayer = 0, RailLayer = 1, OfflineLayer = 2, BurstLayer = 3;
+    private static Mesh plate, rails, offlineRails, burst;
+    private static Material plateMaterial;
     private static readonly int Tint = Shader.PropertyToID("_Color");
     private MaterialPropertyBlock tint;
     private MeshRenderer guides, pulse;
+    private MeshFilter guideMesh;
     private float launchedAt = -1f;
     private const float Duration = .48f;
+
+    // The trigger is the 3 m plate less the 0.8 m Player.FindLaunchPad reaches past it, so a body is
+    // launched once it stands on the plate: at most LaunchReach from the pad's middle
+    private const float TriggerSize = 1.4f, LaunchReach = TriggerSize * .5f + .8f;
+    // The drone's controller with its skin
+    private const float BodyRadius = .58f, BodyHeight = 2f;
+
+    private void Awake()
+    {
+        BoxCollider box = GetComponent<BoxCollider>();
+        if (box == null) box = gameObject.AddComponent<BoxCollider>();
+        box.isTrigger = true;
+        box.center = Vector3.up * .5f;
+        box.size = new Vector3(TriggerSize, 1f, TriggerSize);
+    }
+
+    // Whether launches at up m/s from a pad at this spot come down on the landing untouched. wholePad
+    // also tries the points round it that a body can be launched from (skipping any with no room to
+    // stand), not only its middle.
+    internal static bool FlightClear(Vector3 pad, Vector3 landing, float up, bool wholePad)
+    {
+        if (!FlightClearFrom(pad, landing, up)) return false;
+        if (!wholePad) return true;
+        for (int x = -2; x <= 2; x++)
+        for (int z = -2; z <= 2; z++)
+        {
+            if (x == 0 && z == 0) continue;
+            // The trigger's corners are rounded off by the body's reach
+            float reach = (Mathf.Abs(x) == 2 && Mathf.Abs(z) == 2 ? LaunchReach - .23f : LaunchReach) * .5f;
+            Vector3 from = pad + new Vector3(x * reach, 0f, z * reach);
+            if (Physics.CheckCapsule(from + Vector3.up * (BodyRadius + .1f), from + Vector3.up * (BodyHeight - BodyRadius),
+                    BodyRadius, ~0, QueryTriggerInteraction.Ignore))
+                continue;
+            if (!FlightClearFrom(from, landing, up)) return false;
+        }
+        return true;
+    }
+
+    // One flight as Player simulates it at 40 ticks a second (MovementRules.PadLaunch without air drag:
+    // for launches slower than a sprint), swept with the body until just above the landing
+    private static bool FlightClearFrom(Vector3 feet, Vector3 landing, float up)
+    {
+        const float dt = 1f / 40f, lift = .05f;
+        float gravity = Physics.gravity.y;
+        Vector3 velocity = MovementRules.PadLaunch(feet, landing, up, gravity, 0f, float.MaxValue, dt);
+        // Straight up: the arc never rises to the landing
+        if (velocity.x == 0f && velocity.z == 0f) return false;
+        for (int tick = 0; tick < 400; tick++)
+        {
+            velocity.y += gravity * dt;
+            Vector3 step = velocity * dt;
+            if (velocity.y < 0f && feet.y + step.y <= landing.y + .15f) return true;
+            if (Physics.CapsuleCast(feet + Vector3.up * (BodyRadius + lift), feet + Vector3.up * (BodyHeight - BodyRadius + lift),
+                    BodyRadius, step.normalized, step.magnitude, ~0, QueryTriggerInteraction.Ignore))
+                return false;
+            feet += step;
+        }
+        return false;
+    }
 
     private void OnEnable() => pads.Add(this);
 
@@ -48,23 +114,33 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
     private void Start()
     {
         if (Application.isBatchMode || HoverVisuals.RibbonMaterial() == null) return;
-        if (rails == null) rails = BuildMesh(false);
-        if (burst == null) burst = BuildMesh(true);
+        if (plate == null) plate = BuildMesh(PlateLayer);
+        if (rails == null) rails = BuildMesh(RailLayer);
+        if (offlineRails == null) offlineRails = BuildMesh(OfflineLayer);
+        if (burst == null) burst = BuildMesh(BurstLayer);
+        if (plateMaterial == null)
+        {
+            // Its own queue, one before the ribbons': the plate always draws under the rails
+            plateMaterial = new Material(HoverVisuals.RibbonMaterial()) { name = "Launch Plate" };
+            plateMaterial.renderQueue = HoverVisuals.RibbonMaterial().renderQueue - 1;
+        }
         tint = new MaterialPropertyBlock();
         Vector3 heading = Vector3.ProjectOnPlane(Landing - transform.position, Vector3.up);
         Quaternion facing = heading.sqrMagnitude > .001f ? Quaternion.LookRotation(heading) : Quaternion.identity;
-        guides = Surface(rails, facing);
-        pulse = Surface(burst, facing);
+        Surface(plate, facing, .02f, plateMaterial).enabled = true;
+        guides = Surface(rails, facing, .04f, HoverVisuals.RibbonMaterial());
+        guideMesh = guides.GetComponent<MeshFilter>();
+        pulse = Surface(burst, facing, .04f, HoverVisuals.RibbonMaterial());
     }
 
-    private MeshRenderer Surface(Mesh mesh, Quaternion facing)
+    private MeshRenderer Surface(Mesh mesh, Quaternion facing, float lift, Material material)
     {
         var part = new GameObject(mesh.name) { layer = gameObject.layer };
-        part.transform.SetPositionAndRotation(transform.position + Vector3.up * .105f, facing);
+        part.transform.SetPositionAndRotation(transform.position + Vector3.up * lift, facing);
         part.transform.SetParent(transform, true);
         part.AddComponent<MeshFilter>().sharedMesh = mesh;
         var surface = part.AddComponent<MeshRenderer>();
-        surface.sharedMaterial = HoverVisuals.RibbonMaterial();
+        surface.sharedMaterial = material;
         surface.shadowCastingMode = ShadowCastingMode.Off;
         surface.receiveShadows = false;
         surface.enabled = false;
@@ -75,15 +151,18 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
     {
         if (guides == null) return;
         Manager match = Manager.Instance;
-        bool online = match != null && match.Object != null && match.Object.IsValid && match.LaunchPadsPowered;
-        if (guides.enabled != online) guides.enabled = online;
+        bool ready = match != null && match.Object != null && match.Object.IsValid;
+        bool online = ready && match.LaunchPadsPowered;
+        if (guides.enabled != ready) guides.enabled = ready;
+        Mesh look = online ? rails : offlineRails;
+        if (guideMesh.sharedMesh != look) guideMesh.sharedMesh = look;
         float age = (Time.time - launchedAt) / Duration;
         bool firing = online && age < 1f;
         if (pulse.enabled != firing) pulse.enabled = firing;
-        if (!online) return;
+        if (!ready) return;
 
         if (!firing && !guides.isVisible) return;
-        float idle = .7f + .12f * Mathf.Sin(Time.time * 3f);
+        float idle = online ? .7f + .12f * Mathf.Sin(Time.time * 3f) : .6f;
         tint.SetColor(Tint, new Color(1f, 1f, 1f, firing ? 1f : idle));
         guides.SetPropertyBlock(tint);
         if (!firing) return;
@@ -96,27 +175,38 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
     }
 
     // A single batched set of strips per layer. UV.y spans the bright core and soft shoulders.
-    private static Mesh BuildMesh(bool launch)
+    private static Mesh BuildMesh(int layer)
     {
         var vertices = new List<Vector3>();
         var colors = new List<Color>();
         var uv = new List<Vector2>();
         var triangles = new List<int>();
-        Color cyan = new Color(.04f, .78f, 1f);
-        Color ice = new Color(.63f, .97f, 1f);
+        bool offline = layer == OfflineLayer;
+        Color cyan = offline ? new Color(.78f, .07f, .05f) : new Color(.04f, .78f, 1f);
+        Color ice = offline ? new Color(1f, .34f, .26f) : new Color(.63f, .97f, 1f);
 
-        void Strip(Vector3 a, Vector3 b, Vector3 halfWidth, Color start, Color end)
+        // across: one place in the ribbon's cross-section for the whole strip, instead of its full width
+        void Strip(Vector3 a, Vector3 b, Vector3 halfWidth, Color start, Color end, float across = -1f)
         {
             int i = vertices.Count;
             vertices.Add(a - halfWidth); vertices.Add(a + halfWidth);
             vertices.Add(b - halfWidth); vertices.Add(b + halfWidth);
             colors.Add(start); colors.Add(start); colors.Add(end); colors.Add(end);
-            uv.Add(Vector2.zero); uv.Add(Vector2.up); uv.Add(Vector2.right); uv.Add(Vector2.one);
+            uv.Add(new Vector2(0f, across < 0f ? 0f : across)); uv.Add(new Vector2(0f, across < 0f ? 1f : across));
+            uv.Add(new Vector2(1f, across < 0f ? 0f : across)); uv.Add(new Vector2(1f, across < 0f ? 1f : across));
             triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
             triangles.Add(i + 2); triangles.Add(i + 1); triangles.Add(i + 3);
         }
 
-        if (launch)
+        if (layer == PlateLayer)
+        {
+            // The trigger's footprint in the ribbon's flat shoulder tone (no core highlight), twice over
+            // so the floor's own colour barely shows through
+            Color dark = new Color(.025f, .04f, .065f);
+            for (int i = 0; i < 2; i++)
+                Strip(Vector3.back * 1.5f, Vector3.forward * 1.5f, Vector3.right * 1.5f, dark, dark, .26f);
+        }
+        else if (layer == BurstLayer)
         {
             for (int i = 0; i < 40; i++)
             {
@@ -130,7 +220,6 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
         }
         else
         {
-            // Keep the map's centre insignia visible between the two launch rails.
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 rail = Vector3.right * (side * 1.23f);
@@ -149,7 +238,10 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
                 }
             }
         }
-        Mesh mesh = new Mesh { name = launch ? "Launch wave" : "Launch guides" };
+        Mesh mesh = new Mesh
+        {
+            name = layer == PlateLayer ? "Launch plate" : layer == BurstLayer ? "Launch wave" : offline ? "Launch guides (offline)" : "Launch guides"
+        };
         mesh.SetVertices(vertices);
         mesh.SetUVs(0, uv);
         mesh.SetColors(colors);
