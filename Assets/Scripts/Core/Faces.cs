@@ -27,9 +27,6 @@ public static class Faces
         0, 1, 3, 5, 7, 9, 11, 18, 25, 13, 15, 30, 17, 38, 23, 12, 27, 49, 20, Exclusive, 14, 16, 44, 34, 33, 29,
     };
 
-    // Bots show one of the faces unlocked by level 9, like the hats they wear
-    public const int BotFaceCount = 6;
-
     public static int Count => names.Length;
 
     // Stable IDs are independent of the order displayed in the wardrobe.

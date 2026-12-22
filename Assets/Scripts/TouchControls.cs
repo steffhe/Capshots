@@ -982,6 +982,7 @@ public class TouchControls : MonoBehaviour
             UITheme.NewButton(dialog.Content, "TUNE TOUCH AIM", UITheme.ButtonStyle.Secondary, () => OpenNext(() => OpenTouchTuning(m)), 22, 60f);
             UITheme.NewButton(dialog.Content, $"TARGET DISTANCE · {m.TargetDistance} m", UITheme.ButtonStyle.Secondary, () => OpenNext(m.CycleRangeDistance), 22, 60f);
             UITheme.NewButton(dialog.Content, "TOGGLE TARGET MOTION", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ToggleRangeMotion), 22, 60f);
+            if (m.FreeRange) UITheme.NewButton(dialog.Content, "OPTIONAL DRILLS", UITheme.ButtonStyle.Secondary, () => OpenNext(m.OpenRangePrompt), 22, 60f);
             UITheme.NewButton(dialog.Content, "REPLAY TUTORIAL", UITheme.ButtonStyle.Secondary, () => OpenNext(m.ReplayRangeTutorial), 22, 60f);
             UITheme.NewButton(dialog.Content, "TRY A MATCH", UITheme.ButtonStyle.Primary, () => OpenNext(m.StartRangeMatch), 22, 60f);
             return;
