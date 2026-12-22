@@ -150,7 +150,8 @@ public class Pause : MonoBehaviour
         {
             if (!child.gameObject.activeSelf) continue;
             var button = child.GetComponent<UnityEngine.UI.Button>();
-            bool wide = button == null || child.name == "Button (1)" || child.name == "Button";
+            bool wide = button == null || child.name == "Button (1)" || child.name == "Button" ||
+                child.name == "Unlock Door" || child.name == "Invite";
             if (wide && column != 0) { y += rowHeight + gap; column = 0; }
             float h = button != null ? rowHeight : child.name == "Logo" ? 70f : 28f;
             UITheme.Place(child, new Vector2(0f, 1f),

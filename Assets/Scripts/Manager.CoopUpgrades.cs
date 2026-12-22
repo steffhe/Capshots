@@ -589,7 +589,7 @@ public partial class Manager
                 + (stats.FreePicks > 1 ? $" ({stats.FreePicks} FREE PICKS SAVED)" : "")
                 + (paidPickLeft ? (HasWorkshop ? ". YOUR PAID PICK STILL WAITS AT ANY WORKSHOP." : ". YOUR PAID PICK COMES RIGHT AFTER IT.") : ".");
         else
-            message += IsOperation ? "  /  BUY ONE CARD PER CLEARED OBJECTIVE. PRICES RISE AS THE RUN GOES ON."
+            message += IsOperation ? "  /  ONE CARD PER OBJECTIVE  ·  PRICES RISE DURING THE RUN."
                 : "  /  BUY ONE CARD EACH PREPARATION. PRICES RISE AS THE RUN GOES ON.";
         string title = mods ? "WORKSHOP" : IsOperation ? $"OBJECTIVE {OutbreakWave}/{OperationRules.ObjectiveCount} / CHOOSE YOUR UPGRADE" : $"WAVE {OutbreakWave} / CHOOSE YOUR UPGRADE";
         upgradeDialogCards = offer.Count > 0;
@@ -618,11 +618,10 @@ public partial class Manager
                 : affordable ? $"{cost} SCRAP" : $"<color={UITheme.Hex(UITheme.Opponent)}>{cost} SCRAP  ·  NEED {cost - stats.Scrap} MORE</color>";
             string progress = definition.MaxLevel == 1 ? "NEW" : level == 0 ? $"NEW  ·  UP TO {definition.MaxLevel} LEVELS" : $"LEVEL {level} → {level + 1} OF {definition.MaxLevel}";
             string label = $"{definition.Name}  ·  {price}\n"
-                + $"<size={UITheme.MenuBodySize - 4}><color={UITheme.Hex(rarityColor)}>{definition.Rarity.ToString().ToUpperInvariant()}</color>  ·  {progress}\n{definition.Description}</size>";
-            UITheme.ButtonStyle style = definition.Rarity == UpgradeRarity.Common ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary;
+                + $"<size={UITheme.MenuBodySize - 2}><color={UITheme.Hex(rarityColor)}>{definition.Rarity.ToString().ToUpperInvariant()}</color>  ·  {progress}</size>\n{definition.Description}";
             CoopUpgrade choice = upgrade;
             bool freeChoice = free;
-            Button button = UITheme.NewButton(upgradeDialog.Content, label, style, () =>
+            Button button = UITheme.NewButton(upgradeDialog.Content, label, UITheme.ButtonStyle.Secondary, () =>
             {
                 CloseUpgradePicker();
                 // Another pick follows this one (more saved free picks, or the paid pick after a free
@@ -634,7 +633,8 @@ public partial class Manager
                     pickAskedAt = Time.unscaledTime;
                 }
                 RPC_ChooseUpgrade((byte)choice);
-            }, UITheme.MenuBodySize, 86f);
+            }, UITheme.MenuBodySize, 98f);
+            HighlightWorkshopFocus(button);
             Text text = button.GetComponentInChildren<Text>(true);
             Image icon = UITheme.NewImage("Equipment icon", button.transform, rarityColor, 0f);
             icon.sprite = UITheme.EquipmentIcon((int)upgrade, false); icon.type = Image.Type.Simple; icon.raycastTarget = false;
@@ -642,6 +642,7 @@ public partial class Manager
             if (text != null)
             {
                 text.rectTransform.offsetMin += new Vector2(60f, 0f);
+                text.alignment = TextAnchor.MiddleLeft;
                 text.supportRichText = true;
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -675,13 +676,24 @@ public partial class Manager
                 rerollAskedAt = Time.unscaledTime;
                 RPC_RerollUpgrades(OutbreakWave);
             }, UITheme.MenuBodySize - 2, 52f);
+            HighlightWorkshopFocus(reroll);
             reroll.interactable = canReroll;
+            if (first == null && canReroll) first = reroll;
         }
         if (mods) AddWorkshopMods(stats, ref first);
         if (first != null) MenuNavigation.Focus(first);
     }
 
-    // The Workshop's modifications: permanent for the run, personal Scrap, two to a row
+    // Keep rarity in the icon and label. Only the focused action gets a blue fill.
+    private static void HighlightWorkshopFocus(Button button)
+    {
+        ColorBlock colors = button.colors;
+        colors.selectedColor = new Color(.09f, .28f, .44f, 1f);
+        colors.highlightedColor = colors.selectedColor;
+        button.colors = colors;
+    }
+
+    // Personal modifications last for the run and are arranged two per row.
     private void AddWorkshopMods(PlayerStats stats, ref Button first)
     {
         Text heading = UITheme.NewLabel(upgradeDialog.Content, "DRONE MODIFICATIONS  ·  ANY TIME  ·  PERMANENT FOR THIS RUN",
@@ -706,7 +718,7 @@ public partial class Manager
             string state = level >= definition.MaxLevel ? "FULLY INSTALLED"
                 : definition.NeedsPower && !PowerRestored ? "NEEDS REACTOR POWER"
                 : $"{cost} SCRAP  ·  {level} → {level + 1}/{definition.MaxLevel}";
-            string label = $"{definition.Name}\n<size={UITheme.MenuBodySize - 8}>{state}</size>";
+            string label = $"{definition.Name}\n<size={UITheme.MenuBodySize - 3}>{state}</size>";
             CoopMod choice = kind;
             Button button = UITheme.NewButton(grid.transform, label, UITheme.ButtonStyle.Secondary, () =>
             {
@@ -725,6 +737,7 @@ public partial class Manager
                 text.horizontalOverflow = HorizontalWrapMode.Wrap;
                 text.verticalOverflow = VerticalWrapMode.Overflow;
             }
+            HighlightWorkshopFocus(button);
             button.interactable = StationRules.CanBuy(stats.Mods, kind, stats.Scrap, PowerRestored);
             if (first == null && button.interactable) first = button;
         }

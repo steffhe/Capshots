@@ -748,6 +748,19 @@ public class HudFeedback : MonoBehaviour
         return true;
     }
 
+    // Outbreak's host counts chains across a longer window than the local stamp.
+    internal static bool ShowChainReward(int chain, int scrap, float window)
+    {
+        if (!CapshotShowing || Instance.stampTitleText == null) return false;
+        Instance.stampCapshots = chain;
+        Instance.chainAge = 0f;
+        Instance.stampTitleText.text = $"CAPSHOT!  x{chain}";
+        Instance.stampReward.text = $"+{scrap} SCRAP  ·  {window:0}s";
+        Instance.detailsTime = 0f;
+        Instance.LayoutStamp();
+        return true;
+    }
+
     // An ordinary kill while the Capshot stamp is up joins its details (the stamp takes priority over
     // the elimination line). False when no stamp is showing.
     public static bool JoinCapshot(string victimName, int xp)

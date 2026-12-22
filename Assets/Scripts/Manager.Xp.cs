@@ -340,6 +340,9 @@ public partial class Manager
         if (xpPlate != null) xpPlate.gameObject.SetActive(false);
     }
 
+    private bool FacilityNoticeActive => (bossIntro != null && bossIntro.gameObject.activeInHierarchy) ||
+        (paStarted >= 0f && !paRoutine && paBanner != null && paBanner.gameObject.activeInHierarchy);
+
     private IEnumerator XpPopup(string message, PopupQueue.Kind kind)
     {
         // Long enough to read; shorter while others are waiting, so a queue doesn't drag on
@@ -352,10 +355,22 @@ public partial class Manager
         Image plate = xpPlate.GetComponent<Image>();
         SetPopupAlpha(plate, 1f);
 
-        yield return new WaitForSeconds(holdTime);
+        if (IsCoop && HasQuest && kind != PopupQueue.Kind.Urgent)
+        {
+            // Keep the popup's reading time intact across higher-priority announcements.
+            for (float remaining = holdTime; remaining > 0f;)
+            {
+                bool blocked = FacilityNoticeActive;
+                SetPopupAlpha(plate, blocked ? 0f : 1f);
+                if (!blocked) remaining -= Time.deltaTime;
+                yield return null;
+            }
+        }
+        else yield return new WaitForSeconds(holdTime);
 
         for (float t = 0f; t < fadeTime; t += Time.deltaTime)
         {
+            if (kind != PopupQueue.Kind.Urgent && FacilityNoticeActive) break;
             SetPopupAlpha(plate, 1f - t / fadeTime);
             yield return null;
         }

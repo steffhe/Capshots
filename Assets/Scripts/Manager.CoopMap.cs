@@ -1059,6 +1059,13 @@ public partial class Manager
     {
         CoopMapDoor door = DoorWithId(id);
         if (door == null) return;
+        if (IsBot(contributor))
+        {
+            squadDoorContributor = contributor;
+            squadDoorNote = $"+{amount} · {door.name}";
+            squadDoorNoteUntil = Time.unscaledTime + 2.5f;
+            return;
+        }
         string who = contributor == Runner.LocalPlayer ? "YOU" : Stats.TryGet(contributor, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
@@ -1337,7 +1344,7 @@ public partial class Manager
         get
         {
             if (promptDoor != null)
-                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap() + FacilityFund, promptDoor.cost - DoorContribution(promptDoor))} SQUAD SCRAP  ·  {promptDoor.name} ({DoorContribution(promptDoor)}/{promptDoor.cost})";
+                return $"CONTRIBUTE {Mathf.Min(LocalScrap + AvailableBotDoorScrap() + FacilityFund, promptDoor.cost - DoorContribution(promptDoor))} SCRAP  ·  {promptDoor.name}";
             if (promptCoolingTerminal.HasValue && ReactorFault == promptCoolingTerminal.Value + 1) return $"RESTART COOLANT TERMINAL {ReactorFault}";
             if (promptCoolingTerminal.HasValue)
                 return $"ACTIVATE COOLING TERMINAL {promptCoolingTerminal.Value + 1}/{RequiredCoolingTerminals}";

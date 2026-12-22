@@ -54,7 +54,10 @@ public partial class Manager
     private bool introHoldsHud;
     private float introHudAlpha = 1f;
     private CanvasGroup hudIntroGroup, clockIntroGroup;
-    // The intro holds the view on the map camera's opening pan too (Update), until the band goes
+    // Co-op shows the intro band without holding the opening camera. Restore input for 3-2-1.
+    internal bool HideTouchForIntro => introRoutine != null && !CountdownCardDue &&
+        (state == GameState.Starting || state == GameState.Deploying || state == GameState.Waiting);
+
     private bool IntroCinematic => introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
     private bool introCinematicShown;
     // How long the map camera's opening pan runs when the intro holds the view
