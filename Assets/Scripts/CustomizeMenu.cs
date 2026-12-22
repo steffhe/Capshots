@@ -673,17 +673,60 @@ public class CustomizeMenu : MenuPanel
 
     private void OpenLooks() => ShowLoadouts();
 
+    // Render at most one cosmetic per frame, just like the Customize grids.
+    // The picker owns this coroutine, so closing or replacing it cancels pending work.
+    private static System.Collections.IEnumerator FillLoadoutIcons(List<(Image icon, int id, bool face)> pending)
+    {
+        foreach (var item in pending)
+        {
+            yield return null;
+            if (item.icon == null) continue;
+            Sprite sprite = item.face ? CosmeticIcons.Face(item.id) : CosmeticIcons.Hat(item.id);
+            item.icon.sprite = sprite;
+            item.icon.enabled = sprite != null;
+        }
+    }
+
+    private static int LoadoutLayout()
+    {
+        Rect safe = Screen.safeArea;
+        if (safe.width < safe.height * 1.15f) return 2;
+        return UITheme.IsPhone || MenuRules.IsCompact(safe.width, safe.height) ? 1 : 0;
+    }
+
     private void ShowLoadouts(int focusSlot = 0, int replacing = -1, int saved = -1)
     {
         if (!IsOpen || !CanChangeSelection) return;
         EndCompare();
-        RectTransform sheet = OptionPicker.OpenPanel(looksButton, "Loadouts", new Vector2(852f, 628f));
+        int layout = LoadoutLayout();
+        bool stacked = layout == 2, compact = layout != 0;
+        float sheetWidth = stacked ? 672f : compact ? 1080f : 988f;
+        float cardWidth = sheetWidth - 48f;
+        float slotStep = stacked ? 180f : 100f;
+        float footer = 216f + slotStep * 3f;
+        float buttonHeight = compact ? 72f : 52f;
+        float actionWidth = stacked ? 292f : compact ? 156f : 112f;
+        float right = cardWidth - 14f - actionWidth, left = right - actionWidth - 12f;
+        float actionTop = stacked ? 92f : (92f - buttonHeight) * .5f;
+        int actionFont = compact ? 21 : 17;
+        void Back()
+        {
+            if (replacing >= 0 && IsOpen && CanChangeSelection) ShowLoadouts(replacing);
+            else OptionPicker.Close();
+        }
+        void Resize()
+        {
+            if (layout != LoadoutLayout()) ShowLoadouts(focusSlot, replacing, saved);
+        }
+        RectTransform sheet = OptionPicker.OpenPanel(looksButton, "Loadouts",
+            new Vector2(sheetWidth, footer + (stacked ? 212f : compact ? 124f : 112f)), Back, Resize);
         if (sheet == null) return;
         Weapon weapon = PlayerWeapon();
         int start = StartingSlot();
         Gun current = weapon != null && start >= 0 && start < weapon.loadout.Length ? weapon.loadout[start] : null;
         var rows = new List<Button[]>();
         Button initial = null;
+        var thumbnails = new List<(Image icon, int id, bool face)>(8);
         Vector2 corner = new Vector2(0f, 1f);
 
         Text Line(Transform parent, string value, int size, Color color, float x, float y, float width)
@@ -702,16 +745,16 @@ public class CustomizeMenu : MenuPanel
 
         Button ActionButton(Transform parent, string title, UITheme.ButtonStyle style, float x, float y, float width, UnityAction click)
         {
-            Button button = UITheme.NewButton(parent, title, style, click, 17, 52f);
-            UITheme.Place((RectTransform)button.transform, corner, new Vector2(x, -y), new Vector2(width, 52f));
+            Button button = UITheme.NewButton(parent, title, style, click, actionFont, buttonHeight);
+            UITheme.Place((RectTransform)button.transform, corner, new Vector2(x, -y), new Vector2(width, buttonHeight));
             return button;
         }
 
         Line(sheet, "LOADOUTS", 32, UITheme.TextColor, 24f, 18f, 260f);
-        Button done = ActionButton(sheet, "DONE", UITheme.ButtonStyle.Secondary, 716f, 12f, 112f, OptionPicker.Close);
+        Button done = ActionButton(sheet, replacing >= 0 ? "BACK" : "DONE", UITheme.ButtonStyle.Secondary, sheetWidth - 168f, compact ? 2f : 12f, 144f, Back);
         rows.Add(new[] { done });
-        Line(sheet, "SAVED ON THIS DEVICE", 16, UITheme.MutedText, 24f, 184f, 360f);
-        if (saved >= 0) Line(sheet, $"SLOT {saved + 1:00} SAVED", 16, UITheme.Success, 666f, 184f, 162f);
+        Line(sheet, "SAVED ON THIS DEVICE", compact ? 19 : 16, UITheme.MutedText, 24f, 184f, 360f);
+        if (saved >= 0) Line(sheet, $"SLOT {saved + 1:00} SAVED", 16, UITheme.Success, sheetWidth - 186f, 184f, 162f);
 
         // Use the same form artwork as Customize. The two bars sample the drone's shell and trim.
         void Contents(RectTransform card, int slot, Gun gun, bool active)
@@ -741,21 +784,37 @@ public class CustomizeMenu : MenuPanel
                 UITheme.Place(shell.rectTransform, corner, new Vector2(8f, -57f), new Vector2(68f, 5f));
                 UITheme.Place(trim.rectTransform, corner, new Vector2(79f, -57f), new Vector2(25f, 5f));
             }
+            void Thumbnail(int id, bool isFace, float x)
+            {
+                if (id < 0) return;
+                Image frame = UITheme.NewImage(isFace ? "Face" : "Cap", card, UITheme.Field, UITheme.ControlRadius);
+                UITheme.Place(frame.rectTransform, corner, new Vector2(x, -12f), new Vector2(64f, 68f));
+                Image art = UITheme.NewImage("Artwork", frame.transform, Color.white, 0f);
+                art.preserveAspect = true;
+                art.type = Image.Type.Simple;
+                art.enabled = false;
+                UITheme.Place(art.rectTransform, corner, new Vector2(3f, -5f), new Vector2(58f, 58f));
+                thumbnails.Add((art, id, isFace));
+            }
+            Thumbnail(hat, false, 134f);
+            Thumbnail(face, true, 206f);
+            float textWidth = (stacked || active ? cardWidth - 14f : left - 10f) - 284f;
             string caption = slot < 0 ? "CURRENT LOADOUT" : $"SLOT {slot + 1:00}";
             bool unavailable = gun == null || hat < 0 || face < 0 || skin < 0 || finish < 0 ||
                 !IsUnlocked(hat) || !IsFaceUnlocked(face) || Launcher.myProfile.level < GunFinishes.UnlockLevel(finish) ||
                 Launcher.myProfile.level < DroneSkins.UnlockLevel(skin);
+            if (active && slot >= 0) caption += "   /   EQUIPPED";
             if (slot >= 0 && slot != replacing && unavailable) caption += "   /   SOME ITEMS UNAVAILABLE";
-            if (slot == replacing && slot >= 0) caption += "   /   REPLACE WITH EQUIPPED?";
-            Line(card, caption, 15, slot >= 0 && (replacing == slot || unavailable) ? UITheme.Reward : active ? UITheme.Success : UITheme.AccentText,
-                144f, 6f, 404f);
+            if (slot == replacing && slot >= 0) caption += "   /   REPLACE THIS SLOT?";
+            Line(card, caption, compact ? 18 : 15, slot >= 0 && (replacing == slot || unavailable) ? UITheme.Reward : active ? UITheme.Success : UITheme.AccentText,
+                284f, 4f, textWidth);
             string form = gun != null ? gun.gunName : "Unavailable form";
             string finishName = finish >= 0 ? GunFinishes.Name(finish) : "Unavailable finish";
-            Line(card, form.ToUpperInvariant() + "   /   " + finishName, 21, UITheme.TextColor, 144f, 29f, slot < 0 ? 636f : 404f);
+            Line(card, form.ToUpperInvariant() + "   /   " + finishName, compact ? 23 : 21, UITheme.TextColor, 284f, 29f, textWidth);
             string body = skin >= 0 ? DroneSkins.Name(skin) : "Unavailable drone";
             string cap = hat >= 0 ? Hats.Name(hat) : "Unavailable cap";
             string expression = face >= 0 ? Faces.Name(face) : "Unavailable face";
-            Line(card, $"{body}  ·  {cap}  ·  {expression}", 17, UITheme.MutedText, 144f, 57f, slot < 0 ? 636f : 404f);
+            Line(card, $"{body}  ·  {cap}  ·  {expression}", compact ? 20 : 17, UITheme.MutedText, 284f, 58f, textWidth);
         }
 
         for (int i = -1; i < 3; i++)
@@ -771,9 +830,17 @@ public class CustomizeMenu : MenuPanel
                     active = PlayerPrefs.GetInt(LookKey(slot, part), -1) == Equipped(part);
 
             Image plate = UITheme.NewImage(equipped ? "Equipped" : $"Slot {slot + 1}", sheet,
-                equipped ? UITheme.SurfaceAlt : occupied ? UITheme.Surface : UITheme.Field, UITheme.ControlRadius);
+                active ? UITheme.SurfaceAlt : occupied ? UITheme.Surface : UITheme.Field, UITheme.ControlRadius);
             RectTransform card = plate.rectTransform;
-            UITheme.Place(card, corner, new Vector2(24f, equipped ? -76f : -216f - slot * 100f), new Vector2(804f, 92f));
+            UITheme.Place(card, corner, new Vector2(24f, equipped ? -76f : -216f - slot * slotStep),
+                new Vector2(cardWidth, equipped ? 92f : slotStep - 8f));
+            if (active || (replacing == slot && !equipped))
+            {
+                Color rail = equipped ? UITheme.Accent : active ? UITheme.Success : UITheme.Reward;
+                Image stripe = UITheme.NewImage("Status", card, rail, 2f);
+                UITheme.Place(stripe.rectTransform, corner, new Vector2(0f, -8f),
+                    new Vector2(5f, equipped ? 76f : slotStep - 24f));
+            }
             if (occupied) Contents(card, slot, gun, active);
             else
             {
@@ -783,7 +850,7 @@ public class CustomizeMenu : MenuPanel
             if (equipped) continue;
             if (active)
             {
-                UITheme.NewTag(card, "EQUIPPED", UITheme.Success, UITheme.AccentInk, new Vector2(1f, .5f), new Vector2(-20f, 0f));
+                if (stacked) Line(card, "Matches your current loadout", 21, UITheme.Success, 24f, 110f, 550f);
                 continue;
             }
 
@@ -795,29 +862,35 @@ public class CustomizeMenu : MenuPanel
             }
             if (replacing == slot)
             {
-                Button cancel = ActionButton(card, "CANCEL", UITheme.ButtonStyle.Secondary, 558f, 20f, 112f, () => ShowLoadouts(slot));
-                Button replace = ActionButton(card, "REPLACE", UITheme.ButtonStyle.Danger, 678f, 20f, 112f, Save);
-                rows.Add(new[] { cancel, replace });
+                // A second tap at UPDATE must cancel. Controller submit also starts on Cancel.
+                Button replace = ActionButton(card, "REPLACE", UITheme.ButtonStyle.Danger, left, actionTop, actionWidth, Save);
+                Button cancel = ActionButton(card, "CANCEL", UITheme.ButtonStyle.Secondary, right, actionTop, actionWidth, Back);
+                rows.Add(new[] { replace, cancel });
+                initial = cancel;
             }
             else if (!occupied)
-                rows.Add(new[] { ActionButton(card, "SAVE CURRENT", UITheme.ButtonStyle.Secondary, 606f, 20f, 184f, Save) });
+                rows.Add(new[] { ActionButton(card, "SAVE CURRENT", UITheme.ButtonStyle.Secondary, stacked ? left : cardWidth - 230f, actionTop, stacked ? 596f : 216f, Save) });
             else
             {
-                Button use = ActionButton(card, "EQUIP", UITheme.ButtonStyle.Primary, 558f, 20f, 112f, () =>
+                Button use = ActionButton(card, "EQUIP", UITheme.ButtonStyle.Primary, left, actionTop, actionWidth, () =>
                 {
                     OptionPicker.Close();
                     if (IsOpen && CanChangeSelection) ApplyLook(slot);
                 });
-                Button update = ActionButton(card, "UPDATE", UITheme.ButtonStyle.Secondary, 678f, 20f, 112f, () => ShowLoadouts(slot, slot));
+                Button update = ActionButton(card, "UPDATE", UITheme.ButtonStyle.Secondary, right, actionTop, actionWidth, () => ShowLoadouts(slot, slot));
                 rows.Add(new[] { use, update });
             }
-            if (initial == null || slot == focusSlot) initial = rows[rows.Count - 1][0];
+            if (replacing < 0 && (initial == null || slot == focusSlot)) initial = rows[rows.Count - 1][0];
         }
 
         int mask = PlayerPrefs.GetInt(LocksKey, 0);
         var controls = new Button[Parts.Length + 1];
-        Line(sheet, "SHUFFLE", 17, UITheme.TextColor, 24f, 524f, 112f);
-        Text hint = Line(sheet, "", 16, UITheme.MutedText, 146f, 524f, 678f);
+        Line(sheet, "SHUFFLE", compact ? 20 : 17, UITheme.TextColor, 24f, footer + 5f, 112f);
+        Text hint = Line(sheet, "", compact ? 19 : 16, UITheme.MutedText, 146f, footer + 5f, sheetWidth - 170f);
+        int columns = stacked ? 3 : 6;
+        float step = (cardWidth + 8f) / columns;
+        float ControlX(int index) => 24f + index % columns * step;
+        float ControlTop(int index) => footer + 38f + index / columns * (buttonHeight + 8f);
         void RefreshLocks()
         {
             bool all = true;
@@ -826,7 +899,7 @@ public class CustomizeMenu : MenuPanel
                 bool keep = (mask & (1 << j)) != 0;
                 all &= keep;
                 UITheme.SetLabel(controls[j], (keep ? "KEEP " : "") + Parts[j]);
-                UITheme.StyleButton(controls[j], keep ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, 16);
+                UITheme.StyleButton(controls[j], keep ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, compact ? 20 : 16);
                 UITheme.Inset(controls[j].transform.Find("Text") as RectTransform, 4f, 4f);
             }
             hint.text = all ? "Release a part to shuffle." : "Select the parts you want to keep.";
@@ -836,7 +909,7 @@ public class CustomizeMenu : MenuPanel
         for (int i = 0; i < Parts.Length; i++)
         {
             int part = i;
-            controls[i] = ActionButton(sheet, Parts[i], UITheme.ButtonStyle.Secondary, 24f + i * 128f, 554f, 120f, () =>
+            controls[i] = ActionButton(sheet, Parts[i], UITheme.ButtonStyle.Secondary, ControlX(i), ControlTop(i), step - 8f, () =>
             {
                 if (!IsOpen || !CanChangeSelection) return;
                 mask ^= 1 << part;
@@ -845,12 +918,14 @@ public class CustomizeMenu : MenuPanel
                 RefreshLocks();
             });
         }
-        controls[Parts.Length] = ActionButton(sheet, "SHUFFLE", UITheme.ButtonStyle.Primary, 676f, 554f, 152f, () =>
+        controls[Parts.Length] = ActionButton(sheet, "SHUFFLE", UITheme.ButtonStyle.Primary, ControlX(Parts.Length), ControlTop(Parts.Length), step - 8f, () =>
         {
             OptionPicker.Close();
             if (IsOpen && CanChangeSelection) ApplyLook(-1);
         });
-        rows.Add(controls);
+        for (int i = 0; i < controls.Length; i += columns)
+            rows.Add(controls.Skip(i).Take(columns).ToArray());
+        sheet.GetComponentInParent<OptionPicker>().StartCoroutine(FillLoadoutIcons(thumbnails));
         RefreshLocks();
         MenuNavigation.Focus(initial != null ? initial : done);
     }

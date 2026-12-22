@@ -152,9 +152,8 @@ public class OptionPicker : MonoBehaviour
         Button coverButton = cover.GetComponent<Button>();
         coverButton.transition = Selectable.Transition.None;
         coverButton.navigation = new Navigation { mode = Navigation.Mode.None };
-        coverButton.onClick.AddListener(Close);
-
         OptionPicker picker = cover.AddComponent<OptionPicker>();
+        coverButton.onClick.AddListener(picker.Dismiss);
         picker.owner = owner;
         open = picker;
 
@@ -179,7 +178,10 @@ public class OptionPicker : MonoBehaviour
     // Share dismissal, focus restoration and input capture with dropdowns.
     private RectTransform customPanel;
     private Canvas panelCanvas;
-    internal static RectTransform OpenPanel(Button owner, string title, Vector2 size)
+    private Action panelBack, panelResize;
+    private Rect lastSafeArea;
+
+    internal static RectTransform OpenPanel(Button owner, string title, Vector2 size, Action back, Action resized)
     {
         OptionPicker picker = Begin(owner, out Canvas canvas, out RectTransform cover);
         if (picker == null) return null;
@@ -192,6 +194,9 @@ public class OptionPicker : MonoBehaviour
         UITheme.PanelChrome(panel, false);
         picker.customPanel = panel.rectTransform;
         picker.panelCanvas = canvas;
+        picker.panelBack = back;
+        picker.panelResize = resized;
+        picker.lastSafeArea = Screen.safeArea;
         picker.customPanel.sizeDelta = size;
         picker.FitPanel();
         return picker.customPanel;
@@ -204,6 +209,13 @@ public class OptionPicker : MonoBehaviour
         float scale = Mathf.Min(1f, Mathf.Min((safe.width - 24f) / size.x, (safe.height - 24f) / size.y));
         customPanel.localScale = Vector3.one * Mathf.Max(.01f, scale);
         customPanel.anchoredPosition = safe.center;
+    }
+
+    private void Dismiss()
+    {
+        if (open != this) return;
+        if (panelBack != null) panelBack();
+        else Close();
     }
 
     private void Preview(int index)
@@ -237,12 +249,21 @@ public class OptionPicker : MonoBehaviour
     {
         // The button went away (its tab or menu closed): so does the list
         if (owner == null || !owner.isActiveAndEnabled) { Close(); return; }
-        if (customPanel != null) FitPanel();
+        if (customPanel != null)
+        {
+            if (lastSafeArea != Screen.safeArea)
+            {
+                lastSafeArea = Screen.safeArea;
+                panelResize?.Invoke();
+                if (open != this) return;
+            }
+            FitPanel();
+        }
         Keyboard keyboard = Keyboard.current;
         if ((keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || MenuNavigation.TakeBack())
         {
             MenuAudio.Pressed();
-            Close();
+            Dismiss();
         }
     }
 
