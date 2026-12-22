@@ -8,8 +8,9 @@ using UnityEngine.EventSystems;
 // The awards screen at the end of a match, between the result banner and the results (scoreboard,
 // XP and map vote): MATCH AWARDS along the top, and for each award a card with who won it and why,
 // with that player's drone hovering over it in their colour and cap, holding the gun form that fits
-// the award. A player who won several gets one card listing them all. The cards come up one after
-// another, each drone popping in over its card.
+// the award. A player who won several gets one card: the first award as its headline row, the others
+// as compact lines under it, on cards of one shared height. The cards come up one after another, each
+// drone popping in over its card.
 //
 // The drones stand on lit podiums (with more than one winner the first one's, the match winner's when
 // they won an award outside team modes, is raised) on a little stage of their own, in front of a dark backdrop with a soft
@@ -49,9 +50,10 @@ public class AwardStage : MonoBehaviour
     // The player prefab's proportions (as in MenuBattle)
     private const float FeetToRoot = 0.97f, RootToGun = 0.556f, HoverHeight = 0.12f;
     // Cards: size and gap in canvas units, and where their tops sit (fraction of the screen's height)
-    // A card's height: the name, then a title and detail line for each award
+    // A card's height: the name, the first award as a full row (title over detail), then a compact line
+    // for each further award. Every card is as tall as the one with the most, so the row stays even.
     private const float CardWidth = 360f, CardGap = 110f, CardTop = 0.31f;
-    private const float CardNameHeight = 60f, CardAwardHeight = 66f, CardPadding = 10f;
+    private const float CardNameHeight = 60f, CardAwardHeight = 66f, CardExtraHeight = 34f, CardPadding = 10f;
     // Podiums: how tall the others' and the first (centre) one are, and their widest diameter (metres)
     private const float PodiumHeight = 0.24f, FirstPodiumHeight = 0.46f, PodiumWidth = 1.45f;
     // The camera's entrance: how long, and how far back and up it starts
@@ -1118,6 +1120,8 @@ public class AwardStage : MonoBehaviour
             UITheme.Row(line.rectTransform, 55f, 2f, side < 0 ? .04f : .88f, side < 0 ? .12f : .96f);
         }
 
+        int extras = 0;
+        foreach (Entry entry in entries) extras = Mathf.Max(extras, entry.titles.Count - 1);
         for (int i = 0; i < entries.Count; i++)
         {
             Entry entry = entries[i];
@@ -1125,7 +1129,7 @@ public class AwardStage : MonoBehaviour
             card.color = entry.mine ? new Color(0.03f, 0.2f, 0.34f, 0.94f) : UITheme.Panel;
             RectTransform rect = card.rectTransform;
             rect.pivot = new Vector2(0.5f, 1f);
-            rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + entry.titles.Count * CardAwardHeight + CardPadding);
+            rect.sizeDelta = new Vector2(CardWidth, CardNameHeight + CardAwardHeight + extras * CardExtraHeight + CardPadding);
             if (entry.mine)
             {
                 Image outline = UITheme.NewImage("Local Outline", rect, UITheme.Accent, 0f);
@@ -1155,47 +1159,57 @@ public class AwardStage : MonoBehaviour
             name.resizeTextMinSize = 18;
             name.resizeTextMaxSize = 36;
 
-            // Stacked inset rows keep each award's icon, title and reason together.
+            // The first award is the headline row: icon, title and reason. Further awards follow as
+            // compact lines (small icon, title, reason on the right), so a player with several
+            // doesn't tower over the others.
             for (int a = 0; a < entry.titles.Count; a++)
             {
-                float top = CardNameHeight + a * CardAwardHeight;
+                bool main = a == 0;
+                float top = main ? CardNameHeight : CardNameHeight + CardAwardHeight + (a - 1) * CardExtraHeight;
+                float height = (main ? CardAwardHeight : CardExtraHeight) - 5f;
                 string label = entry.titles[a];
                 Color tint = AwardTint(label);
-                Image row = UITheme.NewImage("Award Row", rect, UITheme.Surface, UITheme.ControlRadius);
-                UITheme.Place(row.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -top),
-                    new Vector2(CardWidth - 16f, CardAwardHeight - 5f));
-                Text awardTitle = UITheme.NewText("Title", row.transform, 24, tint, TextAnchor.MiddleLeft);
+                Image row = UITheme.NewImage("Award Row", rect, main ? UITheme.Surface : new Color(UITheme.Surface.r, UITheme.Surface.g, UITheme.Surface.b, 0.5f), UITheme.ControlRadius);
+                UITheme.Place(row.rectTransform, new Vector2(0f, 1f), new Vector2(8f, -top), new Vector2(CardWidth - 16f, height));
+                float textLeft = main ? 62f : 36f;
+                Text awardTitle = UITheme.NewText("Title", row.transform, main ? 24 : 17, tint, TextAnchor.MiddleLeft);
                 UITheme.SetFont(awardTitle, UITheme.FontRole.Display);
-                UITheme.Row(awardTitle.rectTransform, 4f, 28f);
-                awardTitle.rectTransform.offsetMin = new Vector2(62f, awardTitle.rectTransform.offsetMin.y);
-                awardTitle.rectTransform.offsetMax = new Vector2(-8f, awardTitle.rectTransform.offsetMax.y);
+                if (main) UITheme.Row(awardTitle.rectTransform, 4f, 28f);
+                else UITheme.Row(awardTitle.rectTransform, 2f, height - 4f, 0f, 0.5f);
+                awardTitle.rectTransform.offsetMin = new Vector2(textLeft, awardTitle.rectTransform.offsetMin.y);
+                awardTitle.rectTransform.offsetMax = new Vector2(main ? -8f : -4f, awardTitle.rectTransform.offsetMax.y);
                 awardTitle.resizeTextForBestFit = true;
-                awardTitle.resizeTextMinSize = 14;
-                awardTitle.resizeTextMaxSize = 24;
+                awardTitle.resizeTextMinSize = main ? 14 : 11;
+                awardTitle.resizeTextMaxSize = main ? 24 : 17;
                 awardTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
                 awardTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 awardTitle.text = label;
                 Image accentMark = UITheme.NewImage("Category Stripe", row.transform, tint, 1f);
-                UITheme.Place(accentMark.rectTransform, new Vector2(0f,.5f), new Vector2(0f,0f), new Vector2(3f,CardAwardHeight-13f));
+                UITheme.Place(accentMark.rectTransform, new Vector2(0f,.5f), new Vector2(0f,0f), new Vector2(3f, height - 8f));
                 Sprite icon = AwardIcon(label);
                 if (icon != null)
                 {
                     Image star = UITheme.NewImage("Award Icon", row.transform, tint, 0f);
-                    Image iconPlate = UITheme.NewImage("Icon Plate", row.transform, new Color(tint.r,tint.g,tint.b,.12f), 7f);
-                    UITheme.Place(iconPlate.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(46f,46f));
-                    star.transform.SetAsLastSibling();
+                    if (main)
+                    {
+                        Image iconPlate = UITheme.NewImage("Icon Plate", row.transform, new Color(tint.r,tint.g,tint.b,.12f), 7f);
+                        UITheme.Place(iconPlate.rectTransform, new Vector2(0f,.5f), new Vector2(8f,0f), new Vector2(46f,46f));
+                        star.transform.SetAsLastSibling();
+                    }
                     star.sprite = icon;
                     star.preserveAspect = true;
-                    UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(13f, 0f), new Vector2(36f, 36f));
+                    UITheme.Place(star.rectTransform, new Vector2(0f, 0.5f), new Vector2(main ? 13f : 11f, 0f), Vector2.one * (main ? 36f : 18f));
                 }
-                Text detail = UITheme.NewText("Detail", row.transform, 18, UITheme.TextColor, TextAnchor.MiddleLeft);
+                Text detail = UITheme.NewText("Detail", row.transform, main ? 18 : 14, main ? UITheme.TextColor : UITheme.MutedText,
+                    main ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight);
                 UITheme.SetFont(detail, UITheme.FontRole.Body);
-                UITheme.Row(detail.rectTransform, 33f, 24f);
-                detail.rectTransform.offsetMin = new Vector2(62f, detail.rectTransform.offsetMin.y);
+                if (main) UITheme.Row(detail.rectTransform, 33f, 24f);
+                else UITheme.Row(detail.rectTransform, 2f, height - 4f, 0.5f, 1f);
+                detail.rectTransform.offsetMin = new Vector2(main ? textLeft : 4f, detail.rectTransform.offsetMin.y);
                 detail.rectTransform.offsetMax = new Vector2(-8f, detail.rectTransform.offsetMax.y);
                 detail.resizeTextForBestFit = true;
-                detail.resizeTextMinSize = 12;
-                detail.resizeTextMaxSize = 18;
+                detail.resizeTextMinSize = main ? 12 : 10;
+                detail.resizeTextMaxSize = main ? 18 : 14;
                 detail.horizontalOverflow = HorizontalWrapMode.Wrap;
                 detail.verticalOverflow = VerticalWrapMode.Truncate;
                 detail.text = entry.details[a];

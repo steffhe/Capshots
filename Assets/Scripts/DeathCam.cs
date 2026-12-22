@@ -5,8 +5,9 @@ using UnityEngine.UI;
 // What you see right after dying: a camera starts clear of the drone,
 // pulls back and follows your head as it flies off (or your cap, when a headshot
 // knocked it off) for a moment. Then it fades through black to your killer: over their shoulder,
-// looking where they aim, until you respawn (SPECTATING and their name at the bottom). Without a
-// killer to watch (a fall, your own grenade, or they died too), it fades to the map view instead.
+// looking where they aim (level within SpectateMaxPitch), until you respawn (SPECTATING and their name
+// at the bottom). Without a killer to watch (a fall, your own grenade, or they died too), it fades to
+// the map view instead.
 // When Outbreak's last survivor falls it stays on the body, further back, while the infected swarm it.
 // Purely local presentation; nothing here is networked.
 //
@@ -46,6 +47,10 @@ public class DeathCam : MonoBehaviour
 
     // Spectating the killer: who (actor id and name), and how far the fade back in has got
     private const float SpectateDistance = 2.4f, SpectateHeight = 0.55f, SpectateSide = 0.45f;
+    // The view follows the killer's aim up and down this far and no further: a steep aim (at a body on
+    // the floor, or from a ledge) no longer fills the view with the ground or the sky, and the point
+    // they aim at is still inside the frame
+    private const float SpectateMaxPitch = 28f;
     private static int pendingKiller = -1;
     private static string pendingKillerName;
     private static float pendingKillerAt = -10f;
@@ -223,9 +228,16 @@ public class DeathCam : MonoBehaviour
         orbitDirection = chosenDirection;
         orbitDistance = Clearance(pivot, orbitDirection, 1.6f);
         Vector3 eye = pivot + orbitDirection * orbitDistance;
-        transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye, Vector3.up));
+        Vector3 look = LookPoint(focus, orbitDistance, Distance) - eye;
+        if (look.sqrMagnitude < 0.0001f) look = focus - eye;
+        transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look, Vector3.up));
         orbiting = target != null;
     }
+
+    // Held in close by walls, a view of the head itself looks almost straight down at it. The nearer
+    // the camera has to stay, the more it looks at the lifted pivot instead, level with its own height.
+    private static Vector3 LookPoint(Vector3 focus, float distance, float wanted) =>
+        focus + Vector3.up * (PivotLift * (1f - Mathf.Clamp01(distance / Mathf.Max(0.01f, wanted))));
 
     private void LateUpdate()
     {
@@ -319,7 +331,7 @@ public class DeathCam : MonoBehaviour
         orbitDistance = Mathf.Min(orbitDistance, clear);
         transform.position = pivot + orbitDirection * orbitDistance;
 
-        Vector3 look = target.position - transform.position;
+        Vector3 look = LookPoint(target.position, orbitDistance, wantedDistance) - transform.position;
         if (look.sqrMagnitude > 0.0001f)
         {
             Quaternion lookRotation = Quaternion.LookRotation(look, Vector3.up);
@@ -457,18 +469,13 @@ public class DeathCam : MonoBehaviour
     private static void SpectatePose(Player body, out Vector3 position, out Vector3 aimAt)
     {
         Transform t = body.transform;
-        // Their aim: the body's turn, and the pitch they look up (+) or down (-)
-        Quaternion aim = Quaternion.Euler(-body.Pitch, t.eulerAngles.y, 0f);
+        // Their aim: the body's turn, and the pitch they look up (+) or down (-), within SpectateMaxPitch
+        Quaternion aim = Quaternion.Euler(-Mathf.Clamp(body.Pitch, -SpectateMaxPitch, SpectateMaxPitch), t.eulerAngles.y, 0f);
         Vector3 eye = t.position + Vector3.up * SpectateHeight;
-        Vector3 forward = aim * Vector3.forward;
-        aimAt = eye + forward * 25f;
-
-        Vector3 flatForward = t.forward;
-        flatForward.y = 0f;
-        flatForward = flatForward.sqrMagnitude > 0.001f ? flatForward.normalized : Vector3.forward;
-        Vector3 offset = -flatForward * SpectateDistance + t.right * SpectateSide + Vector3.up * 0.35f;
-
-        position = eye + offset;
+        aimAt = eye + aim * Vector3.forward * 25f;
+        // Behind the shoulder along that aim (swinging up as they look down), so the killer keeps
+        // its place in the frame instead of sliding out of it
+        position = eye + aim * new Vector3(SpectateSide, 0.35f, -SpectateDistance);
     }
 
     private static int SpectateMask => Player.WorldMask & ~(1 << Layers.Glass);

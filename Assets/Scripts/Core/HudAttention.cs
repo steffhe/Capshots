@@ -10,7 +10,7 @@
 //  - Waiting: Low waits up to LowWaitSeconds and Normal up to NormalWaitSeconds before it is dropped
 //    as out of date; kept ones (tutorial tips) wait for as long as it takes.
 //  - Callouts: one card at a time; a new one replaces one of the same or lower priority and waits
-//    behind a higher one.
+//    behind a higher one. A kill's callout also lets the Capshot stamp land first (WaitsForCapshot).
 public static class HudAttention
 {
     public enum Focus { Calm, Pressure, Critical }
@@ -51,6 +51,12 @@ public static class HudAttention
 
     // A new callout while another is up: true to replace it, false to wait behind it
     public static bool Replaces(Priority incoming, Priority showing) => incoming >= showing;
+
+    // A kill's own callout (streak, multi-kill, first blood, shutdown, payback) follows the Capshot
+    // stamp instead of landing on top of it: it waits while the stamp holds, for at most
+    // CapshotLeadSeconds (a chain of Capshots keeps the stamp up), and shows as the stamp fades
+    public const float CapshotLeadSeconds = 1.6f;
+    public static bool WaitsForCapshot(bool stampHolding, float waited) => stampHolding && waited < CapshotLeadSeconds;
 
     // The message popup's kinds on this scale
     public static Priority Of(PopupQueue.Kind kind)

@@ -329,7 +329,7 @@ public static class GameSfx
         Mathf.Sin(f.Phase(Mathf.Lerp(420f, 950f, t / 0.2f))) * 0.35f * (t < 0.2f ? Mathf.Clamp01(t / 0.02f) : 0f) * (0.7f + 0.3f * Tone(t, 60f))
         + (t > 0.2f ? (n * 0.6f + Tone(t, 2600f)) * Decay(t - 0.2f, 120f) : 0f));
     public static AudioClip ScopeOut => scopeOut ??= MakeNoisy("Scope Out", 0.22f, 37, (t, n, f) =>
-        Mathf.Sin(f.Phase(Mathf.Lerp(900f, 380f, t / 0.18f))) * 0.3f * (t < 0.18f ? Mathf.Clamp01(t / 0.01f) : 0f) * (0.7f + 0.3f * Tone(t, 60f))
+        Mathf.Sin(f.Phase(Mathf.Lerp(900f, 380f, t / 0.18f))) * 0.3f * Mathf.Clamp01(t / 0.01f) * Mathf.Clamp01((0.18f - t) / 0.01f) * (0.7f + 0.3f * Tone(t, 60f))
         + (n * 0.5f + Tone(t, 1900f)) * Decay(t, 140f) * 0.8f);
     // Trying to fire with no energy: an empty click and a little fizzle
     public static AudioClip DryFire => dryFire ??= MakeNoisy("Dry Fire", 0.16f, 41, (t, n, f) =>
@@ -859,6 +859,15 @@ public static class GameSfx
 
     private static float Tone(float t, float frequency) => Mathf.Sin(2f * Mathf.PI * frequency * t);
     private static float Decay(float t, float speed) => Mathf.Exp(-t * speed);
+
+    // Keeps a sample inside -1 to 1 for the clips that aren't normalised (PlayerSounds, FeedbackUI):
+    // untouched up to 0.8, peaks beyond that rounded off towards 1 instead of cut flat, which
+    // crackled on the noise bursts (landing, thrust, swing)
+    internal static float SoftLimit(float x)
+    {
+        float size = Mathf.Abs(x);
+        return size <= 0.8f ? x : Mathf.Sign(x) * (0.8f + 0.2f * (float)System.Math.Tanh((size - 0.8f) / 0.2f));
+    }
 
     // A sine with a squarer, buzzier edge (buzz 0 = pure)
     private static float Buzz(float t, float frequency, float buzz)

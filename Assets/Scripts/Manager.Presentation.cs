@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 // How a match opens and closes for the local player:
 // - Intro: the loading screen fades away and a cinematic band brings in the mode, the map's name and
-//   the rules over the map camera's opening pan, with the HUD held back (stepping aside early if a fight
+//   the rules over the map camera's opening pan (graded for contrast, UpdateIntroLook), with the HUD held back (stepping aside early if a fight
 //   starts, and in time for the countdown's 3-2-1). When the countdown ends the view cuts through black
 //   to the fresh spawn and FIGHT! pops on the countdown card.
 // - Ending: clear the combat notifications, announce match completion on a cinematic band, replay the final elimination when available, then fade
@@ -145,7 +145,7 @@ public partial class Manager
         {
             line.color = UITheme.Warning;
             content.Find("Mode").GetComponent<Text>().color = UITheme.Warning;
-            GameSfx.Play2D(GameSfx.PaChime, 0.25f);
+            GameSfx.Play2D(GameSfx.PaChime, 0.041f);
         }
         group.alpha = 0f;
         // Only before the match is played: a player joining a match in progress needs their HUD
@@ -214,6 +214,7 @@ public partial class Manager
     // intro has been holding the view on the map camera, the hand-back to the drone dips through black.
     private void UpdateIntroHud()
     {
+        UpdateIntroLook();
         bool cinematic = IntroCinematic && Player.Local != null;
         if (introCinematicShown && !cinematic && Player.Local != null && state != GameState.Ending) StartCoroutine(IntroHandBack());
         introCinematicShown = cinematic;
@@ -226,6 +227,44 @@ public partial class Manager
         if (clockIntroGroup == null && clock != null) clockIntroGroup = IntroGroup(clock);
         if (hudIntroGroup != null) hudIntroGroup.alpha = introHudAlpha;
         if (clockIntroGroup != null) clockIntroGroup.alpha = introHudAlpha;
+    }
+
+    // The opening pan's grade over the map's neutral look: a high, wide view of a sunlit map reads
+    // flat, so it gets more contrast and colour and darker corners while the intro holds the view.
+    // Eases in with the band and out under the hand-back's dip through black.
+    private Volume introVolume;
+
+    private void UpdateIntroLook()
+    {
+        bool wanted = IntroCinematic;
+        if (introVolume == null)
+        {
+            if (!wanted) return;
+            GameObject go = new GameObject("Intro Look");
+            introVolume = go.AddComponent<Volume>();
+            introVolume.isGlobal = true;
+            introVolume.priority = 50f;
+            introVolume.weight = 0f;
+            VolumeProfile profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            ColorAdjustments color = profile.Add<ColorAdjustments>(true);
+            // Not the exposure: an override here would replace the map's own (MapLook), not add to it
+            color.contrast.Override(18f);
+            color.saturation.Override(10f);
+            Vignette vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.3f);
+            vignette.smoothness.Override(0.45f);
+            introVolume.sharedProfile = profile;
+        }
+        introVolume.weight = Mathf.MoveTowards(introVolume.weight, wanted ? 1f : 0f, Time.unscaledDeltaTime / 0.3f);
+        if (!wanted && introVolume.weight <= 0f) DestroyIntroVolume();
+    }
+
+    private void DestroyIntroVolume()
+    {
+        if (introVolume == null) return;
+        if (introVolume.sharedProfile != null) Destroy(introVolume.sharedProfile);
+        Destroy(introVolume.gameObject);
+        introVolume = null;
     }
 
     private IEnumerator IntroHandBack()
@@ -281,7 +320,7 @@ public partial class Manager
         group = root.gameObject.AddComponent<CanvasGroup>();
         group.interactable = group.blocksRaycasts = false;
 
-        UITheme.NewCinemaBand(root, 0f, 260f, 0.82f);
+        UITheme.NewCinemaBand(root, 0f, 260f, 0.9f);
         content = UITheme.NewRect("Content", root);
         UITheme.Place(content, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 260f));
 

@@ -371,7 +371,7 @@ public partial class Manager
         Color color = kind == (byte)LightningKind.Arc ? UITheme.Capshot : kind == (byte)LightningKind.Overkill ? new Color(0.75f, 0.4f, 1f) : new Color(0.6f, 0.85f, 1f);
         LightningBolt.Spawn(from, to, color);
         KillSpark.SpawnSmall(to, (to - from).normalized, color, 4);
-        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.4f, 40f, Random.Range(0.9f, 1.15f));
+        GameSfx.PlayAt(GameSfx.ArcZap, to, 0.12f, 40f, Random.Range(0.9f, 1.15f));
     }
 
     // Host, Siphon Core: the attacker's own elimination (not a follow-on kill, KeepsChain) restores a share of their health

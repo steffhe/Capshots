@@ -22,24 +22,55 @@ public class MapCamera : MonoBehaviour
 {
     public const float OverviewFov = 55f;
     private const float OpeningPanDegrees = 5f, OpeningZoomDegrees = 3f;
+    // The opening view is tilted up a little from the thumbnail's framing, so the arena sits under the
+    // intro's title band rather than behind it, and pushes in a share of the way towards what it sees
+    private const float OpeningTiltDegrees = 3f, OpeningPushShare = 0.1f, OpeningPushMax = 9f;
+    // A high, distant view looks through far more of a map's haze than a player ever does, which
+    // washes it out: the haze is thinned to this share while the opening view shows
+    private const float OpeningFogShare = 0.45f;
     private Quaternion openingRotation;
+    private Vector3 openingPosition, openingPush;
     private float openingDuration;
     private float openingViewUntil;
+    private float fogBefore, fogThinned;
 
-    // Start at the thumbnail framing, then pan and zoom during the join-to-spawn wait.
+    // Start near the thumbnail framing, then pan, push in and zoom during the join-to-spawn wait.
     public void ShowOpeningView(float duration)
     {
         if (!TryGetOverview(out Vector3 position, out Quaternion rotation)) return;
+        rotation *= Quaternion.Euler(-OpeningTiltDegrees, 0f, 0f);
         transform.SetPositionAndRotation(position, rotation);
         if (cam != null) cam.fieldOfView = OverviewFov;
         openingRotation = rotation;
+        openingPosition = position;
+        Vector3 forward = rotation * Vector3.forward;
+        float reach = Physics.SphereCast(position, Clearance, forward, out RaycastHit hit, 400f, solidMask, QueryTriggerInteraction.Ignore) ? hit.distance : 0f;
+        openingPush = forward * Mathf.Min(OpeningPushMax, reach * OpeningPushShare);
         openingDuration = duration;
         openingViewUntil = Time.unscaledTime + duration;
     }
 
-    private void OnDisable()
+    // Only while this camera is drawing the opening view (LateUpdate), so OnDisable always puts it back.
+    // Containment 09 drives its own fog per area (ContainmentAtmosphere).
+    private void ThinOpeningFog()
+    {
+        if (fogThinned > 0f || !RenderSettings.fog || RenderSettings.fogDensity <= 0f || gameObject.scene.name == "Containment 09") return;
+        fogBefore = RenderSettings.fogDensity;
+        fogThinned = RenderSettings.fogDensity = fogBefore * OpeningFogShare;
+    }
+
+    private void EndOpeningView()
     {
         openingViewUntil = 0f;
+        if (fogThinned <= 0f) return;
+        // Unless something else has set the fog meanwhile
+        if (Mathf.Approximately(RenderSettings.fogDensity, fogThinned)) RenderSettings.fogDensity = fogBefore;
+        fogThinned = 0f;
+    }
+
+    private void OnDisable()
+    {
+        EndOpeningView();
     }
 
     // The body to follow, or null for the directed shots
@@ -157,18 +188,21 @@ public class MapCamera : MonoBehaviour
     {
         if (follow != null)
         {
-            openingViewUntil = 0f;
+            EndOpeningView();
             FollowShot();
             return;
         }
         if (Time.unscaledTime < openingViewUntil)
         {
+            ThinOpeningFog();
             float progress = 1f - (openingViewUntil - Time.unscaledTime) / openingDuration;
             float ease = HudFeedback.DecorativeMotion ? Mathf.SmoothStep(0f, 1f, progress) : 0f;
-            transform.rotation = Quaternion.AngleAxis(OpeningPanDegrees * ease, Vector3.up) * openingRotation;
+            transform.SetPositionAndRotation(openingPosition + openingPush * ease,
+                Quaternion.AngleAxis(OpeningPanDegrees * ease, Vector3.up) * openingRotation);
             if (cam != null) cam.fieldOfView = OverviewFov - OpeningZoomDegrees * ease;
             return;
         }
+        if (fogThinned > 0f) EndOpeningView();
         // Until the Manager hands over the spawn points, the scene's view stays as it is
         if (!planned || shots.Count == 0) return;
 

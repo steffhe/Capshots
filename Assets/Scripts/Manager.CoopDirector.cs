@@ -259,7 +259,7 @@ public partial class Manager
         Color acid = InfectedDrone.AccentColor(InfectedKind.Spitter);
         InfectedFx.Pool(center, radius, acid, seconds);
         KillSpark.SpawnSmall(center + Vector3.up * 0.2f, Vector3.up * 2f, acid, 5);
-        GameSfx.PlayAt(GameSfx.Slide, center, 0.35f, 30f, 0.55f);
+        GameSfx.PlayAt(GameSfx.Slide, center, 0.082f, 30f, 0.55f);
     }
 
     #endregion
@@ -342,7 +342,7 @@ public partial class Manager
     private void RPC_Horde()
     {
         ShowMessage("HORDE INCOMING  /  BACK TO BACK", PopupQueue.Kind.Urgent);
-        GameSfx.Play2D(GameSfx.InfectedScreech, 0.18f, 0.55f);
+        GameSfx.Play2D(GameSfx.InfectedScreech, 0.067f, 0.55f);
     }
 
     // Every machine, every frame: a pulsing bile mark under each biled survivor
@@ -375,7 +375,7 @@ public partial class Manager
     internal void NoteSpecialSeen(InfectedKind kind, Vector3 position)
     {
         if (!IsCoop || Object == null || !Object.IsValid) return;
-        GameSfx.PlayAt(GameSfx.SpecialVoice(kind), position + Vector3.up, 0.5f, 70f, 1f);
+        GameSfx.PlayAt(GameSfx.SpecialVoice(kind), position + Vector3.up, 0.15f, 70f, 1f);
         int bit = 1 << (int)kind;
         if ((seenSpecials & bit) != 0) return;
         seenSpecials |= bit;

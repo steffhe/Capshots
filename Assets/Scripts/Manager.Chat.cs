@@ -50,22 +50,25 @@ public partial class Manager
         if (killer == me && victim != me)
         {
             int killXp = 0;
+            string calloutDetail = null;
+            int calloutKills = 1;
+            string callout = null;
             // Kills during warmup and the countdown don't count
             if (counts)
             {
                 Summary.Kill(weapon, headshot);
                 // The biggest thing that happened is called out in the middle of the screen
                 string multiName = KillStreaks.MultiKillName(multiKill);
-                string callout = KillStreaks.Headline(streakName, multiName, firstBlood, shutdown, payback);
+                callout = KillStreaks.Headline(streakName, multiName, firstBlood, shutdown, payback);
                 if (callout != null)
                 {
                     string victimName = ChatUI.Escape(GetPlayerName(victim));
-                    string detail = streakName != null ? $"{streak} KILL STREAK"
+                    calloutDetail = streakName != null ? $"{streak} KILL STREAK"
                         : multiName != null ? $"{multiKill} ELIMINATIONS"
                         : firstBlood ? "THE MATCH'S FIRST KILL"
                         : shutdown ? $"ENDED {victimName}'S STREAK OF {endedStreak}"
                         : $"GOT BACK AT {victimName}";
-                    FeedbackUI.KillCallout(callout, detail, multiName != null ? multiKill : 1);
+                    calloutKills = multiName != null ? multiKill : 1;
                 }
 
                 int bonus = KillStreaks.BonusXp(multiKill, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
@@ -79,6 +82,8 @@ public partial class Manager
 
             // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
             FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp, weapon == SnatchWeaponName);
+            // After the stamp has started, so the callout can follow it (HudAttention.WaitsForCapshot)
+            if (callout != null) FeedbackUI.KillCallout(callout, calloutDetail, calloutKills);
         }
 
         if (victim == me)

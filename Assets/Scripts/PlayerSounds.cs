@@ -1050,7 +1050,7 @@ public class PlayerSounds : MonoBehaviour
         {
             float t = (float)i / rate;
             float edge = edges ? Mathf.Clamp01(i / 32f) * Mathf.Clamp01((samples - i) / 256f) : 1f;
-            data[i] = Mathf.Clamp(wave(t), -1f, 1f) * edge;
+            data[i] = GameSfx.SoftLimit(wave(t)) * edge;
         }
         AudioClip clip = AudioClip.Create(name, samples, 1, rate, false);
         clip.SetData(data, 0);

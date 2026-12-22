@@ -415,7 +415,7 @@ public class InfectedLook : MonoBehaviour
             if (viewDistance < 18f && time - lastChatterAt > 0.7f)
             {
                 lastChatterAt = time;
-                GameSfx.PlayAt(GameSfx.InfectedChatter, head.position, 0.14f, 22f, VoicePitch(kind) * Random.Range(0.9f, 1.1f));
+                GameSfx.PlayAt(GameSfx.InfectedChatter, head.position, 0.035f, 22f, VoicePitch(kind) * Random.Range(0.9f, 1.1f));
             }
         }
     }

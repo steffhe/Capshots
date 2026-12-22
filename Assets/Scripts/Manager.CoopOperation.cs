@@ -465,7 +465,7 @@ public partial class Manager
                     encounter == OperationEncounter.Decode ? "IT WANTS THE RECEIVER  ·  KEEP DECODING" : $"AN ELITE {OperationRules.StageElite(encounter).ToString().ToUpperInvariant()} LEADS IT  ·  PROTECT THE DEVICE", 2, false, false, priority: HudAttention.Priority.High);
                 break;
             case OperationEventKind.HoldComplete:
-                GameSfx.Play2D(GameSfx.PowerRestored, 0.45f, 1.2f);
+                GameSfx.Play2D(GameSfx.PowerRestored, 0.086f, 1.2f);
                 ShowMessage($"{name} COMPLETE  /  CLEAR THE REMAINING INFECTED", PopupQueue.Kind.Urgent);
                 break;
             case OperationEventKind.Failed:
@@ -482,7 +482,7 @@ public partial class Manager
     private void RPC_ObjectiveCleared(byte encounterValue, int progress, int fund)
     {
         var encounter = (OperationEncounter)encounterValue;
-        GameSfx.Play2D(GameSfx.PaChime, 0.6f);
+        GameSfx.Play2D(GameSfx.PaChime, 0.058f);
         string reward = $"+{OperationRules.ObjectiveScrap} SCRAP" + (fund > 0 ? $"  ·  +{fund} FACILITY FUND" : "");
         ShowMessage(TouchControls.UsingTouch ? $"{OperationRules.Name(encounter)} CLEARED  ·  {reward}"
             : $"OBJECTIVE CLEARED  ·  {OperationRules.Name(encounter)}  ·  {reward}  ·  OPERATION {OperationRules.ObjectivesDone(progress)}/{OperationRules.ObjectiveCount}",
@@ -498,7 +498,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ConduitRestored(byte conduit, PlayerRef player)
     {
-        GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
+        GameSfx.Play2D(GameSfx.StationInstall, 0.067f);
         string who = player == PlayerRef.None ? "A SQUAD BOT" : player == Runner.LocalPlayer ? "YOU" : CoopName(player);
         ShowMessage($"{who} RESTARTED CONDUIT {(char)('A' + conduit - 1)}  /  THE DEVICE IS STABILIZING");
     }

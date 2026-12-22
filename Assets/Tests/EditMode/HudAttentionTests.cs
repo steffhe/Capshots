@@ -47,6 +47,15 @@ public class HudAttentionTests
     }
 
     [Test]
+    public void KillCallout_FollowsTheCapshotStamp_ButNotForever()
+    {
+        Assert.IsTrue(HudAttention.WaitsForCapshot(true, 0.2f));
+        Assert.IsFalse(HudAttention.WaitsForCapshot(false, 0.2f), "no stamp to wait for");
+        Assert.IsFalse(HudAttention.WaitsForCapshot(true, HudAttention.CapshotLeadSeconds), "a Capshot chain holds the stamp up");
+        Assert.Less(HudAttention.CapshotLeadSeconds, HudAttention.NormalWaitSeconds, "shows before it would be dropped");
+    }
+
+    [Test]
     public void PopupKinds_MapOntoTheScale()
     {
         Assert.AreEqual(HudAttention.Priority.Low, HudAttention.Of(PopupQueue.Kind.Xp));

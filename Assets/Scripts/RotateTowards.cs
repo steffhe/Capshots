@@ -2,6 +2,10 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 
 // Aim the menu mount after MenuScenery fits the camera and before DroneHands poses the hands.
+// The gun follows the pointer (or the selected button), drifts a little in the drone's hands, and
+// when the menu is left alone the drone now and then turns it over to look at both sides and is
+// pleased with it (Idle; not with reduced motion). The camera's fit uses the resting pose, so none
+// of this moves the camera.
 [DefaultExecutionOrder(-50)]
 public class RotateTowards : MonoBehaviour
 {
@@ -92,6 +96,73 @@ public class RotateTowards : MonoBehaviour
         }
         transform.localRotation = safe;
     }
+    // Idle life: how long the menu has been left alone, and the inspection under way
+    private const float InspectTime = 3.2f, InspectReturn = 0.78f, InspectGapMin = 14f, InspectGapMax = 24f;
+    private float idleFor, nextInspect = 9f, inspectAge, inspectWeight;
+    private bool inspecting, interrupted;
+    private Vector2 lastPointer;
+    private GameObject lastSelected;
+    private DroneBody drone;
+    private Quaternion aimed;
+    private bool aimedValid;
+
+    private void Idle()
+    {
+        if (GameSettings.ReducedMotion)
+        {
+            inspecting = false;
+            idleFor = 0f;
+            return;
+        }
+        float dt = Time.unscaledDeltaTime;
+        // Anything the player does has the gun's attention again
+        UnityEngine.InputSystem.Pointer pointer = UnityEngine.InputSystem.Pointer.current;
+        UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+        Vector2 at = pointer != null ? pointer.position.ReadValue() : lastPointer;
+        GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+        bool busy = (at - lastPointer).sqrMagnitude > 4f || selected != lastSelected
+            || (pointer != null && pointer.press.isPressed) || (keyboard != null && keyboard.anyKey.isPressed)
+            || MenuDialog.IsOpen || OptionPicker.Showing || LoadingScreen.Covering || transitionAge < TransitionTime;
+        lastPointer = at;
+        lastSelected = selected;
+        if (busy)
+        {
+            idleFor = 0f;
+            interrupted = true;
+        }
+        else idleFor += dt;
+
+        float time = Time.unscaledTime;
+        transform.localRotation *= Quaternion.Euler(Mathf.Sin(time * 0.9f) * 0.9f, Mathf.Sin(time * 0.53f + 1.3f) * 1.3f, Mathf.Sin(time * 0.71f + 0.4f) * 1.1f);
+
+        if (!inspecting)
+        {
+            if (idleFor < nextInspect) return;
+            inspecting = true;
+            interrupted = false;
+            inspectAge = inspectWeight = 0f;
+        }
+        inspectAge += dt;
+        float t = inspectAge / InspectTime;
+        bool leaving = interrupted || t >= InspectReturn;
+        if (leaving && !interrupted && inspectWeight >= 1f)
+        {
+            if (drone == null) drone = transform.root.GetComponentInChildren<DroneBody>();
+            if (drone != null) drone.Celebrate(1.2f);
+        }
+        inspectWeight = Mathf.MoveTowards(inspectWeight, leaving ? 0f : 1f, dt / (leaving ? 0.45f : 0.55f));
+        // Barrel up and rolled to show one side, then turned over to show the other
+        float turn = Mathf.SmoothStep(0f, 1f, (t - 0.34f) / 0.26f);
+        Quaternion pose = restingRotation * Quaternion.Euler(-16f, Mathf.Lerp(20f, -14f, turn), Mathf.Lerp(40f, -32f, turn));
+        transform.localRotation = Quaternion.Slerp(transform.localRotation, pose, Mathf.SmoothStep(0f, 1f, inspectWeight));
+        if (leaving && inspectWeight <= 0f)
+        {
+            inspecting = false;
+            idleFor = 0f;
+            nextInspect = Random.Range(InspectGapMin, InspectGapMax);
+        }
+    }
+
     private Quaternion transitionFrom;
     private bool customizing;
     private float transitionAge = TransitionTime;
@@ -120,6 +191,8 @@ public class RotateTowards : MonoBehaviour
         transform.localRotation=restingRotation;
         transitionFrom=restingRotation;
         transitionAge=0f;
+        inspecting=aimedValid=false;
+        idleFor=0f;
         customizing=MenuScenery.Turnable;
         enabled=wasEnabled;
     }
@@ -131,6 +204,8 @@ public class RotateTowards : MonoBehaviour
             customizing = MenuScenery.Turnable;
             transitionFrom = transform.localRotation;
             transitionAge = 0f;
+            inspecting = aimedValid = false;
+            idleFor = 0f;
         }
         transitionAge = GameSettings.ReducedMotion ? TransitionTime : transitionAge + Time.unscaledDeltaTime;
         if (customizing)
@@ -141,7 +216,12 @@ public class RotateTowards : MonoBehaviour
         Camera camera = Camera.main;
         if (camera == null) return;
 
+        // Aim from last frame's aim, not from the idle motion laid over it, so that never builds up
+        if (aimedValid) transform.localRotation = aimed;
         UpdateAim(camera);
+        aimed = transform.localRotation;
+        aimedValid = true;
+        Idle();
         LimitAim(camera);
     }
 

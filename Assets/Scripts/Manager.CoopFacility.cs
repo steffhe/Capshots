@@ -396,11 +396,11 @@ public partial class Manager
                 result == 2 ? name + " EXPIRED / RETRY LATER" : result == 3 ? "EQUIPMENT RECOVERED / RETURN TO ENGINEERING" :
                 i == (int)FacilityContract.Recovery ? name + " / FIND EQUIPMENT IN THE RESEARCH LABS" :
                 i == (int)FacilityContract.Lockdown ? name + " / HOLD THE AREA AND ELIMINATE 8 INFECTED" : name + " / HOLD THE AREA AND CLEAR INFECTED", PopupQueue.Kind.Urgent);
-            GameSfx.PlayAt(result == 2 ? GameSfx.Alert : GameSfx.StationInstall, facilityContracts[i].position, result == 2 ? 0.06f : 0.6f, 25f); return;
+            GameSfx.PlayAt(result == 2 ? GameSfx.Alert : GameSfx.StationInstall, facilityContracts[i].position, result == 2 ? 0.06f : 0.08f, 25f); return;
         }
         if (action >= facilityUtilities.Count) return;
         ShowMessage(FacilityRules.Name((FacilityUtility)action) + " ONLINE", PopupQueue.Kind.Info);
-        GameSfx.PlayAt(GameSfx.StationInstall, facilityUtilities[action].position, 0.6f, 25f);
+        GameSfx.PlayAt(GameSfx.StationInstall, facilityUtilities[action].position, 0.08f, 25f);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -410,7 +410,7 @@ public partial class Manager
         var utility = facilityUtilities[index];
         utility.lastPulseAt = Time.unscaledTime;
         utility.lastDestination = destination;
-        GameSfx.PlayAt(GameSfx.ArcZap, utility.position, 0.38f, 26f, index == (int)FacilityUtility.Crusher ? 0.7f : index == (int)FacilityUtility.Turret ? 1.3f : 1f);
+        GameSfx.PlayAt(GameSfx.ArcZap, utility.position, 0.115f, 26f, index == (int)FacilityUtility.Crusher ? 0.7f : index == (int)FacilityUtility.Turret ? 1.3f : 1f);
         PlasmaBlast.Spawn(destination + Vector3.up * 0.25f, new Color(0.35f, 0.85f, 1f));
     }
 

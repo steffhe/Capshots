@@ -328,6 +328,16 @@ public static class HudRules
         return Mathf.Abs(Mathf.DeltaAngle(angleA, angleB)) < within;
     }
 
+    // How strongly a hit from 'bearing' (degrees clockwise from where the player faces) lights the
+    // screen's left (x), right (y) and bottom (z, behind) edges, 0 to 1 each. A hit from straight
+    // ahead lights none: its arc and the attacker are already in view.
+    public static Vector3 DamageSides(float bearing)
+    {
+        float radians = bearing * Mathf.Deg2Rad;
+        float side = Mathf.Sin(radians);
+        return new Vector3(Mathf.Max(0f, -side), Mathf.Max(0f, side), Mathf.Max(0f, -Mathf.Cos(radians)));
+    }
+
     // The kill sound normally comes with the host's hit confirmation. The kill feed plays it instead
     // only when that confirmation can't have arrived (the shooter's body is gone) and no kill sound
     // has just played, so a kill is never silent and never heard twice.

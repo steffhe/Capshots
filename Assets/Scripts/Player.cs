@@ -509,7 +509,12 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // when this machine joins
         warpColor = capColor;
         spawnedAt = Time.time;
-        if (IsProtected && Time.timeSinceLevelLoad > 2f) WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, true);
+        if (IsProtected && Time.timeSinceLevelLoad > 2f)
+        {
+            // Your own arrival is kept out of your view: a glow at the screen's edges instead of the column
+            WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, true, HasInputAuthority);
+            if (HasInputAuthority) FeedbackUI.Respawned();
+        }
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)

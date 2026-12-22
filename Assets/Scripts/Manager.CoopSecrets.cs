@@ -189,7 +189,7 @@ public partial class Manager
 
     private void PresentArchive(byte action)
     {
-        GameSfx.Play2D(GameSfx.PaChime, 0.35f);
+        GameSfx.Play2D(GameSfx.PaChime, 0.046f);
         ShowMessage($"ARCHIVE {action + 1} / {SecretRules.ArchiveNames[action]}" + SecretClue(action));
         FeedbackUI.AddKillFeedNote(SecretRules.ArchiveText[action]);
         // Archive ownership is reconciled from the replicated discovery mask.
@@ -204,13 +204,13 @@ public partial class Manager
         }
         else if (action == CacheAction)
         {
-            GameSfx.Play2D(GameSfx.PowerRestored, 0.45f);
+            GameSfx.Play2D(GameSfx.PowerRestored, 0.086f);
             ShowMessage($"CLASSIFIED CACHE RECOVERED / +{SecretRules.PuzzleReward} SCRAP EACH", PopupQueue.Kind.Urgent);
             // Cache credit reconciles from SecretPuzzleComplete.
         }
         else
         {
-            GameSfx.Play2D(result > 0 ? GameSfx.StationInstall : GameSfx.Alert, result > 0 ? 0.35f : 0.035f);
+            GameSfx.Play2D(result > 0 ? GameSfx.StationInstall : GameSfx.Alert, result > 0 ? 0.047f : 0.035f);
             ShowMessage(result == SecretRules.RelayCount ? "RELAY DECODED / CLASSIFIED CACHE IN OBSERVATORY" :
                 result > 0 ? $"RELAY ACCEPTED / {result}/{SecretRules.RelayCount}"
                 : $"RELAY SEQUENCE INCORRECT / NETWORK RESETS FOR {SecretRules.RelayLockoutSeconds:0}s  ·  CHECK THE ARCHIVE CLUES");

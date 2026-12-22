@@ -179,7 +179,7 @@ public partial class Manager
         {
             matchPointThem = finalStretch = true;
             if (rivalActor >= 0) matchPointRivals.Add(rivalActor);
-            if (FeedbackUI.CanPlayMatchPoint) GameSfx.Play2D(GameSfx.MatchPointThem, 0.05f);
+            if (FeedbackUI.CanPlayMatchPoint) GameSfx.Play2D(GameSfx.MatchPointThem, 0.108f);
         }
     }
 

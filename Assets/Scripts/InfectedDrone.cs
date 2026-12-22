@@ -227,7 +227,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             if (heardHealth >= 0 && Health > heardHealth && Time.time - heardRegenerateAt > 2.5f)
             {
                 heardRegenerateAt = Time.time;
-                GameSfx.PlayAt(GameSfx.EliteRegenerate, transform.position + Vector3.up, 0.3f, 30f);
+                GameSfx.PlayAt(GameSfx.EliteRegenerate, transform.position + Vector3.up, 0.062f, 30f);
                 Color heal = EliteColor(EliteAffix.Regenerating);
                 InfectedFx.ShockRing(transform.position, 1.6f, heal, 0.6f);
                 KillSpark.SpawnSmall(transform.position + Vector3.up * 1.2f, Vector3.up * 2.5f, heal, 4);
@@ -269,19 +269,19 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             : IsBoss ? 0.55f : Kind == InfectedKind.Overloader ? 1.45f : 1f;
         bool telegraph = Telegraphing;
         if (telegraph && !heardTelegraph && near)
-            GameSfx.PlayAt(GameSfx.SpecialVoice(Kind), transform.position + Vector3.up, IsBoss ? 0.5f : 0.3f, 35f, pitch * Random.Range(0.93f, 1.07f));
+            GameSfx.PlayAt(GameSfx.SpecialVoice(Kind), transform.position + Vector3.up, IsBoss ? 0.15f : 0.09f, 35f, pitch * Random.Range(0.93f, 1.07f));
         heardTelegraph = telegraph;
         InfectedMove move = Move;
         if (move == shownMove) return;
         if (near)
         {
             if (move == InfectedMove.Tell)
-                GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 30f, pitch * 1.2f);
+                GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.079f, 30f, pitch * 1.2f);
             else if (move == InfectedMove.Dash)
             {
                 dashFrom = transform.position;
                 WarpFlash.Spawn(transform.position, accent, false);
-                GameSfx.PlayAt(GameSfx.InfectedBlink, transform.position + Vector3.up, 0.4f, 35f, pitch);
+                GameSfx.PlayAt(GameSfx.InfectedBlink, transform.position + Vector3.up, 0.133f, 35f, pitch);
             }
             else if (shownMove == InfectedMove.Dash)
             {
@@ -805,7 +805,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         if (first || BossPhase <= 1) return;
         Color accent = CurrentAccent;
         PlasmaBlast.Spawn(transform.position + Vector3.up * 1.5f, BossPhase == 2 ? AccentColor(InfectedKind.EnergyNode) : accent);
-        GameSfx.PlayAt(GameSfx.ArcZap, transform.position, 1f, 60f, 0.6f);
+        GameSfx.PlayAt(GameSfx.ArcZap, transform.position, 0.3f, 60f, 0.6f);
         switch (BossPhase)
         {
             case 2: FeedbackUI.Callout("PATIENT ZERO OVERLOADS", "DESTROY THE ENERGY NODES", 2, false, priority: HudAttention.Priority.High); break;
@@ -1043,7 +1043,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_Latch(NetworkBool on, PlayerRef victim)
     {
-        GameSfx.PlayAt(on ? GameSfx.SpecialVoice(Kind) : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.45f, 35f, on ? 1.35f : 0.9f);
+        GameSfx.PlayAt(on ? GameSfx.SpecialVoice(Kind) : GameSfx.InfectedBlink, transform.position + Vector3.up, 0.14f, 35f, on ? 1.35f : 0.9f);
         Player pinned = on ? Player.FindPlayer(victim) : null;
         InfectedFx.ShockRing(pinned != null ? pinned.transform.position : transform.position, on ? 2.2f : 1.4f, AccentColor(InfectedKind.Latcher), on ? 0.45f : 0.35f);
         KillSpark.SpawnSmall(transform.position + Vector3.up * 0.5f, Vector3.up * 2f, AccentColor(InfectedKind.Latcher), on ? 6 : 4);
@@ -1106,7 +1106,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         InfectedFx.ShockRing(center - Vector3.up, radius, color, bile ? 0.55f : 0.45f);
         if (!bile) return;
         KillSpark.SpawnSmall(center, Vector3.up * 4f, color, 10);
-        GameSfx.PlayAt(GameSfx.InfectedScreech, center, 0.5f, 45f, 0.5f);
+        GameSfx.PlayAt(GameSfx.InfectedScreech, center, 0.119f, 45f, 0.5f);
     }
 
     // Host: the Bloater bursts (by itself or killed): survivors close by in sight take a little damage and
@@ -1784,7 +1784,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         WarpFlash.Spawn(from, color, false);
         WarpFlash.Spawn(to, color, true);
         InfectedFx.Streak(from, to, EliteColor(EliteAffix.Phasing));
-        GameSfx.PlayAt(GameSfx.InfectedBlink, to + Vector3.up, 0.4f, 35f, 1.15f);
+        GameSfx.PlayAt(GameSfx.InfectedBlink, to + Vector3.up, 0.133f, 35f, 1.15f);
     }
 
     // Host: a Volatile elite bursts as it's destroyed, hurting survivors close by (in sight) and other
@@ -1879,7 +1879,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         // A Splitter tears apart into its smaller infected
         if (Elite == EliteAffix.Splitter)
         {
-            GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.32f, 35f, 0.75f);
+            GameSfx.PlayAt(GameSfx.InfectedChatter, transform.position + Vector3.up, 0.079f, 35f, 0.75f);
             InfectedFx.ShockRing(transform.position, 2.4f, EliteColor(EliteAffix.Splitter), 0.4f);
             KillSpark.SpawnSmall(transform.position + Vector3.up, Vector3.left * 3f + Vector3.up, EliteColor(EliteAffix.Splitter), 6);
             KillSpark.SpawnSmall(transform.position + Vector3.up, Vector3.right * 3f + Vector3.up, EliteColor(EliteAffix.Splitter), 6);
@@ -1907,7 +1907,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     private static void ShowFinale(Vector3 position, Color accent)
     {
         PlasmaBlast.Spawn(position + Vector3.up * 1.8f, accent);
-        GameSfx.PlayAt(GameSfx.PowerRestored, position, 1f, 80f, 0.55f);
+        GameSfx.PlayAt(GameSfx.PowerRestored, position, 0.215f, 80f, 0.55f);
         FeedbackUI.Callout("PATIENT ZERO DESTROYED", "CAPSHOT FINISH", 3, priority: HudAttention.Priority.High);
     }
 }
