@@ -75,6 +75,13 @@ public class MenuScenery : MonoBehaviour
     private const float DragTurn = 0.45f;     // degrees per pixel dragged
     private float turnYaw, turnSpeed;
     private bool dragging;
+    private bool facingForward;
+    private int previousPart;
+    private int fitPart = -1;
+    private float turnDistance;
+    private Rect turnRegion;
+    private PlayerCap inspectedCap;
+    private readonly List<Renderer> capRenderers = new List<Renderer>();
     private float lastDragX;
 
     private float fadeIn;
@@ -607,7 +614,7 @@ public class MenuScenery : MonoBehaviour
     // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
     // region. The volume measured is stable: the body in the model's own space, the weapon in its authored
     // resting pose (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
-    // Fit the current turn in Customize. Only the weapon close-up needs the full sweep
+    // Fit the current turn in Customize and hold the widest fit during a spin. Only the weapon close-up needs the full sweep
     // around the mount. The correction eases from the animated camera pose every frame.
     private void LateUpdate()
     {
@@ -674,8 +681,18 @@ public class MenuScenery : MonoBehaviour
         float inset = Mathf.Min(region.width, region.height) * .03f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f) return Vector3.zero;
-        previewRenderers.Clear();
-        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        // A preview swap destroys the previous PlayerCap. Only traverse the new
+        // cap once, but measure its moving pieces in their live poses.
+        bool capView = Turnable && InspectionPart == 1;
+        if (capView && (inspectedCap == null || !inspectedCap.gameObject.activeInHierarchy ||
+            !inspectedCap.transform.IsChildOf(model)))
+        {
+            inspectedCap = model.GetComponentInChildren<PlayerCap>();
+            capRenderers.Clear();
+            if (inspectedCap != null) inspectedCap.GetComponentsInChildren<Renderer>(true, capRenderers);
+        }
+        if (!capView)
+            model.GetComponentsInChildren<Renderer>(false, previewRenderers);
         Bounds local = default;
         float gunRadius = 0f;
         bool inspect = Turnable && InspectionPart != 0 &&
@@ -689,7 +706,12 @@ public class MenuScenery : MonoBehaviour
             if (region.width > 4f && region.height > 4f)
                 region = Rect.MinMaxRect(region.xMin + 1f, region.yMin + 1f, region.xMax - 1f, region.yMax - 1f);
         }
-        if (!inspect && !MeasureModel(out local, out gunRadius, false, resting: resting)) return Vector3.zero;
+        if (!inspect)
+        {
+            if (capView)
+                model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+            if (!MeasureModel(out local, out gunRadius, false, resting: resting)) return Vector3.zero;
+        }
         if (weaponView) local = SweptAroundAxis(local);
 
         // Measure each side of the free rectangle at unit depth. For a perspective
@@ -738,12 +760,25 @@ public class MenuScenery : MonoBehaviour
         // The decorative zoom limit must not push the muzzle behind a panel.
         float scale = Mathf.Max(requiredSize, initial * closest);
         if (weaponView) scale = Mathf.Min(scale, initial * 1.5f);
-        if (ortho) menuCamera.orthographicSize *= scale;
-        else
+        if (!ortho) scale = Mathf.Max(scale, menuCamera.nearClipPlane + .05f - nearest);
+
+        // Hold the widest fit reached in one gesture, including the flick after release.
+        // Measure from the rotation axis, since the asymmetric bounds orbit it. Use
+        // absolute ortho units so an extra edge correction cannot compound the zoom.
+        int part = inspect ? InspectionPart : 0;
+        float offset = ortho ? 0f : Vector3.Dot(center - model.position, cam.forward);
+        float distance = ortho ? menuCamera.orthographicSize * scale : scale - offset;
+        if (Turnable && !weaponView && fitPart == part && turnRegion == region &&
+            (dragging || Mathf.Abs(turnSpeed) > 2f || facingForward))
         {
-            scale = Mathf.Max(scale, menuCamera.nearClipPlane + .05f - nearest);
-            depth = scale;
+            distance = Mathf.Max(distance, turnDistance);
+            scale = ortho ? distance / menuCamera.orthographicSize : distance + offset;
         }
+        fitPart = Turnable ? part : -1;
+        turnRegion = region;
+        turnDistance = distance;
+        if (ortho) menuCamera.orthographicSize *= scale;
+        else depth = scale;
         // Split spare room equally on both sides, even when the weapon is asymmetric.
         float xOffset = (left + right - (low.x + high.x) * scale) * .5f;
         float yOffset = (bottom + top - (low.y + high.y) * scale) * .5f;
@@ -768,13 +803,13 @@ public class MenuScenery : MonoBehaviour
         Vector3 gunPivot = gunHolder != null ? gunHolder.position : Vector3.zero;
         Matrix4x4 toMount = resting ? gunHolder.worldToLocalMatrix : Matrix4x4.identity;
         Matrix4x4 rest = resting ? worldToModel * menuAim.RestingMatrix : Matrix4x4.identity;
-        foreach (Renderer renderer in previewRenderers)
+        foreach (Renderer renderer in (part == 1 ? capRenderers : previewRenderers))
         {
             if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
                 (menuCamera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
                 !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || Ignored(renderer.transform))
                 continue;
-            if (part == 1 && renderer.GetComponentInParent<PlayerCap>() == null) continue;
+            if (part == 1 && !renderer.gameObject.activeInHierarchy) continue;
             if (part == 2 && renderer.transform.name != "Face") continue;
             Bounds b = renderer.localBounds;
             Matrix4x4 world = renderer.localToWorldMatrix;
@@ -844,6 +879,17 @@ public class MenuScenery : MonoBehaviour
     private void Turn(float dt)
     {
         if (dt <= 0f) return;
+        int part = Turnable ? InspectionPart : 0;
+        if (part != previousPart)
+        {
+            previousPart = part;
+            facingForward = part == 2;
+            if (facingForward)
+            {
+                dragging = false;
+                turnSpeed = 0f;
+            }
+        }
         if (!Turnable)
         {
             dragging = false;
@@ -864,6 +910,19 @@ public class MenuScenery : MonoBehaviour
             lastDragX = pointer.position.ReadValue().x;
         }
         if (!held) dragging = false;
+        Gamepad pad = Gamepad.current;
+        float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
+        if (dragging || Mathf.Abs(stick) > .15f) facingForward = false;
+        if (facingForward)
+        {
+            turnYaw = Mathf.LerpAngle(turnYaw, 0f, 1f - Mathf.Exp(-dt * 12f));
+            if (GameSettings.ReducedMotion || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) < .1f)
+            {
+                turnYaw = 0f;
+                facingForward = false;
+            }
+            return;
+        }
         if (dragging)
         {
             float x = pointer.position.ReadValue().x;
@@ -875,8 +934,6 @@ public class MenuScenery : MonoBehaviour
             return;
         }
 
-        Gamepad pad = Gamepad.current;
-        float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
         turnSpeed = MenuRules.PreviewSpinSpeed(turnSpeed,0f,dt,false,stick);
         turnYaw = Mathf.Repeat(turnYaw + turnSpeed * dt + 180f, 360f) - 180f;
     }
