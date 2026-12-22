@@ -34,6 +34,9 @@ public partial class Launcher
     private Button rangeButton;
     private Button editNameButton, careerButton;
     private RectTransform menuChrome, mobileHomeAnchor, mobileWordmark;
+    // The loading screen carries its own wordmark: the top bar's stays hidden under it, through its
+    // fade-out too, and comes in once it has gone, so a return to the menu never shows two logos
+    private CanvasGroup brandGroup;
     private UITheme.Tabs topNav;
     private Image newCosmeticsTag, friendsTag;
     private int friendsTagState = -1;
@@ -238,6 +241,9 @@ public partial class Launcher
             UITheme.Place(brand.rectTransform, new Vector2(0f, 1f), new Vector2(48f, -28f), new Vector2(210f, 44f));
         }
         mobileWordmark = chrome.Find("Wordmark") as RectTransform;
+        brandGroup = mobileWordmark.gameObject.AddComponent<CanvasGroup>();
+        brandGroup.interactable = brandGroup.blocksRaycasts = false;
+        brandGroup.alpha = LoadingScreen.Covering ? 0f : 1f;
         topNav = UITheme.NewTabs(chrome, new[] { "PLAY", "CO-OP", "CUSTOMIZE", "SETTINGS", "FRIENDS" }, OnTopNav, false, UITheme.MenuBodySize);
         UITheme.Place(topNav.Root, new Vector2(0f, 1f), new Vector2(292f, -28f), new Vector2(760f, 44f));
         topNav.Select(0, false);
@@ -761,6 +767,8 @@ public partial class Launcher
 
     private void Update()
     {
+        if (brandGroup != null)
+            brandGroup.alpha = LoadingScreen.Covering ? 0f : Mathf.MoveTowards(brandGroup.alpha, 1f, Time.unscaledDeltaTime / 0.2f);
         int screen = MenuScreen();
         if (screen != shownScreen) ApplyMenuScreen(screen);
         if (screen == 0 && !starting && !MenuDialog.IsOpen && !OptionPicker.Showing)

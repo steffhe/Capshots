@@ -879,7 +879,7 @@ public partial class Manager
         ShowMessage(me ? "REVIVED / GET BACK IN THE FIGHT" : $"{CoopName(player)} REVIVED");
         Player body = Player.FindPlayer(player);
         if (me) GameSfx.Play2D(GameSfx.Revived, 0.06f);
-        else if (body != null) GameSfx.PlayAt(GameSfx.Revived, body.transform.position, 0.6f, 30f);
+        else if (body != null) GameSfx.PlayAt(GameSfx.Revived, body.transform.position, 0.092f, 30f);
     }
 
     // Eliminated during a wave: the map camera follows a living squadmate (MapCamera.Follow), Fire or Jump

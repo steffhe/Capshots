@@ -341,7 +341,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ReactorFaultRepaired(byte terminal)
     {
-        GameSfx.Play2D(GameSfx.StationInstall, 0.6f);
+        GameSfx.Play2D(GameSfx.StationInstall, 0.067f);
         ShowMessage($"COOLANT TERMINAL {terminal} RESTORED / HOLD THE CONSOLE");
     }
 
@@ -407,7 +407,7 @@ public partial class Manager
                 // Bought: a crackling discharge every TrapBoostPeriodTicks, armed in between
                 active = Runner.Tick.Raw % StationRules.TrapBoostPeriodTicks < TrapBoostActiveTicks;
                 warning = !active;
-                if (active && !trapWasActive[i]) GameSfx.PlayAt(GameSfx.ArcZap, trap.bounds.center, 0.6f, 30f, Random.Range(0.85f, 1.1f));
+                if (active && !trapWasActive[i]) GameSfx.PlayAt(GameSfx.ArcZap, trap.bounds.center, 0.18f, 30f, Random.Range(0.85f, 1.1f));
             }
             else
             {
@@ -656,7 +656,7 @@ public partial class Manager
         if (opened) entranceOpenUntil[index] = Time.unscaledTime + 0.65f;
         if (entry.point != null)
         {
-            GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.35f, 24f);
+            GameSfx.PlayAt(opened ? GameSfx.Breach(entry.entrance) : GameSfx.ArcZap, entry.point.position, 0.12f, 24f);
             if (!opened) PlasmaBlast.Spawn(entry.point.position + Vector3.up * 0.15f, new Color(1f, 0.58f, 0.15f));
         }
     }
@@ -820,12 +820,12 @@ public partial class Manager
                     if (animate)
                     {
                         StartCoroutine(SinkDoor(door));
-                        GameSfx.PlayAt(GameSfx.DoorOpen, door.restPosition, 0.8f, 45f);
+                        GameSfx.PlayAt(GameSfx.DoorOpen, door.restPosition, 0.2f, 45f);
                         bool newlyOpen = !CoopRules.IsDoorOpen(appliedDoors, door.id);
                         if (newlyOpen && door.effect == CoopMapDoor.PowerEffect && !CoopRules.IsDoorOpen(cued, door.id))
                         {
                             cued = CoopRules.OpenDoor(cued, door.id);
-                            GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
+                            GameSfx.Play2D(GameSfx.PowerRestored, 0.108f);
                         }
                     }
                     else
@@ -1045,8 +1045,8 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_ReactorPowerRestored()
     {
-        GameSfx.Play2D(GameSfx.PowerRestored, 0.55f);
-        if (coopPowerConsole.HasValue) GameSfx.PlayAt(GameSfx.ReactorStartup, coopPowerConsole.Value, 0.65f, 48f);
+        GameSfx.Play2D(GameSfx.PowerRestored, 0.108f);
+        if (coopPowerConsole.HasValue) GameSfx.PlayAt(GameSfx.ReactorStartup, coopPowerConsole.Value, 0.16f, 48f);
         ShowFacilityPa("REACTOR SYNCHRONIZED / MAIN POWER RESTORED / FACILITY SYSTEMS ONLINE");
         ShowMessage(IsOperation ? "WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM THE NEXT FIGHT"
             : "WARNING: CONTAINMENT FAILURE  /  STRONGER INFECTED FROM NEXT WAVE", PopupQueue.Kind.Urgent);

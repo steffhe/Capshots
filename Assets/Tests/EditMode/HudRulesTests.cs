@@ -283,6 +283,19 @@ public class HudRulesTests
         Assert.AreEqual(expected, HudRules.SameDirection(a, b, 35f));
     }
 
+    [TestCase(0f, 0f, 0f, 0f)]      // ahead: the arc alone
+    [TestCase(90f, 0f, 1f, 0f)]
+    [TestCase(-90f, 1f, 0f, 0f)]
+    [TestCase(180f, 0f, 0f, 1f)]
+    [TestCase(-135f, 0.7071f, 0f, 0.7071f)]
+    public void DamageSides_LightTheEdgesTowardsTheHit(float bearing, float left, float right, float behind)
+    {
+        Vector3 sides = HudRules.DamageSides(bearing);
+        Assert.AreEqual(left, sides.x, 0.001f);
+        Assert.AreEqual(right, sides.y, 0.001f);
+        Assert.AreEqual(behind, sides.z, 0.001f);
+    }
+
     [Test]
     public void KillSoundFallback_OnlyWhenTheConfirmationCouldNotArrive()
     {

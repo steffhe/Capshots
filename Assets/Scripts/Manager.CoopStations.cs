@@ -402,7 +402,7 @@ public partial class Manager
         CoopMod mod = (CoopMod)kind;
         ModDefinition definition = StationRules.Definition(mod);
         Color color = StationColor(mod);
-        GameSfx.PlayAt(GameSfx.StationInstall, at, 0.8f, 30f, 0.85f + 0.06f * kind);
+        GameSfx.PlayAt(GameSfx.StationInstall, at, 0.105f, 30f, 0.85f + 0.06f * kind);
         WarpFlash.Spawn(at, color, true);
         bool stationPulse = false;
         foreach (CoopMapStation station in coopStations)
@@ -438,7 +438,7 @@ public partial class Manager
     private void RPC_TrapActivated(PlayerRef player, byte index)
     {
         if (index >= coopTraps.Count) return;
-        GameSfx.PlayAt(GameSfx.ArcZap, coopTraps[index].bounds.center, 0.9f, 40f, 0.8f);
+        GameSfx.PlayAt(GameSfx.ArcZap, coopTraps[index].bounds.center, 0.27f, 40f, 0.8f);
         string who = player == Runner.LocalPlayer ? "YOU" : Stats.TryGet(player, out PlayerStats stats)
             ? stats.Username.ToString()
             : "A SQUADMATE";
@@ -455,16 +455,16 @@ public partial class Manager
             case OverchargeFx.Arc:
                 Vector3 step = (to - from) / 4f;
                 for (int i = 0; i <= 4; i++) KillSpark.SpawnSmall(from + step * i, step.normalized, color, 3);
-                GameSfx.PlayAt(GameSfx.ArcZap, to, 0.5f, 35f, Random.Range(0.9f, 1.15f));
+                GameSfx.PlayAt(GameSfx.ArcZap, to, 0.15f, 35f, Random.Range(0.9f, 1.15f));
                 break;
             case OverchargeFx.Burst:
                 WarpFlash.Spawn(from, color, false);
                 KillSpark.SpawnSmall(from + Vector3.up, Vector3.up * (to - from).magnitude, color, 10);
-                GameSfx.PlayAt(GameSfx.ArcZap, from, 0.7f, 40f, 0.75f);
+                GameSfx.PlayAt(GameSfx.ArcZap, from, 0.21f, 40f, 0.75f);
                 break;
             default:
                 KillSpark.SpawnSmall(from, Vector3.up, color, 4);
-                GameSfx.PlayAt(GameSfx.ArcZap, from, 0.3f, 25f, 1.3f);
+                GameSfx.PlayAt(GameSfx.ArcZap, from, 0.09f, 25f, 1.3f);
                 break;
         }
     }

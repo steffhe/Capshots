@@ -1,7 +1,7 @@
 """Python ports of Capshots' synthesized clips (PlayerSounds, FeedbackUI, MenuAudio, OfficeGlass, PlasmaSounds,
 KillSpark, CapshotBurst), for loudness measurement. Keep in step with the C#.
 Each function returns a float64 numpy array at 44100 Hz, already normalized like the C# code."""
-import math, random
+import math
 import numpy as np
 
 R = 44100
@@ -24,6 +24,47 @@ def normalize(data, peak=0.9):
 
 def samples_for(length): return int(math.ceil(length * R))
 
+class NetRandom:
+    """System.Random(seed) as .NET and Unity's Mono make it (Knuth's subtractive generator), so seeded
+    noise here is the game's noise sample for sample."""
+    MBIG = 2147483647
+    def __init__(self, seed):
+        mj = 161803398 - (self.MBIG if seed == -2147483648 else abs(seed))
+        a = [0] * 56; a[55] = mj; mk = 1; ii = 0
+        for _ in range(54):
+            ii += 21
+            if ii >= 55: ii -= 55
+            a[ii] = mk; mk = mj - mk
+            if mk < 0: mk += self.MBIG
+            mj = a[ii]
+        for _ in range(4):
+            for i in range(1, 56):
+                n = i + 30
+                if n >= 55: n -= 55
+                a[i] -= a[1 + n]
+                if a[i] < 0: a[i] += self.MBIG
+        self.a = a; self.i = 0; self.p = 21
+    def random(self):
+        self.i = self.i + 1 if self.i < 55 else 1
+        self.p = self.p + 1 if self.p < 55 else 1
+        v = self.a[self.i] - self.a[self.p]
+        if v == self.MBIG: v -= 1
+        if v < 0: v += self.MBIG
+        self.a[self.i] = v
+        return v * (1.0 / self.MBIG)
+    def uniform(self, lo, hi): return lo + (hi - lo) * self.random()
+
+# GameSfx.SoftLimit: untouched up to 0.8, peaks beyond rounded off towards 1
+def soft_limit(x):
+    a = abs(x)
+    return x if a <= 0.8 else math.copysign(0.8 + 0.2 * math.tanh((a - 0.8) / 0.2), x)
+
+# Stateless noise from the sample index (FeedbackUI.Hiss, MenuAudio.Cymbal)
+def hash_noise(t):
+    h = (round(t * 44100) * 2654435761) & 0xFFFFFFFF
+    h ^= h >> 15; h = (h * 2246822519) & 0xFFFFFFFF; h ^= h >> 13
+    return (h & 0xFFFF) / 32767.5 - 1
+
 # ---------------- PlayerSounds ----------------
 def ps_make(length, wave, edges=True):
     n = samples_for(length)
@@ -31,11 +72,11 @@ def ps_make(length, wave, edges=True):
     for i in range(n):
         t = i / R
         e = clamp01(i / 32) * clamp01((n - i) / 256) if edges else 1.0
-        out[i] = max(-1, min(1, wave(t))) * e
+        out[i] = soft_limit(wave(t)) * e
     return out
 
 def make_laser(seed, length, startF, endF, sweep, dec, buzz, thumpF, thumpD, crackleD, tailL, tailD, voices, detune, pitch):
-    rng = random.Random(seed)
+    rng = NetRandom(seed)
     n = samples_for(length)
     data = np.zeros(n); phases = [0.0] * voices
     thump_phase = cf = tf = tf2 = 0.0
@@ -65,7 +106,7 @@ def pistol(): return make_laser(200, 0.3, 2600, 420, 28, 14, 0.3, 140, 22, 120, 
 def machinegun(): return make_laser(300, 0.18, 1700, 360, 45, 26, 0.6, 95, 30, 150, 0.1, 16, 1, 0, 1.0)
 
 def landing():
-    rng = random.Random(7); st = [0.0, 0.0]
+    rng = NetRandom(7); st = [0.0, 0.0]
     def w(t):
         noise = rng.random() * 2 - 1
         st[0] += (noise - st[0]) * 0.1; st[1] += (st[0] - st[1]) * 0.1
@@ -91,7 +132,7 @@ def mag_in(): return make_sweep(0.32, 280, 1500, 1.6, 0.35, 8, 30, lambda t, x: 
 
 def hover_loop():
     n = int(round(2 * R)); fade = R // 4
-    rng = random.Random(31); ff = sf = 0.0
+    rng = NetRandom(31); ff = sf = 0.0
     raw = np.zeros(n + fade)
     for i in range(n + fade):
         t = i / R; noise = rng.random() * 2 - 1
@@ -112,14 +153,37 @@ def fb_make(length, wave):
     n = samples_for(length); out = np.zeros(n)
     for i in range(n):
         t = i / R
-        out[i] = max(-1, min(1, wave(t))) * clamp01(i / 64) * clamp01((n - i) / 256)
+        out[i] = soft_limit(wave(t)) * clamp01(i / 64) * clamp01((n - i) / 256)
     return out
 
-def fb_hit(): return fb_make(0.05, lambda t: tone(t, 1900) * decay(t, 60))
-def fb_kill(): return fb_make(0.35, lambda t: (tone(t, 880) + (tone(t, 1320) if t > 0.09 else 0)) * 0.5 * decay(t, 9))
-def fb_pickup(): return fb_make(0.2, lambda t: (tone(t, 660 if t < 0.07 else 990) * 0.5 + tone(t, 1320 if t < 0.07 else 1980) * 0.15) * decay(t, 12))
-def fb_callout(): return fb_make(0.7, lambda t: (tone(t, 660) * (1 if t < 0.08 else 0) + tone(t, 880) * (1 if 0.08 <= t < 0.16 else 0) +
-    (tone(t, 1100) + tone(t, 1320) * 0.6 + tone(t, 1650) * 0.35) * (decay(t - 0.16, 4.5) if t >= 0.16 else 0)) * 0.45)
+def fb_chime(t, delay, hz, d):
+    age = t - delay
+    return 0 if age <= 0 else min(1, age * 500) * tone(age, hz) * decay(age, d)
+# CapshotBurst.Bell and its motif (E6 G6 C7)
+def bell(t, f, d):
+    if t <= 0: return 0
+    return min(1, t / 0.002) * (math.sin(TAU * f * t) * math.exp(-t * d) + 0.3 * math.sin(TAU * f * 2 * t) * math.exp(-t * d * 2)
+        + 0.12 * math.sin(TAU * f * 4 * t) * math.exp(-t * d * 3.5))
+MOTIF = (1318.51, 1567.98, 2093)
+def resolve(t): return fb_chime(t, 0, 220, 30) * .22 + fb_chime(t, 0, 440, 24) * .26 + fb_chime(t, 0, 880, 12) * .46 + fb_chime(t, .06, MOTIF[0], 11) * .32
+def capshot_motif(t, start, gap, last=6):
+    return bell(t - start, MOTIF[0], 16) * .22 + bell(t - start - gap, MOTIF[1], 16) * .24 + bell(t - start - gap * 2, MOTIF[2], last) * .3
+def gate(t, a, b): return clamp01((t - a) * 250) * clamp01((b - t) * 250)
+# FeedbackUI.LowNoise: seeded noise through four one-pole low-passes
+def low_noise(seed, k):
+    rng = NetRandom(seed); lows = [0.0] * 4
+    def sample():
+        x = rng.random() * 2 - 1
+        for i in range(4):
+            lows[i] += (x - lows[i]) * k; x = lows[i]
+        return x * 8
+    return sample
+
+def fb_hit(): return fb_make(0.08, lambda t: fb_chime(t, 0, 1760, 65) * .58 + fb_chime(t, 0, 329.63, 46) * .37 + fb_chime(t, .008, 659.25, 80) * .18)
+def fb_kill(): return fb_make(0.35, resolve)
+def fb_pickup(): return fb_make(0.2, lambda t: fb_chime(t, 0, 659.25, 20) * .55 + fb_chime(t, .06, 987.77, 22) * .39)
+def fb_callout(): return fb_make(0.7, lambda t: (tone(t, 659.25) * gate(t, 0, 0.08) + tone(t, 783.99) * gate(t, 0.08, 0.16) +
+    (tone(t, 1046.5) + tone(t, 1318.51) * 0.6 + tone(t, 1567.98) * 0.35) * gate(t, 0.16, 1) * decay(max(0, t - 0.16), 4.5)) * 0.45)
 
 # ---------------- MenuAudio ----------------
 def ma_make(length, wave):
@@ -131,9 +195,31 @@ def ma_make(length, wave):
 def chime(t, f): return 0 if t < 0 else 0.35 * math.sin(TAU * f * t) * math.exp(-t * 20) * clamp01(t / 0.012)
 def ring_(t, f): return 0 if t < 0 else 0.3 * math.sin(TAU * f * t) * math.exp(-t * 3) * clamp01(t / 0.012)
 def ma_finish(): return ma_make(0.5, lambda t: chime(t, 261.63) + chime(t - 0.1, 392) + chime(t - 0.18, 523.25))
-def ma_won(): return ma_make(1.2, lambda t: chime(t, 523.25) + chime(t - 0.09, 659.25) + chime(t - 0.18, 783.99)
-    + ring_(t - 0.27, 1046.5) + ring_(t - 0.27, 783.99) * 0.7 + ring_(t - 0.27, 659.25) * 0.6)
-def ma_lost(): return ma_make(1.3, lambda t: chime(t, 440) + chime(t - 0.16, 349.23) + ring_(t - 0.32, 220) * 1.2 + ring_(t - 0.32, 261.63) * 0.8 + ring_(t - 0.32, 329.63) * 0.6)
+# The result themes: synth brass, a drum hit and a cymbal (MenuAudio.Brass, Drum, Cymbal)
+def brass(t, at, hold, f, bright=1.0):
+    c = t - at
+    if c < 0 or c > hold + 0.35: return 0
+    env = clamp01(c / 0.025) * (math.exp(-(c - hold) * 14) if c > hold else 1) * (0.75 + 0.25 * math.exp(-c * 6))
+    vibrato = 1 + 0.004 * math.sin(TAU * 5.5 * c) * clamp01((c - 0.3) * 3)
+    opened = bright * (0.55 + 0.45 * math.exp(-c * 4))
+    return sum(math.sin(TAU * f * h * vibrato * c) / h * opened ** (h - 1) for h in range(1, 7)) * env * 0.16
+def drum(t): return 0 if t < 0 else math.sin(TAU * (70 * t + 18 * (1 - math.exp(-t * 25)))) * math.exp(-t * 7) * clamp01(t / 0.003) * 0.55
+def cymbal(t, d): return 0 if t < 0 else hash_noise(t) * math.exp(-t * d) * clamp01(t / 0.004)
+def ma_won():
+    def w(t):
+        v = (brass(t, 0, 0.09, 392) + brass(t, 0.12, 0.09, 392) + brass(t, 0.24, 0.09, 392)
+            + brass(t, 0.36, 2.1, 523.25) + brass(t, 0.36, 2.1, 659.25) * 0.8 + brass(t, 0.36, 2.1, 783.99) * 0.7
+            + brass(t, 0.36, 2.1, 261.63) * 0.8 + drum(t - 0.36) + cymbal(t - 0.36, 3.5) * 0.18)
+        v += sum(bell(t - 0.5 - n * 0.07, MOTIF[n], 3 if n == 2 else 9) * 0.12 for n in range(3))
+        return math.tanh(v * 0.9) * 0.75
+    return ma_make(2.6, w)
+def ma_lost():
+    def w(t):
+        v = (brass(t, 0, 0.3, 440, 0.5) + brass(t, 0.32, 0.3, 392, 0.5) + brass(t, 0.64, 0.3, 349.23, 0.5)
+            + brass(t, 0.96, 1.2, 329.63, 0.5) + brass(t, 0.96, 1.2, 220, 0.5) * 0.9 + brass(t, 0.96, 1.2, 261.63, 0.5) * 0.7
+            + drum(t - 0.96) * 0.7)
+        return math.tanh(v * 0.9) * 0.75
+    return ma_make(2.4, w)
 def ma_click():
     def tap(t, s, e, L, a, d):
         ph = t * lerp(s, (s + e) * 0.5, t / L)
@@ -142,7 +228,7 @@ def ma_click():
 
 # ---------------- World sounds ----------------
 def glass(seconds, burst, tinkles, seed):
-    n = samples_for(seconds); data = np.zeros(n); rnd = random.Random(seed); prev = 0.0
+    n = samples_for(seconds); data = np.zeros(n); rnd = NetRandom(seed); prev = 0.0
     for i in range(n):
         t = i / R; noise = rnd.random() * 2 - 1
         data[i] += (noise - prev) * 0.5 * math.exp(-t / burst * 4); prev = noise
@@ -159,7 +245,7 @@ def glass_shatter(): return glass(1.4, 0.25, 45, 23)
 def glass_crack(): return glass(0.25, 0.04, 3, 11)
 
 def plasma_make(name, length, sample):
-    n = samples_for(length); rng = random.Random(len(name) * 7919); data = np.zeros(n)
+    n = samples_for(length); rng = NetRandom(len(name) * 7919); data = np.zeros(n)
     for i in range(n):
         t = i / R
         data[i] = sample(t, rng) * clamp01(i / 64) * clamp01((n - i) / 1024)
@@ -181,7 +267,7 @@ def throw():
     return plasma_make("Plasma Throw", 0.3, s)
 
 def zap():
-    n = samples_for(0.3); rng = random.Random(11); data = np.zeros(n); ph = 0.0
+    n = samples_for(0.3); rng = NetRandom(11); data = np.zeros(n); ph = 0.0
     for i in range(n):
         t = i / R; noise = rng.random() * 2 - 1
         f = lerp(900, 120, math.sqrt(t / 0.3)); ph += TAU * f / R
@@ -191,7 +277,7 @@ def zap():
     return normalize(data)
 
 def capshot_pop():
-    n = samples_for(0.6); rng = random.Random(5); data = np.zeros(n); ph = nf = 0.0
+    n = samples_for(0.6); rng = NetRandom(5); data = np.zeros(n); ph = nf = 0.0
     for i in range(n):
         t = i / R; noise = rng.random() * 2 - 1
         f = 250 + 650 * math.exp(-t * 60); ph += TAU * f / R
@@ -202,24 +288,24 @@ def capshot_pop():
         data[i] = math.tanh(body + click + ting) * clamp01(i / 16) * clamp01((n - i) / 1024)
     return normalize(data)
 
-def fb_headshot(): return fb_make(0.18, lambda t: (tone(t, 1500) * decay(t, 40) + tone(t, 2250) * decay(max(0, t - 0.05), 25) * (1 if t > 0.05 else 0)) * 0.6)
-def fb_capshot_kill(): return fb_make(0.6, lambda t: (tone(t, 880) + (tone(t, 1320) if t > 0.07 else 0) + (tone(t, 1760) if t > 0.14 else 0) * 0.9) * 0.4 * decay(t, 5.5)
-    + tone(t, 3520 + 220 * math.sin(TAU * 18 * t)) * 0.12 * decay(max(0, t - 0.14), 6) * (1 if t > 0.14 else 0))
-def fb_shield(): return fb_make(0.09, lambda t: (tone(t, 420) * 0.7 + tone(t, 630) * 0.3) * decay(t, 45))
+def fb_headshot(): return fb_make(0.18, lambda t: fb_chime(t, 0, 1760, 40) * .65 + fb_chime(t, .035, 2637.02, 27) * .48)
+def fb_capshot_kill(): return fb_make(0.7, lambda t: resolve(t) + capshot_motif(t, .1, .045))
+def fb_shield(): return fb_make(0.09, lambda t: (tone(t, 440) * 0.7 + tone(t, 659.25) * 0.3) * decay(t, 45))
 def fb_hurt():
-    rng = random.Random(3)
-    return fb_make(0.18, lambda t: (tone(t, lerp(140, 55, t / 0.18)) * 0.8 + rng.uniform(-0.25, 0.25)) * decay(t, 18))
+    noise = low_noise(3, .08)
+    return fb_make(0.18, lambda t: (tone(t, lerp(140, 55, t / 0.18)) * 0.8 + noise() * 0.25) * decay(t, 18))
 def fb_death():
-    L = 1.1; st = {"ph": 0.0, "last": 0.0}; rng = random.Random(9)
+    L = 1.1; st = {"ph": 0.0, "last": 0.0, "c0": 0.0, "c1": 0.0}; thump_noise = low_noise(7, .08); sparks = NetRandom(11)
     def w(t):
         dt = t - st["last"]; st["last"] = t; k = t / L
         f = lerpu(45, 520, (1 - k) ** 2.2); st["ph"] += TAU * f * dt
         ph = st["ph"]
         b = math.sin(ph) * 0.6 + math.sin(ph * 2) * 0.25 + sign(math.sin(ph * 3)) * 0.08
         down = clamp01(t / 0.02) * (1 - k) ** 1.4
-        thump = (math.sin(TAU * lerp(110, 50, t / 0.12) * t) + rng.uniform(-0.4, 0.4)) * decay(t, 30)
-        crackle = rng.uniform(-0.5, 0.5) * math.sin(math.pi * k) if rng.random() < 0.02 else 0
-        return b * down * 0.55 + thump * 0.9 + crackle
+        thump = (math.sin(TAU * lerp(110, 50, t / 0.12) * t) + thump_noise() * 0.4) * decay(t, 30)
+        spark = (sparks.random() - 0.5) * math.sin(math.pi * k) * 2.5 if sparks.random() < 0.02 else 0
+        st["c0"] += (spark - st["c0"]) * 0.3; st["c1"] += (st["c0"] - st["c1"]) * 0.3
+        return b * down * 0.55 + thump * 0.9 + st["c1"]
     return fb_make(L, w)
 def fb_levelup():
     step = 0.085; run = [523.25, 659.25, 783.99, 1046.5]; chord_at = step * 4
@@ -242,7 +328,7 @@ def fb_levelup():
     return fb_make(1.6, w)
 
 def thrust():
-    rng = random.Random(11); st = [0.0, 0.0]
+    rng = NetRandom(11); st = [0.0, 0.0]
     def w(t):
         noise = rng.random() * 2 - 1
         st[0] += (noise - st[0]) * 0.22; st[1] += (st[0] - st[1]) * 0.22
@@ -252,7 +338,7 @@ def thrust():
     return ps_make(0.3, w)
 
 def swipe():
-    rng = random.Random(31); st = [0.0, 0.0]
+    rng = NetRandom(31); st = [0.0, 0.0]
     def w(t):
         noise = rng.random() * 2 - 1
         sweep = math.sin(math.pi * clamp01(t / 0.2))
@@ -261,7 +347,7 @@ def swipe():
     return ps_make(0.22, w)
 
 def shove():
-    rng = random.Random(37); st = [0.0]
+    rng = NetRandom(37); st = [0.0]
     def w(t):
         noise = rng.random() * 2 - 1
         st[0] += (noise - st[0]) * 0.15
@@ -272,7 +358,7 @@ def shove():
     return ps_make(0.3, w)
 
 def snatch():
-    rng = random.Random(41)
+    rng = NetRandom(41)
     def w(t):
         noise = rng.random() * 2 - 1
         pop = (noise * 0.6 + tone(t, 900)) * min(1, t / 0.001) * decay(t, 90)

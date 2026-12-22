@@ -251,7 +251,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         if (!on || previous < 0f) return;
         foreach ((Vector3 centre, float delay) in areas)
         {
-            if (previous <= delay && delay < waveSeconds) GameSfx.PlayAt(GameSfx.AreaPowerOn, centre, 0.7f, 60f);
+            if (previous <= delay && delay < waveSeconds) GameSfx.PlayAt(GameSfx.AreaPowerOn, centre, 0.43f, 60f);
         }
     }
 

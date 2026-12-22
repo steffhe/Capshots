@@ -98,7 +98,7 @@ public partial class Manager
         paShownCursor = null;
         paStarted = Time.unscaledTime;
         paBanner.gameObject.SetActive(true);
-        if (routine) GameSfx.Play2D(GameSfx.PaChime, 0.22f);
+        if (routine) GameSfx.Play2D(GameSfx.PaChime, 0.036f);
         UpdatePaBanner();
     }
 
@@ -1497,7 +1497,7 @@ public partial class Manager
         bossIntroGroup.alpha = HudFeedback.DecorativeMotion && GameSettings.HudAnimations ? 0f : 1f;
         bossIntro.gameObject.SetActive(true);
         // FIGHT!'s chord and the capture chime at their measured match volumes (Tools/AudioLevels); the boss alarm as made
-        if (sound != null) GameSfx.Play2D(sound, sound == GameSfx.Go ? 0.092f : sound == GameSfx.TeamCapture ? 0.05f : 0.32f);
+        if (sound != null) GameSfx.Play2D(sound, sound == GameSfx.Go ? 0.092f : sound == GameSfx.TeamCapture ? 0.05f : 0.186f);
     }
 
     private void UpdateBossIntro()

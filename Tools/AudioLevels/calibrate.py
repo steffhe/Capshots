@@ -11,8 +11,8 @@ items = [
  ("landing", clips.landing(), 0.06, -14.0),
  ("hover sprint", clips.hover_loop(), 0.04*1.21, -18.0),
  ("hover walk", clips.hover_loop(), 0.04*0.76, -22.0),
- ("fb kill", clips.fb_kill(), 0.32*0.6, -9.0),
- ("fb hit", clips.fb_hit(), 0.136*0.6, -9.0),
+ ("fb kill", clips.fb_kill(), 0.179*0.6, -7.0),
+ ("fb hit", clips.fb_hit(), 0.234*0.6, -10.5),
 ]
 rows = []
 for name, x, vol, target in items:

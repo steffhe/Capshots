@@ -86,7 +86,7 @@ public class OfficeGlass : MonoBehaviour
 
     private static AudioClip crackClip, shatterClip;
     // Measured like PlayerSounds' levels (A-weighted, against the sniper shot): a shatter -3 dB, a crack -9
-    private const float ShatterVolume = 0.24f, CrackVolume = 0.25f;
+    private const float ShatterVolume = 0.24f, CrackVolume = 0.13f;
     private static Texture2D crackTexture;
     private static readonly RaycastHit[] hits = new RaycastHit[16];
 

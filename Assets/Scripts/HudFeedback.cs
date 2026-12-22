@@ -789,6 +789,8 @@ public class HudFeedback : MonoBehaviour
     private bool StampShowing => stampTime >= 0f && stampTime < StampHoldUntil;
     // The Capshot stamp is on screen: it takes priority over the elimination line (FeedbackUI)
     public static bool CapshotShowing => Instance != null && Instance.isActiveAndEnabled && Instance.stampTime >= 0f;
+    // Still holding (not yet fading): a kill's callout waits for this to end (HudAttention.WaitsForCapshot)
+    internal static bool CapshotHolding => Instance != null && Instance.isActiveAndEnabled && Instance.StampShowing;
 
     // Starts the stamp, or keeps one already showing up for the full hold (without popping it in again)
     private void ShowStamp(bool snatch = false)

@@ -5,7 +5,9 @@ using UnityEngine;
 // the column narrows as it fades; leaving, it collapses back into the floor. Made by Player (Spawned,
 // Despawned) on every client; local visuals only, nothing networked. Its own object, so it outlives the
 // body that made it. At most MaxLights of them light the scene at once (everyone warps in together at
-// the start of a match, and extra lights are costly in the browser's forward renderer).
+// the start of a match, and extra lights are costly in the browser's forward renderer). Your own arrival
+// (own) has no column, a dimmer light and rings that stay below the eyes, as the camera stands inside it;
+// FeedbackUI.Respawned adds a soft glow at the screen's edges instead.
 public class WarpFlash : MonoBehaviour
 {
     private void Awake() => ReplayEffectRegistry.Register(this);
@@ -16,7 +18,7 @@ public class WarpFlash : MonoBehaviour
     private MaterialPropertyBlock ringBlock;
     private Light flash;
     private Color color;
-    private bool arriving;
+    private bool arriving, own;
     private float age;
     private const int MaxLights = 2;
     private static int lights;
@@ -68,7 +70,7 @@ public class WarpFlash : MonoBehaviour
         }
     }
 
-    public static void Spawn(Vector3 feet, Color color, bool arriving)
+    public static void Spawn(Vector3 feet, Color color, bool arriving, bool own = false)
     {
         WarpFlash warp = null;
         while (warp == null && idle.Count > 0) warp = idle.Pop();
@@ -78,6 +80,8 @@ public class WarpFlash : MonoBehaviour
         warp.transform.position = feet;
         warp.color = color;
         warp.arriving = arriving;
+        warp.own = own;
+        warp.pillar.gameObject.SetActive(!own);
         warp.pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f), 2.5f);
         warp.gameObject.SetActive(true);
         warp.pillar.SetRise(arriving ? 0f : 1f);
@@ -92,8 +96,8 @@ public class WarpFlash : MonoBehaviour
             warp.flash.enabled = true;
         }
 
-        int sparks = GameSettings.ReducedMotion ? 3 : 7;
-        KillSpark.SpawnSmall(feet + Vector3.up * 0.8f, Vector3.up, color, sparks);
+        int sparks = GameSettings.ReducedMotion || own ? 3 : 7;
+        KillSpark.SpawnSmall(feet + Vector3.up * (own ? 0.15f : 0.8f), Vector3.up, color, sparks);
     }
 
     internal static WarpFlash SpawnReplay(Vector3 feet, Color color)
@@ -142,8 +146,7 @@ public class WarpFlash : MonoBehaviour
             pillar.SetColor(new Color(color.r, color.g, color.b, 0.8f * fade), 2.5f * fade);
         }
         UpdateScanRings(t);
-        if (flash != null) flash.intensity = 3f * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t / 0.5f));
-
+        if (flash != null) flash.intensity = (own ? 1.2f : 3f) * Mathf.Sin(Mathf.PI * Mathf.Min(1f, t / 0.5f));
     }
 
     private void UpdateScanRings(float t)
@@ -158,8 +161,8 @@ public class WarpFlash : MonoBehaviour
             ring.enabled = show;
             if (!show) continue;
             float travel = arriving ? progress : 1f - progress;
-            float radius = Mathf.Lerp(0.85f, 0.37f, travel);
-            ring.transform.localPosition = Vector3.up * (0.06f + travel * 1.7f);
+            float radius = Mathf.Lerp(0.85f, own ? 0.6f : 0.37f, travel);
+            ring.transform.localPosition = Vector3.up * (0.06f + travel * (own ? 0.8f : 1.7f));
             ring.transform.localScale = new Vector3(radius, 1f, radius);
             Color tint = new Color(color.r, color.g, color.b, Mathf.Sin(progress * Mathf.PI) * 0.8f);
             ring.startColor = ring.endColor = tint;

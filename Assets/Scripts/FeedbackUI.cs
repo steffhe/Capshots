@@ -23,7 +23,9 @@ using UnityEngine.UI;
 //  - Death: a dark card with ELIMINATED BY, the killer, the weapon, CAPSHOT for a cap shot and the
 //    respawn countdown with a progress bar. Hidden while the kill cam plays (its overlay has the same
 //    card) and gone once the new body is back.
-//  - Damage: dark-rimmed arcs round the crosshair point towards incoming hits (flashing on each hit), and a short red flash hugs the screen edges.
+//  - Damage: dark-rimmed arcs round the crosshair point towards incoming hits (flashing on each hit), and a short red flash hugs
+//    the screen edges, heavier on the left, right or bottom edge for a hit from that side or from behind.
+//  - Respawn: a soft shield-blue glow at the edges as the new body arrives (Respawned).
 //  - Downed (Outbreak): the world drains to black and white behind a dark red vignette that pulses
 //    with a heartbeat sound, quickening as the bleed-out runs down; under the crosshair the seconds
 //    left, a draining bar, the self-revive key prompt and the revive progress (Downed).
@@ -31,6 +33,7 @@ using UnityEngine.UI;
 //  - Attention (Core/HudAttention): Focus says how pressed the local player is (hurt, low health, the
 //    Capshot stamp, downed); a callout below the focus's level, or below the callout showing, waits
 //    (CalloutsHeld) and drops once out of date. The Manager holds its message popup the same way.
+//    A kill's callout (streak, multi-kill, payback) lets the Capshot stamp land first and shows as it fades.
 public class FeedbackUI : MonoBehaviour
 {
     public static FeedbackUI Instance { get; private set; }
@@ -58,6 +61,14 @@ public class FeedbackUI : MonoBehaviour
 
     private Image damageFlash;
     private float flashAlpha;
+    // The flash leans towards where the hit came from: glows on the left, right and bottom (behind)
+    // edges, weighted by HudRules.DamageSides
+    private readonly Image[] damageSides = new Image[3];
+    private Vector3 sideAlpha;
+    // A soft shield-blue glow at the edges as the local player's new body arrives (Respawned)
+    private Image spawnEdge;
+    private float spawnGlow;
+    private const float SpawnGlowTime = 0.7f;
 
     // A red glow round the screen's edges while badly hurt, beating like a pulse that quickens as
     // health drops. Fed every frame by the local player; gone when it isn't (dead, or no body).
@@ -189,6 +200,8 @@ public class FeedbackUI : MonoBehaviour
         public AudioClip award;
         public HudAttention.Priority priority;
         public float since;
+        // A kill's own callout: follows the Capshot stamp rather than landing on it
+        public bool kill;
     }
     private readonly List<HeldCallout> heldCallouts = new List<HeldCallout>();
 
@@ -277,6 +290,24 @@ public class FeedbackUI : MonoBehaviour
         damageFlash.sprite = EdgeSprite();
         Stretch(damageFlash.rectTransform);
         damageFlash.canvasRenderer.cullTransparentMesh = true;
+        Vector2[] sides = { Vector2.left, Vector2.right, Vector2.down };
+        for (int i = 0; i < damageSides.Length; i++)
+        {
+            Image side = UITheme.NewGradient(root, sides[i], new Color(0.85f, 0.02f, 0f, 0f));
+            side.name = "Damage Side";
+            // The outer fifth of the screen on that side
+            RectTransform rect = side.rectTransform;
+            rect.anchorMin = new Vector2(i == 1 ? 0.8f : 0f, 0f);
+            rect.anchorMax = new Vector2(i == 0 ? 0.2f : 1f, i == 2 ? 0.2f : 1f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            side.canvasRenderer.cullTransparentMesh = true;
+            damageSides[i] = side;
+        }
+
+        spawnEdge = NewImage("Spawn Glow", root, new Color(UITheme.Shield.r, UITheme.Shield.g, UITheme.Shield.b, 0f));
+        spawnEdge.sprite = EdgeSprite();
+        Stretch(spawnEdge.rectTransform);
+        spawnEdge.canvasRenderer.cullTransparentMesh = true;
 
         // The death card in the middle of the screen while waiting to respawn
         Image deathPanel = UITheme.NewAnnounceCard("Death Card", root, UITheme.Danger);
@@ -466,17 +497,31 @@ public class FeedbackUI : MonoBehaviour
 
         float peak = Mathf.Min(ui.maxFlashAlpha, GameSettings.ReducedMotion ? .12f : .23f);
         if (TouchControls.UsingTouch) peak *= .72f;
-        ui.flashAlpha = Mathf.Max(ui.flashAlpha, Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak);
-
+        float level = Mathf.Lerp(.15f, 1f, Mathf.Clamp01(fraction * 2f)) * peak;
+        Vector3 sides = Vector3.zero;
         if (fromPosition.HasValue && viewerTransform != null)
         {
             ui.viewer = viewerTransform;
             ui.AddDamageIndicator(fromPosition.Value, Mathf.Clamp01(pvp ? fraction : fraction * 2f), pvp);
+            if (ui.HasDirection(fromPosition.Value)) sides = HudRules.DamageSides(ui.AngleTo(fromPosition.Value));
         }
+        // A hit from the side or behind moves part of the flash to that edge, so the two together
+        // stay within the same opacity as a hit without a direction
+        float lean = Mathf.Max(sides.x, Mathf.Max(sides.y, sides.z));
+        ui.flashAlpha = Mathf.Max(ui.flashAlpha, level * (1f - .4f * lean));
+        ui.sideAlpha = Vector3.Max(ui.sideAlpha, sides * (level * .75f));
 
         if (fraction > 0f) MobileHaptics.Damage();
-        ui.Play(ui.hurtClip, 0.478f);
+        ui.Play(ui.hurtClip, 0.656f);
         Rumble.Pulse(0.3f + 0.6f * Mathf.Clamp01(fraction * 2f), 0.2f, 0.2f);
+    }
+
+    // The local player's new body arrived (a respawn, or the match start): a soft glow in the spawn
+    // shield's blue at the screen's edges, instead of a column of light over the whole view
+    public static void Respawned()
+    {
+        if (Instance == null || Instance.combatSuppressed) return;
+        Instance.spawnGlow = 1f;
     }
 
     // The local player's health, 0 to 1, every frame while they're alive
@@ -645,7 +690,7 @@ public class FeedbackUI : MonoBehaviour
             // Louder the harder it landed, so a stream of machine gun hits ticks softly and a shotgun
             // blast or sniper round lands with weight
             float level = Mathf.Lerp(0.8f, 1.2f, pendingStrength);
-            Play(pendingHead ? headshotClip : hitClip, (pendingHead ? 0.142f : 0.136f) * level);
+            Play(pendingHead ? headshotClip : hitClip, (pendingHead ? 0.156f : 0.234f) * level);
         }
         else Play(shieldClip, 0.211f);
 
@@ -660,7 +705,7 @@ public class FeedbackUI : MonoBehaviour
         if (Instance == null || source == null) return;
         FeedbackUI ui = Instance;
         AudioClip clip = killed ? (capshot ? ui.capshotKillClip : ui.killClip) : ui.hitClip;
-        float level = killed ? (capshot ? 0.218f : 0.179f) : 0.136f;
+        float level = killed ? (capshot ? 0.218f : 0.179f) : 0.234f;
         if (clip != null) source.PlayOneShot(clip, level * ui.volume);
     }
 
@@ -813,7 +858,7 @@ public class FeedbackUI : MonoBehaviour
         FeedbackUI ui = Instance;
         ui.QueueCallout(new HeldCallout { title = title, detail = detail, stars = Mathf.Max(1, multi), gold = true,
             award = multi >= 4 ? ui.chainClip : multi == 3 ? ui.tripleClip : multi == 2 ? ui.doubleClip : ui.calloutClip,
-            priority = HudAttention.Priority.Normal, since = Time.unscaledTime });
+            priority = HudAttention.Priority.Normal, since = Time.unscaledTime, kill = true });
     }
 
     private void HideEliminated()
@@ -842,7 +887,7 @@ public class FeedbackUI : MonoBehaviour
 
     private void QueueCallout(HeldCallout held)
     {
-        if (CalloutMustWait(held.priority))
+        if (CalloutMustWait(held))
         {
             HoldCallout(held);
             return;
@@ -851,8 +896,12 @@ public class FeedbackUI : MonoBehaviour
         ShowCallout(held);
     }
 
-    private bool CalloutMustWait(HudAttention.Priority priority) =>
-        !HudAttention.CanShow(priority, Focus) || (calloutRoutine != null && !HudAttention.Replaces(priority, calloutPriority));
+    private bool CalloutMustWait(HeldCallout held) =>
+        !HudAttention.CanShow(held.priority, Focus) || (calloutRoutine != null && !HudAttention.Replaces(held.priority, calloutPriority))
+        || BehindCapshot(held);
+
+    private static bool BehindCapshot(HeldCallout held) =>
+        held.kill && HudAttention.WaitsForCapshot(HudFeedback.CapshotHolding, Time.unscaledTime - held.since);
 
     private void HoldCallout(HeldCallout held)
     {
@@ -880,7 +929,7 @@ public class FeedbackUI : MonoBehaviour
         // callouts of the same priority take turns rather than replacing each other every frame
         for (int i = 0; i < heldCallouts.Count; i++)
             if (HudAttention.CanShow(heldCallouts[i].priority, focus) && (calloutRoutine == null || heldCallouts[i].priority > calloutPriority)
-                && (best < 0 || heldCallouts[i].priority > heldCallouts[best].priority)) best = i;
+                && !BehindCapshot(heldCallouts[i]) && (best < 0 || heldCallouts[i].priority > heldCallouts[best].priority)) best = i;
         if (best < 0) return;
         HeldCallout next = heldCallouts[best];
         heldCallouts.RemoveAt(best);
@@ -1040,7 +1089,9 @@ public class FeedbackUI : MonoBehaviour
         ui.pendingCap = null;
         ui.pendingCapRank = 0;
         ui.pendingAward = null;
-        ui.flashAlpha = 0f;
+        ui.flashAlpha = ui.spawnGlow = 0f;
+        ui.sideAlpha = Vector3.zero;
+        ui.ShowEdgeGlows();
         ui.lowHealthAmount = ui.lowHealthShown = 0f;
         ui.lowHealthFrame = -1;
         ui.downedFrame = -1;
@@ -1615,6 +1666,12 @@ public class FeedbackUI : MonoBehaviour
         Color flash = damageFlash.color;
         flash.a = flashAlpha;
         damageFlash.color = flash;
+        // The side that was hit lingers a little longer than the flash all round
+        sideAlpha = Vector3.MoveTowards(sideAlpha, Vector3.zero, Time.deltaTime * (maxFlashAlpha / flashFadeTime) * .6f);
+        spawnGlow = Mathf.Max(0f, spawnGlow - Time.deltaTime / SpawnGlowTime);
+        ShowEdgeGlows();
+        // What a fresh hit covers where the flash and its heaviest side overlap
+        float hitCover = 1f - (1f - flashAlpha) * (1f - Mathf.Max(sideAlpha.x, Mathf.Max(sideAlpha.y, sideAlpha.z)));
 
         // Low health: a pulse from about 70 to 140 beats a minute as health drops
         float lowTarget = lowHealthFrame >= Time.frameCount - 1 ? lowHealthAmount : 0f;
@@ -1633,7 +1690,7 @@ public class FeedbackUI : MonoBehaviour
             bool reduced = GameSettings.ReducedMotion;
             float pulse = lowHealthShown * (reduced ? .11f : .08f + .11f * beat);
             float edgeLimit = reduced ? .17f : TouchControls.UsingTouch ? .22f : .30f;
-            edge.a = Mathf.Min(pulse, Mathf.Max(0f, edgeLimit - flashAlpha) / (1f - flashAlpha));
+            edge.a = Mathf.Min(pulse, Mathf.Max(0f, edgeLimit - hitCover) / (1f - hitCover));
             lowHealthEdge.color = edge;
         }
         else if (lowHealthEdge.color.a > 0f)
@@ -1653,6 +1710,23 @@ public class FeedbackUI : MonoBehaviour
         if (killFeed.gameObject.activeSelf != showLiveFeed) killFeed.gameObject.SetActive(showLiveFeed);
     }
 
+    private void ShowEdgeGlows()
+    {
+        for (int i = 0; i < damageSides.Length; i++)
+        {
+            Color side = damageSides[i].color;
+            side.a = sideAlpha[i];
+            damageSides[i].color = side;
+        }
+        Color glow = spawnEdge.color;
+        glow.a = (GameSettings.ReducedMotion ? .1f : .2f) * Mathf.SmoothStep(0f, 1f, spawnGlow);
+        spawnEdge.color = glow;
+    }
+
+    // Damage from right on top of you (a grenade stuck to you) has no direction to show
+    private bool HasDirection(Vector3 source) =>
+        viewer != null && Vector3.ProjectOnPlane(source - viewer.position, Vector3.up).sqrMagnitude >= 0.75f * 0.75f;
+
     // Where a source is, in degrees clockwise from where the local player faces (seen from above)
     private float AngleTo(Vector3 source)
     {
@@ -1665,8 +1739,7 @@ public class FeedbackUI : MonoBehaviour
     // Refresh a nearby arc, or reuse the one closest to fading when all are in use.
     private void AddDamageIndicator(Vector3 source, float strength, bool pvp)
     {
-        // Damage from right on top of you (a grenade stuck to you) has no direction to show
-        if (viewer == null || Vector3.ProjectOnPlane(source - viewer.position, Vector3.up).sqrMagnitude < 0.75f * 0.75f) return;
+        if (!HasDirection(source)) return;
         float angle = AngleTo(source);
         DamageIndicator pick = null;
         float closest = float.PositiveInfinity;
@@ -2061,7 +2134,7 @@ public class FeedbackUI : MonoBehaviour
             float t = (float)i / rate;
             // Tiny fade in and out to avoid clicks
             float edge = Mathf.Clamp01(i / 64f) * Mathf.Clamp01((samples - i) / 256f);
-            data[i] = Mathf.Clamp(wave(t), -1f, 1f) * edge;
+            data[i] = GameSfx.SoftLimit(wave(t)) * edge;
         }
         AudioClip clip = AudioClip.Create(name, samples, 1, rate, false);
         clip.SetData(data, 0);

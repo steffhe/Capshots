@@ -113,6 +113,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SavePlayTime();
         if (activeAwardsStage != null) Destroy(activeAwardsStage.gameObject);
         DestroyEndVolume();
+        DestroyIntroVolume();
         BotNavigation.Clear();
         DestroyDominationPoints();
         ReleaseRangeDetails();

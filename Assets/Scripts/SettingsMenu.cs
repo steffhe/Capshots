@@ -15,7 +15,8 @@ using UnityEngine.UI;
 //  - HUD: the crosshair's size, colour, centre dot, spread ticks (dynamic or fixed, gap, thickness)
 //    and outline, with a preview; the HUD's size, panel opacity, animations, kill feed and minimap.
 //  - CONTROLS: every keyboard and mouse binding, and the controller's buttons, each changed by
-//    pressing its row and then the new key or button.
+//    pressing its row and then the new key or button. A changed row has its own RESET, and the footer
+//    names each binding as it is saved or reset.
 //  - ACCOUNT: cloud save (CloudProfile): guest or signed in, the last sync, Sign in with Google (where
 //    GoogleSignIn supports it), creating a username and password account, signing in to one or signing out.
 // Each category but ACCOUNT resets to its defaults (after a confirmation dialog). Everything saves as it changes
@@ -68,6 +69,8 @@ public class SettingsMenu : MenuPanel
         public Text key;
         // A controller binding (rebound with a controller button) rather than a key
         public bool gamepad;
+        // The row's own controls: rebind, and back to the default (shown only while changed)
+        public Button button, reset;
     }
     private readonly List<BindingRow> bindingRows = new List<BindingRow>();
 
@@ -1148,12 +1151,45 @@ public class SettingsMenu : MenuPanel
         if (bindingIndex < 0) return;
 
         BindingRow row = new BindingRow { name = name, action = action, bindingIndex = bindingIndex, gamepad = gamepad };
-        RectTransform slot = UITheme.NewSettingRow(parent, name, null, 52f, 320f);
+        RectTransform slot = UITheme.NewSettingRow(parent, name, null, 52f, 348f);
         Button button = UITheme.NewButton(slot, "", UITheme.ButtonStyle.Secondary, () => Rebind(row), UITheme.MenuLabelSize, 40f);
-        UITheme.Stretch((RectTransform)button.transform);
+        RectTransform rebind = (RectTransform)button.transform;
+        UITheme.Stretch(rebind);
+        rebind.offsetMax = new Vector2(-BindingResetWidth - UITheme.Space2, 0f);
+        row.button = button;
         row.key = button.transform.Find("Text").GetComponent<Text>();
         UITheme.SetFont(row.key, UITheme.FontRole.Data);
+        row.reset = UITheme.NewButton(slot, "RESET", UITheme.ButtonStyle.Ghost, () => ResetBinding(row), UITheme.MenuCaptionSize, 40f);
+        RectTransform reset = (RectTransform)row.reset.transform;
+        reset.anchorMin = new Vector2(1f, 0f);
+        reset.anchorMax = Vector2.one;
+        reset.pivot = new Vector2(1f, 0.5f);
+        reset.offsetMin = new Vector2(-BindingResetWidth, 0f);
+        reset.offsetMax = Vector2.zero;
         bindingRows.Add(row);
+    }
+
+    private const float BindingResetWidth = 70f;
+
+    // One binding back to its default; the others keep their changes (RESET TAB TO DEFAULTS does all)
+    private void ResetBinding(BindingRow row)
+    {
+        if (GameInput.IsRebinding || MenuDialog.IsOpen) return;
+        row.action.RemoveBindingOverride(row.bindingIndex);
+        GameInput.SaveBindings();
+        RefreshBindings();
+        // Its reset button has just gone
+        MenuNavigation.Focus(row.button);
+        NoteSaved("RESET  /  " + row.name);
+    }
+
+    // The footer's note, in the saved colour, for a moment
+    private void NoteSaved(string text)
+    {
+        if (savedNote == null) return;
+        savedNote.text = text;
+        savedNote.color = UITheme.Success;
+        savedUntil = Time.unscaledTime + 2.5f;
     }
 
     private void Rebind(BindingRow row)
@@ -1227,9 +1263,11 @@ public class SettingsMenu : MenuPanel
         void Commit(string displaced)
         {
             var slots = conflicts.ConvertAll(other => (other.action, other.bindingIndex)).ToArray();
-            if (GameInput.ApplyChoice(row.action, row.bindingIndex, path, slots, displaced))
-                GameInput.SaveBindings();
-            if (this != null) RefreshBindings();
+            bool saved = GameInput.ApplyChoice(row.action, row.bindingIndex, path, slots, displaced);
+            if (saved) GameInput.SaveBindings();
+            if (this == null) return;
+            RefreshBindings();
+            if (saved) NoteSaved("BINDING SAVED  /  " + row.name);
         }
 
         if (conflicts.Count == 0)
@@ -1287,6 +1325,8 @@ public class SettingsMenu : MenuPanel
             row.key.text = string.IsNullOrEmpty(path) ? "UNBOUND" : GameInput.BindingText(row.action, row.bindingIndex) +
                 (conflict ? "  /  SHARED" : linked ? "  /  JUMP" : "");
             row.key.color = conflict ? UITheme.Warning : UITheme.AccentText;
+            bool changed = row.action.bindings[row.bindingIndex].overridePath != null;
+            if (row.reset != null && row.reset.gameObject.activeSelf != changed) row.reset.gameObject.SetActive(changed);
         }
     }
 
