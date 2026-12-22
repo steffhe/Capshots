@@ -607,8 +607,8 @@ public class MenuScenery : MonoBehaviour
     }
 
     // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
-    // region. The volume measured is stable: the body in the model's own space, the aiming gun as a sphere round
-    // its pivot (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
+    // region. The volume measured is stable: the body in the model's own space, the weapon in its authored
+    // resting pose (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
     // While Customize lets it be turned, that volume is widened to all it sweeps as it turns and projected
     // unturned, so turning the drone doesn't move the camera. The camera starts from its animated pose every frame (Update), and
     // the correction eases in, so it never jumps or accumulates.
@@ -665,9 +665,9 @@ public class MenuScenery : MonoBehaviour
         previewRenderers.Clear();
         model.GetComponentsInChildren<Renderer>(false, previewRenderers);
         bool turned = Turnable || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) > 1f;
-        // A resting touch weapon does not sweep a sphere around the mount. Measure
-        // its actual corners until pointer or controller aiming resumes.
-        bool resting = !turned && menuAim != null && menuAim.RestingForFit;
+        // Use the same fixed reference pose for mouse, controller and touch.
+        bool resting = !turned && menuAim != null && menuAim.isActiveAndEnabled;
+        if (resting) menuAim.BeginFit(region);
         if (!MeasureModel(out Bounds local, out float gunRadius, turned, resting: resting)) return Vector3.zero;
         Bounds focus = default;
         bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, out _, true, InspectionPart);
@@ -748,6 +748,8 @@ public class MenuScenery : MonoBehaviour
         gunRadius = 0f;
         Matrix4x4 worldToModel = model.worldToLocalMatrix;
         Vector3 gunPivot = gunHolder != null ? gunHolder.position : Vector3.zero;
+        Matrix4x4 toMount = resting ? gunHolder.worldToLocalMatrix : Matrix4x4.identity;
+        Matrix4x4 rest = resting ? worldToModel * menuAim.RestingMatrix : Matrix4x4.identity;
         foreach (Renderer renderer in previewRenderers)
         {
             if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
@@ -758,6 +760,12 @@ public class MenuScenery : MonoBehaviour
             Matrix4x4 world = renderer.localToWorldMatrix;
             Matrix4x4 toModel = worldToModel * world;
             bool gun = gunHolder != null && renderer.transform.IsChildOf(gunHolder);
+            if (gun && resting)
+            {
+                Matrix4x4 mounted = toMount * world;
+                menuAim.IncludeWeapon(b, mounted);
+                toModel = rest * mounted;
+            }
             if (part == 3 && !gun) continue;
             if (part == 1 || part == 2)
             {
