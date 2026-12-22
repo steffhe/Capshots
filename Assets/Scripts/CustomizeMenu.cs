@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -315,6 +317,8 @@ public class CustomizeMenu : MenuPanel
 
     public override void Close()
     {
+        EndCompare();
+        if (HasLivePreview) ClearSweep();
         SaveDisplayedCosmetics();
         if (lobbyModal != null)
         {
@@ -350,6 +354,8 @@ public class CustomizeMenu : MenuPanel
 
     private void FinishLobbyPreview()
     {
+        comparing = HoldingLook = pointerCompare = false;
+        ClearSweep();
         SaveDisplayedCosmetics();
         previewFinish = pinnedFinish = -1;
         previewSkin = pinnedSkin = -1;
@@ -373,13 +379,15 @@ public class CustomizeMenu : MenuPanel
         FitToScreen();
         // Unpausing hides the whole pause menu: go back to the main pause buttons for next time
         if (!anchor.gameObject.activeInHierarchy) { Close(); return; }
+        UpdateComparison();
         if ((MenuDialog.IsOpen && lobbyModal == null) || OptionPicker.Showing) { tabSwipe = null; return; }
         // The lobby modal owns Back/Esc and focus restoration.
         if (lobbyModal == null && MenuNavigation.TakeBack()) { Close(); return; }
         FillVisibleIcon();
         UpdateTabSwipe();
-        if (lobbyModal != null) TurnLobbyPreview();
-        if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK  \u00B7  TURN YOUR DRONE" : "DRAG  \u00B7  TURN YOUR DRONE";
+        if (lobbyModal != null && !comparing) TurnLobbyPreview();
+        if (turnHint != null) turnHint.text = MenuNavigation.UsingGamepad ? "RIGHT STICK · TURN     Y · COMPARE" :
+            UITheme.IsPhone ? "DRAG TO TURN" : "DRAG · TURN     HOLD SHIFT · COMPARE";
         // LB / RB step through the tabs
         Gamepad pad = Gamepad.current;
         if (pad != null)
@@ -623,6 +631,283 @@ public class CustomizeMenu : MenuPanel
         return region.width > 0f && region.height > 0f;
     }
 
+    private static readonly System.Random shuffle = new System.Random();
+    private static readonly int Sweep = Shader.PropertyToID("_CapshotsPreviewSweep");
+    private Button looksButton, compareButton;
+    private bool pointerCompare, comparing;
+    private int lastLook = -1, restoreLook;
+    internal static bool HoldingLook { get; private set; }
+    private const string LocksKey = "customize.shuffleLocks";
+    private static readonly string[] Parts = { "CAP", "FACE", "FINISH", "DRONE", "FORM" };
+    private int PartIndex => currentTab == WeaponTab && !finishes ? 4 : currentTab;
+
+    private int Equipped(int part)
+    {
+        switch (part)
+        {
+            case 0: return GameSettings.Hat;
+            case 1: return GameSettings.Face;
+            case 2: return GameSettings.GunFinish;
+            case 3: return GameSettings.DroneSkin;
+            default: return StartingSlot();
+        }
+    }
+
+    private void WardrobeHeader(RectTransform rect)
+    {
+        looksButton = UITheme.NewButton(rect, "LOADOUTS", UITheme.ButtonStyle.Secondary, OpenLooks, 17, 44f);
+        UITheme.Place((RectTransform)looksButton.transform, new Vector2(0, 1), new Vector2(Margin, -24f), new Vector2(126f, 46f));
+        if (!HasLivePreview) return;
+        compareButton = UITheme.NewButton(rect, "HOLD TO COMPARE", UITheme.ButtonStyle.Secondary, () => {}, 15, 44f);
+        UITheme.Place((RectTransform)compareButton.transform, new Vector2(0, 1), new Vector2(Margin + 134f, -24f), new Vector2(166f, 46f));
+        var trigger = compareButton.gameObject.AddComponent<EventTrigger>();
+        void Bind(EventTriggerType type, bool down)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(_ => pointerCompare = down);
+            trigger.triggers.Add(entry);
+        }
+        Bind(EventTriggerType.PointerDown, true);
+        Bind(EventTriggerType.PointerUp, false);
+    }
+
+    private void OpenLooks()
+    {
+        if (!CanChangeSelection) return;
+        EndCompare();
+        string[] options = { "SHUFFLE", "LOCK ITEMS", "SAVE LOOK", "LOAD LOOK" };
+        OptionPicker.Open(looksButton, options, 0, choice =>
+        {
+            if (!CanChangeSelection) return;
+            if (choice == 0) ApplyLook(-1);
+            else if (choice == 1) OpenLocks(0);
+            else
+            {
+                bool save = choice == 2;
+                string[] slots = new string[3];
+                string[] details = new string[slots.Length];
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    bool occupied = PlayerPrefs.HasKey(LookKey(i, 0));
+                    slots[i] = (save ? "SAVE LOOK " : "LOAD LOOK ") + (i + 1) + (occupied ? "" : "  ·  EMPTY");
+                    if (occupied) details[i] = DescribeLook(i);
+                }
+                OptionPicker.Open(looksButton, slots, 0, i =>
+                {
+                    if (!CanChangeSelection || !IsOpen) return;
+                    bool occupied = PlayerPrefs.HasKey(LookKey(i, 0));
+                    if (!save)
+                    {
+                        if (occupied) ApplyLook(i);
+                        else infoText.text = "LOOK " + (i + 1) + " IS EMPTY";
+                        return;
+                    }
+                    if (!occupied) SaveLook(i);
+                    else OptionPicker.Open(looksButton, new[] { "CANCEL", "REPLACE LOOK " + (i + 1) }, 0,
+                        answer => { if (answer == 1) SaveLook(i); }, details: new[] { "", DescribeLook(i) });
+                }, details: details);
+            }
+        });
+    }
+
+    private static string DescribeLook(int i)
+    {
+        int Id(int part) => PlayerPrefs.GetInt(LookKey(i, part), 0);
+        string form = PlayerPrefs.GetString(LookKey(i, 4) + ".name", "Default");
+        return $"{Hats.Name(Id(0))}  ·  {Faces.Name(Id(1))}\n{DroneSkins.Name(Id(3))} drone  ·  {form}  ·  {GunFinishes.Name(Id(2))} finish";
+    }
+
+    private void SaveLook(int i)
+    {
+        if (!CanChangeSelection || !IsOpen) return;
+        Weapon weapon = PlayerWeapon();
+        int slot = StartingSlot();
+        if (weapon == null || slot < 0 || slot >= weapon.loadout.Length || weapon.loadout[slot] == null)
+        {
+            infoText.text = "STARTING FORM UNAVAILABLE";
+            return;
+        }
+        for (int part = 0; part < Parts.Length; part++)
+            PlayerPrefs.SetInt(LookKey(i, part), Equipped(part));
+        PlayerPrefs.SetString(LookKey(i, 4) + ".name", weapon.loadout[slot].gunName);
+        PlayerPrefs.Save();
+        infoText.text = "LOOK " + (i + 1) + " SAVED ON THIS DEVICE";
+    }
+
+    private static string LookKey(int i, int part) => $"customize.look.{i}.{part}";
+
+    private void OpenLocks(int selected)
+    {
+        int mask = PlayerPrefs.GetInt(LocksKey, 0);
+        string[] labels = new string[Parts.Length + 1];
+        for (int i = 0; i < Parts.Length; i++)
+            labels[i] = Parts[i] + ((mask & (1 << i)) != 0 ? "  ·  KEEP" : "  ·  SHUFFLE");
+        labels[Parts.Length] = "DONE";
+        OptionPicker.Open(looksButton, labels, selected, i =>
+        {
+            if (i == Parts.Length || !CanChangeSelection) return;
+            PlayerPrefs.SetInt(LocksKey, mask ^ (1 << i));
+            PlayerPrefs.Save();
+            OpenLocks(i);
+        });
+    }
+
+    private void ApplyLook(int slot)
+    {
+        if (!CanChangeSelection) return;
+        int locks = PlayerPrefs.GetInt(LocksKey, 0);
+        int level = Launcher.myProfile.level;
+        int Pick(int part, int count, System.Func<int, bool> allowed)
+        {
+            int worn = Equipped(part);
+            if (slot >= 0)
+            {
+                int saved = PlayerPrefs.GetInt(LookKey(slot, part), worn);
+                return saved >= 0 && saved < count && allowed(saved) ? saved : worn;
+            }
+            if ((locks & (1 << part)) != 0) return worn;
+            int pick = worn, choices = 0;
+            for (int i = 0; i < count; i++)
+                if (i != worn && allowed(i) && shuffle.Next(++choices) == 0) pick = i;
+            return pick;
+        }
+        hoveredLook = lastLook = pinned = pinnedFace = previewedFace = previewing = previewedWeapon = -1;
+        previewFinish = pinnedFinish = previewSkin = pinnedSkin = -1;
+        GameSettings.Hat = Pick(0, Hats.Count, IsUnlocked);
+        GameSettings.Face = Pick(1, Faces.Count, IsFaceUnlocked);
+        GameSettings.GunFinish = Pick(2, GunFinishes.Count, id => level >= GunFinishes.UnlockLevel(id));
+        GameSettings.DroneSkin = Pick(3, DroneSkins.Count, id => level >= DroneSkins.UnlockLevel(id));
+        Weapon weapon = PlayerWeapon();
+        if (weapon != null)
+        {
+            string name = slot >= 0 ? PlayerPrefs.GetString(LookKey(slot, 4) + ".name", "") : "";
+            int form = slot >= 0 ? System.Array.FindIndex(weapon.loadout, gun => gun != null && gun.gunName == name)
+                : Pick(4, weapon.loadout.Length, i => weapon.loadout[i] != null);
+            if (form >= 0 && form < weapon.loadout.Length && form != StartingSlot())
+                GameSettings.StartingGun = weapon.loadout[form].gunName;
+        }
+        if (lobbyStage != null)
+        {
+            ResetLobbyCosmeticPreview();
+            lobbyStage.PreviewWeaponForm(-1);
+        }
+        else if (inMainMenu)
+        {
+            PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, GameSettings.Hat);
+            Launcher.PreviewFace(GameSettings.Face);
+            Launcher.PreviewSkin(GameSettings.DroneSkin);
+            MenuScenery.PreviewWeapon(-1);
+        }
+        Refresh();
+        infoText.text = slot < 0 ? "SHUFFLED UNLOCKED ITEMS" : "LOOK " + (slot + 1) + " EQUIPPED";
+    }
+
+    // While comparing, track focus without changing the visible model. An old
+    // card can lose focus after the new card's enter event on a controller.
+    private int hoveredLook = -1;
+    private void TrackLook(int part, int id, bool entered)
+    {
+        if (part != PartIndex || !IsOpen || !CanChangeSelection) return;
+        if (!entered && hoveredLook != id) return;
+        hoveredLook = entered ? id : -1;
+        int next = entered ? id : part == HatsTab ? pinned : part == FacesTab ? pinnedFace :
+            part == DroneTab ? pinnedSkin : part == WeaponTab ? pinnedFinish : -1;
+        if (comparing)
+        {
+            restoreLook = next;
+            return;
+        }
+        if (part == WeaponTab) HoverFinish(next);
+        else if (part == DroneTab) HoverSkin(next);
+        else CompareLook(next);
+    }
+
+    private void CompareLook(int id)
+    {
+        switch (PartIndex)
+        {
+            case 0: Preview(id); break;
+            case 1: PreviewFaceOption(id); break;
+            case 2: previewFinish = id; break;
+            case 3: ShowSkinPreview(id, pinnedSkin); break;
+            case 4: PreviewGunOption(id); break;
+        }
+        Refresh();
+    }
+
+    private void EndCompare()
+    {
+        pointerCompare = false;
+        if (!comparing) return;
+        comparing = HoldingLook = false;
+        CompareLook(restoreLook);
+    }
+
+    private readonly List<Renderer> litParts = new List<Renderer>();
+    private MaterialPropertyBlock sweepBlock;
+    private Transform litRoot;
+    private float scanAt;
+
+    // Never animate a shared material. Preserve the paint, team tint and other
+    // per-renderer data when setting or clearing this one property.
+    private void WriteSweep(float value)
+    {
+        foreach (Renderer part in litParts)
+        {
+            if (part == null) continue;
+            sweepBlock ??= new MaterialPropertyBlock();
+            part.GetPropertyBlock(sweepBlock);
+            sweepBlock.SetFloat(Sweep, value);
+            part.SetPropertyBlock(sweepBlock);
+        }
+    }
+
+    private void ClearSweep()
+    {
+        WriteSweep(0f);
+        litParts.Clear();
+        litRoot = null;
+    }
+
+    private void LateUpdate()
+    {
+        if (!HasLivePreview || !IsOpen || GameSettings.ReducedMotion)
+        {
+            if (litParts.Count != 0) ClearSweep();
+            return;
+        }
+        Transform root = lobbyStage != null ? lobbyStage.PreviewRoot : MenuScenery.PreviewRoot;
+        if (root == null) { ClearSweep(); return; }
+        if (root != litRoot || Time.unscaledTime >= scanAt)
+        {
+            ClearSweep();
+            litRoot = root;
+            scanAt = Time.unscaledTime + .25f;
+            root.GetComponentsInChildren<Renderer>(false, litParts);
+            litParts.RemoveAll(part => part.sharedMaterial == null || !part.sharedMaterial.HasProperty(Sweep));
+        }
+        WriteSweep(Mathf.Sin(Time.unscaledTime * .88f) * .95f);
+    }
+
+    private void UpdateComparison()
+    {
+        if (!HasLivePreview) return;
+        var pad = Gamepad.current;
+        bool held = Application.isFocused && !OptionPicker.Showing && (pointerCompare ||
+            (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) ||
+            (pad != null && pad.buttonNorth.isPressed));
+        if (!held) { EndCompare(); return; }
+        if (comparing) return;
+        int current = currentTab == HatsTab ? previewing : currentTab == FacesTab ? previewedFace :
+            currentTab == DroneTab ? previewSkin : finishes ? previewFinish : previewedWeapon;
+        int equipped = Equipped(PartIndex);
+        int other = current >= 0 && current != equipped ? equipped : lastLook;
+        if (other < 0 || other == current || (current < 0 && other == equipped)) return;
+        restoreLook = current;
+        comparing = HoldingLook = true;
+        CompareLook(other);
+    }
+
     private void BuildPanel()
     {
         panel = new GameObject("Customize", typeof(RectTransform), typeof(Image));
@@ -647,10 +932,13 @@ public class CustomizeMenu : MenuPanel
         UITheme.Reveal(panel);
         if (!inMainMenu && lobbyModal == null) pauseHints = MenuInputHints.AddPausePanel(anchor);
 
-        Text title = UITheme.TextBand(rect, "Title", "CUSTOMIZE", UITheme.MenuTitleSize, UITheme.TextColor, Margin, Margin, 28f, 44f);
-        UITheme.SetFont(title, UITheme.FontRole.Display);
-        levelText = UITheme.TextBand(rect, "Level", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin, Margin, 28f, 44f, TextAnchor.MiddleRight);
+        levelText = UITheme.TextBand(rect, "Level", "", UITheme.MenuLabelSize, UITheme.MutedText, Margin + (HasLivePreview ? 308f : 136f), Margin, 24f, 46f, TextAnchor.MiddleRight);
+        levelText.resizeTextForBestFit = true;
+        levelText.resizeTextMinSize = 11;
+        levelText.resizeTextMaxSize = levelText.fontSize;
         UITheme.SetFont(levelText, UITheme.FontRole.Data);
+        levelText.raycastTarget = false;
+        WardrobeHeader(rect);
 
         tabs = UITheme.NewTabs(rect, TabNames, ShowTab);
         RectTransform t = tabs.Root;
@@ -724,11 +1012,11 @@ public class CustomizeMenu : MenuPanel
             for (int i = 0; i < weapon.loadout.Length; i++) AddGunCard(guns, i, weapon.loadout[i]);
         }
 
-        for (int i = 0; i < GunFinishes.Count; i++) AddFinishCard(guns, i);
+        foreach (int i in Enumerable.Range(0, GunFinishes.Count).OrderBy(GunFinishes.UnlockLevel)) AddFinishCard(guns, i);
 
         RectTransform skins = NewGrid(NewPage(area, "Drone"), 1, GunCardHeight);
         skinGrid = skins.GetComponent<GridLayoutGroup>();
-        for (int i = 0; i < DroneSkins.Count; i++) AddSkinCard(skins, i);
+        foreach (int i in Enumerable.Range(0, DroneSkins.Count).OrderBy(DroneSkins.UnlockLevel)) AddSkinCard(skins, i);
 
         Button done = UITheme.NewButton(rect, "DONE", UITheme.ButtonStyle.Primary, Close, UITheme.MenuBodySize, 52f);
         RectTransform d = (RectTransform)done.transform;
@@ -832,7 +1120,14 @@ public class CustomizeMenu : MenuPanel
     private Card NewCosmeticCard(RectTransform grid, List<Card> list, int index, string title, float height, Sprite art, UnityAction onClick, string category = null)
     {
         Card card = new Card { index = index };
-        card.button = UITheme.NewCard(grid, title, " ", UITheme.ButtonStyle.Secondary, onClick, height, art, false, UITheme.MenuBodySize);
+        card.button = UITheme.NewCard(grid, title, " ", UITheme.ButtonStyle.Secondary, () =>
+        {
+            if (comparing || !CanChangeSelection) return;
+            int original = Equipped(PartIndex);
+            onClick();
+            if (original != Equipped(PartIndex)) lastLook = original;
+            else if (index != original) lastLook = index;
+        }, height, art, false, UITheme.MenuBodySize);
         card.title = card.button.transform.Find("Title").GetComponent<Text>();
         card.description = card.button.transform.Find("Description").GetComponent<Text>();
         // The state tag sits at the end of the description's line
@@ -875,18 +1170,20 @@ public class CustomizeMenu : MenuPanel
     private void AddHatCard(RectTransform grid, int hat)
     {
         Card card = NewCosmeticCard(grid, hatCards, hat, Hats.Name(hat), CardHeight, null, () => ClickHat(hat), "CAP");
-        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => Preview(hat), () => Preview(pinned));
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => TrackLook(HatsTab, hat, true), () => TrackLook(HatsTab, hat, false));
     }
 
     private void AddFaceCard(RectTransform grid, int face)
     {
         Card card = NewCosmeticCard(grid, faceCards, face, Faces.Name(face), CardHeight, null, () => ClickFace(face), "FACE");
-        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => PreviewFaceOption(face), () => PreviewFaceOption(-1));
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => TrackLook(FacesTab, face, true), () => TrackLook(FacesTab, face, false));
     }
 
     private void SwitchWeaponPage(int index)
     {
         if (currentTab != WeaponTab) return;
+        EndCompare();
+        hoveredLook = lastLook = -1;
         finishes = index == 1;
         previewFinish = pinnedFinish = -1;
         PreviewGunOption(-1);
@@ -904,6 +1201,7 @@ public class CustomizeMenu : MenuPanel
         int shown = id < 0 ? pinnedFinish : id;
         if (shown == GameSettings.GunFinish) shown = -1;
         if (shown == previewFinish) return;
+        if (!comparing && shown >= 0) lastLook = shown;
         previewFinish = shown;
         Refresh();
     }
@@ -959,7 +1257,7 @@ public class CustomizeMenu : MenuPanel
             }
             Refresh();
         });
-        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => HoverFinish(id), () => HoverFinish(-1));
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => TrackLook(WeaponTab, id, true), () => TrackLook(WeaponTab, id, false));
         card.gunImage = new GameObject("Weapon", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         card.gunImage.transform.SetParent(card.button.transform, false);
         card.gunImage.raycastTarget = false;
@@ -1003,7 +1301,7 @@ public class CustomizeMenu : MenuPanel
             }
             Refresh();
         });
-        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => HoverSkin(id), () => HoverSkin(-1));
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => TrackLook(DroneTab, id, true), () => TrackLook(DroneTab, id, false));
         DroneSkins.Look look = DroneSkins.LookOf(id);
         card.gunImage = new GameObject("Shell swatch", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         card.gunImage.transform.SetParent(card.button.transform, false);
@@ -1042,6 +1340,7 @@ public class CustomizeMenu : MenuPanel
         pinnedSkin = pin;
         if (shown == GameSettings.DroneSkin) shown = -1;
         if (shown == previewSkin) return;
+        if (!comparing && shown >= 0) lastLook = shown;
         previewSkin = shown;
         if (inMainMenu) Launcher.PreviewSkin(DisplaySkin);
     }
@@ -1056,15 +1355,13 @@ public class CustomizeMenu : MenuPanel
             if (lobbyStage != null) lobbyStage.PreviewWeaponForm(-1);
             PreviewGunOption(-1);
         });
-        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => PreviewGunOption(slot), () =>
-        {
-            if (previewedWeapon == slot) PreviewGunOption(-1);
-        });
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => TrackLook(4, slot, true), () => TrackLook(4, slot, false));
     }
 
     private void PreviewGunOption(int slot)
     {
         if (!HasLivePreview || !CanChangeSelection || previewedWeapon == slot || currentTab != WeaponTab) return;
+        if (!comparing && slot >= 0 && slot != StartingSlot()) lastLook = slot;
         previewedWeapon = slot;
         if (lobbyStage != null) lobbyStage.PreviewWeaponForm(slot);
         else MenuScenery.PreviewWeapon(slot);
@@ -1095,6 +1392,8 @@ public class CustomizeMenu : MenuPanel
     private void ShowTab(int index)
     {
         if (pages.Count == 0) return;
+        EndCompare();
+        hoveredLook = lastLook = -1;
         int nextTab = (index % pages.Count + pages.Count) % pages.Count;
         if (currentTab == WeaponTab && nextTab != WeaponTab)
         {
@@ -1134,7 +1433,16 @@ public class CustomizeMenu : MenuPanel
     {
         if (!HasLivePreview) return;
         if (currentTab == DroneTab) closeup = false;
-        if (lobbyStage != null) lobbyStage.InspectCosmetic(closeup ? currentTab + 1 : 0);
+        if (lobbyStage != null)
+        {
+            if (closeup && currentTab == FacesTab)
+            {
+                lobbyTurnSpeed = 0f;
+                turning = false;
+                turnTouchId = -1;
+            }
+            lobbyStage.InspectCosmetic(closeup ? currentTab + 1 : 0);
+        }
         else MenuScenery.InspectionPart = closeup ? currentTab + 1 : 0;
         if (inspectButton != null) UITheme.SetLabel(inspectButton, closeup ? "FULL DRONE" : lobbyModal != null ? "INSPECT" :
             currentTab == HatsTab ? "INSPECT CAP" : currentTab == FacesTab ? "INSPECT FACE" : "INSPECT WEAPON");
@@ -1215,6 +1523,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (hat == GameSettings.Hat) hat = -1;
         if (!HasLivePreview || !CanChangeSelection || hat == previewing) return;
+        if (!comparing && hat >= 0) lastLook = hat;
         previewing = hat;
         if (lobbyStage != null) lobbyStage.PreviewCosmetic(true, hat, hat >= 0 && !IsUnlocked(hat));
         else PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, hat >= 0 ? hat : GameSettings.Hat, hat >= 0 && !IsUnlocked(hat));
@@ -1241,6 +1550,7 @@ public class CustomizeMenu : MenuPanel
     {
         if (!CanChangeSelection) return;
         int fallback = pinnedFace >= 0 ? pinnedFace : GameSettings.Face;
+        if (!comparing && index >= 0 && index != GameSettings.Face) lastLook = index;
         previewedFace = index >= 0 ? index : fallback;
         if (lobbyStage != null) lobbyStage.PreviewCosmetic(false, previewedFace, !IsFaceUnlocked(previewedFace));
         else Launcher.PreviewFace(previewedFace, !IsFaceUnlocked(previewedFace));
@@ -1274,6 +1584,11 @@ public class CustomizeMenu : MenuPanel
 
     private void OnDisable()
     {
+        if (HasLivePreview)
+        {
+            comparing = HoldingLook = pointerCompare = false;
+            ClearSweep();
+        }
         SaveDisplayedCosmetics();
         if (inMainMenu) MenuScenery.Turnable = false;
         GameSettings.HatChanged -= OnHatChanged;
@@ -1291,6 +1606,7 @@ public class CustomizeMenu : MenuPanel
     private void Refresh()
     {
         if (panel == null) return;
+        scanAt = 0f;
 
         int level = Launcher.myProfile.level;
         levelText.text = "LEVEL " + level;
@@ -1420,6 +1736,7 @@ public class CustomizeMenu : MenuPanel
                     : "PLAYER PREVIEW";
             }
         }
+        if (compareButton != null) UITheme.SetLabel(compareButton, comparing ? "RELEASE TO RETURN" : "HOLD TO COMPARE");
         for (int tab = 0; tab < emptyFilters.Length; tab++)
         {
             if (emptyFilters[tab] == null) continue;

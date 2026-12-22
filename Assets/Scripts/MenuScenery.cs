@@ -12,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 // the Launcher, on top of the menu scene. The model holds the gun form picked as the starting gun
 // in Customize, with its hand-orbs and floating pieces, as in a match, shifted right to clear the
 // menu cards, and kept inside the screen space the menus leave free (eased, from a framing volume
-// that ignores aiming, turning, the hover glow and jet flames; pulled back at most half as far again).
+// that ignores aiming, the hover glow and jet flames).
 // Behind it, three bots fight
 // (MenuBattle). On phones and Low quality the bots and the soft focus are left out to save battery.
 [DefaultExecutionOrder(-100)] // LateUpdate fits after layout Update, before RotateTowards and DroneHands.
@@ -23,10 +23,8 @@ public class MenuScenery : MonoBehaviour
     private const float DriftSpeed = 0.18f;
     private const float ParallaxMove = 0.11f;
     private const float ParallaxTurn = 0.75f;
-    // How far the fit may pull the camera back, as a share of its distance to the drone
-    private const float MaxPullBack = 0.5f;
-    // Never push the home camera closer than this fraction of its authored depth.
-    private const float HomeClosestFactor = 0.40f;
+    private const float FullDroneClosestFactor = 0.40f;
+    private const float DetailClosestFactor = 0.20f;
 
     private Transform cam;
     private Camera menuCamera;
@@ -77,12 +75,21 @@ public class MenuScenery : MonoBehaviour
     private const float DragTurn = 0.45f;     // degrees per pixel dragged
     private float turnYaw, turnSpeed;
     private bool dragging;
+    private bool facingForward;
+    private int previousPart;
+    private int fitPart = -1;
+    private float turnDistance;
+    private Rect turnRegion;
+    private PlayerCap inspectedCap;
+    private readonly List<Renderer> capRenderers = new List<Renderer>();
     private float lastDragX;
 
     private float fadeIn;
     private Volume volume;
     private bool lobbyStageReady;
     private static MenuScenery activeScenery;
+    internal static Transform PreviewRoot => Turnable && activeScenery != null && activeScenery.stageOwner == null
+        ? activeScenery.model : null;
     // The menu scene is being unloaded (a map is loading over it). Anything built now, from OnDisable or
     // OnDestroy, would outlive the menu and turn up in the map, so restoring the display drone is skipped.
     internal static bool MenuTearingDown => activeScenery == null || !activeScenery.gameObject.scene.isLoaded ||
@@ -198,6 +205,8 @@ public class MenuScenery : MonoBehaviour
         foreach(Transform child in root) RestoreBorrowedLayers(child,layer,layers);
     }
     private Light rimLight, fillLight;
+    private Vector3 rimRest, rimTravel;
+    private bool holdFrame;
     private float savedRimRange, savedFillRange;
     internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
         activeScenery.model != null && activeScenery.menuCamera != null &&
@@ -270,7 +279,7 @@ public class MenuScenery : MonoBehaviour
         // The authored point lights originally covered a single hero. Widen their falloff
         // for the outer bays without adding shadow-casting lights or another render pass.
         if (scenery.rimLight != null)
-        { scenery.savedRimRange = scenery.rimLight.range; scenery.rimLight.range = 10f; }
+        { scenery.rimLight.transform.position = scenery.rimRest; scenery.savedRimRange = scenery.rimLight.range; scenery.rimLight.range = 10f; }
         if (scenery.fillLight != null)
         { scenery.savedFillRange = scenery.fillLight.range; scenery.fillLight.range = 10f; }
         Turnable=false;CosmeticTabSelected=false;InspectionPart=0;
@@ -503,7 +512,8 @@ public class MenuScenery : MonoBehaviour
         rim.intensity = 6f;
         rim.range = 6f;
         rim.shadows = LightShadows.None;
-        rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
+        rimRest = rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
+        rimTravel = side * .85f;
 
         // A cool fill from the camera side, so the front isn't flat
         Light fill = fillLight = new GameObject("Fill Light").AddComponent<Light>();
@@ -564,6 +574,11 @@ public class MenuScenery : MonoBehaviour
         }
         else if (QualitySettings.GetQualityLevel() != liteQuality) ApplyLite();
         float time = Time.unscaledTime;
+        if (rimLight != null)
+            rimLight.transform.position = rimRest + rimTravel * (Turnable && !GameSettings.ReducedMotion ? Mathf.Sin(time * .88f) : 0f);
+        // Update runs before the wardrobe. Keep the same decision for LateUpdate.
+        holdFrame = Turnable && CustomizeMenu.HoldingLook && fitReady;
+        if (holdFrame) return;
         float dt = Time.unscaledDeltaTime;
 
         // Mouse position from the screen centre, -1 to 1 (centred when there's no mouse)
@@ -609,12 +624,11 @@ public class MenuScenery : MonoBehaviour
     // After menu layout and the model's animations, fit the drone (body, cap and gun) into the free
     // region. The volume measured is stable: the body in the model's own space, the weapon in its authored
     // resting pose (so aiming at the cursor doesn't change it), and the hover glow and jet flames left out.
-    // While Customize lets it be turned, that volume is widened to all it sweeps as it turns and projected
-    // unturned, so turning the drone doesn't move the camera. The camera starts from its animated pose every frame (Update), and
-    // the correction eases in, so it never jumps or accumulates.
+    // Fit the current turn in Customize and hold the widest fit during a spin. Only the weapon close-up needs the full sweep
+    // around the mount. The correction eases from the animated camera pose every frame.
     private void LateUpdate()
     {
-        if (menuCamera == null || cam == null) return;
+        if (holdFrame || menuCamera == null || cam == null) return;
         Vector3 start = cam.position;
         Vector3 wanted = FitCorrection(out bool fitted);
         // A loading overlay can temporarily hide both columns. Hold the last fit until
@@ -674,15 +688,27 @@ public class MenuScenery : MonoBehaviour
         fitted = false;
         Launcher launcher = Launcher.Instance;
         if (model == null || launcher == null || !launcher.TryGetDroneDisplayRect(out Rect region)) return Vector3.zero;
-        // The non-customize panels already reserve their own safe-area gap.
-        float inset = Mathf.Min(region.width, region.height) * (Turnable ? .06f : .03f);
+        float inset = Mathf.Min(region.width, region.height) * .03f;
         region = Rect.MinMaxRect(region.xMin + inset, region.yMin + inset, region.xMax - inset, region.yMax - inset);
         if (region.width <= 0f || region.height <= 0f) return Vector3.zero;
-        previewRenderers.Clear();
-        model.GetComponentsInChildren<Renderer>(false, previewRenderers);
-        bool turned = Turnable || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) > 1f;
-        // Use the same fixed reference pose for mouse, controller and touch.
-        bool resting = !turned && menuAim != null && menuAim.isActiveAndEnabled;
+        // A preview swap destroys the previous PlayerCap. Only traverse the new
+        // cap once, but measure its moving pieces in their live poses.
+        bool capView = Turnable && InspectionPart == 1;
+        if (capView && (inspectedCap == null || !inspectedCap.gameObject.activeInHierarchy ||
+            !inspectedCap.transform.IsChildOf(model)))
+        {
+            inspectedCap = model.GetComponentInChildren<PlayerCap>();
+            capRenderers.Clear();
+            if (inspectedCap != null) inspectedCap.GetComponentsInChildren<Renderer>(true, capRenderers);
+        }
+        if (!capView)
+            model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+        Bounds local = default;
+        float gunRadius = 0f;
+        bool inspect = Turnable && InspectionPart != 0 &&
+            MeasureModel(out local, out gunRadius, InspectionPart == 3, InspectionPart);
+        bool weaponView = inspect && InspectionPart == 3;
+        bool resting = !inspect && menuAim != null && menuAim.isActiveAndEnabled;
         if (resting)
         {
             menuAim.BeginFit(region);
@@ -690,11 +716,13 @@ public class MenuScenery : MonoBehaviour
             if (region.width > 4f && region.height > 4f)
                 region = Rect.MinMaxRect(region.xMin + 1f, region.yMin + 1f, region.xMax - 1f, region.yMax - 1f);
         }
-        if (!MeasureModel(out Bounds local, out float gunRadius, turned, resting: resting)) return Vector3.zero;
-        Bounds focus = default;
-        bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, out _, true, InspectionPart);
-        if (inspect) local = focus;
-        if (turned) local = SweptAroundAxis(local);
+        if (!inspect)
+        {
+            if (capView)
+                model.GetComponentsInChildren<Renderer>(false, previewRenderers);
+            if (!MeasureModel(out local, out gunRadius, false, resting: resting)) return Vector3.zero;
+        }
+        if (weaponView) local = SweptAroundAxis(local);
 
         // Measure each side of the free rectangle at unit depth. For a perspective
         // camera the edges grow linearly with depth, including on off-centre panels.
@@ -723,7 +751,7 @@ public class MenuScenery : MonoBehaviour
             nearest = Mathf.Min(nearest, p.z - radius);
         }
 
-        Quaternion unturn = turned ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
+        Quaternion unturn = weaponView ? Quaternion.Euler(0f, -turnYaw, 0f) : Quaternion.identity;
         for (int i = 0; i < 8; i++)
         {
             Vector3 corner = local.center + Vector3.Scale(local.extents,
@@ -732,28 +760,41 @@ public class MenuScenery : MonoBehaviour
         }
         // Fit the gun separately. A combined box invents wide corners at the
         // front of the drone and pulls the camera back as the pointer moves.
-        if (!turned && gunRadius > 0f)
+        if (!inspect && gunRadius > 0f)
             Include(gunHolder.position, gunRadius);
 
         float requiredSize = Mathf.Max((right - left) / (high.x - low.x), (top - bottom) / (high.y - low.y));
         float initial = ortho ? 1f : depth;
-        float closest = inspect ? .68f : Turnable ? 1f : HomeClosestFactor;
+        float closest = weaponView ? .68f : inspect ? DetailClosestFactor : FullDroneClosestFactor;
         // Wide panels can leave less than a third of the screen for the hero.
         // The decorative zoom limit must not push the muzzle behind a panel.
         float scale = Mathf.Max(requiredSize, initial * closest);
-        if (turned) scale = Mathf.Min(scale, initial * (1f + MaxPullBack));
-        if (ortho) menuCamera.orthographicSize *= scale;
-        else
+        if (weaponView) scale = Mathf.Min(scale, initial * 1.5f);
+        if (!ortho) scale = Mathf.Max(scale, menuCamera.nearClipPlane + .05f - nearest);
+
+        // Hold the widest fit reached in one gesture, including the flick after release.
+        // Measure from the rotation axis, since the asymmetric bounds orbit it. Use
+        // absolute ortho units so an extra edge correction cannot compound the zoom.
+        int part = inspect ? InspectionPart : 0;
+        float offset = ortho ? 0f : Vector3.Dot(center - model.position, cam.forward);
+        float distance = ortho ? menuCamera.orthographicSize * scale : scale - offset;
+        if (Turnable && !weaponView && fitPart == part && turnRegion == region &&
+            (dragging || Mathf.Abs(turnSpeed) > 2f || facingForward))
         {
-            scale = Mathf.Max(scale, menuCamera.nearClipPlane + .05f - nearest);
-            depth = scale;
+            distance = Mathf.Max(distance, turnDistance);
+            scale = ortho ? distance / menuCamera.orthographicSize : distance + offset;
         }
+        fitPart = Turnable ? part : -1;
+        turnRegion = region;
+        turnDistance = distance;
+        if (ortho) menuCamera.orthographicSize *= scale;
+        else depth = scale;
         // Split spare room equally on both sides, even when the weapon is asymmetric.
         float xOffset = (left + right - (low.x + high.x) * scale) * .5f;
         float yOffset = (bottom + top - (low.y + high.y) * scale) * .5f;
         // In narrow side panels lift the drone into the spare space above it.
         // Limit the shift by the measured clearance above the tallest hat.
-        if (!turned && region.width < region.height)
+        if (!inspect && region.width < region.height)
         {
             float spare = Mathf.Max(0f, (high.y - low.y) * scale - (top - bottom));
             yOffset -= Mathf.Min(spare * .2f, (high.y - low.y) * scale * .065f);
@@ -772,12 +813,14 @@ public class MenuScenery : MonoBehaviour
         Vector3 gunPivot = gunHolder != null ? gunHolder.position : Vector3.zero;
         Matrix4x4 toMount = resting ? gunHolder.worldToLocalMatrix : Matrix4x4.identity;
         Matrix4x4 rest = resting ? worldToModel * menuAim.RestingMatrix : Matrix4x4.identity;
-        foreach (Renderer renderer in previewRenderers)
+        foreach (Renderer renderer in (part == 1 ? capRenderers : previewRenderers))
         {
             if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
                 (menuCamera.cullingMask & (1 << renderer.gameObject.layer)) == 0 ||
                 !(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || Ignored(renderer.transform))
                 continue;
+            if (part == 1 && !renderer.gameObject.activeInHierarchy) continue;
+            if (part == 2 && renderer.transform.name != "Face") continue;
             Bounds b = renderer.localBounds;
             Matrix4x4 world = renderer.localToWorldMatrix;
             Matrix4x4 toModel = worldToModel * world;
@@ -789,13 +832,6 @@ public class MenuScenery : MonoBehaviour
                 continue;
             }
             if (part == 3 && !gun) continue;
-            if (part == 1 || part == 2)
-            {
-                bool head = false;
-                for (Transform t = renderer.transform; t != null && t != model; t = t.parent)
-                    if (t.CompareTag("Head")) { head = true; break; }
-                if (!head || (part == 2 && renderer.transform.name != "Face")) continue;
-            }
             for (int i = 0; i < 8; i++)
             {
                 Vector3 corner = b.center + Vector3.Scale(b.extents,
@@ -853,6 +889,17 @@ public class MenuScenery : MonoBehaviour
     private void Turn(float dt)
     {
         if (dt <= 0f) return;
+        int part = Turnable ? InspectionPart : 0;
+        if (part != previousPart)
+        {
+            previousPart = part;
+            facingForward = part == 2;
+            if (facingForward)
+            {
+                dragging = false;
+                turnSpeed = 0f;
+            }
+        }
         if (!Turnable)
         {
             dragging = false;
@@ -873,6 +920,19 @@ public class MenuScenery : MonoBehaviour
             lastDragX = pointer.position.ReadValue().x;
         }
         if (!held) dragging = false;
+        Gamepad pad = Gamepad.current;
+        float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
+        if (dragging || Mathf.Abs(stick) > .15f) facingForward = false;
+        if (facingForward)
+        {
+            turnYaw = Mathf.LerpAngle(turnYaw, 0f, 1f - Mathf.Exp(-dt * 12f));
+            if (GameSettings.ReducedMotion || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) < .1f)
+            {
+                turnYaw = 0f;
+                facingForward = false;
+            }
+            return;
+        }
         if (dragging)
         {
             float x = pointer.position.ReadValue().x;
@@ -884,8 +944,6 @@ public class MenuScenery : MonoBehaviour
             return;
         }
 
-        Gamepad pad = Gamepad.current;
-        float stick = pad != null ? pad.rightStick.ReadValue().x : 0f;
         turnSpeed = MenuRules.PreviewSpinSpeed(turnSpeed,0f,dt,false,stick);
         turnYaw = Mathf.Repeat(turnYaw + turnSpeed * dt + 180f, 360f) - 180f;
     }

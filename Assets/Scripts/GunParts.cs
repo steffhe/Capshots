@@ -33,11 +33,17 @@ public static class GunParts
         // Arctic: frosted ice-blue alloy, white panels
         { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
         // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
-        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) }
+        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) },
+        // Afterburn: vermilion enamel, smoked steel, porcelain panels and amber rails
+        { new Surface(0xe33721, .12f, .90f), new Surface(0x45252a, .85f, .78f), new Surface(0xfff1dd, 0f, .88f), new Surface(0xff981f, .82f, .92f), new Surface(0x281f24, 0f, .30f) },
+        // Supernova, Black Ice and Kintsugi. The chassis and panels share the drone coating.
+        { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x271932,0f,.3f) },
+        { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x121b24,0f,.28f) },
+        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0x574637,.8f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0x332a26,0f,.28f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
-    private static readonly float[] Brush = { .55f, .25f, .30f, .45f, .65f, .40f, .25f };
+    private static readonly float[] Brush = { .55f, .25f, .30f, .45f, .65f, .40f, .25f, .35f, .12f, .08f, .18f };
 
     private static int Role(GunDesign.Finish finish)
     {
@@ -86,6 +92,8 @@ public static class GunParts
         material.SetColor("_BaseColor", FinishColor(finish, skin));
         if (supported)
         {
+            if (skin >= GunFinishes.Supernova && skin <= GunFinishes.Kintsugi && (role == 0 || role == 2))
+                material.SetFloat("_Coating", skin - GunFinishes.Supernova + 1);
             material.SetFloat("_Brush", metallic * Brush[skin]);
             material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber ? 1f : 0f);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);

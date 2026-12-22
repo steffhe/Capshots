@@ -16,7 +16,7 @@ public static class Hats
         PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
         AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36,
         PatientZeroCrown = 37, ArchiveCap = 38, EvacuationCap = 39, NightmareCap = 40,
-        VikingStriker = 41;
+        VikingStriker = 41, EclipseHelmet = 42, SolarSystem = 43;
 
     // The "unlock level" of an exclusive hat: never reached by levelling
     public const int Exclusive = int.MaxValue;
@@ -30,13 +30,13 @@ public static class Hats
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
         "ASTRONAUT HELMET", "CHEF HAT", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
         "PATIENT ZERO CROWN", "ARCHIVIST", "EVACUATION COMMANDER", "NIGHTMARE SENTINEL",
-        "VIKING STRIKER",
+        "VIKING STRIKER", "ECLIPSE EVA", "SOLAR SYSTEM",
     };
 
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last
     private static readonly int[] unlockLevels =
     {
-        0, 39, 1, 10, 9, 19, 2, 31, 8, 29, 21, 4, 24, 26, 6, 28, 3, 41, 7, 22, 15, 5, 43, 37, 35, 40, 36, 45, 42, 47, 32, 13, 33, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive, 44,
+        0, 39, 1, 10, 9, 19, 2, 31, 8, 29, 21, 4, 24, 26, 6, 28, 3, 41, 7, 22, 15, 5, 43, 37, 35, 40, 36, 45, 42, 47, 32, 13, 33, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive, 44, 34, 38,
     };
 
     // Bots wear one of the first ten hats in unlock order, not the first ten saved IDs.

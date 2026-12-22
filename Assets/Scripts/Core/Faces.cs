@@ -8,7 +8,7 @@ public static class Faces
     public const int Classic = 0, Blushing = 1, Happy = 2, Wink = 3, Sleepy = 4, Visor = 5,
         Angry = 6, Hearts = 7, Stars = 8, Cyclops = 9, Dots = 10, Sparkle = 11,
         Shades = 12, Scanner = 13, Dizzy = 14, Smirk = 15, Pixel = 16, Glitch = 17, Monocle = 18,
-        Infected = 19, Mustache = 20, Cat = 21, Equalizer = 22, Skull = 23, Striker = 24;
+        Infected = 19, Mustache = 20, Cat = 21, Equalizer = 22, Skull = 23, Striker = 24, Overclocked = 25;
 
     // The "unlock level" of an exclusive face: never reached by levelling (the same as Hats.Exclusive)
     public const int Exclusive = Hats.Exclusive;
@@ -18,13 +18,13 @@ public static class Faces
         "CLASSIC", "BLUSHING", "HAPPY", "WINK", "SLEEPY", "VISOR",
         "ANGRY", "HEART EYES", "STAR EYES", "CYCLOPS", "DOT EYES", "SPARKLE EYES",
         "SHADES", "SCANNER", "DIZZY", "SMIRK", "PIXEL EYES", "GLITCH", "MONOCLE",
-        "INFECTED", "MUSTACHE", "CAT", "EQUALIZER", "SKULL", "STRIKER",
+        "INFECTED", "MUSTACHE", "CAT", "EQUALIZER", "SKULL", "STRIKER", "OVERCLOCKED",
     };
 
     // The first unlock comes straight away; the rest are spread out between the hats
     private static readonly int[] unlockLevels =
     {
-        0, 1, 3, 5, 7, 9, 11, 18, 25, 13, 15, 30, 17, 38, 23, 12, 27, 49, 20, Exclusive, 14, 16, 44, 34, 33,
+        0, 1, 3, 5, 7, 9, 11, 18, 25, 13, 15, 30, 17, 38, 23, 12, 27, 49, 20, Exclusive, 14, 16, 44, 34, 33, 29,
     };
 
     // Bots show one of the faces unlocked by level 9, like the hats they wear

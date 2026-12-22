@@ -1835,7 +1835,13 @@ public class DroneBody : MonoBehaviour
         if (id == 0) return ShellMaterial;
         if (skinShells.TryGetValue(id, out Material material) && material != null) return material;
         DroneSkins.Look look = DroneSkins.LookOf(id);
-        material = SkinSurface("Drone Shell " + DroneSkins.Name(id), look.ShellSmoothness, look.ShellMetallic, look.Pattern);
+        string label = "Drone Shell " + DroneSkins.Name(id);
+        if (id >= DroneSkins.Supernova && id <= DroneSkins.Kintsugi)
+        {
+            material = GunParts.StudioMaterial(label, look.ShellMetallic, look.ShellSmoothness, true);
+            if (material != null) material.SetFloat("_Coating", id - DroneSkins.Supernova + 1);
+        }
+        if (material == null) material = SkinSurface(label, look.ShellSmoothness, look.ShellMetallic, look.Pattern);
         Texture2D pattern = SkinPattern(id);
         if (pattern != null && material.HasProperty("_BaseMap"))
         {

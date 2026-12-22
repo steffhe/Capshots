@@ -7,6 +7,8 @@ Shader "Capshots/GunStudio"
         _Smoothness("Smoothness", Range(0,1)) = 0.5
         _Panel("Inset panel", Float) = 0
         _WorldGun("World lighting", Float) = 0
+        [PerRendererData] _CapshotsPreviewSweep("Preview highlight", Float) = 0
+        _Coating("Decorative coating", Float) = 0
         _Brush("Brushed finish", Float) = 0
         _Grip("Grip texture", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
@@ -33,7 +35,8 @@ Shader "Capshots/GunStudio"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half4 _EmissionColor;
-                half _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip;
+                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip;
+                float _CapshotsPreviewSweep;
             CBUFFER_END
             TEXTURECUBE(_Studio);
             SAMPLER(sampler_Studio);
@@ -120,6 +123,26 @@ Shader "Capshots/GunStudio"
                 float grain = i.local.y * 360.0 + i.local.z * 7.0;
                 half brushed = 1.0h + _Brush * .045h * sin(grain) * saturate(1.0 - fwidth(grain) * .36);
                 half3 paint = _BaseColor.rgb;
+                UNITY_BRANCH
+                if (_Coating > .5h)
+                {
+                    if (_Coating < 1.5h)
+                    {
+                        half3 film = lerp(half3(.42,.045,.58), half3(.025,.63,.86), saturate(rim * 1.65h + r.y * .22h));
+                        paint = lerp(paint, film, .32h + .43h * rim);
+                    }
+                    else
+                    {
+                        // Two angular fault lines, narrowing to a hairline under minification.
+                        float2 p = (i.local.xy + i.local.z * float2(.63,-.74)) * 2.7;
+                        p += .42 * abs(frac(p.yx * 1.72 + .18) - .5);
+                        float2 seam = abs(frac(p + .28 * p.yx) - .5);
+                        float d = min(seam.x, seam.y);
+                        float aa = max(.001, fwidth(d));
+                        half vein = (1 - smoothstep(.006, .015 + aa, d)) * saturate(.024 / aa);
+                        paint = lerp(paint, _Coating < 2.5h ? half3(.04,.76,1) : half3(.92,.46,.055), vein);
+                    }
+                }
                 half3 diffuse = paint * illumination;
                 half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
@@ -131,6 +154,12 @@ Shader "Capshots/GunStudio"
                 float power = exp2(10.0 * _Smoothness + 1.0);
                 half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
                 half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
+
+                if (_CapshotsPreviewSweep != 0)
+                {
+                    half softBand = saturate(1 - abs(r.x - _CapshotsPreviewSweep) * 4);
+                    surface += softBand * softBand * _Smoothness * (.07h + .16h * _Metallic) * half3(.82,.9,1);
+                }
 
                 // An inset seam on the side panels. Fade below pixel size instead of shimmering.
                 float edge = max(abs(i.local.y), abs(i.local.z));

@@ -659,6 +659,14 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         pendingSpawns.Remove(player);
         chatAllowance.Remove(player);
         RemovePvPDamage(player);
+        rivalry.Remove(player);
+        lastKillers.Remove(player);
+        foreach (var victim in new List<PlayerRef>(lastKillers.Keys))
+        {
+            if (lastKillers[victim] != player) continue;
+            lastKillers.Remove(victim);
+            rivalry.Remove(victim);
+        }
         pendingCoopPlayerRestore.Remove(player);
         pendingCoopReady.Remove(player);
         pendingScrapDonations.Remove(player);
@@ -877,6 +885,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         RPC_ClearWarmupCaps();
                     }
                     lastKillers.Clear();
+                    rivalry.Clear();
                     firstBloodTaken = false;
                     assistDamage.Clear();
                     pendingAwardShots.Clear();
@@ -957,7 +966,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     }
 
     // Host only: a player died. Updates the score, tells everyone and schedules the respawn.
-    internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay)
+    internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay,
+        int remainingHp, int dealt)
     {
         if (!HasStateAuthority) return;
         if (IsCoop)
@@ -1021,10 +1031,17 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             }
         }
 
+        bool duel = counts && killer.IsRealPlayer && killer != victim;
+        if (!duel)
+        {
+            remainingHp = -1;
+            dealt = 0;
+        }
+        int repeats = duel && rivalry.TryGetValue(victim, out int run) ? run : 0;
         if (counts) AwardEliminationAssists(victim, killer);
         else ClearPvPDamage(victim);
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
-            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras);
+            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras, remainingHp, dealt, repeats);
 
         ScheduleSpawn(victim, true);
         ScoreCheck();
@@ -1045,12 +1062,18 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     // migration (the new host counts first blood as taken once anyone has died).
     private readonly Dictionary<PlayerRef, PlayerRef> lastKillers = new Dictionary<PlayerRef, PlayerRef>();
     private bool firstBloodTaken;
+    // Consecutive counted deaths to the same opponent, reset on revenge.
+    private readonly Dictionary<PlayerRef, int> rivalry = new Dictionary<PlayerRef, int>();
 
     // Host only, for a kill that counts: KillStreaks' FirstBloodFlag and PaybackFlag for it
     private byte KillEvents(PlayerRef victim, PlayerRef killer)
     {
         bool byOther = killer.IsRealPlayer && killer != victim;
-        if (!byOther) return 0;
+        if (!byOther)
+        {
+            rivalry.Remove(victim);
+            return 0;
+        }
         byte extras = 0;
         if (!firstBloodTaken && resumed)
         {
@@ -1068,7 +1091,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         {
             extras |= KillStreaks.PaybackFlag;
             lastKillers.Remove(killer);
+            rivalry.Remove(killer);
         }
+        rivalry[victim] = lastKillers.TryGetValue(victim, out var previous) && previous == killer &&
+            rivalry.TryGetValue(victim, out int run) ? run + 1 : 1;
         lastKillers[victim] = killer;
         return extras;
     }

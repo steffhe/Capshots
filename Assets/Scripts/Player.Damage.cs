@@ -242,6 +242,8 @@ public partial class Player
         public KillReplayClip replay;
         public KillReplayClip.History attackerHistory;
         public int killerActor;
+        public bool duelCaptured;
+        public int remainingHp, damageDealt;
     }
 
     // Host only, while dead and not yet removed: for other kill replays showing this body (Manager.AddReplayExtras)
@@ -261,6 +263,21 @@ public partial class Player
 
         if (manager != null)
         {
+            // Freeze every death from the same simulation tick before any body despawns
+            // or its damage ledger is consumed. A trade must show both opponents at 0 HP.
+            if (!death.duelCaptured && !manager.IsCoop && !manager.InRange)
+            {
+                foreach (Player fallen in All)
+                {
+                    if (fallen == null || !fallen.IsDead || fallen.Runner != Runner || fallen.DeathTick != DeathTick ||
+                        fallen.death.duelCaptured) continue;
+                    PlayerRef killer = fallen.death.attacker;
+                    Player opponent = killer.IsRealPlayer && killer != fallen.Owner ? FindPlayer(killer) : null;
+                    fallen.death.remainingHp = opponent != null ? opponent.currentHealth : -1;
+                    fallen.death.damageDealt = opponent != null ? manager.RecentDuelDamage(killer, fallen.Owner) : 0;
+                    fallen.death.duelCaptured = true;
+                }
+            }
             Vector3 ground = GroundPosition();
             bool goldenVictim = manager.IsGoldenCarrier(ActorId);
             int hatAtDeath = WornHat();
@@ -294,7 +311,8 @@ public partial class Player
             manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
             manager.NoteSpawnDeath(transform.position);
-            manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay);
+            manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay,
+                death.duelCaptured ? death.remainingHp : -1, death.damageDealt);
         }
 
         Runner.Despawn(Object);
