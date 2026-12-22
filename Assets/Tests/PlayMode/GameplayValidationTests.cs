@@ -10,6 +10,61 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 
+// Exercise the same codec used at boot and cloud reload without writing real preferences.
+public class BindingPersistenceTests
+{
+    private static InputActionMap FreshMap()
+    {
+        var map = new InputActionMap("Gameplay");
+        InputAction grenade = map.AddAction("Grenade", InputActionType.Button);
+        grenade.AddBinding("<Keyboard>/g", groups: "KeyboardMouse");
+        grenade.AddBinding("<Gamepad>/buttonNorth", groups: "Gamepad");
+        InputAction ping = map.AddAction("Ping", InputActionType.Button);
+        ping.AddBinding("<Keyboard>/q", groups: "KeyboardMouse");
+        ping.AddBinding("<Mouse>/middleButton", groups: "KeyboardMouse");
+        map.AddAction("Move").AddCompositeBinding("2DVector")
+            .With("Up", "<Keyboard>/w", "KeyboardMouse")
+            .With("Down", "<Keyboard>/s", "KeyboardMouse");
+        return map;
+    }
+
+    private static object Codec(string method, params object[] args) =>
+        Type.GetType("GameInput, Assembly-CSharp", true)
+            .GetMethod(method, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Invoke(null, args);
+
+    [Test]
+    public void FreshMapRestoresDeviceSlotsMovementAndDisabledPing()
+    {
+        using var first = FreshMap();
+        first["Grenade"].ApplyBindingOverride(0, "<Mouse>/middleButton");
+        first["Grenade"].ApplyBindingOverride(1, "<Gamepad>/buttonWest");
+        first["Ping"].ApplyBindingOverride(1, "");
+        first["Move"].ApplyBindingOverride(2, "<Keyboard>/x");
+        using var next = FreshMap();
+        Codec("RestoreBindings", next, Codec("SerializeBindings", first));
+        Assert.AreEqual("<Mouse>/middleButton", next["Grenade"].bindings[0].effectivePath);
+        Assert.AreEqual("<Gamepad>/buttonWest", next["Grenade"].bindings[1].effectivePath);
+        Assert.AreEqual("<Keyboard>/q", next["Ping"].bindings[0].effectivePath);
+        Assert.AreEqual("", next["Ping"].bindings[1].overridePath);
+        Assert.AreEqual("<Keyboard>/w", next["Move"].bindings[1].effectivePath);
+        Assert.AreEqual("<Keyboard>/x", next["Move"].bindings[2].effectivePath);
+    }
+
+    [Test]
+    public void LegacyJsonRecoversGrenadeWithoutGuessingMovementDirection()
+    {
+        using var first = FreshMap();
+        first["Grenade"].ApplyBindingOverride(0, "<Mouse>/middleButton");
+        first["Move"].ApplyBindingOverride(1, "<Keyboard>/x");
+        using var next = FreshMap();
+        Codec("RestoreBindings", next, first.SaveBindingOverridesAsJson());
+        Assert.AreEqual("<Mouse>/middleButton", next["Grenade"].bindings[0].effectivePath);
+        Assert.AreEqual("<Keyboard>/w", next["Move"].bindings[1].effectivePath);
+        Assert.AreEqual("", next["Ping"].bindings[1].overridePath);
+    }
+}
+
 public partial class NetworkSmokeTests
 {
     // Reaching results normally writes the current user's profile. Keep offline tests ephemeral.

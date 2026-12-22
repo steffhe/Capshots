@@ -1129,6 +1129,8 @@ public class SettingsMenu : MenuPanel
         foreach (KeyValuePair<string, InputAction> entry in GameInput.Rebindable)
             AddBindingRow(page, entry.Key, entry.Value, GameInput.KeyboardBindingIndex(entry.Value), false);
 
+        AddBindingRow(page, "PING (SECONDARY)", GameInput.Ping, GameInput.Ping.bindings.Count - 1, false);
+
         Section(page, "CONTROLLER");
         foreach (KeyValuePair<string, InputAction> entry in GameInput.GamepadRebindable)
             AddBindingRow(page, entry.Key, entry.Value, GameInput.GamepadBindingIndex(entry.Value), true);
@@ -1167,7 +1169,7 @@ public class SettingsMenu : MenuPanel
 
         row.key.text = "PRESS A KEY  (ESC CANCELS)";
         row.key.color = UITheme.TextColor;
-        GameInput.StartRebind(row.action, row.bindingIndex, RefreshBindings);
+        GameInput.StartRebind(row.action, row.bindingIndex, path => ChooseBinding(row, path));
     }
 
     private System.Collections.IEnumerator RebindGamepad(BindingRow row)
@@ -1181,7 +1183,81 @@ public class SettingsMenu : MenuPanel
             if (pad == null || !pad.buttonSouth.isPressed) break;
             yield return null;
         }
-        GameInput.StartGamepadRebind(row.action, row.bindingIndex, RefreshBindings);
+        GameInput.StartGamepadRebind(row.action, row.bindingIndex, path => ChooseBinding(row, path));
+    }
+
+    private void ChooseBinding(BindingRow row, string path)
+    {
+        if (this == null) return;
+        RefreshBindings();
+        if (string.IsNullOrEmpty(path)) return;
+        string previous = BindingPath(row);
+        var conflicts = new List<BindingRow>();
+        foreach (BindingRow other in bindingRows)
+        {
+            if (other == row || other.gamepad != row.gamepad) continue;
+            if (other.action == GameInput.AirDash && GameInput.DashFollowsJump(other.bindingIndex)) continue;
+            if (row.action == GameInput.AirDash && other.action == GameInput.Jump ||
+                row.action == GameInput.Jump && other.action == GameInput.AirDash) continue;
+            if (string.Equals(path, BindingPath(other), StringComparison.OrdinalIgnoreCase)) conflicts.Add(other);
+        }
+
+        // Include aliases outside the primary rows (Enter, right Shift, arrows,
+        // the slide shortcut). A swap only changes the specific conflicting slot.
+        foreach (InputAction action in GameInput.Map.actions)
+        {
+            for (int i = 0; i < action.bindings.Count; i++)
+            {
+                InputBinding binding = action.bindings[i];
+                if (action == GameInput.PauseMenu || binding.isComposite || !string.Equals(binding.effectivePath, path, StringComparison.OrdinalIgnoreCase)) continue;
+                if (bindingRows.Exists(r => r.action == action && r.bindingIndex == i)) continue;
+                if (action == row.action && (action == GameInput.Crouch || action == GameInput.Sprint)) continue;
+                conflicts.Add(new BindingRow { action = action, bindingIndex = i, name = action.name.ToUpperInvariant() + " (EXTRA)" });
+            }
+        }
+
+        void Commit(string displaced)
+        {
+            if (displaced != null)
+            {
+                foreach (BindingRow other in conflicts)
+                {
+                    other.action.ApplyBindingOverride(other.bindingIndex, displaced);
+                    if (!row.gamepad && other.bindingIndex == GameInput.KeyboardBindingIndex(other.action))
+                        GameInput.DropExtraKeys(other.action, other.bindingIndex);
+                }
+            }
+            row.action.ApplyBindingOverride(row.bindingIndex, path);
+            if (!row.gamepad) GameInput.DropExtraKeys(row.action, row.bindingIndex);
+            GameInput.SaveBindings();
+            if (this != null) RefreshBindings();
+        }
+
+        if (conflicts.Count == 0)
+        {
+            Commit(null);
+            return;
+        }
+
+        string names = string.Join(", ", conflicts.ConvertAll(c => c.name));
+        string control = InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
+        GameInput.ConflictPending = true;
+        MenuDialog dialog = MenuDialog.Open("CONTROL IN USE",
+            $"{control} is assigned to {names}. Use it for {row.name}?", "KEEP BOTH",
+            UITheme.ButtonStyle.Secondary, () => Commit(null));
+        dialog.BeforeClose = () => GameInput.ConflictPending = false;
+        if (!string.IsNullOrEmpty(previous) && !string.Equals(previous, path, StringComparison.OrdinalIgnoreCase))
+            UITheme.NewButton(dialog.Content, "SWAP", UITheme.ButtonStyle.Secondary, () =>
+            {
+                dialog.Close();
+                Commit(previous);
+            }, UITheme.MenuBodySize, 52f);
+        UITheme.NewButton(dialog.Content, "REPLACE", UITheme.ButtonStyle.Secondary, () =>
+        {
+            dialog.Close();
+            Commit("");
+        }, UITheme.MenuBodySize, 52f);
+        MenuNavigation.Focus(dialog.Cancel);
     }
 
     private static string BindingPath(BindingRow row)
@@ -1209,7 +1285,7 @@ public class SettingsMenu : MenuPanel
                     { conflict = true; break; }
                 }
             bool linked = row.action == GameInput.AirDash && GameInput.DashFollowsJump(row.bindingIndex);
-            row.key.text = GameInput.BindingText(row.action, row.bindingIndex) +
+            row.key.text = string.IsNullOrEmpty(path) ? "UNBOUND" : GameInput.BindingText(row.action, row.bindingIndex) +
                 (conflict ? "  /  SHARED" : linked ? "  /  JUMP" : "");
             row.key.color = conflict ? UITheme.Warning : UITheme.AccentText;
         }

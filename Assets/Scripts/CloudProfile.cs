@@ -177,7 +177,7 @@ public class CloudProfile : MonoBehaviour
             bool settingsChanged = false;
             // Preferences can change while the cloud read is in flight. Stamp the
             // current snapshot before comparing timestamps or writing it back.
-            bool deferSettings = GameInput.IsRebinding;
+            bool deferSettings = GameInput.IsRebinding || GameInput.ConflictPending;
             if (!deferSettings && !preferCloud) SettingsChanged();
             long localUtc = SettingsUtc;
             CloudSettings cloudCopy = string.IsNullOrEmpty(cloudSettings) ? null : JsonUtility.FromJson<CloudSettings>(cloudSettings);
@@ -199,7 +199,7 @@ public class CloudProfile : MonoBehaviour
 
             // A settings edit during the upload must also keep sign-out from
             // discarding the unsent snapshot.
-            if (GameInput.IsRebinding || SettingsChanged()) dirty = true;
+            if (GameInput.IsRebinding || GameInput.ConflictPending || SettingsChanged()) dirty = true;
             SyncNote = dirty ? "Changes pending sync." :
                 "Synced at " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
             if (profileChanged || settingsChanged) ProfileUpdated(settingsChanged);

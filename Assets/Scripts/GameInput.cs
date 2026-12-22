@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 // All gameplay input, on Unity's Input System. Actions are created in code with keyboard/mouse
-// and gamepad bindings, so there's no input asset to set up. Keyboard/mouse bindings can be
+// and gamepad bindings, so there's no input asset to set up. Bindings for both devices can be
 // changed in the settings menu; the changes are saved in PlayerPrefs. On phones and tablets the
 // on-screen TouchControls are read here too.
 public static class GameInput
@@ -69,7 +69,8 @@ public static class GameInput
         Crouch = Button("Crouch", Browser.IsBrowser ? "<Keyboard>/c" : "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
         if (!Browser.IsBrowser) Crouch.AddBinding("<Keyboard>/c", groups: KeyboardMouseGroup);
         // An extra slide-only button on a controller
-        Slide = Button("Slide", null, "<Gamepad>/dpad/right");
+        // Reserve a dormant slot for migrated slide-only keys. Reset clears its override.
+        Slide = Button("Slide", "", "<Gamepad>/dpad/right");
         Reload = Button("Reload", "<Keyboard>/r", "<Gamepad>/buttonWest");
         Grenade = Button("Grenade", "<Keyboard>/g", "<Gamepad>/buttonNorth");
         Snatch = Button("Snatch", "<Keyboard>/e", "<Gamepad>/rightStickPress");
@@ -140,6 +141,7 @@ public static class GameInput
     public static bool Blocked => NetworkSession.MobileInputSuspended || Pause.paused || ChatUI.IsTyping || IsRebinding
         || ((TouchControls.UsingTouch || MenuNavigation.UsingGamepad) && MenuDialog.IsOpen)
         || (TouchControls.UsingTouch && (OptionPicker.Showing || LookCaptured));
+    internal static bool ConflictPending { get; set; }
     public static bool IsRebinding { get; set; }
 
     public static Vector2 MoveValue => Blocked ? Vector2.zero : Vector2.ClampMagnitude(Move.ReadValue<Vector2>() + TouchControls.MoveValue, 1f);
@@ -277,31 +279,92 @@ public static class GameInput
 
     public static void SaveBindings()
     {
-        PlayerPrefs.SetString(OverridesKey, Map.SaveBindingOverridesAsJson());
+        PlayerPrefs.SetString(OverridesKey, SerializeBindings(Map));
         PlayerPrefs.Save();
     }
 
-    // The saved overrides' shape (InputActionMap.SaveBindingOverridesAsJson), for KeepOldSlideKey
+    // The map is built at startup. Unity's binding GUIDs survive neither a restart nor
+    // cloud transfer. Number slots within a device group (including movement parts),
+    // so e.g. a desktop-only second crouch key never shifts a controller binding.
     [System.Serializable]
-    private class SavedOverride { public string action; public string path; }
-    [System.Serializable]
-    private class SavedOverrides { public List<SavedOverride> bindings; }
-
-    // Slide used to have its own key (C by default), now Crouch's job. A player who had moved it
-    // keeps that key as an extra slide-only key. Before the map is enabled.
-    private static void KeepOldSlideKey(string json)
+    private class SavedOverride
     {
-        SavedOverrides saved;
-        try { saved = JsonUtility.FromJson<SavedOverrides>(json); }
-        catch (System.Exception) { return; }
-        if (saved == null || saved.bindings == null) return;
+        public string action, group, path;
+        public int slot;
+    }
+
+    [System.Serializable]
+    private class SavedOverrides
+    {
+        public int version;
+        public List<SavedOverride> bindings;
+    }
+
+    private static int Slot(InputAction action, int index)
+    {
+        int slot = 0;
+        for (int i = 0; i < index; i++)
+            if (!action.bindings[i].isComposite && action.bindings[i].groups == action.bindings[index].groups) slot++;
+        return slot;
+    }
+
+    private static string SerializeBindings(InputActionMap map)
+    {
+        var saved = new SavedOverrides { version = 2, bindings = new List<SavedOverride>() };
+        foreach (InputAction action in map.actions)
+        {
+            for (int i = 0; i < action.bindings.Count; i++)
+            {
+                InputBinding b = action.bindings[i];
+                if (b.isComposite || b.overridePath == null) continue;
+                // Empty paths deliberately disable a secondary key.
+                saved.bindings.Add(new SavedOverride
+                {
+                    action = action.name, group = b.groups, slot = Slot(action, i), path = b.overridePath
+                });
+            }
+        }
+        return JsonUtility.ToJson(saved);
+    }
+
+    private static void RestoreBindings(InputActionMap map, string json)
+    {
+        SavedOverrides saved = JsonUtility.FromJson<SavedOverrides>(json);
+        if (saved == null || saved.bindings == null || (saved.version != 0 && saved.version != 2)) return;
         foreach (SavedOverride entry in saved.bindings)
         {
-            if (entry == null || string.IsNullOrEmpty(entry.path) || entry.action == null || !entry.action.EndsWith("/Slide")) continue;
-            if (!entry.path.StartsWith("<Keyboard>") && !entry.path.StartsWith("<Mouse>")) continue;
-            bool known = false;
-            foreach (InputBinding b in Slide.bindings) known |= b.path == entry.path;
-            if (!known) Slide.AddBinding(entry.path, groups: KeyboardMouseGroup);
+            if (entry == null || string.IsNullOrEmpty(entry.action) || entry.path == null) continue;
+            string name = entry.action.Substring(entry.action.LastIndexOf('/') + 1);
+            if (name.Length == 0) continue;
+            InputAction action = map.FindAction(name);
+            if (action == null) continue;
+            if (saved.version == 0)
+            {
+                // Old Unity JSON identifies the action and new path but not which
+                // direction was changed. Never guess a movement or disabled slot.
+                if (name == "Move" || entry.path.Length == 0 || entry.path == "null") continue;
+                bool keyboard = entry.path.StartsWith("<Keyboard>") || entry.path.StartsWith("<Mouse>");
+                entry.group = keyboard ? KeyboardMouseGroup : GamepadGroup;
+                entry.slot = 0;
+            }
+            for (int i = 0; i < action.bindings.Count; i++)
+            {
+                InputBinding b = action.bindings[i];
+                if (b.isComposite || b.groups != entry.group || Slot(action, i) != entry.slot) continue;
+                action.ApplyBindingOverride(i, entry.path);
+                // Old menus never exposed Ping's middle-button alias. Preserve Q
+                // and give the explicitly rebound action sole use of middle mouse.
+                if (saved.version == 0 && name != "Ping" &&
+                    string.Equals(entry.path, "<Mouse>/middleButton", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    InputAction ping = map.FindAction("Ping");
+                    if (ping != null)
+                        for (int j = 0; j < ping.bindings.Count; j++)
+                            if (ping.bindings[j].path == "<Mouse>/middleButton") ping.ApplyBindingOverride(j, "");
+                }
+                if (entry.group == KeyboardMouseGroup && entry.slot == 0) DropExtraKeys(action, i);
+                break;
+            }
         }
     }
 
@@ -317,11 +380,10 @@ public static class GameInput
     {
         string json = PlayerPrefs.GetString(OverridesKey, "");
         if (string.IsNullOrEmpty(json)) return;
-        KeepOldSlideKey(json);
 
         try
         {
-            Map.LoadBindingOverridesFromJson(json);
+            RestoreBindings(Map, json);
         }
         catch (System.Exception e)
         {
@@ -335,13 +397,15 @@ public static class GameInput
         SaveBindings();
     }
 
-    // Waits for a key or mouse button and binds it. Escape cancels.
-    public static void StartRebind(InputAction action, int bindingIndex, System.Action onDone)
+    // Capture a candidate without changing gameplay until conflict resolution. Escape cancels.
+    public static void StartRebind(InputAction action, int bindingIndex, System.Action<string> onDone)
     {
         IsRebinding = true;
         Map.Disable();
 
+        string proposed = null;
         action.PerformInteractiveRebinding(bindingIndex)
+            .OnApplyBinding((_, path) => proposed = path)
             .WithControlsHavingToMatchPath("<Keyboard>")
             .WithControlsHavingToMatchPath("<Mouse>")
             .WithControlsExcluding("<Mouse>/position")
@@ -349,11 +413,7 @@ public static class GameInput
             .WithControlsExcluding("<Mouse>/scroll")
             .WithCancelingThrough("<Keyboard>/escape")
             .OnMatchWaitForAnother(0.1f)
-            .OnComplete(operation =>
-            {
-                DropExtraKeys(action, bindingIndex);
-                FinishRebind(operation, onDone);
-            })
+            .OnComplete(operation => FinishRebind(operation, onDone, proposed))
             .OnCancel(operation => FinishRebind(operation, onDone))
             .Start();
     }
@@ -361,7 +421,7 @@ public static class GameInput
     // Crouch (C as well as Ctrl on desktop) and Sprint (both Shifts) have a second default key the
     // settings don't show: once the shown one is changed, the hidden one stops working too, so the
     // action is only on the key that was picked. RESET restores both.
-    private static void DropExtraKeys(InputAction action, int keptIndex)
+    internal static void DropExtraKeys(InputAction action, int keptIndex)
     {
         if (action != Crouch && action != Sprint) return;
         for (int i = 0; i < action.bindings.Count; i++)
@@ -375,12 +435,14 @@ public static class GameInput
     // Waits for a controller button (not a stick direction, which steer and aim) and binds it.
     // Start cancels (so it can't be bound, and the menu can always be opened), and so does waiting
     // 8 seconds (there's only one cancel binding, and a keyboard player may have started it).
-    public static void StartGamepadRebind(InputAction action, int bindingIndex, System.Action onDone)
+    public static void StartGamepadRebind(InputAction action, int bindingIndex, System.Action<string> onDone)
     {
         IsRebinding = true;
         Map.Disable();
 
+        string proposed = null;
         action.PerformInteractiveRebinding(bindingIndex)
+            .OnApplyBinding((_, path) => proposed = path)
             .WithControlsHavingToMatchPath("<Gamepad>")
             .WithExpectedControlType("Button")
             .WithControlsExcluding("<Gamepad>/leftStick/*")
@@ -388,18 +450,17 @@ public static class GameInput
             .WithCancelingThrough("<Gamepad>/start")
             .WithTimeout(8f)
             .OnMatchWaitForAnother(0.1f)
-            .OnComplete(operation => FinishRebind(operation, onDone))
+            .OnComplete(operation => FinishRebind(operation, onDone, proposed))
             .OnCancel(operation => FinishRebind(operation, onDone))
             .Start();
     }
 
-    private static void FinishRebind(InputActionRebindingExtensions.RebindingOperation operation, System.Action onDone)
+    private static void FinishRebind(InputActionRebindingExtensions.RebindingOperation operation, System.Action<string> onDone, string path = null)
     {
         operation.Dispose();
         Map.Enable();
-        SaveBindings();
         IsRebinding = false;
-        if (onDone != null) onDone();
+        onDone?.Invoke(path);
     }
 
     #endregion
