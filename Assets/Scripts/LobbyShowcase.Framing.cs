@@ -840,8 +840,8 @@ public sealed partial class LobbyShowcase
         Quaternion rotation = rig.rotation * angle;
         if (deploymentAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {
-            // Track the squad's staggered rise, leaving the last part of the boost
-            // free to outrun the camera. Keep the countdown and loading cover unchanged.
+            // Pan up after the squad as it climbs out of the hangar into the sky (LaunchPan), keeping
+            // the countdown and loading cover unchanged.
             float elapsed = Time.unscaledTime - deploymentAt;
             float impulse = elapsed - LobbyPresentationRules.LaunchBoostAt;
             if (GameSettings.ScreenShake && impulse > 0f && impulse < .22f)
@@ -850,22 +850,23 @@ public sealed partial class LobbyShowcase
                 position -= rig.up * (.048f * Mathf.Sin(t * Mathf.PI * 2f) * (1f - t));
             }
             float height = 0f;
+            Vector3 squad = Vector3.zero;
             int airborne = 0;
             foreach (Slot slot in slots)
             {
                 if (slot == null || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f ||
                     slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
                 height += LobbyPresentationRules.LaunchHeight(elapsed, LobbyPresentationRules.LaunchStagger(slot.actor));
+                squad += slot.avatar.position;
                 airborne++;
             }
             if (airborne > 0)
             {
-                float rise = height / airborne * .75f;
-                // Split tracking between a vertical lift and a bounded upward pitch.
-                float pitch = Mathf.Min(18f, Mathf.Atan2(rise * .65f, distance) * Mathf.Rad2Deg);
-                float lift = rise - distance * Mathf.Tan(pitch * Mathf.Deg2Rad);
-                position += rig.up * lift;
-                rotation *= Quaternion.Euler(-pitch, 0f, 0f);
+                // Pitch only: the squad keeps its place across the screen, beside the panels
+                Vector3 toSquad = Quaternion.Inverse(rotation) * (squad / airborne - position);
+                float pan = LobbyPresentationRules.LaunchPan(height / airborne);
+                if (pan > 0f && toSquad.z > .01f)
+                    rotation *= Quaternion.Euler(-Mathf.Max(0f, Mathf.Atan2(toSquad.y, toSquad.z)) * Mathf.Rad2Deg * pan, 0f, 0f);
             }
         }
         if (count > 1) handoffAt = -1f;

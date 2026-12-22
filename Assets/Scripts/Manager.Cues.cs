@@ -110,7 +110,8 @@ public partial class Manager
                 GameSfx.Play2D(GameSfx.ClockTick, time <= 3 ? 0.085f : 0.06f, time <= 3 ? 1.25f : 1f);
             }
         }
-        else if (IsLobby && (state == GameState.Starting || state == GameState.Deploying) && time > 0 && time <= 5)
+        // The lobby panel's countdown (the deployment's 3-2-1 card ticks by itself)
+        else if (IsLobby && state == GameState.Starting && time > 0 && time <= 5)
         {
             GameSfx.Play2D(time <= 3 ? GameSfx.TickFinal : GameSfx.Tick, time <= 3 ? 0.046f : 0.059f);
         }

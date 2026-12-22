@@ -56,6 +56,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public Transform exhaust, exhaustCore;
         public LineRenderer shockwave;
         public TrailRenderer launchTrail;
+        // The star blink the drone vanishes in at the top of its launch
+        public SpriteRenderer star;
         public Renderer exhaustInk;
         public ParticleSystem launchMotes;
         public bool launchLit;
@@ -172,6 +174,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private bool handedOff;
     private const float RemoteAimSmoothing = .1f;
     private const float HandoffDuration = .65f, ArrivalDuration = .55f, DepartureDuration = .48f;
+    // Metres across the star a launched drone vanishes in, seen from the hangar floor far below
+    private const float LaunchStarSize = 3.2f;
     private bool immersive;
     private Vector2 desiredCenter, frameCenter, appliedCenter;
     private float minimumFrameSize;
@@ -516,6 +520,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                 slot.shockwave.SetPosition(p, new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)));
             }
             wave.transform.localPosition = Vector3.up * .15f;
+            slot.star = StarBlink.Create(rig, Layer);
             SetLaunchEffects(slot, 0f, 0f);
             slots[i] = slot;
             Button plate = UITheme.NewButton(inputRect, "", UITheme.ButtonStyle.Secondary, () => Inspect(System.Array.IndexOf(slots, slot)), UITheme.MenuBodySize, 44);
@@ -952,6 +957,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             float stagger = LobbyPresentationRules.LaunchStagger(slot.actor);
             float launch = launchAge >= 0 && !reduced ? LobbyPresentationRules.LaunchHeight(launchAge, stagger) : 0f;
             float thrust = launchAge >= 0 && !reduced ? LobbyPresentationRules.LaunchThrust(launchAge, stagger) : 0f;
+            // Climbing away into the sky: smaller with distance, gone at the apex (behind its star blink)
+            float shrink = launchAge >= 0 && !reduced ? LobbyPresentationRules.LaunchShrink(launchAge, stagger) : 1f;
+            if (shrink < 1f) slot.avatar.localScale *= Mathf.Max(.02f, shrink);
             slot.avatar.localPosition = slot.displayHome + Vector3.up * ((launchAge < 0 ? jump + bob - LobbyShowcaseRules.CrouchDrop * blend : 0f) + launch + (1 - arrive) * .16f) + Vector3.forward * ((1 - arrive) * .10f + launch * .11f);
             float cheerAge = (now - slot.cheerAt) / 1.1f;
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
@@ -972,7 +980,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                                    : 0f;
             slot.shell?.SetThrust(jumpThrust, 0f, detail: true, off: launchAge >= 0);
             if (launchAge >= 0) slot.shell?.SetDeploymentThrust(thrust);
-            SetLaunchEffects(slot, thrust, launchAge - stagger);
+            SetLaunchEffects(slot, thrust, launchAge - stagger, Mathf.Max(.02f, shrink));
 
             if (slot.gun != null) slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
         }
@@ -985,6 +993,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         foreach (Slot slot in slots)
         {
             if (slot == null || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f || slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+            // After the camera is placed, so the star faces it
+            if (launchAge >= 0 && !reduced)
+                StarBlink.Pose(slot.star, LobbyPresentationRules.LaunchBlink(launchAge, LobbyPresentationRules.LaunchStagger(slot.actor)),
+                               LaunchStarSize, slot.avatar.position, view.transform.rotation);
             if (slot.gun != null)
             {
                 Vector2 aim = deploymentAt >= 0 ? Vector2.zero : slot.local ? localAim
@@ -1038,9 +1050,11 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             skippedFrames++;
     }
 
-    private static void SetLaunchEffects(Slot slot, float thrust, float age)
+    // scale: the drone's launch shrink, so its exhaust and trail recede with it
+    private static void SetLaunchEffects(Slot slot, float thrust, float age, float scale = 1f)
     {
         if (slot == null || slot.exhaust == null) return;
+        if (slot.star != null && age <= 0f && slot.star.enabled) slot.star.enabled = false;
         bool active = thrust > .01f && slot.avatar != null && slot.avatar.gameObject.activeSelf;
         if (slot.exhaust.gameObject.activeSelf != active) slot.exhaust.gameObject.SetActive(active);
         if (slot.exhaustCore.gameObject.activeSelf != active) slot.exhaustCore.gameObject.SetActive(active);
@@ -1050,16 +1064,21 @@ public sealed partial class LobbyShowcase : MonoBehaviour
                                                : Vector3.zero;
         if (active)
         {
-            float length = Mathf.Lerp(.24f, 2.8f, thrust * thrust);
+            float length = Mathf.Lerp(.24f, 2.8f, thrust * thrust) * scale;
+            float width = (.24f + thrust * .14f) * scale;
             slot.exhaust.localPosition = nozzle - Vector3.up * length * .47f;
-            slot.exhaust.localScale = new Vector3(.24f + thrust * .14f, length, .24f + thrust * .14f);
+            slot.exhaust.localScale = new Vector3(width, length, width);
             slot.exhaustCore.localPosition = nozzle - Vector3.up * length * .24f;
-            slot.exhaustCore.localScale = new Vector3(.12f, length * .58f, .12f);
+            slot.exhaustCore.localScale = new Vector3(.12f * scale, length * .58f, .12f * scale);
             Paint(slot.exhaustInk, Color.Lerp(slot.color, Color.white, .28f) * 1.7f, true);
         }
         if (slot.launchTrail != null)
         {
-            if (active) slot.launchTrail.transform.localPosition = nozzle;
+            if (active)
+            {
+                slot.launchTrail.transform.localPosition = nozzle;
+                slot.launchTrail.widthMultiplier = scale;
+            }
             bool trail = active && age >= LobbyPresentationRules.LaunchBoostAt && QualitySettings.GetQualityLevel() > 0;
             if (!active && age <= 0f && slot.launchTrail.positionCount > 0) slot.launchTrail.Clear();
             if (slot.launchTrail.emitting != trail)

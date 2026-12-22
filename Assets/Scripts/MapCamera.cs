@@ -17,6 +17,8 @@ using UnityEngine;
 //    too, as a hand-picked shot.
 // Outbreak's eliminated survivors follow a living squadmate instead (Follow, set by Manager.CoopSpectate):
 // a chase view over the shoulder, pulled in short of walls.
+// The squad's deployment borrows it for the arrival shot (ShowArrival, from Manager.Deployment): it circles
+// this machine's drone as it comes down from the sky or warps in, and ends in the drone's eyes.
 // Purely local presentation; nothing here is networked.
 public class MapCamera : MonoBehaviour
 {
@@ -186,6 +188,11 @@ public class MapCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (arrivalBody != null)
+        {
+            ArrivalShot();
+            return;
+        }
         if (follow != null)
         {
             EndOpeningView();
@@ -257,6 +264,104 @@ public class MapCamera : MonoBehaviour
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look, Vector3.up), 1f - Mathf.Exp(-dt * 10f));
         if (cam != null) cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, FollowFov, 1f - Mathf.Exp(-dt * 4f));
     }
+
+    #region Arrival
+
+    // The arrival shot: from low in front of where the drone will stand, looking up at it, the camera
+    // swings round behind it and rises as it comes down, then moves into its eyes, ending on the
+    // first-person camera's own view (so the hand-over needs no cut). Pulled in short of walls.
+    private Transform arrivalBody;
+    private Camera arrivalEye, arrivalLens;
+    private float arrivalBegan, arrivalLength, arrivalSide;
+    private Vector3 arrivalGround, arrivalForward;
+    private int arrivalMask;
+    // Seconds of the final move into the eyes, and the share of it after which the drone's own body
+    // (which the first-person camera never draws) is hidden
+    private const float ArrivalPush = 0.7f, ArrivalHideBody = 0.8f;
+    // Degrees round from behind the drone at the start; metres out and up (from the ground) at the
+    // start and behind the drone; the height the camera turns about; how far ahead it ends up looking
+    private const float ArrivalStartAngle = 140f, ArrivalFar = 6.5f, ArrivalNear = 3f, ArrivalLow = 0.5f, ArrivalHigh = 2f;
+    private const float ArrivalPivot = 1.4f, ArrivalLookAhead = 8f, ArrivalFov = 58f;
+    private const int OwnBodyLayers = (1 << Layers.LocalPlayer) | (1 << Layers.LocalGun);
+
+    public bool ShowingArrival => arrivalBody != null;
+
+    // body: the local drone; eye: its first-person camera, where the shot ends after 'seconds'
+    public bool ShowArrival(Transform body, Camera eye, float seconds)
+    {
+        if (body == null || eye == null || seconds <= ArrivalPush) return false;
+        Setup();
+        EndArrival();
+        arrivalLens = cam != null ? cam : GetComponentInChildren<Camera>(true);
+        if (arrivalLens == null) return false;
+        EndOpeningView();
+        arrivalBody = body;
+        arrivalEye = eye;
+        arrivalBegan = Time.unscaledTime;
+        arrivalLength = seconds;
+        arrivalForward = Vector3.ProjectOnPlane(body.forward, Vector3.up);
+        if (arrivalForward.sqrMagnitude < 0.001f) arrivalForward = Vector3.forward;
+        arrivalForward.Normalize();
+        // Where it will stand: the ground straight below it
+        arrivalGround = Physics.Raycast(body.position, Vector3.down, out RaycastHit hit, 80f, solidMask, QueryTriggerInteraction.Ignore)
+            ? hit.point : body.position + Vector3.down;
+        // Start on the side with more room
+        arrivalSide = 1f;
+        float right = ArrivalOffset(0f).magnitude;
+        arrivalSide = -1f;
+        if (right >= ArrivalOffset(0f).magnitude) arrivalSide = 1f;
+        arrivalMask = arrivalLens.cullingMask;
+        arrivalLens.cullingMask = arrivalMask | OwnBodyLayers;
+        ArrivalShot();
+        return true;
+    }
+
+    public void EndArrival()
+    {
+        if (arrivalLens != null) arrivalLens.cullingMask = arrivalMask;
+        arrivalBody = null;
+        arrivalEye = null;
+        arrivalLens = null;
+        // Back to the directed view: start on a fresh shot
+        current = null;
+    }
+
+    // From the turning point to the camera, 'orbit' of the way round (0 front quarter, 1 behind)
+    private Vector3 ArrivalOffset(float orbit)
+    {
+        Vector3 pivot = arrivalGround + Vector3.up * ArrivalPivot;
+        Vector3 outward = Quaternion.AngleAxis(Mathf.Lerp(ArrivalStartAngle, 0f, orbit) * arrivalSide, Vector3.up) * -arrivalForward;
+        Vector3 wanted = outward * Mathf.Lerp(ArrivalFar, ArrivalNear, orbit) + Vector3.up * (Mathf.Lerp(ArrivalLow, ArrivalHigh, orbit) - ArrivalPivot);
+        return DeathCam.ClipOffset(pivot, wanted, solidMask, .25f);
+    }
+
+    private void ArrivalShot()
+    {
+        if (arrivalEye == null || arrivalLens == null)
+        {
+            EndArrival();
+            return;
+        }
+        float elapsed = Time.unscaledTime - arrivalBegan;
+        float orbit = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / (arrivalLength - ArrivalPush)));
+        float push = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - (arrivalLength - ArrivalPush)) / ArrivalPush));
+
+        Vector3 pivot = arrivalGround + Vector3.up * ArrivalPivot;
+        Vector3 position = pivot + ArrivalOffset(orbit);
+        // On the drone while it is in the air; past its shoulder once the camera is behind it
+        Vector3 drone = arrivalBody.position + Vector3.up * 0.3f;
+        Vector3 ahead = drone + arrivalForward * ArrivalLookAhead;
+        Vector3 look = Vector3.Lerp(drone, ahead, orbit * orbit) - position;
+        Quaternion rotation = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look, Vector3.up) : transform.rotation;
+
+        Transform eye = arrivalEye.transform;
+        transform.SetPositionAndRotation(Vector3.Lerp(position, eye.position, push), Quaternion.Slerp(rotation, eye.rotation, push));
+        arrivalLens.fieldOfView = Mathf.Lerp(ArrivalFov, arrivalEye.fieldOfView, push);
+        arrivalLens.cullingMask = push >= ArrivalHideBody ? arrivalMask & ~OwnBodyLayers : arrivalMask | OwnBodyLayers;
+        if (elapsed >= arrivalLength) EndArrival();
+    }
+
+    #endregion
 
     #region Directing
 

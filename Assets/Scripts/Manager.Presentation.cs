@@ -8,8 +8,9 @@ using UnityEngine.UI;
 // How a match opens and closes for the local player:
 // - Intro: the loading screen fades away and a cinematic band brings in the mode, the map's name and
 //   the rules over the map camera's opening pan (graded for contrast, UpdateIntroLook), with the HUD held back (stepping aside early if a fight
-//   starts, and in time for the countdown's 3-2-1). When the countdown ends the view cuts through black
-//   to the fresh spawn and FIGHT! pops on the countdown card.
+//   starts, and when the squad deploys). When the countdown ends the view cuts through black to the
+//   squad's arrival (Manager.Deployment.cs), the 3-2-1 follows with everyone held in place and FIGHT!
+//   pops on the countdown card.
 // - Ending: clear the combat notifications, announce match completion on a cinematic band, replay the final elimination when available, then fade
 //   through the outcome banner and awards. Results and voting follow the host's tick deadlines.
 //   A majority of the humans can vote (Ready or the skip button) to cut straight to the results.
@@ -61,7 +62,7 @@ public partial class Manager
     private float introHudAlpha = 1f;
     private CanvasGroup hudIntroGroup, clockIntroGroup;
     // Co-op shows the intro band without holding the opening camera. Restore input for 3-2-1.
-    internal bool HideTouchForIntro => introRoutine != null && !CountdownCardDue &&
+    internal bool HideTouchForIntro => introRoutine != null && !IntroMakesWay &&
         (state == GameState.Starting || state == GameState.Deploying || state == GameState.Waiting);
 
     private bool IntroCinematic => introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
@@ -81,25 +82,33 @@ public partial class Manager
             return;
         }
         // The opening pan: while waiting to spawn, and before the match is played the whole intro long
+        // (through the countdown, when nobody comes in until the squad deploys)
         bool cinematic = !IsCoop && state != GameState.Playing;
         if (mapcam != null && (Player.Local == null || cinematic))
-            mapcam.GetComponent<MapCamera>()?.ShowOpeningView(cinematic ? Mathf.Max(joinSpawnTime, IntroPanTime) : joinSpawnTime);
+            mapcam.GetComponent<MapCamera>()?.ShowOpeningView(state != GameState.Playing ? Mathf.Max(joinSpawnTime, IntroPanTime, OverviewTime) : joinSpawnTime);
         introTapped = false;
         introRoutine = StartCoroutine(IntroBanner());
     }
 
-    // Whether the start countdown has reached its 3-2-1 card, which the intro band makes way for
-    private bool MatchCountdown => !IsLobby && !matchEnded && (state == GameState.Starting || state == GameState.Deploying);
-    private bool CountdownCardDue => MatchCountdown && currentMatchTime <= CountdownCardSeconds;
+    // The countdown and the deployment after it (a legacy lobby's own countdown is in its panel)
+    private bool MatchCountdown => !matchEnded && (state == GameState.Deploying || (!IsLobby && state == GameState.Starting));
+    // Whether the 3-2-1 card is due: the deployment's last seconds (the shooting range, which has no
+    // deployment, counts down to its start instead)
+    private bool CountdownCardDue => MatchCountdown && currentMatchTime <= CountdownCardSeconds &&
+        (state == GameState.Deploying || !DeploysSquad);
+    // The intro band makes way for the card, and for the squad's arrival
+    private bool IntroMakesWay => CountdownCardDue || state == GameState.Deploying;
+    // The opening pan lasts through a countdown that starts right away (a match from the squad lobby)
+    private float OverviewTime => startCountdown + 1f;
 
     // A cinematic band across the screen: the mode as a blue heading, the map's name large, the goal
     // and the rules under a divider. Holds about 3 s and fades, sooner once the local player hits or
-    // is hit, so it never sits over a fight, or once the countdown's 3-2-1 is due.
+    // is hit, so it never sits over a fight, or once the squad deploys (or the 3-2-1 is due).
     private IEnumerator IntroBanner()
     {
         int initialCombat = FeedbackUI.CombatEvents;
         yield return new WaitForSecondsRealtime(0.4f);
-        if (CountdownCardDue || introTapped)
+        if (IntroMakesWay || introTapped)
         {
             introRoutine = null;
             yield break;
@@ -154,7 +163,7 @@ public partial class Manager
         // Fade in with the text rising and the accent line growing, hold, fade out
         int combat = FeedbackUI.CombatEvents;
         bool motion = HudFeedback.DecorativeMotion;
-        for (float t = 0f; t < 1f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !CountdownCardDue && !IntroSkipped; t += Time.unscaledDeltaTime / 0.5f)
+        for (float t = 0f; t < 1f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !IntroMakesWay && !IntroSkipped; t += Time.unscaledDeltaTime / 0.5f)
         {
             float e = Mathf.SmoothStep(0f, 1f, t);
             group.alpha = e;
@@ -169,19 +178,19 @@ public partial class Manager
             introRoutine = null;
             yield break;
         }
-        if (!IntroSkipped && !CountdownCardDue)
+        if (!IntroSkipped && !IntroMakesWay)
         {
             group.alpha = 1f;
             content.anchoredPosition = Vector2.zero;
             line.rectTransform.sizeDelta = UITheme.AnnounceAccentSize;
         }
 
-        for (float t = 0f; t < 3f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !CountdownCardDue && !IntroSkipped; t += Time.unscaledDeltaTime) yield return null;
-        bool early = FeedbackUI.CombatEvents != combat || CountdownCardDue || IntroSkipped;
+        for (float t = 0f; t < 3f && FeedbackUI.CombatEvents == combat && state != GameState.Ending && !IntroMakesWay && !IntroSkipped; t += Time.unscaledDeltaTime) yield return null;
+        bool early = FeedbackUI.CombatEvents != combat || IntroMakesWay || IntroSkipped;
         introHoldsHud = false;
         float initialAlpha = group.alpha;
         float fade = early ? 0.25f : 0.6f;
-        for (float t = 0f; t < 1f && state != GameState.Ending && !CountdownCardDue; t += Time.unscaledDeltaTime / fade)
+        for (float t = 0f; t < 1f && state != GameState.Ending && !IntroMakesWay; t += Time.unscaledDeltaTime / fade)
         {
             group.alpha = initialAlpha * (1f - t);
             yield return null;
@@ -220,6 +229,8 @@ public partial class Manager
         introCinematicShown = cinematic;
         bool held = introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
         if (!held) introHoldsHud = false;
+        // The arrival shot holds the HUD back too: it fades in as the view reaches the drone's eyes
+        held |= arrivalShot;
         float target = held ? 0f : 1f;
         if (Mathf.Approximately(introHudAlpha, target) && (hudIntroGroup == null || Mathf.Approximately(hudIntroGroup.alpha, target))) return;
         introHudAlpha = Mathf.MoveTowards(introHudAlpha, target, Time.unscaledDeltaTime / (held ? 0.2f : 0.35f));
@@ -436,13 +447,17 @@ public partial class Manager
         DeathCam.End();
     }
 
+    // The cut from the map's overview to the squad's arrival: black until this machine's drone is in,
+    // then the arrival shot (Manager.Deployment.cs), or its own view when that isn't due, fades in
     private IEnumerator RevealDeployment()
     {
         Image black = UITheme.NewImage("Deployment Fade", MatchCanvas, Color.black, 0f);
         UITheme.Stretch(black.rectTransform);
+        black.raycastTarget = false;
         yield return null;
         while (state == GameState.Deploying && Player.Local == null) yield return null;
-        yield return FadeImage(black, 1f, 0f, CutFadeTime);
+        BeginArrivalShot();
+        yield return FadeImage(black, 1f, 0f, arrivalShot ? ArrivalFadeTime : CutFadeTime);
         Destroy(black.gameObject);
     }
 

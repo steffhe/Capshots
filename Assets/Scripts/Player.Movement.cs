@@ -205,8 +205,11 @@ public partial class Player
         velocity.x = horizontal.x;
         velocity.z = horizontal.y;
 
-        // Gravity, with a small push down while standing so the controller stays on slopes and steps
+        // Gravity, with a small push down while standing so the controller stays on slopes and steps.
+        // Deploying (held in place, some coming in from the sky), the thrusters brake the descent to a
+        // soft landing instead of letting the body fall.
         if (isgrounded && velocity.y < 0f) velocity.y = -2f;
+        else if (manager != null && manager.Deploying) velocity.y = -DeploymentRules.DescentSpeed(HeightAboveGround());
         else velocity.y += Physics.gravity.y * dt;
 
         Vector3 before = transform.position;
@@ -316,6 +319,14 @@ public partial class Player
     {
         return controller.isGrounded || (Physics.Raycast(groundDetector.position, Vector3.down, out RaycastHit hit, 0.15f, ground | WorldMask, QueryTriggerInteraction.Ignore)
             && IsWalkableSupport(hit.normal));
+    }
+
+    // Metres of clear air under the feet, up to a little more than the deployment's drop
+    internal float HeightAboveGround()
+    {
+        Vector3 from = transform.position + Vector3.up * (bodyBottom + 0.3f);
+        return Physics.Raycast(from, Vector3.down, out RaycastHit hit, DeploymentRules.DropHeight + 5f, ground | WorldMask, QueryTriggerInteraction.Ignore)
+            ? Mathf.Max(0f, hit.distance - 0.3f) : DeploymentRules.DropHeight;
     }
 
     private bool IsWalkableSupport(Vector3 normal)

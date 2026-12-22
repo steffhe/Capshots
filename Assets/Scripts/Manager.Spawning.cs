@@ -38,6 +38,8 @@ public partial class Manager
     private void SpawnWaitingPlayers()
     {
         if (pendingSpawns.Count == 0) return;
+        // The countdown shows the map's overview: nobody new comes in until the squad deploys together
+        if (State == GameState.Starting && DeploysSquad && !IsLobby) return;
 
         List<PlayerRef> due = null;
         foreach (KeyValuePair<PlayerRef, TickTimer> entry in pendingSpawns)
@@ -97,8 +99,9 @@ public partial class Manager
             return;
         }
         RecordReplayFx(KillReplayClip.FxSpawn, player.PlayerId, spawn.position - Vector3.up, Vector3.zero, Runner.Tick.Raw);
-        if (IsBot(player)) SpawnBot(player, spawn);
-        else Runner.Spawn(playerPrefabObject, spawn.position, InRange ? spawn.rotation : SpawnFacing(spawn), player);
+        Vector3 position = spawn.position + Vector3.up * ArrivalDrop(spawn);
+        if (IsBot(player)) SpawnBot(player, spawn, position);
+        else Runner.Spawn(playerPrefabObject, position, InRange ? spawn.rotation : SpawnFacing(spawn), player);
     }
 
     // The way a fresh drone faces: the spawn point's own direction, unless a wall or cover is right in
@@ -204,8 +207,10 @@ public partial class Manager
         foreach (Player p in Player.All)
         {
             if (p == null || p.Object == null || !p.Object.IsValid || p.IsDead || p.Owner == forPlayer) continue;
-            spawnBodies.Add(p.transform.position);
-            if (!IsCoop && AreEnemies(forPlayer.PlayerId, p.ActorId)) spawnThreats.Add(p.EyePosition);
+            // A drone still coming down from the sky counts where it will land
+            Vector3 descent = State == GameState.Deploying && !p.IsGrounded ? Vector3.up * p.HeightAboveGround() : Vector3.zero;
+            spawnBodies.Add(p.transform.position - descent);
+            if (!IsCoop && AreEnemies(forPlayer.PlayerId, p.ActorId)) spawnThreats.Add(p.EyePosition - descent);
         }
 
         int team = IsTeamMode ? GetTeam(forPlayer.PlayerId) : -1;

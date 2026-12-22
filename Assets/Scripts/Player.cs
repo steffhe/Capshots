@@ -259,6 +259,9 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public bool IsSliding => Object != null && Object.IsValid && Sliding;
     public bool IsProtected => Object != null && Object.IsValid && ProtectionTimer.IsRunning &&
         !ProtectionTimer.Expired(Runner);
+    // The see-through look and shield of spawn protection wait until the squad's arrival is over:
+    // nothing can be hit during it, and the drones come in solid
+    internal bool ShowsProtection => IsProtected && (manager == null || !manager.ArrivalUnderway);
     public bool IsDead => Object != null && Object.IsValid && Dead;
     public bool IsDowned => Object != null && Object.IsValid && Downed;
     public float DownedTimeLeft => IsDowned && Runner != null ? Mathf.Max(0f, (DownedTimer.RemainingTime(Runner) ?? 0f) - (manager != null ? manager.CoopMigrationGraceLeft : 0f)) : 0f;
@@ -511,11 +514,17 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // when this machine joins
         warpColor = capColor;
         spawnedAt = Time.time;
-        if (IsProtected && Time.timeSinceLevelLoad > 2f)
+        bool deploying = manager != null && manager.Deploying;
+        // The squad's deployment: down from the sky where the host found room for it (Manager.ArrivalDrop)
+        if (deploying && HeightAboveGround() > DeploymentRules.SkyArrivalHeight) BeginSkyArrival();
+        else if (IsProtected && Time.timeSinceLevelLoad > 2f)
         {
-            // Your own arrival is kept out of your view: a glow at the screen's edges instead of the column
-            WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, true, HasInputAuthority);
-            if (HasInputAuthority) FeedbackUI.Respawned();
+            // Your own arrival is kept out of your view: a glow at the screen's edges instead of the column.
+            // Deploying under a roof, the arrival shot watches your drone warp in through a longer column.
+            bool watched = HasInputAuthority && manager != null && manager.ArrivalShotDue;
+            WarpFlash.Spawn(transform.position + Vector3.up * bodyBottom, warpColor, true, HasInputAuthority && !watched,
+                deploying ? DeploymentWarpStretch : 1f);
+            if (HasInputAuthority && !watched) FeedbackUI.Respawned();
         }
     }
 
@@ -1117,8 +1126,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     {
         float obstruction = FriendlyObstruction();
         friendlyFade = Mathf.MoveTowards(friendlyFade, obstruction, Time.deltaTime * (obstruction > friendlyFade ? 14f : 7f));
-        UpdateProtectionShell(IsProtected && !HasInputAuthority && !IsDead && friendlyFade < .2f);
-        if (!IsProtected && friendlyFade <= 0f)
+        UpdateProtectionShell(ShowsProtection && !HasInputAuthority && !IsDead && friendlyFade < .2f);
+        if (!ShowsProtection && friendlyFade <= 0f)
         {
             if (ghosted != null) EndGhost();
             return;
@@ -1151,7 +1160,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         {
             if (entry.Key == null) { if (gone == null) gone = new List<Renderer>(); gone.Add(entry.Key); continue; }
             SetGhostAlpha(entry.Key, entry.Value.materials[0],
-                Mathf.Min(IsProtected ? protectionAlpha : 1f, Mathf.Lerp(1f, .14f, friendlyFade)));
+                Mathf.Min(ShowsProtection ? protectionAlpha : 1f, Mathf.Lerp(1f, .14f, friendlyFade)));
         }
         if (gone != null) foreach (Renderer r in gone) ghosted.Remove(r);
     }
