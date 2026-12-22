@@ -1536,7 +1536,7 @@ internal sealed class KillReplayView : MonoBehaviour
         card.sizeDelta = new Vector2(FeedbackUI.DeathCardWidth, killerCardHeight);
         Text label = FeedbackUI.CardText("Killer label", card, 15, accent, 16f, 20f, true);
         label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : "ELIMINATED BY";
-        Text name = FeedbackUI.CardText("Killer name", card, 34, Color.Lerp(killerColor, Color.white, 0.6f), 38f, 52f, true);
+        Text name = FeedbackUI.CardText("Killer name", card, 34, FeedbackUI.KillerNameTint(killerColor), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
         name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
         name.supportRichText = false;

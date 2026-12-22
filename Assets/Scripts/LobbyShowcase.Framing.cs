@@ -837,6 +837,30 @@ public sealed partial class LobbyShowcase
         Quaternion angle = cameraAngle * Quaternion.Euler(displayTilt, 0f, 0f);
         Vector3 position = rig.TransformPoint(Vector3.right * x + up * y - angle * Vector3.forward * distance);
         Quaternion rotation = rig.rotation * angle;
+        if (deploymentAt >= 0f && !GameSettings.ReducedMotion && !previewing)
+        {
+            // Track the squad's staggered rise, leaving the last part of the boost
+            // free to outrun the camera. Keep the countdown and loading cover unchanged.
+            float elapsed = Time.unscaledTime - deploymentAt;
+            float height = 0f;
+            int airborne = 0;
+            foreach (Slot slot in slots)
+            {
+                if (slot == null || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f ||
+                    slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+                height += LobbyPresentationRules.LaunchHeight(elapsed, LobbyPresentationRules.LaunchStagger(slot.actor));
+                airborne++;
+            }
+            if (airborne > 0)
+            {
+                float rise = height / airborne * .75f;
+                // Split tracking between a vertical lift and a bounded upward pitch.
+                float pitch = Mathf.Min(18f, Mathf.Atan2(rise * .65f, distance) * Mathf.Rad2Deg);
+                float lift = rise - distance * Mathf.Tan(pitch * Mathf.Deg2Rad);
+                position += rig.up * lift;
+                rotation *= Quaternion.Euler(-pitch, 0f, 0f);
+            }
+        }
         if (count > 1) handoffAt = -1f;
         if (direct && handoffAt >= 0f && !GameSettings.ReducedMotion && !previewing)
         {

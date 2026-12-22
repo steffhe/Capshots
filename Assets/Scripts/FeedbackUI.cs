@@ -1190,10 +1190,12 @@ public class FeedbackUI : MonoBehaviour
         Rumble.Pulse(0.9f, 0.3f, 0.7f);
     }
 
+    internal static Color KillerNameTint(Color color) => Color.Lerp(color, Color.white, .6f);
+
     // The death screen until respawning. killerName is null when nobody else got the kill; then
     // 'headline' says what happened instead (a fall, your own grenade), or ELIMINATED. duration is the
     // time to the respawn, counted down under it.
-    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null, System.Func<float> remaining = null)
+    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null, System.Func<float> remaining = null, Color? killerColor = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -1202,6 +1204,7 @@ public class FeedbackUI : MonoBehaviour
         // grenade) is the big line, or just ELIMINATED.
         bool byOther = !string.IsNullOrEmpty(killerName);
         ui.deathHeading.text = byOther ? "ELIMINATED BY" : "";
+        ui.deathName.color = byOther && killerColor.HasValue ? KillerNameTint(killerColor.Value) : UITheme.HudText;
         ui.deathName.text = byOther ? TextRules.Truncate(killerName, TextRules.MaxNameLength).ToUpperInvariant()
             : string.IsNullOrEmpty(headline) ? "ELIMINATED" : headline;
         ui.deathName.rectTransform.anchoredPosition = new Vector2(0f, byOther ? -38f : -24f);

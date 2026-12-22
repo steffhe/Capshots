@@ -99,8 +99,8 @@ public partial class Manager
             bool fell = weapon == "Fell";
             string headline = byOther ? null : fell ? "YOU FELL" : killer == victim ? "SELF-ELIMINATED" : null;
             estimatedRespawnAt = Time.time + DeathRespawnDuration;
-            FeedbackUI.ShowDeath(byOther ? GetPlayerName(killer) : null, fell ? null : weapon, headshot,
-                DeathRespawnDuration, headline, DeathReplayRespawnSeconds);
+            FeedbackUI.ShowDeath(killerName, fell ? null : weapon, headshot,
+                DeathRespawnDuration, headline, DeathReplayRespawnSeconds, byOther ? EliminationColor(killer) : (Color?)null);
             // Watch whoever it was until respawning (not after a fall or your own grenade)
             DeathCam.SetKiller(killer >= 0 && killer != me ? killer : -1, GetPlayerName(killer));
             if (endedStreak >= KillStreaks.ShutdownStreak) FeedbackUI.AddKillFeedNote($"YOUR STREAK OF {endedStreak} IS OVER");

@@ -556,6 +556,12 @@ public partial class Manager
         pendingDeathReplay = null;
     }
 
+    private Color EliminationColor(int actor)
+    {
+        int team = GetTeam(actor);
+        return team >= 0 ? TeamColors[team] : PlayerCap.ColorFor(actor);
+    }
+
     private void StartReplay(KillReplayClip clip, bool final, string highlightLabel = null)
     {
         EndWinnerShot();
@@ -563,8 +569,7 @@ public partial class Manager
         Camera template = mapcam.GetComponentInChildren<Camera>(true);
         int team = GetTeam(clip.Victim);
         Color color = team >= 0 ? TeamColors[team] : PlayerCap.ColorFor(clip.Victim);
-        int killerTeam = GetTeam(clip.Killer);
-        Color killerColor = killerTeam >= 0 ? TeamColors[killerTeam] : PlayerCap.ColorFor(clip.Killer);
+        Color killerColor = EliminationColor(clip.Killer);
         replayView = KillReplayView.Create(transform, MatchCanvas, template, clip, final, GetPlayerName(clip.Killer),
             killerColor, color, team >= 0, clip.GoldenVictim ? Hats.GoldenCap : IsGoldenCap && GetPlayerHat(clip.Victim) == Hats.GoldenCap ? Hats.Cap : GetPlayerHat(clip.Victim), GetPlayerFace(clip.Victim), playerPrefab,
             final ? null : (System.Func<float>)DeathReplayRespawnSeconds, DeathRespawnDuration,
