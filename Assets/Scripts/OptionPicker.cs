@@ -25,30 +25,12 @@ public class OptionPicker : MonoBehaviour
     // Opens the list for owner (the option's button). onPick gets the index of the choice picked.
     public static void Open(Button owner, string[] options, int selected, Action<int> onPick, Action<int> onPreview = null, Sprite[] artwork = null, string[] details = null)
     {
-        Close();
-        if (owner == null || options == null || options.Length == 0) return;
-        Canvas canvas = owner.GetComponentInParent<Canvas>();
-        if (canvas == null) return;
-        canvas = canvas.rootCanvas;
-
-        // A see-through cover over the whole screen: clicking it (anywhere but the list) closes the list
-        GameObject cover = new GameObject("Option Picker", typeof(RectTransform), typeof(Image), typeof(Button));
-        RectTransform coverRect = (RectTransform)cover.transform;
-        coverRect.SetParent(canvas.transform, false);
-        coverRect.SetAsLastSibling();
-        UITheme.Stretch(coverRect);
-        Image coverImage = cover.GetComponent<Image>();
-        coverImage.color = new Color(0f, 0f, 0f, 0f);
-        Button coverButton = cover.GetComponent<Button>();
-        coverButton.transition = Selectable.Transition.None;
-        coverButton.navigation = new Navigation { mode = Navigation.Mode.None };
-        coverButton.onClick.AddListener(Close);
-
-        OptionPicker picker = cover.AddComponent<OptionPicker>();
-        picker.owner = owner;
+        if (options == null || options.Length == 0) { Close(); return; }
+        OptionPicker picker = Begin(owner, out Canvas canvas, out RectTransform coverRect);
+        if (picker == null) return;
         picker.onPick = onPick;
         picker.onPreview = onPreview;
-        open = picker;
+        GameObject cover = picker.gameObject;
 
         // Where the button is, in the cover's space
         RectTransform ownerRect = (RectTransform)owner.transform;
@@ -56,16 +38,7 @@ public class OptionPicker : MonoBehaviour
         ownerRect.GetWorldCorners(corners);
         Vector2 min = coverRect.InverseTransformPoint(corners[0]);
         Vector2 max = coverRect.InverseTransformPoint(corners[2]);
-        Rect screen = coverRect.rect;
-        Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-        Rect safe = Screen.safeArea;
-        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.min, camera, out Vector2 safeMin) &&
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.max, camera, out Vector2 safeMax))
-        {
-            Rect bounded = Rect.MinMaxRect(Mathf.Max(screen.xMin, safeMin.x), Mathf.Max(screen.yMin, safeMin.y),
-                Mathf.Min(screen.xMax, safeMax.x), Mathf.Min(screen.yMax, safeMax.y));
-            if (bounded.width > 12f && bounded.height > 12f) screen = bounded;
-        }
+        Rect screen = SafeRect(canvas, coverRect);
         float width = Mathf.Min(screen.width, Mathf.Max(max.x - min.x, details != null ? 480f : artwork != null ? 420f : 220f));
         float rowHeight = details != null ? 92f : artwork != null ? 78f : Mathf.Clamp((max.y - min.y) * 0.85f, MinRowHeight, MaxRowHeight);
         float height = Mathf.Min(options.Length * rowHeight + Padding * 2f, Mathf.Max(1f, screen.height - 12f));
@@ -158,6 +131,93 @@ public class OptionPicker : MonoBehaviour
         MenuNavigation.Focus(rows[initial]);
     }
 
+    private static OptionPicker Begin(Button owner, out Canvas canvas, out RectTransform coverRect)
+    {
+        canvas = null;
+        coverRect = null;
+        Close();
+        if (owner == null) return null;
+        canvas = owner.GetComponentInParent<Canvas>();
+        if (canvas == null) return null;
+        canvas = canvas.rootCanvas;
+
+        // A see-through cover over the whole screen: clicking it (anywhere but the list) closes the list
+        GameObject cover = new GameObject("Option Picker", typeof(RectTransform), typeof(Image), typeof(Button));
+        coverRect = (RectTransform)cover.transform;
+        coverRect.SetParent(canvas.transform, false);
+        coverRect.SetAsLastSibling();
+        UITheme.Stretch(coverRect);
+        Image coverImage = cover.GetComponent<Image>();
+        coverImage.color = new Color(0f, 0f, 0f, 0f);
+        Button coverButton = cover.GetComponent<Button>();
+        coverButton.transition = Selectable.Transition.None;
+        coverButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        OptionPicker picker = cover.AddComponent<OptionPicker>();
+        coverButton.onClick.AddListener(picker.Dismiss);
+        picker.owner = owner;
+        open = picker;
+
+        return picker;
+    }
+
+    private static Rect SafeRect(Canvas canvas, RectTransform coverRect)
+    {
+        Rect screen = coverRect.rect;
+        Camera camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        Rect safe = Screen.safeArea;
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.min, camera, out Vector2 safeMin) &&
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(coverRect, safe.max, camera, out Vector2 safeMax))
+        {
+            Rect bounded = Rect.MinMaxRect(Mathf.Max(screen.xMin, safeMin.x), Mathf.Max(screen.yMin, safeMin.y),
+                Mathf.Min(screen.xMax, safeMax.x), Mathf.Min(screen.yMax, safeMax.y));
+            if (bounded.width > 12f && bounded.height > 12f) screen = bounded;
+        }
+        return screen;
+    }
+
+    // Share dismissal, focus restoration and input capture with dropdowns.
+    private RectTransform customPanel;
+    private Canvas panelCanvas;
+    private Action panelBack, panelResize;
+    private Rect lastSafeArea;
+
+    internal static RectTransform OpenPanel(Button owner, string title, Vector2 size, Action back, Action resized)
+    {
+        OptionPicker picker = Begin(owner, out Canvas canvas, out RectTransform cover);
+        if (picker == null) return null;
+        cover.GetComponent<Image>().color = UITheme.Dim;
+        Image panel = UITheme.NewImage(title, cover, UITheme.Panel, UITheme.PanelRadius);
+        panel.raycastTarget = true;
+        // Consume taps in the gaps between controls instead of closing the picker.
+        panel.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+        UITheme.AddShadow(panel, .5f);
+        UITheme.PanelChrome(panel, false);
+        picker.customPanel = panel.rectTransform;
+        picker.panelCanvas = canvas;
+        picker.panelBack = back;
+        picker.panelResize = resized;
+        picker.lastSafeArea = Screen.safeArea;
+        picker.customPanel.sizeDelta = size;
+        picker.FitPanel();
+        return picker.customPanel;
+    }
+
+    private void FitPanel()
+    {
+        Rect safe = SafeRect(panelCanvas, (RectTransform)transform);
+        Vector2 size = customPanel.sizeDelta;
+        float scale = Mathf.Min(1f, Mathf.Min((safe.width - 24f) / size.x, (safe.height - 24f) / size.y));
+        customPanel.localScale = Vector3.one * Mathf.Max(.01f, scale);
+        customPanel.anchoredPosition = safe.center;
+    }
+
+    private void Dismiss()
+    {
+        if (open != this) return;
+        if (panelBack != null) panelBack();
+        else Close();
+    }
+
     private void Preview(int index)
     {
         if (open == this) onPreview?.Invoke(index);
@@ -189,11 +249,21 @@ public class OptionPicker : MonoBehaviour
     {
         // The button went away (its tab or menu closed): so does the list
         if (owner == null || !owner.isActiveAndEnabled) { Close(); return; }
+        if (customPanel != null)
+        {
+            if (lastSafeArea != Screen.safeArea)
+            {
+                lastSafeArea = Screen.safeArea;
+                panelResize?.Invoke();
+                if (open != this) return;
+            }
+            FitPanel();
+        }
         Keyboard keyboard = Keyboard.current;
         if ((keyboard != null && keyboard.escapeKey.wasPressedThisFrame) || MenuNavigation.TakeBack())
         {
             MenuAudio.Pressed();
-            Close();
+            Dismiss();
         }
     }
 
