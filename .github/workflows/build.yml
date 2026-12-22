@@ -8,7 +8,8 @@ name: Build
 #   ENABLE_ANDROID_RELEASE: include signed APKs in tag releases.
 #   ENABLE_PLAYMODE_TESTS: run PlayMode on main and release tags.
 # Ready PRs changing simulation, lobbies, maps, navigation or their project settings also run PlayMode.
-# Pull requests build WebGL only with the label "test build" (builds otherwise run on release tags and manual runs).
+# "test build" requests WebGL. "release candidate" on ready same-repository PRs
+# requests all test packages and both Unity suites without a tag or publication.
 # Environment android-release (restrict to v* tags; optional approval):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEYALIAS_NAME,
 #   ANDROID_KEYALIAS_PASS (secrets); ANDROID_CERT_SHA256 (certificate fingerprint variable).
@@ -68,6 +69,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      candidate: ${{ steps.plan.outputs.candidate }}
       project: ${{ steps.plan.outputs.project }}
       release: ${{ steps.plan.outputs.release }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
@@ -87,6 +89,7 @@ jobs:
           PR_FILES: ${{ github.event.pull_request.changed_files }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_TEST_BUILD: ${{ contains(github.event.pull_request.labels.*.name, 'test build') }}
+          PR_CANDIDATE: ${{ github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'release candidate') }}
           PLATFORM: ${{ inputs.platform }}
           MANUAL_PLAYMODE: ${{ inputs.playmode }}
           MANUAL_ANDROID_FORMAT: ${{ inputs.android_format }}
@@ -95,6 +98,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          candidate=false
           project=true
           launcher=true
           release=false
@@ -126,8 +130,15 @@ jobs:
                 netcode=false
               fi
             fi
-            # A WebGL test build only when asked for with the "test build" label (saves Actions minutes)
-            if [[ "$project" == true && "$PR_DRAFT" != true && "$PR_TEST_BUILD" == true ]]; then
+            if [[ "$PR_DRAFT" != true && "$PR_CANDIDATE" == true ]]; then
+              candidate=true
+              project=true
+              netcode=true
+              launcher=true
+              desktop=true
+              android=true
+              platforms="[$windows,$webgl]"
+            elif [[ "$project" == true && "$PR_DRAFT" != true && "$PR_TEST_BUILD" == true ]]; then
               desktop=true
             fi
           elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -163,6 +174,7 @@ jobs:
           fi
 
           {
+            echo "candidate=$candidate"
             echo "project=$project"
             echo "launcher=$launcher"
             echo "release=$release"
@@ -178,6 +190,7 @@ jobs:
             echo '## Build plan'
             echo "- Version: \`$version\`"
             echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Candidate validation: $candidate"
             echo "- Unity changes: $project"
             echo "- Test modes: \`$modes\`"
             echo "- Desktop builds: $desktop"
@@ -350,7 +363,7 @@ jobs:
         run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
       # The Google Desktop OAuth client's secret stays out of the public repository (GoogleSignIn.cs)
       - name: Add Google desktop sign-in secret
-        if: matrix.targetPlatform == 'StandaloneWindows64'
+        if: github.event_name != 'pull_request' && matrix.targetPlatform == 'StandaloneWindows64'
         env:
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
@@ -378,7 +391,7 @@ jobs:
           buildName: ${{ env.BUILD_NAME }}
           versioning: Custom
           version: ${{ env.VERSION }}
-          customParameters: ${{ github.event_name != 'pull_request' && matrix.targetPlatform == 'WebGL' && '-webglCodeOptimization RuntimeSpeed' || '' }}
+          customParameters: ${{ (github.event_name != 'pull_request' || needs.setup.outputs.candidate == 'true') && matrix.targetPlatform == 'WebGL' && '-webglCodeOptimization RuntimeSpeed' || '' }}
       - name: Validate and package Windows
         if: matrix.targetPlatform == 'StandaloneWindows64'
         run: |
@@ -387,12 +400,31 @@ jobs:
           test -d "${BUILD_NAME}_Data"
           zip -r -q "$GITHUB_WORKSPACE/$BUILD_NAME-$VERSION-Windows.zip" . \
             -x '*_BurstDebugInformation_DoNotShip*' '*_BackUpThisFolder_ButDontShipItWithYourGame*'
+      - name: Verify portable Windows candidate
+        if: matrix.targetPlatform == 'StandaloneWindows64' && needs.setup.outputs.candidate == 'true'
+        run: |
+          unzip -tq "$BUILD_NAME-$VERSION-Windows.zip"
+          cd build/StandaloneWindows64
+          test -s "$BUILD_NAME.exe"
+          test -s UnityPlayer.dll
+          test -s "${BUILD_NAME}_Data/globalgamemanagers"
       - name: Validate browser build
         if: matrix.targetPlatform == 'WebGL'
         run: |
           test -s "build/WebGL/$BUILD_NAME/index.html"
           test -d "build/WebGL/$BUILD_NAME/Build"
           test -n "$(find "build/WebGL/$BUILD_NAME/Build" -type f -print -quit)"
+      - name: Verify WebGL candidate payload
+        if: matrix.targetPlatform == 'WebGL' && needs.setup.outputs.candidate == 'true'
+        run: |
+          cd "build/WebGL/$BUILD_NAME"
+          grep -q 'RuntimeSpeed' capshots-build.js
+          for suffix in loader.js framework.js wasm data; do
+            test -n "$(find Build -type f -name "*.$suffix*" -size +0c -print -quit)" || {
+              echo "::error::Missing WebGL payload: $suffix"
+              exit 1
+            }
+          done
       - name: Upload Windows artifact
         if: matrix.targetPlatform == 'StandaloneWindows64'
         uses: actions/upload-artifact@v6
@@ -513,6 +545,18 @@ jobs:
           cp "${outputs[0]}" "$BUILD_NAME-$VERSION-Android.$extension"
           test -s "$BUILD_NAME-$VERSION-Android.$extension"
           unzip -tq "$BUILD_NAME-$VERSION-Android.$extension"
+      - name: Verify Android candidate package
+        if: needs.setup.outputs.candidate == 'true'
+        run: |
+          apk="$BUILD_NAME-$VERSION-Android.apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          tools=$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -x "$tools"
+          "$tools" verify "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/apk-files.txt"
+          grep -Fxq AndroidManifest.xml "$RUNNER_TEMP/apk-files.txt"
+          grep -Fxq lib/arm64-v8a/libunity.so "$RUNNER_TEMP/apk-files.txt"
       - name: Verify release APK signature
         if: env.IS_RELEASE == 'true'
         env:
