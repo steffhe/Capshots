@@ -279,9 +279,13 @@ public partial class Manager
 
     private IEnumerator LoadMapAfter(int scene, float seconds)
     {
-        // Time for everyone's loading screen to fade in
+        // A leave, disconnect or host migration can retire this runner during the fade.
+        NetworkRunner source = Runner;
         yield return new WaitForSecondsRealtime(seconds);
-        Runner.LoadScene(SceneRef.FromIndex(scene), LoadSceneMode.Single);
+        if (source == null || source != NetworkSession.Runner || !source.IsRunning ||
+            NetworkSession.LeavingOrMigrating || Object == null || !Object.IsValid ||
+            Runner != source || !HasStateAuthority) yield break;
+        source.LoadScene(SceneRef.FromIndex(scene), LoadSceneMode.Single);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
