@@ -447,21 +447,7 @@ public class Pause : MonoBehaviour
         if (range == null || !range.FreeRange || MenuDialog.IsOpen) return;
         MenuDialog dialog = MenuDialog.Open("OPTIONAL DRILLS", "Choose a short lesson to practice. You can skip any step from the pause menu.",
             null, UITheme.ButtonStyle.Secondary, null, "BACK", null, 620f);
-        AddDrill("AIM AND WEAPONS", range.StartRangeAimDrill);
-        AddDrill("MOVEMENT", range.StartRangeMovementDrill);
-        AddDrill("SHOVE AND SNATCH", range.StartRangeCloseCombatDrill);
-        AddDrill("PLASMA GRENADE", range.StartRangeGrenadeDrill);
-
-        void AddDrill(string label, System.Action start)
-        {
-            UITheme.NewButton(dialog.Content, label, UITheme.ButtonStyle.Secondary,
-                () =>
-                {
-                    dialog.Close();
-                    start();
-                    StartCoroutine(ResumeRangeAfterDrillSelection());
-                }, UITheme.MenuBodySize, 48f);
-        }
+        range.AddRangeDrillButtons(dialog, () => StartCoroutine(ResumeRangeAfterDrillSelection()));
     }
 
     private IEnumerator ResumeRangeAfterDrillSelection()
@@ -471,9 +457,10 @@ public class Pause : MonoBehaviour
     }
 
 
-    // The Workshop owns a separate canvas. Borrow the input lock without opening
-    // the pause panel. When entered from Pause, restore it before focus returns.
-    internal void ShowUpgradeDialog(MenuDialog dialog)
+    // A dialog opened over the match (Outbreak's Workshop, the range prompt) owns a separate canvas.
+    // Borrow the input lock and free the mouse without opening the pause panel, until it closes.
+    // When entered from Pause, restore it before focus returns.
+    internal void HoldForDialog(MenuDialog dialog)
     {
         if (resumeAfterDialog) return;
         if (paused)

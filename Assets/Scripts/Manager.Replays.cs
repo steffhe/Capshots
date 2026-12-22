@@ -58,11 +58,12 @@ public partial class Manager
             for (int i = 0; i < clip.Samples; i++)
                 distance = Mathf.Min(distance, Mathf.Min((e.Position - clip.Frames[i * 3]).sqrMagnitude,
                     (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude));
-            if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
+            bool pierce = (int)e.Header.x == KillReplayClip.FxPierce && (int)e.Header.z == clip.Killer && e.Header.y == tick;
+            if (!pierce && (int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
             // Important discrete events outrank interpolated grenade samples. Air dashes are frequent:
             // the killer's and victim's rank just below the other events, bystanders' below grenades.
             int kind = (int)e.Header.x, actor = (int)e.Header.z;
-            float priority = kind == KillReplayClip.FxHeistBase ? -1f :
+            float priority = pierce ? -2f : kind == KillReplayClip.FxHeistBase ? -1f :
                 kind == KillReplayClip.FxGrenade ? distance + 2500f :
                 kind == KillReplayClip.FxDash ? distance + (actor == clip.Killer || actor == clip.Victim ? 2025f : 5000f) : distance;
             selected.Add((e.Header, e.Position, e.Data, priority, order));
@@ -188,6 +189,30 @@ public partial class Manager
             KillReplayClip.Pose pose = killerHistory.At(tick, default);
             clip.AddExtra(clip.Killer, killerHistory, pose, tick, -1, false, Vector3.zero,
                 IsGoldenCarrier(clip.Killer), includeShots: false);
+        }
+        // A three-target shot needs at most two more tracks besides the victim
+        // and shooter. Reserve them before older deaths, even for a single kill.
+        if (killerHistory != null && !clip.Grenade && killerHistory.TrySniperPose(tick, clip.Victim, out _))
+        {
+            for (int i = replayDeaths.Count - 1; i >= 0; i--)
+            {
+                ReplayDeath d = replayDeaths[i];
+                if (d.Tick != tick || replayExtras.Contains(d.Actor) ||
+                    !killerHistory.TrySniperPose(tick, d.Actor, out var pose)) continue;
+                if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, tick, d.Headshot, d.Push,
+                    d.GoldenCap, impactPose: pose)) return;
+                replayExtras.Add(d.Actor);
+            }
+            foreach (Player p in Player.All)
+            {
+                if (p == null || p.Object == null || !p.Object.IsValid || p.Runner != Runner ||
+                    replayExtras.Contains(p.ActorId) || !killerHistory.TrySniperPose(tick, p.ActorId, out var pose)) continue;
+                bool died = p.IsDead && p.ReplayDeathTick == tick;
+                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, died ? tick : -1,
+                    died && p.ReplayDeathHeadshot, died ? p.ReplayDeathPush : Vector3.zero,
+                    IsGoldenCarrier(p.ActorId), impactPose: pose)) return;
+                replayExtras.Add(p.ActorId);
+            }
         }
         // Recent deaths first so shortening the clip still retains the relevant opponents.
         for (int i = replayDeaths.Count - 1; i >= 0; i--)

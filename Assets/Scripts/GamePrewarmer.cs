@@ -206,8 +206,9 @@ public sealed class GamePrewarmer : MonoBehaviour
         if (drone != null)
         {
             CollectSamples(root);
-            for (int face = 0; face < (allFaces ? Faces.Count : Faces.BotFaceCount); face++)
+            for (int face = 0; face < Faces.Count; face++)
             {
+                if (!allFaces && !Faces.IsUnlocked(face, BotLogic.MaxBotLevel)) continue;
                 int id = face;
                 Step(() => drone.SetFace(id));
                 yield return null;
@@ -216,8 +217,8 @@ public sealed class GamePrewarmer : MonoBehaviour
         // Keep the default/bot hats and current cosmetic ready without building every rare
         // cosmetic on low-memory devices. All shared meshes remain in their existing caches.
         var hats = new HashSet<int> { GameSettings.Hat, Hats.GoldenCap };
-        int[] hatOrder = Hats.DisplayOrder();
-        for (int i = 0; i < Hats.BotHatCount; i++) hats.Add(hatOrder[i]);
+        for (int hat = 0; hat < Hats.Count; hat++)
+            if (Hats.IsUnlocked(hat, BotLogic.MaxBotLevel)) hats.Add(hat);
         foreach (int hat in hats)
         {
             Step(() =>

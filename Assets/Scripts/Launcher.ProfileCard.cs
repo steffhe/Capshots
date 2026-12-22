@@ -269,7 +269,8 @@ public partial class Launcher
     private Button careerBack;
     private Image careerBadge, careerBadgeStar;
     private Text careerLevel, careerName, careerTier, careerXpText, careerRecord, careerRewardsLabel;
-    private readonly Text[] careerNumbers = new Text[14];
+    private readonly Text[] careerNumbers = new Text[18];
+    private readonly Text[] sniperGoals = new Text[3];
     private readonly Text[] careerDetails = new Text[4];
     private readonly Image[] careerResultTiles = new Image[LifetimeStats.RecentCount];
     private readonly Text[] careerResults = new Text[LifetimeStats.RecentCount];
@@ -315,7 +316,7 @@ public partial class Launcher
         Image panel = UITheme.NewImage("Player Profile", tabCreate.transform.parent, UITheme.Panel, UITheme.PanelRadius);
         careerPanel = panel.rectTransform;
         careerPanel.SetSiblingIndex(tabCreate.transform.GetSiblingIndex() + 1);
-        careerPanel.sizeDelta = new Vector2(Width, 748f);
+        careerPanel.sizeDelta = new Vector2(Width, 832f);
         MakeDockedPanel(careerPanel);
         UITheme.PanelChrome(panel, false);
 
@@ -395,18 +396,18 @@ public partial class Launcher
         }
 
         // Totals, with hairlines between the rows
-        const float TotalsTop = 252f, RowHeight = 33f;
-        const float TotalsHeight = 42f + 5f * RowHeight + 8f;
-        string[] totals = { "Eliminations", "Deaths", "Assists", "Capshots", "Best streak",
-                            "Wins", "Caps grabbed", "Points captured", "Challenges completed", "Extractions" };
+        const float TotalsTop = 252f, RowHeight = 27f;
+        const float TotalsHeight = 42f + 7f * RowHeight + 8f;
+        string[] totals = { "Eliminations", "Deaths", "Assists", "Capshots", "Best streak", "Collateral kills", "Best sniper shot",
+                            "Wins", "Caps grabbed", "Points captured", "Challenges completed", "Extractions", "Double Capshots", "Triple Capshots" };
         float half = (Width - 2f * Pad - Gap) / 2f;
         for (int column = 0; column < 2; column++)
         {
             RectTransform group = Box(column == 0 ? "Combat" : "Objectives", careerPanel, Pad + (half + Gap) * column, TotalsTop, half, TotalsHeight, UITheme.Surface);
-            Caption(group, column == 0 ? "COMBAT" : "OBJECTIVES & WINS", 16f, 16f, 12f, 22f, UITheme.AccentText);
-            for (int row = 0; row < 5; row++)
+            Caption(group, column == 0 ? "COMBAT" : "OBJECTIVES & FEATS", 16f, 16f, 12f, 22f, UITheme.AccentText);
+            for (int row = 0; row < 7; row++)
             {
-                int index = column * 5 + row;
+                int index = column * 7 + row;
                 float top = 42f + row * RowHeight;
                 if (row > 0)
                 {
@@ -420,8 +421,19 @@ public partial class Launcher
             }
         }
 
+        // Permanent goals stay visible even between challenge rotations.
+        string[] names = { "TWO BIRDS", "PERFECT ALIGNMENT", "THREAD THE NEEDLE" };
+        string[] goals = { "2 kills · 1 sniper shot", "2 Capshots · 1 sniper shot", "3 kills · 1 sniper shot" };
+        float third = (Width - 2f * Pad - 2f * Gap) / 3f;
+        for (int i = 0; i < sniperGoals.Length; i++)
+        {
+            RectTransform goal = Box(names[i], careerPanel, Pad + i * (third + Gap), TotalsTop + TotalsHeight + Gap, third, 52f, UITheme.Surface);
+            sniperGoals[i] = Caption(goal, names[i], 4f, 4f, 4f, 22f, UITheme.MutedText, TextAnchor.MiddleCenter);
+            UITheme.TextBand(goal, "Goal", goals[i], 16, UITheme.TextColor, 4f, 4f, 26f, 21f, TextAnchor.MiddleCenter);
+        }
+
         // Weapon mastery
-        const float MasteryTop = TotalsTop + TotalsHeight + 16f;
+        const float MasteryTop = TotalsTop + TotalsHeight + 76f;
         Caption(careerPanel, "WEAPON MASTERY", Pad, Pad, MasteryTop, 22f, UITheme.AccentText);
         const float MasteryTileTop = MasteryTop + 28f, MasteryTileHeight = 126f;
         for (int i = 0; i < careerWeaponTiles.Length; i++)
@@ -507,8 +519,14 @@ public partial class Launcher
 
         var record = myProfile.outbreak;
         int extractions = record == null ? 0 : record.extractionCasual + record.extractionNormal + record.extractionHard + record.extractionNightmare;
-        int[] totals = { life.kills, life.deaths, life.assists, life.capshots, life.bestStreak,
-                         life.wins, life.capsGrabbed, life.pointsCaptured, life.challengesCompleted, extractions };
+        int[] totals = { life.kills, life.deaths, life.assists, life.capshots, life.bestStreak, life.collateralEliminations, life.bestSniperShot,
+                         life.wins, life.capsGrabbed, life.pointsCaptured, life.challengesCompleted, extractions, life.doubleCapshots, life.tripleCapshots };
+        bool[] earned = { life.twoBirds, life.perfectAlignment, life.threadTheNeedle };
+        for (int i = 0; i < earned.Length; i++)
+        {
+            sniperGoals[i].color = earned[i] ? UITheme.Capshot : UITheme.MutedText;
+            sniperGoals[i].transform.parent.GetComponent<Image>().color = earned[i] ? UITheme.Track : UITheme.Surface;
+        }
         for (int i = 0; i < totals.Length; i++)
         {
             careerNumbers[4 + i].text = totals[i].ToString("N0");

@@ -175,7 +175,7 @@ public class FeedbackUI : MonoBehaviour
     private RectTransform killFeed;
 
     private AudioSource audioSource;
-    private AudioClip assistClip, doubleClip, tripleClip, chainClip, pendingAward;
+    private AudioClip assistClip, doubleClip, tripleClip, chainClip, collateralClip, pendingAward;
     private bool pendingAssist;
     private AudioClip capClip, catchClip, denyClip, streakClip, stealClip, airDenyClip, longChainClip, pendingCap;
     private int pendingCapRank;
@@ -459,6 +459,9 @@ public class FeedbackUI : MonoBehaviour
         doubleClip = MakeClip("Double Kill", .32f, t => ChainChord(t, 1046.5f));
         tripleClip = MakeClip("Triple Kill", .32f, t => ChainChord(t, 1318.51f));
         chainClip = MakeClip("Multi Kill", .32f, t => ChainChord(t, 1760f));
+        collateralClip = MakeClip("Collateral", .48f, t =>
+            Chime(t, 0f, 987.77f, 23f) * .44f + Chime(t, .004f, 2924f, 48f) * .23f +
+            Chime(t, .07f, 1479.98f, 16f) * .42f + Chime(t, .14f, 1975.53f, 13f) * .38f);
         pickupClip = MakeClip("Pickup", .2f, t => Chime(t, 0f, 659.25f, 20f) * .55f + Chime(t, .06f, 987.77f, 22f) * .39f);
         // Each cap pickup has its own character, all rung on bells so they read as "cap" sounds:
         // a coin-like ka-ching for a grab, rising runs up C major for a chain (towards the Capshot's C), a whoosh up for a catch in the air,
@@ -864,13 +867,13 @@ public class FeedbackUI : MonoBehaviour
         Instance.pendingAssist = true;
     }
 
-    internal static void KillCallout(string title, string detail, int multi)
+    internal static void KillCallout(string title, string detail, int multi, bool collateral = false)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
         ui.QueueCallout(new HeldCallout { title = title, detail = detail, stars = Mathf.Max(1, multi), gold = true,
-            award = multi >= 4 ? ui.chainClip : multi == 3 ? ui.tripleClip : multi == 2 ? ui.doubleClip : ui.calloutClip,
-            priority = HudAttention.Priority.Normal, since = Time.unscaledTime, kill = true });
+            award = collateral ? ui.collateralClip : multi >= 4 ? ui.chainClip : multi == 3 ? ui.tripleClip : multi == 2 ? ui.doubleClip : ui.calloutClip,
+            priority = collateral ? HudAttention.Priority.High : HudAttention.Priority.Normal, since = Time.unscaledTime, kill = true });
     }
 
     private void HideEliminated()
@@ -975,6 +978,8 @@ public class FeedbackUI : MonoBehaviour
             {
                 bool on = i < stars;
                 ui.calloutStars[i].gameObject.SetActive(on);
+                ui.calloutStars[i].rectTransform.localScale = Vector3.one;
+                ui.calloutStars[i].rectTransform.localRotation = Quaternion.identity;
                 ui.calloutStars[i].color = accent;
                 ui.calloutStars[i].sprite = icon != null ? icon : UITheme.Sparkle;
                 if (on) ui.calloutStars[i].rectTransform.anchoredPosition = new Vector2((i - (stars - 1) / 2f) * 18f, y - 8f);
@@ -989,7 +994,7 @@ public class FeedbackUI : MonoBehaviour
         ui.calloutCard.sizeDelta = new Vector2(Mathf.Max(260f, width), height);
         ui.callout.gameObject.SetActive(true);
         if (ui.calloutRoutine != null) ui.StopCoroutine(ui.calloutRoutine);
-        ui.calloutRoutine = ui.StartCoroutine(ui.AnimateCallout());
+        ui.calloutRoutine = ui.StartCoroutine(ui.AnimateCallout(held.award != null && held.award == ui.collateralClip));
         if (held.award != null) ui.pendingAward = held.award;
         else if (held.sound) ui.Play(ui.calloutClip, 0.121f);
     }
@@ -1944,7 +1949,7 @@ public class FeedbackUI : MonoBehaviour
         }
     }
 
-    private IEnumerator AnimateCallout()
+    private IEnumerator AnimateCallout(bool collateral)
     {
         const float pop = 0.14f, hold = 1.3f, fade = 0.25f;
         bool motion = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
@@ -1953,6 +1958,17 @@ public class FeedbackUI : MonoBehaviour
             if (KillReplayView.Showing) break;
             float scale = t < pop && motion ? Mathf.Lerp(1.12f, 1f, 1f - Mathf.Pow(1f - t / pop, 3f)) : 1f;
             callout.localScale = Vector3.one * scale;
+            if (collateral && motion && t < .8f)
+            {
+                for (int i = 0; i < calloutStars.Length; i++)
+                {
+                    if (!calloutStars[i].gameObject.activeSelf) continue;
+                    float phase = Mathf.Clamp01((t - i * .065f) / .24f);
+                    RectTransform star = calloutStars[i].rectTransform;
+                    star.localScale = Vector3.one * (phase + .8f * Mathf.Sin(phase * Mathf.PI));
+                    star.localRotation = Quaternion.Euler(0f, 0f, 65f * (phase - 1f));
+                }
+            }
             calloutGroup.alpha = t < pop ? t / pop : t < pop + hold ? 1f : 1f - (t - pop - hold) / fade;
             yield return null;
         }

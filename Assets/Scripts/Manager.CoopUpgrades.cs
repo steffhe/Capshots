@@ -597,7 +597,7 @@ public partial class Manager
         upgradeDialog = MenuDialog.Open(title, message, null,
             UITheme.ButtonStyle.Secondary, null, mods ? "CLOSE" : "LATER", () => upgradeDialog = null, 760f);
         Pause pause = FindAnyObjectByType<Pause>();
-        if (pause != null) pause.ShowUpgradeDialog(upgradeDialog);
+        if (pause != null) pause.HoldForDialog(upgradeDialog);
         Button first = null;
         if (offer.Count > 0)
         {

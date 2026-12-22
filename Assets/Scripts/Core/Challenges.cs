@@ -187,6 +187,8 @@ public class LifetimeStats
     public int capsGrabbed;
     public int pointsCaptured;
     public int bestStreak;
+    public int collateralEliminations, doubleCapshots, tripleCapshots, bestSniperShot;
+    public bool twoBirds, perfectAlignment, threadTheNeedle;
     public int secondsPlayed;
     public int challengesCompleted;
     // The last few results, oldest first: W won, L didn't (RecordResult). recentUtc stamps the newest,

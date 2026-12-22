@@ -7,7 +7,8 @@ using UnityEngine.UI;
 // The offline firing lane, built at runtime in its own scene. The target is a real player prefab driven by
 // range input, so weapon spread, pellet aggregation, hit markers and the flying hat are shared.
 // The first-time drill teaches a capshot, changing gun form, and collecting a dropped cap. Optional
-// drills cover aiming and weapons, movement, close combat and grenades.
+// drills cover aiming and weapons, movement, close combat and grenades; a prompt offers them and a
+// match against bots after each drill and from free practice (OpenRangePrompt).
 public partial class Manager
 {
     internal const string RangeMapName = "Shooting Range";
@@ -25,6 +26,8 @@ public partial class Manager
     private int rangeLessonCapId;
     private int targetDistance = 8;
     private bool movingTarget, freeRange, changingScene, offerMatch, optionalDrill, optionalDrillComplete, rangeDrillSkippedLesson;
+    // A drill just ended: ask what to do next once no menu is in the way
+    private bool promptNext;
     private bool practiceCapTipShown;
     private float hintUntil, rangeStepActiveSeconds;
     private RectTransform rangePanel;
@@ -522,6 +525,7 @@ public partial class Manager
         Data.SaveProfile(Launcher.myProfile);
         playDrillComplete = true;
         offerMatch = rangeDrill == RangeDrill.Basics;
+        promptNext = true;
     }
 
     public void SkipRangeLesson()
@@ -551,10 +555,38 @@ public partial class Manager
         AdvanceRange(true);
     }
 
-    public void StartRangeAimDrill() => BeginRangeDrill(RangeDrill.AimAndWeapons);
-    public void StartRangeMovementDrill() => BeginRangeDrill(RangeDrill.Movement);
-    public void StartRangeCloseCombatDrill() => BeginRangeDrill(RangeDrill.CloseCombat);
-    public void StartRangeGrenadeDrill() => BeginRangeDrill(RangeDrill.Grenade);
+    // The optional drills as buttons in a dialog (the range prompt and the pause menu's picker)
+    internal void AddRangeDrillButtons(MenuDialog dialog, System.Action chosen = null)
+    {
+        Add("AIM AND WEAPONS", RangeDrill.AimAndWeapons);
+        Add("MOVEMENT", RangeDrill.Movement);
+        Add("SHOVE AND SNATCH", RangeDrill.CloseCombat);
+        Add("PLASMA GRENADE", RangeDrill.Grenade);
+
+        void Add(string label, RangeDrill drill) => UITheme.NewButton(dialog.Content, label, UITheme.ButtonStyle.Secondary, () =>
+        {
+            dialog.Close();
+            BeginRangeDrill(drill);
+            chosen?.Invoke();
+        }, UITheme.MenuBodySize, 48f);
+    }
+
+    // What to do next, asked on screen: the optional drills, a match against bots or more free
+    // practice. Opens by itself when a drill ends, and from free practice with Ready (Tools on touch).
+    public void OpenRangePrompt()
+    {
+        if (!InRange || !freeRange || changingScene || MenuDialog.IsOpen) return;
+        string title = offerMatch ? "BASICS COMPLETE" : optionalDrillComplete ? "DRILL COMPLETE" : "OPTIONAL DRILLS";
+        string message = offerMatch ? "Try an easy Cap Grab match against bots, pick an optional drill, or keep practicing."
+            : optionalDrillComplete ? "Pick another optional drill, play a match against bots, or keep practicing."
+            : "Pick a short lesson, or play a match against bots. You can skip any step from the pause menu.";
+        offerMatch = optionalDrillComplete = false;
+        MenuDialog dialog = MenuDialog.Open(title, message, "PLAY VS BOTS", UITheme.ButtonStyle.Primary, StartRangeMatch, "KEEP PRACTICING");
+        AddRangeDrillButtons(dialog);
+        // Frees the mouse for the dialog and keeps its presses out of the lane
+        Pause pause = FindAnyObjectByType<Pause>();
+        if (pause != null) pause.HoldForDialog(dialog);
+    }
 
     private void BeginRangeDrill(RangeDrill drill)
     {
@@ -786,10 +818,6 @@ public partial class Manager
                 if (sign != null) backstopSign.text = sign;
                 rangeTitle.text = TutorialPrompt();
             }
-            else if (offerMatch)
-                rangeTitle.text = "BASICS COMPLETE\n<size=19>Keep practicing or try an easy Cap Grab match against bots.</size>";
-            else if (optionalDrillComplete)
-                rangeTitle.text = "DRILL COMPLETE\n<size=19>Choose another optional drill from the pause menu, or keep practicing.</size>";
             else
             {
                 string motion = movingTarget ? "MOVING" : "STATIONARY";
@@ -798,7 +826,9 @@ public partial class Manager
                 string dashTip = device == 2 && GameSettings.TouchSwipe
                     ? "Swipe from the jump button in midair to choose a dash direction."
                     : $"Move and tap {dashKey} midair to dash once per jump.";
-                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>{dashTip}</size>";
+                string prompt = device == 2 ? "Tap TOOLS" : "Press " + (device == 1
+                    ? ControlsHint.PadKey(GameInput.Ready, "D-pad up") : ControlsHint.Key(GameInput.Ready));
+                rangeTitle.text = $"FREE PRACTICE   ·   {targetDistance} m   ·   {motion}\n<size=19>{dashTip}\n{prompt} for optional drills or a match against bots.</size>";
             }
             FitRangePanel();
         }
@@ -816,11 +846,10 @@ public partial class Manager
             rangeHint.rectTransform.sizeDelta = new Vector2(RangeHintWidth, height);
             UITheme.Place(rangeHintPlate.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(width + 40f, height));
         }
-        if (offerMatch && !MenuDialog.IsOpen)
+        if ((promptNext || (freeRange && GameInput.Pressed(GameInput.Ready))) && !Pause.paused && !MenuDialog.IsOpen)
         {
-            offerMatch = false;
-            MenuDialog.Open("BASICS COMPLETE", "You can keep practicing or try an easy Cap Grab match against bots.",
-                "PLAY VS BOTS", UITheme.ButtonStyle.Primary, StartRangeMatch, "KEEP PRACTICING");
+            promptNext = false;
+            OpenRangePrompt();
         }
     }
 

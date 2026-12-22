@@ -39,12 +39,6 @@ public class FacesTests
     }
 
     [Test]
-    public void BotFaces_AreAllUnlockedByLevelNine()
-    {
-        for (int i = 0; i < Faces.BotFaceCount; i++) Assert.IsTrue(Faces.IsUnlocked(i, 9), Faces.Name(i));
-    }
-
-    [Test]
     public void InfectedFace_IsEarnedByAnOutbreakVictory_NotByLevel()
     {
         Assert.IsTrue(Faces.IsExclusive(Faces.Infected));

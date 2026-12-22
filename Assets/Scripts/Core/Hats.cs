@@ -39,7 +39,8 @@ public static class Hats
         0, 39, 1, 10, 9, 19, 2, 31, 8, 29, 21, 4, 24, 26, 6, 28, 3, 41, 7, 22, 15, 5, 43, 37, 35, 40, 36, 45, 42, 47, 32, 13, 33, 14, 46, 48, 50, Exclusive, Exclusive, Exclusive, Exclusive, 44, 34, 38,
     };
 
-    // Bots wear one of the first ten hats in unlock order, not the first ten saved IDs.
+    // The menu's background bots wear one of the first ten hats in unlock order, not the first ten
+    // saved IDs. Bots in a match wear what their level unlocks (BotLogic.BotLook).
     public const int BotHatCount = 10;
 
     public static int Count => names.Length;

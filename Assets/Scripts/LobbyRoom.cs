@@ -151,7 +151,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             }
             for (int i = 0; i < count; i++)
             {
-                BotLogic.LobbyBotLook(roster.botSeed, i, setup.skill, out int hat, out int face, out int level);
+                BotLogic.LobbyBotLook(roster.botSeed, i, setup.skill, out int hat, out int face, out int finish, out int skin, out int level);
                 int team = -1;
                 if (teams)
                 {
@@ -161,7 +161,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
                 entries[roster.members.Length + i] = new Member
                 {
                     actor = Manager.BotActorBase + i, name = BotLogic.BotName(i, BotLogic.LobbyBotNameStart(roster.botSeed)),
-                    level = level, hat = hat, face = face, registered = true, ready = true, team = team, teamPreference = team,
+                    level = level, hat = hat, face = face, gunFinish = finish, droneSkin = skin, registered = true, ready = true, team = team, teamPreference = team,
                 };
             }
             stageState.members = entries;

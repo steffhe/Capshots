@@ -191,24 +191,52 @@ public static class BotLogic
         return "BOT " + name + (round > 0 ? " " + (round + 1) : "");
     }
 
+    // The highest level a bot shows (Hard's top), so the highest any bot's looks unlock at
+    public const int MaxBotLevel = 25;
+
     // The level a bot shows on the scoreboard, from its skill (roll 0-1): Easy 2-8, Normal 5-15, Hard 10-25
     public static int BotLevel(int skill, float roll)
     {
         int low = skill <= Easy ? 2 : skill >= Hard ? 10 : 5;
-        int high = skill <= Easy ? 8 : skill >= Hard ? 25 : 15;
+        int high = skill <= Easy ? 8 : skill >= Hard ? MaxBotLevel : 15;
         return low + Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp01(roll) * (high - low + 1)), 0, high - low);
+    }
+
+    // What a bot wears: a hat, face, gun finish and drone skin from those a player of its level has
+    // unlocked by levelling (never an exclusive one), each picked by its own roll (0-1)
+    public static void BotLook(int level, float hatRoll, float faceRoll, float finishRoll, float skinRoll,
+        out int hat, out int face, out int finish, out int skin)
+    {
+        hat = UnlockedPick(Hats.Count, Hats.UnlockLevel, level, hatRoll);
+        face = UnlockedPick(Faces.Count, Faces.UnlockLevel, level, faceRoll);
+        finish = UnlockedPick(GunFinishes.Count, GunFinishes.UnlockLevel, level, finishRoll);
+        skin = UnlockedPick(DroneSkins.Count, DroneSkins.UnlockLevel, level, skinRoll);
+    }
+
+    // One of the ids unlocked at this level, each as likely as the next; 0 (always unlocked) if none
+    private static int UnlockedPick(int count, System.Func<int, int> unlockLevel, int level, float roll)
+    {
+        int unlocked = 0;
+        for (int id = 0; id < count; id++)
+            if (unlockLevel(id) <= level) unlocked++;
+        int pick = Mathf.Min(Mathf.FloorToInt(Mathf.Clamp01(roll) * unlocked), unlocked - 1);
+        for (int id = 0; id < count; id++)
+            if (unlockLevel(id) <= level && pick-- == 0) return id;
+        return 0;
     }
 
     // Fill bots shown in the lobby hangar (seed > 0, chosen by the lobby host) are the ones the match
     // then adds: callsigns read from this start, and the nth bot's looks and level from the same seed.
     public static int LobbyBotNameStart(int seed) => (seed & int.MaxValue) % Names.Length;
 
-    public static void LobbyBotLook(int seed, int n, int skill, out int hat, out int face, out int level)
+    public static void LobbyBotLook(int seed, int n, int skill, out int hat, out int face, out int finish, out int skin, out int level)
     {
-        hat = Hats.DisplayOrder()[(int)(LobbyBotHash(seed, n, 1) % (uint)Hats.BotHatCount)];
-        face = (int)(LobbyBotHash(seed, n, 2) % (uint)Faces.BotFaceCount);
-        level = BotLevel(skill, (LobbyBotHash(seed, n, 3) % 1000u) / 1000f);
+        level = BotLevel(skill, LobbyBotRoll(seed, n, 3));
+        BotLook(level, LobbyBotRoll(seed, n, 1), LobbyBotRoll(seed, n, 2), LobbyBotRoll(seed, n, 4), LobbyBotRoll(seed, n, 5),
+            out hat, out face, out finish, out skin);
     }
+
+    private static float LobbyBotRoll(int seed, int n, int salt) => (LobbyBotHash(seed, n, salt) % 1000u) / 1000f;
 
     private static uint LobbyBotHash(int seed, int n, int salt)
     {

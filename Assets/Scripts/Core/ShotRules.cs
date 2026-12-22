@@ -3,6 +3,21 @@ using UnityEngine;
 // Rules for a single shot of the gun (see Weapon), kept apart so they can be tested
 public static class ShotRules
 {
+    // The rank is the number of distinct enemies already crossed by this trigger.
+    public static int SniperDamage(int damage, int rank, bool lethalCap, int maxHealth)
+    {
+        int scaled = Mathf.Max(1, Mathf.RoundToInt(damage * (1f - .2f * Mathf.Clamp(rank, 0, 4))));
+        return lethalCap ? Mathf.Max(maxHealth, scaled) : scaled;
+    }
+
+    // One tier per trigger. A mixed triple outranks a double capshot.
+    public static int CollateralTier(int kills, int caps) =>
+        kills >= 3 ? (caps >= 3 ? 4 : 3) : kills == 2 ? (caps == 2 ? 2 : 1) : 0;
+
+    public static int CollateralXp(int tier) => tier == 4 ? 500 : tier == 3 ? 300 : tier == 2 ? 200 : tier == 1 ? 100 : 0;
+    public static string CollateralTitle(int tier) => tier == 4 ? "TRIPLE CAPSHOT" : tier == 3 ? "TRIPLE COLLATERAL" :
+        tier == 2 ? "DOUBLE CAPSHOT" : "COLLATERAL";
+
     // How early a semi-automatic click may come before the gun is ready and still fire, as soon as
     // it is: 4 ticks at 40 a second. Short enough that a click for a later shot isn't taken early.
     public const float FireBufferSeconds = 0.1f;
