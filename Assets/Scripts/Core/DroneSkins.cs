@@ -21,9 +21,8 @@ public static class DroneSkins
         public float Tiling;
     }
 
-    private static readonly string[] Names = { "Ceramic", "Graphite", "Carbon", "Camo", "Chrome", "Hexplate", "Racer", "Royal", "Obsidian" };
-    // Between the gun finish unlocks (0, 5, 10, 18, 26, 35, 45) so most level ups bring something
-    private static readonly int[] Levels = { 0, 3, 8, 14, 22, 30, 38, 42, 50 };
+    private static readonly string[] Names = { "Ceramic", "Graphite", "Carbon", "Camo", "Chrome", "Hexplate", "Racer", "Royal", "Obsidian", "Afterburn", "Arctic" };
+    private static readonly int[] Levels = { 0, 3, 8, 14, 22, 30, 38, 42, 50, 12, 33 };
 
     private static readonly Look[] Looks =
     {
@@ -45,6 +44,10 @@ public static class DroneSkins
         new Look { ShellRgb = 0xF6EEDF, ShellSmoothness = 0.9f, ShellMetallic = 0.25f, TrimRgb = 0xF0B843, TrimSmoothness = 0.92f, TrimMetallic = 1f },
         // Obsidian: glossy black glass, polished copper trim
         new Look { ShellRgb = 0x18191D, ShellSmoothness = 0.9f, TrimRgb = 0xD7804F, TrimSmoothness = 0.9f, TrimMetallic = 1f },
+        // Afterburn: vermilion racing stripes and amber pinlines on warm porcelain
+        new Look { ShellRgb = 0xFFF1DD, ShellSmoothness = .88f, TrimRgb = 0x45252A, TrimSmoothness = .78f, TrimMetallic = .85f, Pattern = Pattern.Stripes, Tiling = 1f, InkRgb = 0xE33721, Ink2Rgb = 0xFF981F },
+        // Arctic: glacier blue splinter plates with satin blue steel edges
+        new Look { ShellRgb = 0xE7F4FA, ShellSmoothness = .64f, TrimRgb = 0x72AFCA, TrimSmoothness = .85f, TrimMetallic = .85f, Pattern = Pattern.Camo, Tiling = 2f, InkRgb = 0x385978, Ink2Rgb = 0x91BDD0 },
     };
 
     public static int Count => Names.Length;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
@@ -724,11 +725,11 @@ public class CustomizeMenu : MenuPanel
             for (int i = 0; i < weapon.loadout.Length; i++) AddGunCard(guns, i, weapon.loadout[i]);
         }
 
-        for (int i = 0; i < GunFinishes.Count; i++) AddFinishCard(guns, i);
+        foreach (int i in Enumerable.Range(0, GunFinishes.Count).OrderBy(GunFinishes.UnlockLevel)) AddFinishCard(guns, i);
 
         RectTransform skins = NewGrid(NewPage(area, "Drone"), 1, GunCardHeight);
         skinGrid = skins.GetComponent<GridLayoutGroup>();
-        for (int i = 0; i < DroneSkins.Count; i++) AddSkinCard(skins, i);
+        foreach (int i in Enumerable.Range(0, DroneSkins.Count).OrderBy(DroneSkins.UnlockLevel)) AddSkinCard(skins, i);
 
         Button done = UITheme.NewButton(rect, "DONE", UITheme.ButtonStyle.Primary, Close, UITheme.MenuBodySize, 52f);
         RectTransform d = (RectTransform)done.transform;
