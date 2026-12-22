@@ -5,6 +5,8 @@
 // Pure data, no scene access; DroneBody turns a look into materials on every machine.
 public static class DroneSkins
 {
+    public const int Supernova = 11, BlackIce = 12, Kintsugi = 13;
+
     public enum Pattern { None, Carbon, Camo, Hex, Stripes }
 
     public struct Look
@@ -21,8 +23,8 @@ public static class DroneSkins
         public float Tiling;
     }
 
-    private static readonly string[] Names = { "Ceramic", "Graphite", "Carbon", "Camo", "Chrome", "Hexplate", "Racer", "Royal", "Obsidian", "Afterburn", "Arctic" };
-    private static readonly int[] Levels = { 0, 3, 8, 14, 22, 30, 38, 42, 50, 12, 33 };
+    private static readonly string[] Names = { "Ceramic", "Graphite", "Carbon", "Camo", "Chrome", "Hexplate", "Racer", "Royal", "Obsidian", "Afterburn", "Arctic", "Supernova", "Black Ice", "Kintsugi" };
+    private static readonly int[] Levels = { 0, 3, 8, 14, 22, 30, 38, 42, 50, 12, 33, 24, 36, 46 };
 
     private static readonly Look[] Looks =
     {
@@ -48,6 +50,9 @@ public static class DroneSkins
         new Look { ShellRgb = 0xFFF1DD, ShellSmoothness = .88f, TrimRgb = 0x45252A, TrimSmoothness = .78f, TrimMetallic = .85f, Pattern = Pattern.Stripes, Tiling = 1f, InkRgb = 0xE33721, Ink2Rgb = 0xFF981F },
         // Arctic: glacier blue splinter plates with satin blue steel edges
         new Look { ShellRgb = 0xE7F4FA, ShellSmoothness = .64f, TrimRgb = 0x72AFCA, TrimSmoothness = .85f, TrimMetallic = .85f, Pattern = Pattern.Camo, Tiling = 2f, InkRgb = 0x385978, Ink2Rgb = 0x91BDD0 },
+        new Look { ShellRgb = 0x643CA8, ShellSmoothness = .92f, ShellMetallic = .84f, TrimRgb = 0x83DDE8, TrimSmoothness = .87f, TrimMetallic = .95f },
+        new Look { ShellRgb = 0x101D2D, ShellSmoothness = .96f, ShellMetallic = .62f, TrimRgb = 0x62DCEF, TrimSmoothness = .90f, TrimMetallic = .88f },
+        new Look { ShellRgb = 0xF6F1E6, ShellSmoothness = .87f, ShellMetallic = .08f, TrimRgb = 0xE9AE45, TrimSmoothness = .92f, TrimMetallic = 1f },
     };
 
     public static int Count => Names.Length;

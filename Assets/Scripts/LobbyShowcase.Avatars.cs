@@ -336,7 +336,7 @@ public sealed partial class LobbyShowcase
             launchCovered = false;
             launchSoundPlayed = false;
             launchEnginePlayed = false;
-            if (engineAudio != null) engineAudio.Stop();
+            StopEngines();
             if (blastAudio != null) blastAudio.Stop();
             foreach (var slot in slots) SetLaunchEffects(slot, 0f, 0f);
             visualDirty = true;

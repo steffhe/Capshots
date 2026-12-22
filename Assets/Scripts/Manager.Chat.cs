@@ -10,7 +10,7 @@ public partial class Manager
     // Sent by the host when a player dies, so everyone can show it in the kill feed.
     // killer is -1 when nobody gets the kill. extras: KillStreaks.FirstBloodFlag and PaybackFlag.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts, byte extras)
+    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts, byte extras, int remainingHp, int dealt, int repeats)
     {
         int me = LocalActor;
         // The killer's drone looks happy for a moment
@@ -99,8 +99,10 @@ public partial class Manager
             bool fell = weapon == "Fell";
             string headline = byOther ? null : fell ? "YOU FELL" : killer == victim ? "SELF-ELIMINATED" : null;
             estimatedRespawnAt = Time.time + DeathRespawnDuration;
+            string duel = remainingHp >= 0 ? $"{dealt} DMG DEALT   ·   {remainingHp} HP LEFT" : null;
+            string tag = payback ? "REVENGE" : repeats >= 2 ? $"RIVAL ×{repeats}" : null;
             FeedbackUI.ShowDeath(killerName, fell ? null : weapon, headshot,
-                DeathRespawnDuration, headline, DeathReplayRespawnSeconds, byOther ? EliminationColor(killer) : (Color?)null);
+                DeathRespawnDuration, headline, DeathReplayRespawnSeconds, byOther ? EliminationColor(killer) : (Color?)null, duel, tag);
             // Watch whoever it was until respawning (not after a fall or your own grenade)
             DeathCam.SetKiller(killer >= 0 && killer != me ? killer : -1, GetPlayerName(killer));
             if (endedStreak >= KillStreaks.ShutdownStreak) FeedbackUI.AddKillFeedNote($"YOUR STREAK OF {endedStreak} IS OVER");

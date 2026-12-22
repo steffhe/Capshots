@@ -195,7 +195,7 @@ public partial class Manager
 
     internal void RecordPvPDamage(PlayerRef victim, PlayerRef attacker, int damage)
     {
-        if (!HasStateAuthority || !IsTeamMode || IsCoop || InRange || State != GameState.Playing ||
+        if (!HasStateAuthority || IsCoop || InRange || State != GameState.Playing ||
             !attacker.IsRealPlayer || !victim.IsRealPlayer || attacker == victim || damage <= 0 ||
             !AreEnemies(attacker.PlayerId, victim.PlayerId) || !Stats.TryGet(attacker, out _) || !Stats.TryGet(victim, out _)) return;
         if (!assistDamage.TryGetValue(victim, out var hits))
@@ -204,6 +204,12 @@ public partial class Manager
         hits.TryGetValue(attacker, out var previous);
         int amount = now - previous.time <= AssistWindow ? previous.damage + damage : damage;
         hits[attacker] = (amount, now);
+    }
+
+    private int RecentDuelDamage(PlayerRef killer, PlayerRef victim)
+    {
+        return assistDamage.TryGetValue(killer, out var hits) && hits.TryGetValue(victim, out var hit) &&
+            Runner.SimulationTime - hit.time <= AssistWindow ? hit.damage : 0;
     }
 
     internal void ClearPvPDamage(PlayerRef victim) => assistDamage.Remove(victim);

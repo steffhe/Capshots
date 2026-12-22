@@ -303,10 +303,14 @@ internal sealed class KillReplayClip
     internal int AnimationAt(int tick, bool victim) => (int)Frames[AnimationOffset + tick][victim ? 1 : 0];
     internal static float Phase(int packed, int shift) => (((packed >> shift) & 127) - 1) / 126f;
 
-    // The two 9-bit actions leave six exact integer bits in a float. Three per gun,
-    // including zero for pre-finish clips. Shortened copies the complete animation sample.
-    internal int FinishAt(int tick, bool victim) =>
-        GunFinishes.Valid(((int)Frames[AnimationOffset + tick].z >> (victim ? 21 : 18)) & 7);
+    // Preserve the three original finish bits per player. The two spare bits above
+    // the weapon sample's stance flags carry bit 3. Both words stay exact in a float.
+    internal int FinishAt(int tick, bool victim)
+    {
+        int low = ((int)Frames[AnimationOffset + tick].z >> (victim ? 21 : 18)) & 7;
+        int high = (WeaponSample(tick) >> (victim ? 23 : 22)) & 1;
+        return GunFinishes.Valid(low | (high << 3));
+    }
 
     internal int ActionsAt(int tick, bool victim)
         => ((int)Frames[AnimationOffset + tick].z >> (victim ? 9 : 0)) & 511;
@@ -547,9 +551,11 @@ internal sealed class KillReplayClip
             int sample = tick - clip.Ticks + i;
             Pose attacker = i == clip.Ticks ? killerNow : history.At(sample, killerNow);
             Pose defender = i == clip.Ticks ? victimNow : victim.ReplayHistory.At(sample, victimNow);
+            int aFinish = GunFinishes.Valid(attacker.GunFinish), dFinish = GunFinishes.Valid(defender.GunFinish);
             clip.Frames[clip.AnimationOffset + i] = new Vector3(attacker.Animation, defender.Animation,
-                (GunFinishes.Valid(attacker.GunFinish) << 18) | (GunFinishes.Valid(defender.GunFinish) << 21));
+                ((aFinish & 7) << 18) | ((dFinish & 7) << 21));
             clip.SetWeaponSample(i, attacker.GunForm, defender.GunForm, defender.Pitch, defender.Crouched, defender.Sliding);
+            clip.Frames[clip.WeaponOffset + i / 3][i % 3] = clip.WeaponSample(i) | ((aFinish >> 3) << 22) | ((dFinish >> 3) << 23);
         }
         return clip;
     }

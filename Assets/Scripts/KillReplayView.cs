@@ -1449,6 +1449,9 @@ internal sealed class KillReplayView : MonoBehaviour
         beams[index] = beam;
     }
 
+    private Image capshotStar;
+    private float starStart;
+
     private void BuildOverlay(Transform canvas, string killerName, Color killerColor, string highlightLabel)
     {
         overlay = Bar("Kill Replay", canvas, Color.clear);
@@ -1456,7 +1459,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Color bandColor = new Color(0.025f, 0.045f, 0.075f, 0.92f);
         RectTransform top = Bar("Replay header", replaySafe, bandColor);
         Place(top, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -42f), Vector2.zero);
-        Color accent = bestPlay ? UITheme.Reward : final ? UITheme.Capshot : UITheme.Danger;
+        Color accent = bestPlay ? UITheme.Reward : final || clip.Headshot ? UITheme.Capshot : UITheme.Danger;
         Text title = UITheme.NewText("Replay title", top, 24, UITheme.TextColor, TextAnchor.MiddleLeft);
         UITheme.SetFont(title, UITheme.FontRole.Display);
         title.text = final ? highlightLabel ?? (clip.Headshot ? "FINAL CAPSHOT" : "FINAL KILL") : "KILLCAM";
@@ -1530,12 +1533,14 @@ internal sealed class KillReplayView : MonoBehaviour
             : lethalForm != null && !string.IsNullOrEmpty(lethalForm.gunName) ? lethalForm.gunName : "UNKNOWN WEAPON";
         Sprite weaponIcon = clip.Grenade ? UITheme.Ring : clip.Snatched ? UITheme.SnatchIcon : clip.Shoved ? UITheme.ShoveIcon
             : lethalForm != null ? HudFeedback.IconFor(lethalForm.image) : null;
-        killerCardHeight = 108f + 28f + (capshot ? 28f : 0f) + (final ? 12f : 40f);
+        string duel = final ? null : FeedbackUI.DeathDuel;
+        bool showDuel = !string.IsNullOrEmpty(duel);
+        killerCardHeight = (showDuel ? 28f : 0f) + 108f + 28f + (capshot ? 28f : 0f) + (final ? 12f : 40f);
         killerCard = UITheme.NewAnnounceCard("Killer card", replaySafe, accent).rectTransform;
         RectTransform card = killerCard;
         card.sizeDelta = new Vector2(FeedbackUI.DeathCardWidth, killerCardHeight);
         Text label = FeedbackUI.CardText("Killer label", card, 15, accent, 16f, 20f, true);
-        label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : "ELIMINATED BY";
+        label.text = final ? (highlightLabel != null ? "PLAY BY" : "FINAL KILL BY") : string.IsNullOrEmpty(FeedbackUI.DeathTitle) ? "ELIMINATED BY" : FeedbackUI.DeathTitle;
         Text name = FeedbackUI.CardText("Killer name", card, 34, FeedbackUI.KillerNameTint(killerColor), 38f, 52f, true);
         UITheme.SetFont(name, UITheme.FontRole.Display);
         name.text = string.IsNullOrEmpty(killerName) ? "KILLER" : killerName.ToUpperInvariant();
@@ -1551,9 +1556,13 @@ internal sealed class KillReplayView : MonoBehaviour
         RectTransform weaponRow = FeedbackUI.IconRow("Weapon", card, out Image icon, out Text weapon, UITheme.HudText, false);
         weapon.text = weaponName.ToUpperInvariant();
         FeedbackUI.LayoutIconRow(weaponRow, icon, weapon, weaponIcon, 108f);
+        if (showDuel)
+            FeedbackUI.CardText("Duel", card, 17, UITheme.HudText, capshot ? 164f : 136f, 26f, true).text = duel;
         if (capshot)
         {
             RectTransform capshotRow = FeedbackUI.IconRow("Capshot", card, out Image star, out Text tag, UITheme.Capshot, true);
+            capshotStar = star;
+            starStart = Time.unscaledTime;
             star.color = UITheme.Capshot;
             tag.text = "CAPSHOT";
             FeedbackUI.LayoutIconRow(capshotRow, star, tag, UITheme.Sparkle, 136f);
@@ -1629,6 +1638,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private void Update()
     {
+        if (capshotStar != null) FeedbackUI.AnimateDeathStar(capshotStar, Time.unscaledTime - starStart);
         if (contextOnly) return;
         LayoutReplay();
         float elapsed = Time.unscaledTime - startedAt;

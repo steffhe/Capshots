@@ -791,6 +791,7 @@ public sealed partial class LobbyShowcase
 
     private void ApplyFrame()
     {
+        if (previewing && CustomizeMenu.HoldingLook && framed) return;
         Vector3 up = CameraAngle * Vector3.up, forward = CameraAngle * Vector3.forward;
         // During joins, departures and jumps, protect the current displayed pose,
         // rather than snapping to the worst future pose. No renderer remeasurement.
@@ -842,6 +843,12 @@ public sealed partial class LobbyShowcase
             // Track the squad's staggered rise, leaving the last part of the boost
             // free to outrun the camera. Keep the countdown and loading cover unchanged.
             float elapsed = Time.unscaledTime - deploymentAt;
+            float impulse = elapsed - LobbyPresentationRules.LaunchBoostAt;
+            if (GameSettings.ScreenShake && impulse > 0f && impulse < .22f)
+            {
+                float t = impulse / .22f;
+                position -= rig.up * (.048f * Mathf.Sin(t * Mathf.PI * 2f) * (1f - t));
+            }
             float height = 0f;
             int airborne = 0;
             foreach (Slot slot in slots)

@@ -138,6 +138,17 @@ public class FeedbackUI : MonoBehaviour
     private Image deathWeaponIcon, deathCapshotIcon, deathDivider;
     private RectTransform deathWeaponRow, deathCapshotRow, respawnFill;
     private float deathAge;
+    private Text duelText;
+    internal static string DeathDuel => Instance != null ? Instance.duelText.text : null;
+    internal static string DeathTitle => Instance != null ? Instance.deathHeading.text : "ELIMINATED BY";
+
+    internal static void AnimateDeathStar(Image star, float age)
+    {
+        float t = HudFeedback.DecorativeMotion && GameSettings.HudAnimations && !GameSettings.ReducedMotion
+            ? Mathf.Clamp01(age / .48f) : 1f;
+        star.rectTransform.localScale = Vector3.one * (1f + .55f * Mathf.Sin(Mathf.PI * t));
+        star.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -90f * (1f - t) * (1f - t));
+    }
     private Coroutine deathRoutine;
     internal const float DeathCardWidth = 440f;
 
@@ -331,6 +342,7 @@ public class FeedbackUI : MonoBehaviour
         deathCapshotIcon.sprite = UITheme.Sparkle;
         deathCapshotIcon.color = UITheme.Capshot;
         deathCapshot.text = "CAPSHOT";
+        duelText = CardText("Duel", deathCard, 17, UITheme.HudText, 108f, 26f, true);
         respawnText = UITheme.NewText("Respawn", deathCard, 16, UITheme.HudText, TextAnchor.MiddleCenter);
         StyleRespawnLabel(respawnText);
         UITheme.Place(respawnText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(DeathCardWidth - 32f, 22f));
@@ -1195,7 +1207,7 @@ public class FeedbackUI : MonoBehaviour
     // The death screen until respawning. killerName is null when nobody else got the kill; then
     // 'headline' says what happened instead (a fall, your own grenade), or ELIMINATED. duration is the
     // time to the respawn, counted down under it.
-    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null, System.Func<float> remaining = null, Color? killerColor = null)
+    public static void ShowDeath(string killerName, string weaponName, bool headshot, float duration, string headline = null, System.Func<float> remaining = null, Color? killerColor = null, string duel = null, string tag = null)
     {
         if (Instance == null || Instance.combatSuppressed) return;
         FeedbackUI ui = Instance;
@@ -1203,7 +1215,9 @@ public class FeedbackUI : MonoBehaviour
         // Killed by someone: ELIMINATED BY over their name. Otherwise what happened (a fall, your own
         // grenade) is the big line, or just ELIMINATED.
         bool byOther = !string.IsNullOrEmpty(killerName);
-        ui.deathHeading.text = byOther ? "ELIMINATED BY" : "";
+        ui.deathHeading.text = byOther ? "ELIMINATED BY" + (tag == null ? "" : "   ·   " + tag) : "";
+        ui.deathHeading.color = headshot ? UITheme.Capshot : UITheme.Danger;
+        ui.deathDivider.color = headshot ? UITheme.Capshot : UITheme.AnnounceDivider;
         ui.deathName.color = byOther && killerColor.HasValue ? KillerNameTint(killerColor.Value) : UITheme.HudText;
         ui.deathName.text = byOther ? TextRules.Truncate(killerName, TextRules.MaxNameLength).ToUpperInvariant()
             : string.IsNullOrEmpty(headline) ? "ELIMINATED" : headline;
@@ -1226,7 +1240,15 @@ public class FeedbackUI : MonoBehaviour
             LayoutIconRow(ui.deathCapshotRow, ui.deathCapshotIcon, ui.deathCapshot, UITheme.Sparkle, y);
             y += 28f;
         }
-        bool rows = hasWeapon || headshot;
+        ui.duelText.text = byOther ? duel ?? "" : "";
+        bool showDuel = !string.IsNullOrEmpty(ui.duelText.text);
+        ui.duelText.gameObject.SetActive(showDuel);
+        if (showDuel)
+        {
+            ui.duelText.rectTransform.anchoredPosition = new Vector2(0f, -y);
+            y += 28f;
+        }
+        bool rows = hasWeapon || headshot || showDuel;
         ui.deathDivider.gameObject.SetActive(rows);
         float height = (rows ? y : 96f) + 40f;
         ui.deathCard.sizeDelta = new Vector2(DeathCardWidth, height);
@@ -1974,6 +1996,7 @@ public class FeedbackUI : MonoBehaviour
         float k = Mathf.Clamp01(deathAge / 0.2f);
         if (deathGroup.alpha != k) deathGroup.alpha = k;
         bool animate = HudFeedback.DecorativeMotion && GameSettings.HudAnimations;
+        if (deathCapshotRow.gameObject.activeSelf) AnimateDeathStar(deathCapshotIcon, deathAge);
         deathCard.localScale = Vector3.one * deathFit * (animate ? 1f + .05f * (1f - k) * (1f - k) : 1f);
         respawnFill.localScale = new Vector3(Mathf.Clamp01(progress), 1f, 1f);
     }

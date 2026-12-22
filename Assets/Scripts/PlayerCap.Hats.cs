@@ -40,6 +40,8 @@ public partial class PlayerCap
             case Hats.PlasmaGlobe: BuildPlasmaGlobe(r); break;
             case Hats.Ufo: BuildUfo(r); break;
             case Hats.Atom: BuildAtom(r); break;
+            case Hats.EclipseHelmet: BuildEclipseHelmet(r); break;
+            case Hats.SolarSystem: BuildSolarSystem(r); break;
             case Hats.AstronautHelmet: BuildAstronautHelmet(r); break;
             case Hats.ChefHat: BuildChefHat(r); break;
             case Hats.PartyHat: BuildPartyHat(r); break;
@@ -59,6 +61,39 @@ public partial class PlayerCap
     // An astronaut's helmet: a shell in the player's colour over the head with a light trim round
     // its rim, a gold sun visor raised up over the forehead, a metal ring round the neck, a round
     // ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
+    private void BuildEclipseHelmet(float r)
+    {
+        BuildAstronautHelmet(r);
+        Vector3 centre = new Vector3(0f, -.13f, .64f) * r;
+        surface = Surface.Glass;
+        Primitive("Tinted bubble", PrimitiveType.Sphere, Shade.Main, centre,
+            new Vector3(2.09f, 1.32f, 1.21f) * r, Vector3.zero, false);
+        surface = Surface.Metal;
+        Generated("Polished visor seal", Torus(.044f), Shade.Steel, centre + Vector3.forward * (.25f * r),
+            new Vector3(.96f, .8f, .61f) * r, new Vector3(90f, 0f, 0f), false);
+    }
+
+    private void BuildSolarSystem(float r)
+    {
+        Vector3 centre = Vector3.up * (1.58f * r);
+        Transform system = Pivot("Ecliptic", centre, new Vector3(12f, 0f, -9f));
+        surface = Surface.Glow;
+        Primitive("Sun", PrimitiveType.Sphere, Shade.Gold, Vector3.zero, Vector3.one * (.57f * r), Vector3.zero, false, system);
+        for (int i = 0; i < 3; i++)
+        {
+            float radius = (.47f + i * .24f) * r;
+            Transform path = Pivot("Orbit", Vector3.zero, new Vector3(i * -6f, 0f, i * 4f), system);
+            surface = Surface.Metal;
+            Generated("Orbital line", Torus(.013f), Shade.Steel, Vector3.zero, Vector3.one * radius, Vector3.zero, false, path);
+            Transform spin = Pivot("Revolution", Vector3.zero, new Vector3(0f, 125f * i, 0f), path);
+            HatMotion.Add(spin.gameObject, HatMotion.Kind.Spin, Vector3.up, 85f - i * 28f);
+            surface = Surface.Plastic;
+            Primitive("Planet", PrimitiveType.Sphere, i == 0 ? Shade.Ember : i == 1 ? Shade.Main : Shade.Cream,
+                Vector3.right * radius, Vector3.one * ((.15f + .045f * i) * r), Vector3.zero, false, spin);
+        }
+        StillBox(centre, new Vector3(1.85f, .61f, 1.85f) * r);
+    }
+
     private void BuildAstronautHelmet(float r)
     {
         surface = Surface.Plastic;

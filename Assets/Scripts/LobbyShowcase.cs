@@ -202,6 +202,71 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     private bool launchSoundPlayed, launchEnginePlayed, launchCovered;
     private int activeLaunchSerial = -1;
     private AudioSource engineAudio, blastAudio;
+    private Image exhaustWash;
+    private Color exhaustTint;
+    private static Sprite plumeSprite;
+    private static Sprite PlumeSprite
+    {
+        get
+        {
+            if (plumeSprite != null) return plumeSprite;
+            const int width = 96;
+            var texture = new Texture2D(width, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < width; x++)
+            {
+                float u = x / (width - 1f) * 2f - 1f;
+                float strength = Mathf.Exp(-5f * u * u);
+                texture.SetPixel(x, 0, new Color(1f, 1f, 1f, strength));
+            }
+            texture.Apply(false, true);
+            return plumeSprite = Sprite.Create(texture, new Rect(0, 0, width, 1), Vector2.one * .5f, 100f, 0, SpriteMeshType.FullRect);
+        }
+    }
+    private readonly List<AudioSource> engineVoices = new List<AudioSource>();
+
+    private void StopEngines()
+    {
+        if (engineAudio != null) engineAudio.Stop();
+        foreach (AudioSource source in engineVoices) if (source != null) source.Stop();
+        if (exhaustWash != null) exhaustWash.enabled = false;
+    }
+
+    private void StartEngines(float age)
+    {
+        int voices = 0;
+        Color tint = Color.black;
+        foreach (Slot slot in slots)
+        {
+            if (slot == null || slot.actor < 0 || slot.pendingArrival || slot.departingAt >= 0f ||
+                slot.avatar == null || !slot.avatar.gameObject.activeInHierarchy) continue;
+            AudioSource source = engineAudio;
+            if (voices > 0)
+            {
+                if (engineVoices.Count < voices)
+                {
+                    AudioSource extra = rig.gameObject.AddComponent<AudioSource>();
+                    extra.playOnAwake = false;
+                    extra.outputAudioMixerGroup = engineAudio.outputAudioMixerGroup;
+                    extra.spatialBlend = 0f;
+                    extra.clip = engineAudio.clip;
+                    engineVoices.Add(extra);
+                }
+                source = engineVoices[voices - 1];
+            }
+            source.pitch = 1f + (voices % 2 == 0 ? 1 : -1) * ((voices + 1) / 2) * .022f;
+            source.panStereo = Mathf.Clamp(slot.displayHome.x * .12f, -.6f, .6f);
+            source.time = Mathf.Clamp(age * source.pitch, 0f, Mathf.Max(0f, source.clip.length - .05f));
+            tint += slot.color;
+            voices++;
+        }
+        exhaustTint = Color.Lerp(tint / Mathf.Max(1, voices), Color.white, .4f);
+        for (int i = 0; i < voices; i++)
+        {
+            AudioSource source = i == 0 ? engineAudio : engineVoices[i - 1];
+            source.volume = .035f / Mathf.Sqrt(voices);
+            source.Play();
+        }
+    }
     private Transform distantCraft;
     private Transform dish;
     private Quaternion dishRest;
@@ -386,10 +451,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             slot.exhaustInk = slot.exhaust.GetComponent<Renderer>();
             var trailObject = new GameObject("Exhaust trail", typeof(TrailRenderer));
             trailObject.layer = Layer;
-            trailObject.transform.SetParent(slot.exhaustCore, false);
+            trailObject.transform.SetParent(rig, false);
             slot.launchTrail = trailObject.GetComponent<TrailRenderer>();
             slot.launchTrail.sharedMaterial = DroneBody.GlowMaterial;
-            slot.launchTrail.time = .22f;
+            slot.launchTrail.time = .42f;
             slot.launchTrail.minVertexDistance = .08f;
             slot.launchTrail.startWidth = .28f;
             slot.launchTrail.endWidth = 0f;
@@ -510,6 +575,12 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             teamRules[t].rectTransform.sizeDelta = new Vector2(0, 3);
             teamHeadings[t].gameObject.SetActive(false);
         }
+        exhaustWash = UITheme.NewImage("Launch plume", inputRect, Color.clear, 0f);
+        exhaustWash.raycastTarget = false;
+        exhaustWash.sprite = PlumeSprite;
+        exhaustWash.type = Image.Type.Simple;
+        UITheme.Stretch(exhaustWash.rectTransform);
+        exhaustWash.enabled = false;
         launchCaption = UITheme.NewText("Launch sequence", inputRect, 32, UITheme.AccentText, TextAnchor.MiddleCenter);
         UITheme.SetFont(launchCaption, UITheme.FontRole.Data);
         launchCaption.raycastTarget = false;
@@ -693,6 +764,17 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             visualDirty = true;
         }
         float launchAge = deploymentAt >= 0 ? now - deploymentAt : -1f;
+        float plume = launchAge - LobbyPresentationRules.LaunchCoverAt;
+        bool wash = !reduced && !previewing && plume > -.15f && plume < .25f;
+        if (exhaustWash.enabled != wash) exhaustWash.enabled = wash;
+        if (wash)
+        {
+            Color tint = exhaustTint;
+            tint.a = .36f * Mathf.SmoothStep(0f, 1f, (plume + .15f) / .18f) * Mathf.SmoothStep(1f, 0f, plume / .25f);
+            exhaustWash.color = tint;
+            float spread = Mathf.SmoothStep(.1f, 1.3f, (plume + .15f) / .24f);
+            exhaustWash.rectTransform.localScale = new Vector3(spread, 1.1f, 1f);
+        }
         // The drones have gone: cover the empty hangar now, on every machine, rather than when this
         // machine's scene load starts (the host deploys at 3 s; a guest hears of it later)
         if (launchAge >= LobbyPresentationRules.LaunchCoverAt && !launchCovered)
@@ -704,8 +786,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         if (launchAge >= 0f && launchAge < LobbyPresentationRules.LaunchBoostAt && engineAudio != null && engineAudio.clip != null && !launchEnginePlayed && !launchSoundPlayed)
         {
             launchEnginePlayed = true;
-            engineAudio.time = Mathf.Min(launchAge, Mathf.Max(0, engineAudio.clip.length - .05f));
-            engineAudio.Play();
+            StartEngines(launchAge);
         }
         if (launchAge >= LobbyPresentationRules.LaunchBoostAt && !launchSoundPlayed)
         {
@@ -939,11 +1020,6 @@ public sealed partial class LobbyShowcase : MonoBehaviour
     {
         if (slot == null || slot.exhaust == null) return;
         bool active = thrust > .01f && slot.avatar != null && slot.avatar.gameObject.activeSelf;
-        if (!active && slot.launchTrail != null && slot.launchTrail.emitting)
-        {
-            slot.launchTrail.emitting = false;
-            slot.launchTrail.Clear();
-        }
         if (slot.exhaust.gameObject.activeSelf != active) slot.exhaust.gameObject.SetActive(active);
         if (slot.exhaustCore.gameObject.activeSelf != active) slot.exhaustCore.gameObject.SetActive(active);
         Vector3 nozzle = active && slot.shell != null
@@ -961,13 +1037,16 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         }
         if (slot.launchTrail != null)
         {
+            if (active) slot.launchTrail.transform.localPosition = nozzle;
             bool trail = active && age >= LobbyPresentationRules.LaunchBoostAt && QualitySettings.GetQualityLevel() > 0;
+            if (!active && age <= 0f && slot.launchTrail.positionCount > 0) slot.launchTrail.Clear();
             if (slot.launchTrail.emitting != trail)
             {
-                slot.launchTrail.Clear();
+                if (trail || age <= 0f) slot.launchTrail.Clear();
                 slot.launchTrail.emitting = trail;
                 if (trail)
                 {
+                    Paint(slot.launchTrail, slot.color, true);
                     slot.launchTrail.startColor = Color.Lerp(slot.color, Color.white, .3f);
                     slot.launchTrail.endColor = new Color(slot.color.r, slot.color.g, slot.color.b, 0);
                 }
@@ -1093,7 +1172,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         stageReleased = true;
         ClearDisplayTracers();
         ResetPoseInput();
-        if (engineAudio != null) engineAudio.Stop();
+        StopEngines();
         if (blastAudio != null) blastAudio.Stop();
         foreach (var slot in slots) SetLaunchEffects(slot, 0f, 0f);
         // Suspension precedes replacement of the runner. Release only our own lease now,

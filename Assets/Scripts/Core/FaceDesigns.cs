@@ -243,7 +243,8 @@ public static class FaceDesigns
         bool focused = mood == FaceMood.Focused;
         bool referenceFace = face == Faces.Mustache || face == Faces.Cat || face == Faces.Skull || face == Faces.Equalizer;
         if (focused && !referenceFace) mood = FaceMood.Normal;
-        if (face == Faces.Visor) Visor(b, mood);
+        if (face == Faces.Overclocked) Overclocked(b, focused ? FaceMood.Focused : mood);
+        else if (face == Faces.Visor) Visor(b, mood);
         else if (face == Faces.Cyclops) Cyclops(b, mood);
         else if (face == Faces.Equalizer) Equalizer(b, mood);
         else if (referenceFace) IllustratedFace(b, face, mood);
@@ -1037,6 +1038,28 @@ public static class FaceDesigns
 
     // The scanner: a thin track across the face with a bright light on it, which sweeps far along
     // the track as the drone looks round
+    private static void Overclocked(Builder b, FaceMood mood)
+    {
+        bool happy = mood == FaceMood.Happy || mood == FaceMood.Win;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            b.Group(side * .21f, mood == FaceMood.Tired ? -.09f : -.015f, true, .5f);
+            for (int column = -1; column <= 1; column++)
+            {
+                float y = happy ? -.055f * Mathf.Abs(column) : mood == FaceMood.Focused ? .04f * column * side : 0f;
+                if (mood == FaceMood.Hurt) y = column == 0 ? -.055f : .045f;
+                float h = mood == FaceMood.Surprised ? .235f : happy || mood == FaceMood.Tired ? .055f : .128f;
+                b.Box(column * .067f, y, .052f, h);
+            }
+        }
+        b.Group(0f, -.164f, false, 0f);
+        int ticks = mood == FaceMood.CapLost ? 1 : mood == FaceMood.Win ? 5 : 3;
+        for (int i = -ticks; i <= ticks; i++) b.Box(i * .065f, 0f, .039f, .015f);
+        int cursor = b.shapes.Count;
+        b.Box(0f, .035f, .067f, .027f, 0f, 1);
+        b.Animate(cursor, mood == FaceMood.Hurt ? FaceIdle.Jitter : FaceIdle.Sweep, ticks * .059f);
+    }
+
     private static void Scanner(Builder b, FaceMood mood)
     {
         float y = mood == FaceMood.Tired ? -0.12f : -0.06f;

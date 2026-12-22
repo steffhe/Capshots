@@ -203,6 +203,8 @@ public class MenuScenery : MonoBehaviour
         foreach(Transform child in root) RestoreBorrowedLayers(child,layer,layers);
     }
     private Light rimLight, fillLight;
+    private Vector3 rimRest, rimTravel;
+    private bool holdFrame;
     private float savedRimRange, savedFillRange;
     internal static bool LobbyStageReady => activeScenery != null && activeScenery.lobbyStageReady &&
         activeScenery.model != null && activeScenery.menuCamera != null &&
@@ -275,7 +277,7 @@ public class MenuScenery : MonoBehaviour
         // The authored point lights originally covered a single hero. Widen their falloff
         // for the outer bays without adding shadow-casting lights or another render pass.
         if (scenery.rimLight != null)
-        { scenery.savedRimRange = scenery.rimLight.range; scenery.rimLight.range = 10f; }
+        { scenery.rimLight.transform.position = scenery.rimRest; scenery.savedRimRange = scenery.rimLight.range; scenery.rimLight.range = 10f; }
         if (scenery.fillLight != null)
         { scenery.savedFillRange = scenery.fillLight.range; scenery.fillLight.range = 10f; }
         Turnable=false;CosmeticTabSelected=false;InspectionPart=0;
@@ -508,7 +510,8 @@ public class MenuScenery : MonoBehaviour
         rim.intensity = 6f;
         rim.range = 6f;
         rim.shadows = LightShadows.None;
-        rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
+        rimRest = rim.transform.position = modelPosition + back * 1.6f + side * 1.2f + Vector3.up * 1.4f;
+        rimTravel = side * .85f;
 
         // A cool fill from the camera side, so the front isn't flat
         Light fill = fillLight = new GameObject("Fill Light").AddComponent<Light>();
@@ -569,6 +572,11 @@ public class MenuScenery : MonoBehaviour
         }
         else if (QualitySettings.GetQualityLevel() != liteQuality) ApplyLite();
         float time = Time.unscaledTime;
+        if (rimLight != null)
+            rimLight.transform.position = rimRest + rimTravel * (Turnable && !GameSettings.ReducedMotion ? Mathf.Sin(time * .88f) : 0f);
+        // Update runs before the wardrobe. Keep the same decision for LateUpdate.
+        holdFrame = Turnable && CustomizeMenu.HoldingLook && fitReady;
+        if (holdFrame) return;
         float dt = Time.unscaledDeltaTime;
 
         // Mouse position from the screen centre, -1 to 1 (centred when there's no mouse)
@@ -618,7 +626,7 @@ public class MenuScenery : MonoBehaviour
     // around the mount. The correction eases from the animated camera pose every frame.
     private void LateUpdate()
     {
-        if (menuCamera == null || cam == null) return;
+        if (holdFrame || menuCamera == null || cam == null) return;
         Vector3 start = cam.position;
         Vector3 wanted = FitCorrection(out bool fitted);
         // A loading overlay can temporarily hide both columns. Hold the last fit until

@@ -1,9 +1,10 @@
 // Stable IDs for the shared profile, lobby and match. Zero also covers older saves.
 public static class GunFinishes
 {
-    // Replay frames pack each finish into three bits. ID 7 is the last available slot.
-    private static readonly string[] Names = { "Titanium", "Onyx", "Ceramic", "Midnight", "Copper", "Arctic", "Gold", "Afterburn" };
-    private static readonly int[] Levels = { 0, 5, 10, 18, 26, 35, 45, 16 };
+    // Replay samples carry four bits per finish. Append only.
+    public const int Supernova = 8, BlackIce = 9, Kintsugi = 10;
+    private static readonly string[] Names = { "Titanium", "Onyx", "Ceramic", "Midnight", "Copper", "Arctic", "Gold", "Afterburn", "Supernova", "Black Ice", "Kintsugi" };
+    private static readonly int[] Levels = { 0, 5, 10, 18, 26, 35, 45, 16, 28, 37, 47 };
 
     // Stable IDs let the picker acknowledge just the cards that entered the viewport.
     public static int UnlockedMask(int level)
