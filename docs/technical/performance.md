@@ -2,6 +2,10 @@
 
 Targets that shape the code: a 40 Hz network tick with client resimulation, up to 16 bodies (people + bots), and a WebGL build on phones and low-end browsers.
 
+## Outbreak release checks
+
+The local performance report keeps the latest active encounter and the encounter with the highest observed infected count (latest wins ties) for each of the last three matches. Each entry measures combat across the encounter, including frames over 33 and 50 ms. The count comes from locally spawned drones and can differ between peers. Preparation, replay, paused and background frames are excluded. Compare host and client reports separately at the same quality and resolution, including a second match after voting.
+
 ## Existing measures (verified)
 
 - **Resimulation cost:** `ClientsOnlyRollbackUpdatedObjects`; shot raycasts/damage/effects skipped when `!Runner.IsForward`; clients add input delay rather than exceeding `ClientMaxResimsPerFrame` 8 (`NetworkProjectConfig.fusion`).

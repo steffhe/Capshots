@@ -112,8 +112,16 @@ public partial class FpsCounter : MonoBehaviour
         canvas.enabled = true;
     }
 
+    private void OnApplicationPause(bool paused)
+    {
+        // The app may not render a single background frame before it resumes.
+        lastObservedFrame = -1;
+        if (paused && benchmarking) FinishBenchmark("Benchmark cancelled: app suspended.", false);
+    }
+
     private void OnApplicationFocus(bool focused)
     {
+        lastObservedFrame = -1;
         if (!focused && benchmarking) FinishBenchmark("Benchmark cancelled: focus lost.", false);
     }
 
