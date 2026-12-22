@@ -862,7 +862,7 @@ public partial class Manager
         }
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
-        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label);
+        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label, out _);
         facilityObjectiveDot.gameObject.SetActive(objective && OnFacilityDeck(target));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
         string sector = FacilitySectorAt(from);
