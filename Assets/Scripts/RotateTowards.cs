@@ -57,11 +57,33 @@ public class RotateTowards : MonoBehaviour
         return true;
     }
 
+    internal bool RestOutside(Camera camera) =>
+        measured && fitFrame == Time.frameCount && !Fits(camera, restingRotation);
+
+    internal void IncludeRestBounds(Matrix4x4 restToModel, ref Bounds local, ref bool found)
+    {
+        if (!measured) return;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 point = restToModel.MultiplyPoint3x4(Corner(weapon, i));
+            if (!found) local = new Bounds(point, Vector3.zero);
+            else local.Encapsulate(point);
+            found = true;
+        }
+    }
+
     // Hold the camera still. Ease the weapon back toward rest only at panel edges.
     private void LimitAim(Camera camera)
     {
         if (!measured || fitFrame != Time.frameCount || Fits(camera, transform.localRotation)) return;
         Quaternion safe = restingRotation, outside = transform.localRotation;
+        if (!Fits(camera, safe))
+        {
+            // A transient layout can lack a valid rest pose. Only use a tested alternative.
+            safe = Quaternion.Inverse(transform.parent != null ? transform.parent.rotation : Quaternion.identity)
+                * Quaternion.LookRotation(-camera.transform.forward, camera.transform.up);
+            if (!Fits(camera, safe)) return;
+        }
         for (int i = 0; i < 5; i++)
         {
             Quaternion mid = Quaternion.Slerp(safe, outside, .5f);
@@ -119,6 +141,12 @@ public class RotateTowards : MonoBehaviour
         Camera camera = Camera.main;
         if (camera == null) return;
 
+        UpdateAim(camera);
+        LimitAim(camera);
+    }
+
+    private void UpdateAim(Camera camera)
+    {
         Vector2 screenPoint;
         bool smooth = false;
         if (MenuNavigation.UsingGamepad && SelectedOnScreen(out screenPoint))
@@ -160,7 +188,6 @@ public class RotateTowards : MonoBehaviour
         else transform.rotation = smooth
             ? Quaternion.Slerp(transform.rotation, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime * GamepadTurnSpeed))
             : target;
-        LimitAim(camera);
     }
 
     private Quaternion BlendPose(Quaternion target)

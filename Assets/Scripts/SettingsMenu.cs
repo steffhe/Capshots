@@ -1129,6 +1129,9 @@ public class SettingsMenu : MenuPanel
         foreach (KeyValuePair<string, InputAction> entry in GameInput.Rebindable)
             AddBindingRow(page, entry.Key, entry.Value, GameInput.KeyboardBindingIndex(entry.Value), false);
 
+        AddBindingRow(page, "SPRINT (SECONDARY)", GameInput.Sprint, GameInput.Sprint.bindings.Count - 1, false);
+        int crouchExtra = GameInput.Crouch.bindings.Count - 1;
+        AddBindingRow(page, Browser.IsBrowser ? "CROUCH (DESKTOP CTRL)" : "CROUCH / SLIDE (SECONDARY)", GameInput.Crouch, crouchExtra, false);
         AddBindingRow(page, "PING (SECONDARY)", GameInput.Ping, GameInput.Ping.bindings.Count - 1, false);
 
         Section(page, "CONTROLLER");
@@ -1199,10 +1202,16 @@ public class SettingsMenu : MenuPanel
             if (other.action == GameInput.AirDash && GameInput.DashFollowsJump(other.bindingIndex)) continue;
             if (row.action == GameInput.AirDash && other.action == GameInput.Jump ||
                 row.action == GameInput.Jump && other.action == GameInput.AirDash) continue;
-            if (string.Equals(path, BindingPath(other), StringComparison.OrdinalIgnoreCase)) conflicts.Add(other);
+            string otherPath = BindingPath(other);
+            // The empty WebGL slot still represents desktop Ctrl when synced.
+            if (Browser.IsBrowser && other.action == GameInput.Crouch && !other.gamepad &&
+                other.bindingIndex != GameInput.KeyboardBindingIndex(other.action) &&
+                other.action.bindings[other.bindingIndex].overridePath == null)
+                otherPath = "<Keyboard>/leftCtrl";
+            if (string.Equals(path, otherPath, StringComparison.OrdinalIgnoreCase)) conflicts.Add(other);
         }
 
-        // Include aliases outside the primary rows (Enter, right Shift, arrows,
+        // Include aliases outside the primary rows (Enter, arrows,
         // the slide shortcut). A swap only changes the specific conflicting slot.
         foreach (InputAction action in GameInput.Map.actions)
         {
@@ -1211,25 +1220,15 @@ public class SettingsMenu : MenuPanel
                 InputBinding binding = action.bindings[i];
                 if (action == GameInput.PauseMenu || binding.isComposite || !string.Equals(binding.effectivePath, path, StringComparison.OrdinalIgnoreCase)) continue;
                 if (bindingRows.Exists(r => r.action == action && r.bindingIndex == i)) continue;
-                if (action == row.action && (action == GameInput.Crouch || action == GameInput.Sprint)) continue;
                 conflicts.Add(new BindingRow { action = action, bindingIndex = i, name = action.name.ToUpperInvariant() + " (EXTRA)" });
             }
         }
 
         void Commit(string displaced)
         {
-            if (displaced != null)
-            {
-                foreach (BindingRow other in conflicts)
-                {
-                    other.action.ApplyBindingOverride(other.bindingIndex, displaced);
-                    if (!row.gamepad && other.bindingIndex == GameInput.KeyboardBindingIndex(other.action))
-                        GameInput.DropExtraKeys(other.action, other.bindingIndex);
-                }
-            }
-            row.action.ApplyBindingOverride(row.bindingIndex, path);
-            if (!row.gamepad) GameInput.DropExtraKeys(row.action, row.bindingIndex);
-            GameInput.SaveBindings();
+            var slots = conflicts.ConvertAll(other => (other.action, other.bindingIndex)).ToArray();
+            if (GameInput.ApplyChoice(row.action, row.bindingIndex, path, slots, displaced))
+                GameInput.SaveBindings();
             if (this != null) RefreshBindings();
         }
 

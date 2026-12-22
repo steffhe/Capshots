@@ -67,7 +67,8 @@ public static class GameInput
         // Crouch also slides while sprinting (PlayerInputData). In a browser, Ctrl+W closes the tab and a
         // web page can't stop it, so crouch is on C there; elsewhere on Ctrl, with C as well.
         Crouch = Button("Crouch", Browser.IsBrowser ? "<Keyboard>/c" : "<Keyboard>/leftCtrl", "<Gamepad>/buttonEast");
-        if (!Browser.IsBrowser) Crouch.AddBinding("<Keyboard>/c", groups: KeyboardMouseGroup);
+        // Reserve the desktop Ctrl slot on WebGL without binding Ctrl+W by default.
+        Crouch.AddBinding(Browser.IsBrowser ? "" : "<Keyboard>/c", groups: KeyboardMouseGroup);
         // An extra slide-only button on a controller
         // Reserve a dormant slot for migrated slide-only keys. Reset clears its override.
         Slide = Button("Slide", "", "<Gamepad>/dpad/right");
@@ -285,7 +286,7 @@ public static class GameInput
 
     // The map is built at startup. Unity's binding GUIDs survive neither a restart nor
     // cloud transfer. Number slots within a device group (including movement parts),
-    // so e.g. a desktop-only second crouch key never shifts a controller binding.
+    // with fixed identities for C and Ctrl even when their display order changes.
     [System.Serializable]
     private class SavedOverride
     {
@@ -302,6 +303,9 @@ public static class GameInput
 
     private static int Slot(InputAction action, int index)
     {
+        InputBinding binding = action.bindings[index];
+        if (action.name == "Crouch" && binding.groups == KeyboardMouseGroup)
+            return binding.path == "<Keyboard>/c" ? 0 : 1;
         int slot = 0;
         for (int i = 0; i < index; i++)
             if (!action.bindings[i].isComposite && action.bindings[i].groups == action.bindings[index].groups) slot++;
@@ -310,7 +314,7 @@ public static class GameInput
 
     private static string SerializeBindings(InputActionMap map)
     {
-        var saved = new SavedOverrides { version = 2, bindings = new List<SavedOverride>() };
+        var saved = new SavedOverrides { version = 3, bindings = new List<SavedOverride>() };
         foreach (InputAction action in map.actions)
         {
             for (int i = 0; i < action.bindings.Count; i++)
@@ -330,7 +334,10 @@ public static class GameInput
     private static void RestoreBindings(InputActionMap map, string json)
     {
         SavedOverrides saved = JsonUtility.FromJson<SavedOverrides>(json);
-        if (saved == null || saved.bindings == null || (saved.version != 0 && saved.version != 2)) return;
+        if (saved == null || saved.bindings == null || (saved.version != 0 && saved.version != 2 && saved.version != 3)) return;
+        // v2 used display order. Only the desktop layout had a second crouch key.
+        bool desktopV2 = saved.version == 2 && saved.bindings.Exists(e =>
+            e != null && e.action == "Crouch" && e.group == KeyboardMouseGroup && e.slot == 1);
         foreach (SavedOverride entry in saved.bindings)
         {
             if (entry == null || string.IsNullOrEmpty(entry.action) || entry.path == null) continue;
@@ -347,22 +354,20 @@ public static class GameInput
                 entry.group = keyboard ? KeyboardMouseGroup : GamepadGroup;
                 entry.slot = 0;
             }
+            if (desktopV2 && name == "Crouch" && entry.group == KeyboardMouseGroup)
+                entry.slot = 1 - entry.slot;
             for (int i = 0; i < action.bindings.Count; i++)
             {
                 InputBinding b = action.bindings[i];
                 if (b.isComposite || b.groups != entry.group || Slot(action, i) != entry.slot) continue;
                 action.ApplyBindingOverride(i, entry.path);
-                // Old menus never exposed Ping's middle-button alias. Preserve Q
-                // and give the explicitly rebound action sole use of middle mouse.
-                if (saved.version == 0 && name != "Ping" &&
-                    string.Equals(entry.path, "<Mouse>/middleButton", System.StringComparison.OrdinalIgnoreCase))
+                // Preserve intentional sharing, including the legacy Ping mouse shortcut.
+                if (saved.version == 0 && name == "Crouch" && entry.group == KeyboardMouseGroup)
                 {
-                    InputAction ping = map.FindAction("Ping");
-                    if (ping != null)
-                        for (int j = 0; j < ping.bindings.Count; j++)
-                            if (ping.bindings[j].path == "<Mouse>/middleButton") ping.ApplyBindingOverride(j, "");
+                    for (int j = 0; j < action.bindings.Count; j++)
+                        if (j != i && action.bindings[j].groups == KeyboardMouseGroup)
+                            action.ApplyBindingOverride(j, "");
                 }
-                if (entry.group == KeyboardMouseGroup && entry.slot == 0) DropExtraKeys(action, i);
                 break;
             }
         }
@@ -418,18 +423,17 @@ public static class GameInput
             .Start();
     }
 
-    // Crouch (C as well as Ctrl on desktop) and Sprint (both Shifts) have a second default key the
-    // settings don't show: once the shown one is changed, the hidden one stops working too, so the
-    // action is only on the key that was picked. RESET restores both.
-    internal static void DropExtraKeys(InputAction action, int keptIndex)
+    // Only the slots selected by the player participate. A null candidate cancels,
+    // a null displacement shares, and an empty displacement clears the conflicting slot.
+    internal static bool ApplyChoice(InputAction action, int index, string candidate,
+        (InputAction action, int index)[] conflicts, string displaced)
     {
-        if (action != Crouch && action != Sprint) return;
-        for (int i = 0; i < action.bindings.Count; i++)
-        {
-            InputBinding b = action.bindings[i];
-            if (i == keptIndex || b.isComposite || b.isPartOfComposite || b.groups == null || !b.groups.Contains(KeyboardMouseGroup)) continue;
-            action.ApplyBindingOverride(i, "");
-        }
+        if (string.IsNullOrEmpty(candidate)) return false;
+        if (displaced != null)
+            foreach (var conflict in conflicts)
+                conflict.action.ApplyBindingOverride(conflict.index, displaced);
+        action.ApplyBindingOverride(index, candidate);
+        return true;
     }
 
     // Waits for a controller button (not a stick direction, which steer and aim) and binds it.

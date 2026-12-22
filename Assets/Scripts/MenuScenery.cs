@@ -651,6 +651,22 @@ public class MenuScenery : MonoBehaviour
             cam.rotation=Quaternion.Slerp(resumeCameraRotation,cam.rotation,eased);
             if(t>=1f){menuResumeAt=-1f;resumeModelValid=false;}
         }
+
+        // A panel can move faster than the camera blend. Refit at the actual
+        // interpolated pose when even the resting weapon would cross its edge.
+        if (fitted && menuAim != null && menuAim.RestOutside(menuCamera))
+        {
+            Vector3 correction = FitCorrection(out bool valid);
+            if (valid)
+            {
+                cam.position += correction;
+                if (menuResumeAt < 0f)
+                {
+                    fitOffset = cam.position - start;
+                    if (menuCamera.orthographic) fittedOrthoSize = menuCamera.orthographicSize;
+                }
+            }
+        }
     }
 
     private Vector3 FitCorrection(out bool fitted)
@@ -667,7 +683,13 @@ public class MenuScenery : MonoBehaviour
         bool turned = Turnable || Mathf.Abs(Mathf.DeltaAngle(turnYaw, 0f)) > 1f;
         // Use the same fixed reference pose for mouse, controller and touch.
         bool resting = !turned && menuAim != null && menuAim.isActiveAndEnabled;
-        if (resting) menuAim.BeginFit(region);
+        if (resting)
+        {
+            menuAim.BeginFit(region);
+            // Keep projection roundoff inside the inclusive/exclusive screen edges.
+            if (region.width > 4f && region.height > 4f)
+                region = Rect.MinMaxRect(region.xMin + 1f, region.yMin + 1f, region.xMax - 1f, region.yMax - 1f);
+        }
         if (!MeasureModel(out Bounds local, out float gunRadius, turned, resting: resting)) return Vector3.zero;
         Bounds focus = default;
         bool inspect = Turnable && InspectionPart != 0 && MeasureModel(out focus, out _, true, InspectionPart);
@@ -764,7 +786,7 @@ public class MenuScenery : MonoBehaviour
             {
                 Matrix4x4 mounted = toMount * world;
                 menuAim.IncludeWeapon(b, mounted);
-                toModel = rest * mounted;
+                continue;
             }
             if (part == 3 && !gun) continue;
             if (part == 1 || part == 2)
@@ -788,6 +810,7 @@ public class MenuScenery : MonoBehaviour
                 else local.Encapsulate(p);
             }
         }
+        if (resting) menuAim.IncludeRestBounds(rest, ref local, ref found);
         if (includeGun && gunRadius > 0f)
         {
             Vector3 pivot = model.InverseTransformPoint(gunHolder.position);

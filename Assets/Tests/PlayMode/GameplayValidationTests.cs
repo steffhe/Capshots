@@ -13,7 +13,7 @@ using UnityEngine.TestTools;
 // Exercise the same codec used at boot and cloud reload without writing real preferences.
 public class BindingPersistenceTests
 {
-    private static InputActionMap FreshMap()
+    private static InputActionMap FreshMap(bool browser = false)
     {
         var map = new InputActionMap("Gameplay");
         InputAction grenade = map.AddAction("Grenade", InputActionType.Button);
@@ -25,6 +25,13 @@ public class BindingPersistenceTests
         map.AddAction("Move").AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/w", "KeyboardMouse")
             .With("Down", "<Keyboard>/s", "KeyboardMouse");
+        InputAction crouch = map.AddAction("Crouch", InputActionType.Button);
+        crouch.AddBinding(browser ? "<Keyboard>/c" : "<Keyboard>/leftCtrl", groups: "KeyboardMouse");
+        crouch.AddBinding("<Gamepad>/buttonEast", groups: "Gamepad");
+        crouch.AddBinding(browser ? "" : "<Keyboard>/c", groups: "KeyboardMouse");
+        InputAction sprint = map.AddAction("Sprint", InputActionType.Button);
+        sprint.AddBinding("<Keyboard>/leftShift", groups: "KeyboardMouse");
+        sprint.AddBinding("<Keyboard>/rightShift", groups: "KeyboardMouse");
         return map;
     }
 
@@ -61,7 +68,44 @@ public class BindingPersistenceTests
         Codec("RestoreBindings", next, first.SaveBindingOverridesAsJson());
         Assert.AreEqual("<Mouse>/middleButton", next["Grenade"].bindings[0].effectivePath);
         Assert.AreEqual("<Keyboard>/w", next["Move"].bindings[1].effectivePath);
-        Assert.AreEqual("", next["Ping"].bindings[1].overridePath);
+        Assert.AreEqual("<Mouse>/middleButton", next["Ping"].bindings[1].effectivePath);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CrouchConflictFollowsCInBothLayouts(bool fromBrowser)
+    {
+        using var source = FreshMap(fromBrowser);
+        int c = fromBrowser ? 0 : 2;
+        Codec("ApplyChoice", source["Grenade"], 0, "<Keyboard>/c",
+            new[] { (source["Crouch"], c) }, "");
+        using var destination = FreshMap(!fromBrowser);
+        Codec("RestoreBindings", destination, Codec("SerializeBindings", source));
+        Assert.AreEqual("<Keyboard>/c", destination["Grenade"].bindings[0].effectivePath);
+        Assert.AreEqual("", destination["Crouch"].bindings[2 - c].overridePath);
+        Assert.AreEqual(fromBrowser ? "<Keyboard>/leftCtrl" : "", destination["Crouch"].bindings[c].effectivePath);
+        Assert.AreEqual("<Gamepad>/buttonEast", destination["Crouch"].bindings[1].effectivePath);
+    }
+
+    [TestCase(null, "<Keyboard>/leftShift")]
+    [TestCase("", "")]
+    [TestCase("<Keyboard>/g", "<Keyboard>/g")]
+    public void ConflictOnlyChangesSelectedSlotAndResetRestoresDefaults(string displaced, string expected)
+    {
+        using var map = FreshMap();
+        var conflicts = new[] { (map["Sprint"], 0) };
+        Assert.AreEqual(false, Codec("ApplyChoice", map["Grenade"], 0, null, conflicts, displaced));
+        Assert.AreEqual("<Keyboard>/g", map["Grenade"].bindings[0].effectivePath);
+        Assert.AreEqual("<Keyboard>/leftShift", map["Sprint"].bindings[0].effectivePath);
+        Codec("ApplyChoice", map["Grenade"], 0, "<Keyboard>/leftShift", conflicts, displaced);
+        using var next = FreshMap();
+        Codec("RestoreBindings", next, Codec("SerializeBindings", map));
+        Assert.AreEqual(expected, next["Sprint"].bindings[0].effectivePath);
+        Assert.AreEqual("<Keyboard>/rightShift", next["Sprint"].bindings[1].effectivePath);
+        Assert.AreEqual("<Keyboard>/leftShift", next["Grenade"].bindings[0].effectivePath);
+        next.RemoveAllBindingOverrides();
+        Assert.AreEqual("<Keyboard>/leftShift", next["Sprint"].bindings[0].effectivePath);
+        Assert.AreEqual("<Keyboard>/g", next["Grenade"].bindings[0].effectivePath);
     }
 }
 
