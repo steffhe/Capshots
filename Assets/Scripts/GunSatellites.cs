@@ -297,7 +297,7 @@ public class GunSatellites : MonoBehaviour
     // for both while protected
     private void ApplyMaterials()
     {
-        bool ghost = player != null && player.IsProtected;
+        bool ghost = player != null && player.ShowsProtection;
         if (ghost && ghostMaterial == null) ghostMaterial = Resources.Load<Material>("ProtectionGhost");
         if (ghostMaterial == null) ghost = false;
         Material plate = ghost ? ghostMaterial : GunParts.FinishMaterial(GunDesign.Finish.Gunmetal, skin, worldGun);
@@ -593,7 +593,7 @@ public class GunSatellites : MonoBehaviour
                 loose = loose,
                 energy = EnergyFraction,
                 color = color,
-                ghost = player != null && player.IsProtected,
+                ghost = player != null && player.ShowsProtection,
                 ghostAlpha = player != null ? player.protectionAlpha : 1f,
                 // Other players' guns leave out the small parts
                 detail = !worldGun,

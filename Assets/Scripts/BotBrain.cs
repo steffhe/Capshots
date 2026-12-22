@@ -966,6 +966,13 @@ public partial class BotBrain : MonoBehaviour
     {
         if (now < nextStuckCheckAt) return;
         nextStuckCheckAt = now + 1f;
+        // Held in place for the deployment: not stuck
+        if (manager != null && manager.Deploying)
+        {
+            stuckCheckPosition = position;
+            stuckCount = 0;
+            return;
+        }
 
         bool moved = FlatDistance(position, stuckCheckPosition) > 0.6f;
         stuckCheckPosition = position;

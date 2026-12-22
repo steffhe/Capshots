@@ -157,10 +157,10 @@ public partial class Manager
     }
 
     // Host only: a bot's body. Nobody has input authority over it; Player.BotId says whose it is.
-    private void SpawnBot(PlayerRef bot, Transform spawn)
+    private void SpawnBot(PlayerRef bot, Transform spawn, Vector3 position)
     {
         if (Player.FindPlayer(bot) != null) return;
-        Runner.Spawn(playerPrefabObject, spawn.position, InRange ? spawn.rotation : SpawnFacing(spawn), PlayerRef.None,
+        Runner.Spawn(playerPrefabObject, position, InRange ? spawn.rotation : SpawnFacing(spawn), PlayerRef.None,
             (runner, obj) => obj.GetComponent<Player>().BotId = bot);
     }
 }

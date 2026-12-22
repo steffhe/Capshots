@@ -30,9 +30,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     [Header("Match start")]
     public int minPlayersToStart = 2;
     public int startCountdown = 5;
-    internal const int DeploymentSeconds = 3;
-    // The start countdown card shows only its last seconds (3-2-1)
-    internal const int CountdownCardSeconds = 3;
+    // The deployment after the countdown (Manager.Deployment.cs): the squad's arrival, then the 3-2-1
+    // card for its last seconds, with everyone held in place until FIGHT
+    internal const int DeploymentSeconds = DeploymentRules.Seconds;
+    internal const int CountdownCardSeconds = DeploymentRules.CountdownSeconds;
     internal bool Deploying => Object != null && Object.IsValid && State == GameState.Deploying;
     // The start countdown: warmup bodies get no spawn protection, so the only protection countdown is the
     // one after FIGHT (the host respawns everyone when it ends)
@@ -201,6 +202,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         else if (state == GameState.Deploying)
         {
             LoadingScreen.Hide();
+            NoteDeploymentBegan();
             StartCoroutine(RevealDeployment());
         }
         else PlayIntro();
@@ -293,7 +295,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // Capture during warmup, never in Render after Fusion may already have spawned the replacement.
         if (state == GameState.Starting && State == GameState.Starting)
             warmupBodyId = alive && Player.Local.Object != null && Player.Local.Object.IsValid ? (int)Player.Local.Object.Id.Raw : 0;
-        bool intro = IntroCinematic && alive;
+        UpdateArrivalShot();
+        bool arrival = arrivalShot && alive;
+        bool intro = (IntroCinematic || arrival) && alive;
         bool showMap = activeAwardsStage != null || objectiveReplayActive || (!alive && !DeathCam.Active) || intro;
         if (mapcam.activeSelf != showMap && (!matchEnded || showingFinishView)) mapcam.SetActive(showMap);
         // A kill replay or the awards stage draws the whole screen with its own camera: don't also draw
@@ -305,7 +309,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         // overlay stacked on it) would otherwise draw the world again underneath the replay
         Camera localCamera = alive ? Player.Local.normalCam : null;
         bool viewCovered = FramingWinner || replayView != null || intro;
-        if (alive) Player.Local.ViewCovered = viewCovered;
+        // The arrival shot watches the local drone from outside: not a covered first-person view
+        if (alive) Player.Local.ViewCovered = viewCovered && !arrival;
         if (localCamera != null && localCamera.enabled == viewCovered) localCamera.enabled = !viewCovered;
         // The HUD goes away for the end of match banner and results
         bool showHud = alive && !objectiveReplayActive && replayView == null && activeAwardsStage == null && !matchEnded;
@@ -447,9 +452,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         // The lobby's countdown line
         RefreshLobbyPanel();
-        // The start countdown's announcement (the lobby has its own in its panel)
-        // One 3-2-1: the earlier seconds belong to the map intro (IntroBanner)
-        FeedbackUI.Countdown(state == GameState.Starting ? "GET READY" : "DEPLOYING", CountdownCardDue ? currentMatchTime : 0);
+        // One 3-2-1, at the end of the deployment: the seconds before it belong to the map intro
+        // (IntroBanner) and the squad's arrival
+        FeedbackUI.Countdown("GET READY", CountdownCardDue ? currentMatchTime : 0);
         if (timer == null) return;
 
         if (state == GameState.Waiting)
@@ -858,7 +863,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     // Host only: when to remove the frozen players at the end of the match
     private TickTimer despawnTimer;
 
-    // Runs once a second on the host. Lobby matches deploy before the clock starts.
+    // Runs once a second on the host. The squad deploys (arrival, then the 3-2-1) before the clock starts.
     private void TimerStep()
     {
         switch (State)
@@ -888,11 +893,6 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                     weaponBalance.Clear();
                     streaks.Clear();
                     ClearCapRewards();
-                    if (IsCapGrab && !IsLobby)
-                    {
-                        capExpiry.Clear();
-                        RPC_ClearWarmupCaps();
-                    }
                     lastKillers.Clear();
                     rivalry.Clear();
                     firstBloodTaken = false;
@@ -914,18 +914,24 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                         Stats.Set(player, stats);
                     }
                     zoneSteps.Clear();
-                    MatchTime = IsLobby ? DeploymentSeconds : matchlength;
-                    State = IsLobby ? GameState.Deploying : GameState.Playing;
-                    if (!IsLobby) BotsSay(BotLogic.ChatMoment.MatchStart, 2);
+                    // The shooting range starts at once; everywhere else the squad deploys first
+                    bool deploys = DeploysSquad;
+                    MatchTime = deploys ? DeploymentSeconds : matchlength;
+                    State = deploys ? GameState.Deploying : GameState.Playing;
+                    if (!deploys) BotsSay(BotLogic.ChatMoment.MatchStart, 2);
                     forceStart = false;
-                    if (IsLobby)
+                    if (deploys)
                     {
                         foreach (LiveGrenade grenade in liveGrenades) RPC_GrenadeGone(grenade.body, grenade.number);
                         liveGrenades.Clear();
+                    }
+                    if (deploys || IsCapGrab)
+                    {
                         capExpiry.Clear();
                         RPC_ClearWarmupCaps();
                     }
-                    // Replace all warmup bodies and bring players waiting to respawn in immediately.
+                    // Replace all warmup bodies and bring everyone in at a fresh spawn point (during a
+                    // deployment from the sky above it where there's room, ArrivalDrop).
                     pendingSpawns.Clear();
                     DespawnPlayers();
                     foreach (PlayerRef player in StatsKeys()) SpawnPlayer(player);
@@ -1278,11 +1284,12 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
                 else if (previousState == GameState.Starting) ShowMessage("COUNTDOWN STOPPED");
                 break;
             case GameState.Starting:
-                // A lobby warmup has no countdown card (its panel counts down): say so there only
-                if (IsLobby) ShowMessage("MATCH STARTING");
+                // No countdown card until the deployment's 3-2-1: tell anyone still flying a warmup body
+                if (IsLobby || (DeploysSquad && Player.Local != null)) ShowMessage("MATCH STARTING");
                 break;
             case GameState.Deploying:
                 ClearWarmupView();
+                NoteDeploymentBegan();
                 StartCoroutine(RevealDeployment());
                 break;
             case GameState.Playing:

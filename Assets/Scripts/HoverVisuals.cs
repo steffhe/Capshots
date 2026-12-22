@@ -193,6 +193,29 @@ public class HoverVisuals : MonoBehaviour
         RefreshTrailColor();
     }
 
+    // The streak behind a drone coming down from the sky at deployment (Player.BeginSkyArrival): the
+    // movement ribbon, longer and wider, in the player's colour
+    internal static TrailRenderer CreateArrivalStreak(Transform parent, Vector3 localPosition, Color tint)
+    {
+        var go = new GameObject("Arrival Streak");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        var trail = go.AddComponent<TrailRenderer>();
+        trail.sharedMaterial = RibbonMaterial();
+        trail.time = 0.55f;
+        trail.minVertexDistance = 0.3f;
+        trail.widthMultiplier = 0.55f;
+        trail.widthCurve = MovementRibbonWidth;
+        trail.colorGradient = MovementRibbonGradient;
+        trail.textureMode = LineTextureMode.Stretch;
+        trail.alignment = LineAlignment.View;
+        trail.numCornerVertices = trail.numCapVertices = 0;
+        trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        trail.receiveShadows = false;
+        TintRibbon(trail, Color.Lerp(tint, Color.white, 0.25f));
+        return trail;
+    }
+
     private void RefreshTrailColor()
     {
         if (movementTrails == null) return;

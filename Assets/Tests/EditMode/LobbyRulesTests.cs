@@ -57,17 +57,20 @@ public class LobbyRulesTests
     }
 
     [Test]
-    public void LaunchChargesThenAcceleratesAndClearsTheStageBeforeDeadline()
+    public void LaunchChargesThenClimbsIntoTheSkyAndVanishesBeforeTheCover()
     {
+        float apexAt=LobbyPresentationRules.LaunchBoostAt+LobbyPresentationRules.LaunchBoostTime;
         Assert.AreEqual(0f,LobbyPresentationRules.LaunchHeight(0f));
         Assert.Less(LobbyPresentationRules.LaunchHeight(1.5f),.55f);
         Assert.AreEqual(.55f,LobbyPresentationRules.LaunchHeight(LobbyPresentationRules.LaunchBoostAt),.001f);
-        // Still on stage a second before the deadline, gone by the cover, before the deadline
-        Assert.Less(LobbyPresentationRules.LaunchHeight(2f,.18f),.55f);
-        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.7f),6f);
-        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.98f,.18f),12f);
+        // Still hovering halfway through the countdown, at the apex by the cover even with the full stagger
+        Assert.Less(LobbyPresentationRules.LaunchHeight(1.5f,.18f),.55f);
+        Assert.Greater(LobbyPresentationRules.LaunchHeight(2.2f),12f);
+        Assert.AreEqual(.55f+LobbyPresentationRules.LaunchApex,LobbyPresentationRules.LaunchHeight(LobbyPresentationRules.LaunchCoverAt,.18f),.001f);
+        Assert.LessOrEqual(apexAt+.18f,LobbyPresentationRules.LaunchCoverAt);
         Assert.LessOrEqual(LobbyPresentationRules.LaunchCoverAt + .25f, 3f, "Loading fade must finish before scene handoff");
         Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(3.2f,.18f));
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchThrust(apexAt+.001f));
         Assert.Greater(LobbyPresentationRules.LaunchThrust(2.1f),LobbyPresentationRules.LaunchThrust(.7f));
         float last=0;
         for(int i=0;i<=300;i++)
@@ -76,6 +79,23 @@ public class LobbyRulesTests
             Assert.GreaterOrEqual(height,last);
             last=height;
         }
+    }
+
+    [Test]
+    public void LaunchedDroneShrinksAwayAndVanishesAtTheStarBlinksPeak()
+    {
+        float apexAt=LobbyPresentationRules.LaunchBoostAt+LobbyPresentationRules.LaunchBoostTime;
+        Assert.AreEqual(1f,LobbyPresentationRules.LaunchShrink(LobbyPresentationRules.LaunchBoostAt));
+        Assert.Less(LobbyPresentationRules.LaunchShrink(apexAt-.05f),.4f);
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchShrink(apexAt+.001f));
+        Assert.Greater(LobbyPresentationRules.LaunchShrink(apexAt,.18f),0f,"A staggered drone is still climbing");
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchBlink(LobbyPresentationRules.LaunchBoostAt));
+        Assert.AreEqual(DeploymentRules.BlinkPeak,LobbyPresentationRules.LaunchBlink(apexAt),.001f);
+        Assert.AreEqual(1f,LobbyPresentationRules.LaunchBlink(apexAt+LobbyPresentationRules.LaunchBlinkTime+.001f));
+        // The camera holds its framing through the hover and pans up after the boost
+        Assert.AreEqual(0f,LobbyPresentationRules.LaunchPan(.3f));
+        Assert.Greater(LobbyPresentationRules.LaunchPan(LobbyPresentationRules.LaunchApex),.9f);
+        Assert.LessOrEqual(LobbyPresentationRules.LaunchPan(LobbyPresentationRules.LaunchApex),1f);
     }
 
     [TestCase(-1,0f)]

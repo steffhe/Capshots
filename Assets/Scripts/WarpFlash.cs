@@ -7,7 +7,8 @@ using UnityEngine;
 // body that made it. At most MaxLights of them light the scene at once (everyone warps in together at
 // the start of a match, and extra lights are costly in the browser's forward renderer). Your own arrival
 // (own) has no column, a dimmer light and rings that stay below the eyes, as the camera stands inside it;
-// FeedbackUI.Respawned adds a soft glow at the screen's edges instead.
+// FeedbackUI.Respawned adds a soft glow at the screen's edges instead. The squad's deployment under a
+// roof stretches the arrival out (stretch), as the arrival shot watches it.
 public class WarpFlash : MonoBehaviour
 {
     private void Awake() => ReplayEffectRegistry.Register(this);
@@ -19,7 +20,7 @@ public class WarpFlash : MonoBehaviour
     private Light flash;
     private Color color;
     private bool arriving, own;
-    private float age;
+    private float age, stretch = 1f;
     private const int MaxLights = 2;
     private static int lights;
     private bool ownsLight;
@@ -70,12 +71,14 @@ public class WarpFlash : MonoBehaviour
         }
     }
 
-    public static void Spawn(Vector3 feet, Color color, bool arriving, bool own = false)
+    // stretch: how many times longer than usual it lasts (the squad's deployment under a roof)
+    public static void Spawn(Vector3 feet, Color color, bool arriving, bool own = false, float stretch = 1f)
     {
         WarpFlash warp = null;
         while (warp == null && idle.Count > 0) warp = idle.Pop();
         if (warp == null) warp = Create();
         warp.age = 0f;
+        warp.stretch = Mathf.Max(1f, stretch);
         warp.gameObject.name = arriving ? "Warp In" : "Warp Out";
         warp.transform.position = feet;
         warp.color = color;
@@ -124,7 +127,7 @@ public class WarpFlash : MonoBehaviour
 
     private void Update()
     {
-        age += Time.deltaTime;
+        age += Time.deltaTime / stretch;
         SampleVisual();
         if (age >= Duration)
         {

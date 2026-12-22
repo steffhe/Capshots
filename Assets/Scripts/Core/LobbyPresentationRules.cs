@@ -195,27 +195,52 @@ public static class LobbyPresentationRules
     // Actor-based order is identical on each client, independent of local slot ordering.
     public static float LaunchStagger(int actor) => (Math.Max(0,actor)%4)*.06f;
 
-    // The launch follows the three second countdown: ignition (0-0.6 s, the platforms light), a slow
-    // hover rise on building thrust, then the boost in the last ~0.75 s so the drones leave the hangar
-    // as the countdown ends (not with a second still on the clock). Every machine covers the hangar
-    // with the loading screen at LaunchCoverAt, before the host's deployment and the scene load,
-    // so the empty hangar is never shown.
-    public const float LaunchBoostAt = 2.25f, LaunchBoostTime = .55f, LaunchCoverAt = 2.70f;
+    // The launch follows the three second countdown: ignition (0-0.5 s, the platforms light), a slow
+    // hover rise on building thrust, then the boost during LIFT-OFF: the drones climb out of the hangar
+    // into the sky, shrinking with distance (LaunchShrink) while the camera pans up after them
+    // (LaunchPan), and each vanishes in a star blink at the top (LaunchBlink). Every machine covers
+    // the sky they left with the loading screen at LaunchCoverAt, before the host's deployment and the
+    // scene load, so the empty hangar is never shown.
+    public const float LaunchBoostAt = 1.6f, LaunchBoostTime = .75f, LaunchCoverAt = 2.70f;
+    // Metres the boost climbs before the drone vanishes, and the blink's length and lead on the apex
+    public const float LaunchApex = 24f, LaunchBlinkTime = .3f;
+    private const float LaunchMaxStagger = .18f, LaunchBlinkLead = LaunchBlinkTime * DeploymentRules.BlinkPeak;
 
-    // Slow hover rise, then strong acceleration. Finish by the authoritative three second deadline,
-    // allowing a small stagger without delaying scene loads.
+    private static float LaunchClock(float elapsed, float stagger)
+        => elapsed - Math.Max(0f, Math.Min(LaunchMaxStagger, stagger));
+
+    // Slow hover rise, then strong acceleration to the apex, reached before the cover even by the
+    // last of the stagger.
     public static float LaunchHeight(float elapsed, float stagger = 0f)
     {
-        float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
-        if (t <= .6f) return 0f;
+        float t = LaunchClock(elapsed, stagger);
+        if (t <= .5f) return 0f;
         if (t <= LaunchBoostAt)
         {
-            float lift = (t-.6f)/(LaunchBoostAt-.6f);
+            float lift = (t-.5f)/(LaunchBoostAt-.5f);
             return .55f*lift*lift;
         }
         float boost = Math.Max(0f, Math.Min(1f,(t-LaunchBoostAt)/LaunchBoostTime));
-        return .55f + 12f*boost*boost*boost;
+        return .55f + LaunchApex*boost*boost*boost;
     }
+
+    // A boosting drone's size: smaller the farther it has climbed, gone at the apex (behind its blink)
+    public static float LaunchShrink(float elapsed, float stagger = 0f)
+    {
+        float boost = (LaunchClock(elapsed, stagger)-LaunchBoostAt)/LaunchBoostTime;
+        if (boost <= 0f) return 1f;
+        return boost >= 1f ? 0f : 1f - .8f*boost*boost;
+    }
+
+    // The star blink a launched drone vanishes in, 0 to 1 (DeploymentRules.BlinkFlare gives its size):
+    // at its brightest as the drone reaches the apex.
+    public static float LaunchBlink(float elapsed, float stagger = 0f)
+        => Math.Max(0f, Math.Min(1f,
+            (LaunchClock(elapsed, stagger)-(LaunchBoostAt+LaunchBoostTime-LaunchBlinkLead))/LaunchBlinkTime));
+
+    // How far the hangar camera turns from its framing towards the climbing squad (0 to 1), from the
+    // squad's average height: it pans up after them and keeps them just above the middle.
+    public static float LaunchPan(float rise) => .92f * Smooth(Math.Max(0f, Math.Min(1f, (rise-.3f)/3f)));
 
     // The hangar camera during a launch, as a share of its framed distance: easing in a little while the
     // engines light, then pulling back as the drones boost away. 1 outside a launch.
@@ -229,12 +254,13 @@ public static class LobbyPresentationRules
 
     private static float Smooth(float t) => t * t * (3f - 2f * t);
 
+    // Building through the hover, full for the boost, cut as the drone vanishes
     public static float LaunchThrust(float elapsed, float stagger = 0f)
     {
-        float t = elapsed - Math.Max(0f, Math.Min(.18f, stagger));
+        float t = LaunchClock(elapsed, stagger);
         if (t < 0f) return 0f;
         if (t < LaunchBoostAt) return .15f + .5f*Math.Min(1f,t/LaunchBoostAt);
-        return Math.Max(0f, Math.Min(1f, (LaunchBoostAt+LaunchBoostTime+.15f-t)/.15f));
+        return Math.Max(0f, Math.Min(1f, (LaunchBoostAt+LaunchBoostTime-t)/.1f));
     }
 
     public static float FooterActionWidth(float width, int actions, bool compact) =>

@@ -14,6 +14,7 @@ public partial class Player
     {
         if (Object == null || !Object.IsValid) return;
 
+        UpdateSkyArrival();
         ApplyCrouchVisuals(false);
         RefreshNameTag();
         RefreshHat();
@@ -74,6 +75,32 @@ public partial class Player
         RefreshDownedOverlay();
         RefreshHealthBar();
         weapon.RefreshAmmo(uiAmmo);
+    }
+
+    // Deployed from the sky: a star blink where the drone appears (the one it vanished in at the lobby
+    // launch), a streak in its colour behind it on the way down and sparks where it touches down.
+    // Under a roof it warps in through a column that lasts this many times longer than a respawn's.
+    private const float DeploymentWarpStretch = 2.2f, ArrivalStarSize = 5f;
+    private TrailRenderer arrivalStreak;
+
+    private void BeginSkyArrival()
+    {
+        StarBlink.Spawn(transform.position, ArrivalStarSize);
+        if (arrivalStreak == null)
+            arrivalStreak = HoverVisuals.CreateArrivalStreak(transform, Vector3.up * (bodyBottom + 0.9f), warpColor);
+    }
+
+    private void UpdateSkyArrival()
+    {
+        if (arrivalStreak == null) return;
+        bool landed = IsGrounded;
+        if (!landed && manager != null && manager.Deploying) return;
+        // Left behind to fade where the drone came down
+        arrivalStreak.emitting = false;
+        arrivalStreak.transform.SetParent(null, true);
+        Destroy(arrivalStreak.gameObject, arrivalStreak.time);
+        arrivalStreak = null;
+        if (landed) KillSpark.SpawnSmall(transform.position + Vector3.up * (bodyBottom + 0.1f), Vector3.up, warpColor, GameSettings.ReducedMotion ? 3 : 9);
     }
 
     // The field of view being eased towards its target, before a shot's punch is added
