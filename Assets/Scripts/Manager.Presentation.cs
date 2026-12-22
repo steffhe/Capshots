@@ -52,9 +52,18 @@ public partial class Manager
     private Coroutine introRoutine;
     // While the intro band is up the HUD and score strip fade out (Update applies it)
     private bool introHoldsHud;
+    private bool introTapped;
+
+    internal void SkipIntroFromTouch()
+    {
+        if (HideTouchForIntro) introTapped = true;
+    }
     private float introHudAlpha = 1f;
     private CanvasGroup hudIntroGroup, clockIntroGroup;
-    // The intro holds the view on the map camera's opening pan too (Update), until the band goes
+    // Co-op shows the intro band without holding the opening camera. Restore input for 3-2-1.
+    internal bool HideTouchForIntro => introRoutine != null && !CountdownCardDue &&
+        (state == GameState.Starting || state == GameState.Deploying || state == GameState.Waiting);
+
     private bool IntroCinematic => introHoldsHud && introRoutine != null && state != GameState.Ending && state != GameState.Playing;
     private bool introCinematicShown;
     // How long the map camera's opening pan runs when the intro holds the view
@@ -75,6 +84,7 @@ public partial class Manager
         bool cinematic = !IsCoop && state != GameState.Playing;
         if (mapcam != null && (Player.Local == null || cinematic))
             mapcam.GetComponent<MapCamera>()?.ShowOpeningView(cinematic ? Mathf.Max(joinSpawnTime, IntroPanTime) : joinSpawnTime);
+        introTapped = false;
         introRoutine = StartCoroutine(IntroBanner());
     }
 
@@ -89,7 +99,7 @@ public partial class Manager
     {
         int initialCombat = FeedbackUI.CombatEvents;
         yield return new WaitForSecondsRealtime(0.4f);
-        if (CountdownCardDue)
+        if (CountdownCardDue || introTapped)
         {
             introRoutine = null;
             yield break;
@@ -182,8 +192,8 @@ public partial class Manager
     }
 
     // Moving, jumping or firing while the intro holds the view hands it straight back
-    private bool IntroSkipped => introHoldsHud && Player.Local != null &&
-        (GameInput.MoveValue.sqrMagnitude > 0.04f || GameInput.Held(GameInput.Fire) || GameInput.Held(GameInput.Jump));
+    private bool IntroSkipped => introTapped || (introHoldsHud && Player.Local != null &&
+        (GameInput.MoveValue.sqrMagnitude > 0.04f || GameInput.Held(GameInput.Fire) || GameInput.Held(GameInput.Jump)));
 
     // Where each map is, for the intro's heading (null: none)
     private static string MapLocation(string map)

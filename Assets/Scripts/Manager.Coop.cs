@@ -257,7 +257,7 @@ public partial class Manager
     {
         get
         {
-            if (!TouchFacilityHud || !IsOperation || OutbreakPhase != CoopPhase.Preparing || CoopMigrationPaused ||
+            if (!HasQuest || !IsOperation || OutbreakPhase != CoopPhase.Preparing || CoopMigrationPaused ||
                 ExtractionStarted || DedicatedReactor || CoopQuestWave || PendingEncounter != OperationEncounter.None ||
                 OperationRules.NextAuto(OperationProgress) != OperationEncounter.None) return 0;
             return Mathf.Max(0, Mathf.CeilToInt(CoopDeadline.RemainingTime(Runner) ?? 0f));
@@ -1078,9 +1078,16 @@ public partial class Manager
         string title = elite ? "ELITE" : kind == InfectedKind.Standard ? null :
             kind == InfectedKind.PatientZero ? InfectedRules.BossName(OutbreakBossVariant) :
             kind == InfectedKind.EnergyNode ? "ENERGY NODE" : kind.ToString().ToUpperInvariant();
+        // A normal kill can break the chain before the previous stamp has faded.
+        // Passive kills that preserve it still carry the current count.
+        if (chain == 0 || (capshot && chain == 1)) HudFeedback.ResetOutbreakChain();
         FeedbackUI.KillAnnounced(title, capshot, 0, weapon == SnatchWeaponName);
         if (capshot && chain >= 2)
-            FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {CoopRules.ChainWindow + StationRules.ChainWindowBonus(CoopModsOf(target)):0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
+        {
+            float window = CoopRules.ChainWindow + StationRules.ChainWindowBonus(CoopModsOf(target));
+            if (!HudFeedback.ShowChainReward(chain, scrap, window))
+                FeedbackUI.Callout($"CAPSHOT CHAIN X{chain}", $"+{scrap} SCRAP  ·  {window:0}s TO CONTINUE", Mathf.Min(3, chain), true, false);
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]

@@ -113,7 +113,7 @@ public partial class Manager
 
         UpdateMinimapTerrain(local, origin, yaw, half);
         UpdateMinimapPoints(origin, yaw, half);
-        if (IsCoop && TryFacilityGuidance(origin, out Vector3 objective, out _))
+        if (IsCoop && TryFacilityGuidance(origin, out Vector3 objective, out _, out _))
             PlaceMinimapDot(used++, objective - origin, yaw, half, UITheme.Warning, true, "!");
 
         int me = LocalActor;

@@ -629,11 +629,22 @@ public class TouchControls : MonoBehaviour
 
         UpdateMode();
         bool modal = MenuDialog.IsOpen || OptionPicker.Showing || GameInput.LookCaptured;
-        bool finale = Manager.Instance != null && Manager.Instance.Ending;
-        canvas.enabled = usingTouch && !Pause.paused && !modal && !finale;
+        Manager session = Manager.Instance;
+        bool cinematic = session != null && (session.Ending || session.HideTouchForIntro);
+        canvas.enabled = usingTouch && !Pause.paused && !modal && !cinematic;
         if (!canvas.enabled || GameInput.Blocked) MobileHaptics.Stop();
         UpdateGyro(canvas.enabled && !GameInput.Blocked && GameSettings.TouchGyro);
-        if (!usingTouch || GameInput.Blocked || modal || finale)
+        // Consume the touch here so a skip over the fire button cannot become a shot.
+        if (cinematic && !session.Ending && usingTouch && !modal && !GameInput.Blocked)
+        {
+            foreach (Touch tap in Touch.activeTouches)
+            {
+                if (tap.phase != TouchPhase.Began) continue;
+                session.SkipIntroFromTouch();
+                break;
+            }
+        }
+        if (!usingTouch || GameInput.Blocked || modal || cinematic)
         {
             ReleaseAll();
             return;
@@ -644,7 +655,6 @@ public class TouchControls : MonoBehaviour
             ReleaseAll();
             movementOwner = body;
         }
-        Manager session = Manager.Instance;
         quietFacility = GameSettings.TouchContext && session != null && session.Object != null &&
             session.Object.IsValid && session.TouchFacilityHud && !session.InLobby;
         fighting = quietFacility && session.TouchFacilityCombat;

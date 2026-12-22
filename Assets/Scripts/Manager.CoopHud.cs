@@ -56,6 +56,8 @@ public partial class Manager
     private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
+    private readonly Dictionary<PlayerRef, (string text, float until)> squadDoorNotes =
+        new Dictionary<PlayerRef, (string text, float until)>();
     private readonly List<PlayerRef> teammates = new List<PlayerRef>();
 
     // The column under the score strip: the boss panel, then the facility PA card. The callouts and
@@ -85,7 +87,7 @@ public partial class Manager
     {
         if (string.IsNullOrEmpty(message) || matchEnded || CoopMigrationPaused) return;
         if (coopHudLayer == null && !BuildCoopHud()) return;
-        if (routine && (OutbreakPhase != CoopPhase.Preparing || ExtractionStarted
+        if (routine && (xpPopupRoutine != null || promptWorkshop || MenuDialog.IsOpen || OutbreakPhase != CoopPhase.Preparing || ExtractionStarted
             || DedicatedReactor || CoopQuestWave || (CoopDeadline.RemainingTime(Runner) ?? 0f) <= 5f)) return;
         // Routine advice must never replace an urgent facility message.
         if (paStarted >= 0f && (paText == message || (routine && !paRoutine))) return;
@@ -147,8 +149,14 @@ public partial class Manager
             ClearFacilityPa();
             return;
         }
-        // Held (and its timing restarted) until an encounter card has gone, so it is never missed
-        if (bossIntro != null && bossIntro.gameObject.activeSelf)
+        // Drop routine advice when an unlock or purchase takes priority.
+        if (paRoutine && (xpPopupRoutine != null || promptWorkshop || MenuDialog.IsOpen))
+        {
+            ClearFacilityPa();
+            return;
+        }
+        if ((bossIntro != null && bossIntro.gameObject.activeSelf) ||
+            (xpPopupRoutine != null && popups.Current.kind == PopupQueue.Kind.Urgent))
         {
             paStarted = Time.unscaledTime;
             paGroup.alpha = 0f;
@@ -677,8 +685,9 @@ public partial class Manager
     private readonly int[] guidanceCosts = new int[10], guidancePrevious = new int[10], guidanceGate = new int[10];
     private readonly bool[] guidanceVisited = new bool[10];
 
-    private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label)
+    private bool TryFacilityGuidance(Vector3 from, out Vector3 target, out string label, out bool passage)
     {
+        passage = false;
         if (!TryFacilityObjective(from, out target, out label)) return false;
         int start = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(from));
         int end = System.Array.IndexOf(GuidanceSectors, FacilitySectorAt(target));
@@ -726,6 +735,7 @@ public partial class Manager
         if (nearest != null && (!opened || distance > 9f))
         {
             target = new Vector3(nearest.bounds.center.x, nearest.bounds.min.y, nearest.bounds.center.z);
+            passage = opened;
             label = opened ? FacilitySectorName(GuidanceSectors[nextSector])
                 : $"OPEN {nearest.name} / {Mathf.Max(0, nearest.cost - DoorContribution(nearest))} SCRAP";
         }
@@ -852,7 +862,7 @@ public partial class Manager
         }
         for (int i = used; i < facilitySquadMarks.Length; i++) facilitySquadMarks[i].gameObject.SetActive(false);
         Vector3 from = Player.Local != null ? Player.Local.transform.position : facilityBounds.center;
-        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label);
+        bool objective = TryFacilityGuidance(from, out Vector3 target, out string label, out _);
         facilityObjectiveDot.gameObject.SetActive(objective && OnFacilityDeck(target));
         if (objective) facilityObjectiveDot.rectTransform.anchoredPosition = FacilityPoint(target);
         string sector = FacilitySectorAt(from);
@@ -889,7 +899,8 @@ public partial class Manager
         }
         Camera cam = CoopViewCamera();
         Vector3 target = default; string label = "";
-        bool show = (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label);
+        bool passage = false;
+        bool show = (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label, out passage);
         facilityWaypointShown = show;
         facilityWaypointTarget = target;
         if (!show)
@@ -909,16 +920,20 @@ public partial class Manager
         Vector3 at = target + Vector3.up;
         float distance = Vector3.Distance(cam.transform.position, target);
         if (ExtractionStarted && facilityWaypointLabel != label) facilityWaypoint.Positioned = false;
-        PrepareMarker(facilityWaypoint, cam, at, distance);
+        Color routeColor = passage ? UITheme.HudAccent : UITheme.Warning;
+        if (facilityWaypoint.Icon.color != routeColor)
+            facilityWaypoint.Accent.color = facilityWaypoint.Icon.color = facilityWaypoint.Arrow.color = routeColor;
+        PrepareMarker(facilityWaypoint, cam, at, distance, passage ? 36f : 0f);
         int metres = Mathf.Min(9999, Mathf.RoundToInt(distance));
         int deck = CapObjectiveRules.DeckDirection(target.y - cam.transform.position.y + .6f);
         int key = (metres * 4 + deck + 1) * 2 + (facilityWaypoint.Compact ? 1 : 0);
+        key = key * 2 + (passage ? 1 : 0);
         if (key != facilityWaypointKey || label != facilityWaypointLabel)
         {
             facilityWaypointKey = key;
             facilityWaypointLabel = label;
             string distanceText = (deck > 0 ? "\u2191 " : deck < 0 ? "\u2193 " : "") + metres + "m";
-            SetMarkerText(facilityWaypoint, string.IsNullOrEmpty(label) ? "OBJECTIVE" : label, facilityWaypoint.Compact ? distanceText : "OBJECTIVE \u00B7 " + distanceText);
+            SetMarkerText(facilityWaypoint, string.IsNullOrEmpty(label) ? "OBJECTIVE" : label, facilityWaypoint.Compact ? distanceText : (passage ? "GO THROUGH · " : "OBJECTIVE · ") + distanceText);
         }
         PlaceMarker(coopHudLayer, facilityWaypoint, cam, at);
         // The optional contract is placed after the main objective, so it is the one that steps aside
@@ -1886,6 +1901,11 @@ public partial class Manager
                 else if (BileTimeLeft(player) > 0f)
                 {
                     status = $"COVER · BILED {Mathf.CeilToInt(BileTimeLeft(player))}s";
+                    color = UITheme.Warning;
+                }
+                else if (fraction >= .5f && squadDoorNotes.TryGetValue(player, out var note) && Time.unscaledTime < note.until)
+                {
+                    status = note.text;
                     color = UITheme.Warning;
                 }
                 else if (TouchFacilityHud)
