@@ -748,6 +748,15 @@ public class HudFeedback : MonoBehaviour
         return true;
     }
 
+    internal static void ResetOutbreakChain()
+    {
+        if (!CapshotShowing || Instance.stampCapshots == 0) return;
+        Instance.stampCapshots = 0;
+        Instance.chainAge = -1f;
+        if (Instance.stampTitleText != null) Instance.stampTitleText.text = "CAPSHOT!";
+        Instance.RefreshStampDetails();
+    }
+
     // Outbreak's host counts chains across a longer window than the local stamp.
     internal static bool ShowChainReward(int chain, int scrap, float window)
     {

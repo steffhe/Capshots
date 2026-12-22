@@ -56,9 +56,8 @@ public partial class Manager
     private const float BossIntroHeight = 108f;
     private Text bossLabel, bossPercent, bossStatus;
     private TeammateRow[] teammateRows;
-    private PlayerRef squadDoorContributor;
-    private string squadDoorNote;
-    private float squadDoorNoteUntil;
+    private readonly Dictionary<PlayerRef, (string text, float until)> squadDoorNotes =
+        new Dictionary<PlayerRef, (string text, float until)>();
     private readonly List<PlayerRef> teammates = new List<PlayerRef>();
 
     // The column under the score strip: the boss panel, then the facility PA card. The callouts and
@@ -1904,9 +1903,9 @@ public partial class Manager
                     status = $"COVER · BILED {Mathf.CeilToInt(BileTimeLeft(player))}s";
                     color = UITheme.Warning;
                 }
-                else if (player == squadDoorContributor && Time.unscaledTime < squadDoorNoteUntil && fraction >= .5f)
+                else if (fraction >= .5f && squadDoorNotes.TryGetValue(player, out var note) && Time.unscaledTime < note.until)
                 {
-                    status = squadDoorNote;
+                    status = note.text;
                     color = UITheme.Warning;
                 }
                 else if (TouchFacilityHud)

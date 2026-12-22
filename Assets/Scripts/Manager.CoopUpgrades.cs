@@ -561,7 +561,7 @@ public partial class Manager
                 : "PRESS " + KeyFor(GameInput.Ready);
             string ready = LocalFreePicks > 0 ? "FREE UPGRADE READY" : "UPGRADE READY";
             // The operation countdown and the SHOP prompt already show the paid pick.
-            if (!TouchControls.UsingTouch || !IsOperation || LocalFreePicks > 0)
+            if (!IsOperation || LocalFreePicks > 0)
                 ShowMessage(available ? $"{ready}  /  {key} TO CHOOSE" : $"{ready}  /  VISIT THE WORKSHOP");
         }
         if (available && !Pause.paused && !CoopMigrationPaused && !OutbreakPromptShown && upgradeDialog == null && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) OpenUpgradePicker();

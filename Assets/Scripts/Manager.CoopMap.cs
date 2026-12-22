@@ -1061,9 +1061,7 @@ public partial class Manager
         if (door == null) return;
         if (IsBot(contributor))
         {
-            squadDoorContributor = contributor;
-            squadDoorNote = $"+{amount} · {door.name}";
-            squadDoorNoteUntil = Time.unscaledTime + 2.5f;
+            squadDoorNotes[contributor] = ($"+{amount} · {door.name}", Time.unscaledTime + 2.5f);
             return;
         }
         string who = contributor == Runner.LocalPlayer ? "YOU" : Stats.TryGet(contributor, out PlayerStats stats)

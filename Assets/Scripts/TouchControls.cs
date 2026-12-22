@@ -634,6 +634,16 @@ public class TouchControls : MonoBehaviour
         canvas.enabled = usingTouch && !Pause.paused && !modal && !cinematic;
         if (!canvas.enabled || GameInput.Blocked) MobileHaptics.Stop();
         UpdateGyro(canvas.enabled && !GameInput.Blocked && GameSettings.TouchGyro);
+        // Consume the touch here so a skip over the fire button cannot become a shot.
+        if (cinematic && !session.Ending && usingTouch && !modal && !GameInput.Blocked)
+        {
+            foreach (Touch tap in Touch.activeTouches)
+            {
+                if (tap.phase != TouchPhase.Began) continue;
+                session.SkipIntroFromTouch();
+                break;
+            }
+        }
         if (!usingTouch || GameInput.Blocked || modal || cinematic)
         {
             ReleaseAll();
