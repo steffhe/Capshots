@@ -231,9 +231,8 @@ public partial class Player
         return true;
     }
 
-    // How a body was killed, kept on the host for the tick between the kill and its removal
     // The host finishes deaths next tick in object order. Only the last member
-    // settles the trigger bonus and checks the score limit.
+    // settles the trigger bonus. Match finalization waits for all groups.
     internal sealed class CollateralShot
     {
         public readonly byte result;
@@ -252,6 +251,8 @@ public partial class Player
         if (death.replay != null)
             death.replay.DeathFlags |= ShotRules.CollateralTier(shot.result >> 2, shot.result & 3) << 6;
     }
+
+    internal bool PendingCollateral => death.shot != null && IsDead;
 
     private struct PendingDeath
     {
@@ -335,6 +336,7 @@ public partial class Player
             manager.NoteSpawnDeath(transform.position);
             byte collateral = death.shot == null ? (byte)0 :
                 --death.shot.remaining == 0 ? death.shot.result : byte.MaxValue;
+            death.shot = null; // PlayerKilled credits this victim before checking the finish barrier.
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay,
                 death.duelCaptured ? death.remainingHp : -1, death.damageDealt, collateral);
         }

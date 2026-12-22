@@ -814,9 +814,18 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     #region Host: match flow
 
+    // Host only. A timer, objective or unrelated elimination may end the game
+    // between members of one sniper shot. Freeze the cutoff on the first request.
+    private int? deferredFinishTick;
+    internal bool CanGroupCollateral => State == GameState.Playing &&
+        (!deferredFinishTick.HasValue || Runner.Tick.Raw <= deferredFinishTick.Value);
+
     public override void FixedUpdateNetwork()
     {
         if (!HasStateAuthority) return;
+
+        // Retry even if a pending victim disconnected before FinishDeath.
+        if (deferredFinishTick.HasValue && Runner.IsForward) EndMatch();
 
         if (Heartbeat.ExpiredOrNotRunning(Runner))
         {
@@ -1044,7 +1053,8 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras, remainingHp, dealt, repeats, collateral);
 
         ScheduleSpawn(victim, true);
-        if (collateral != byte.MaxValue) ScoreCheck();
+        if (deferredFinishTick.HasValue) EndMatch();
+        else ScoreCheck();
         if (State != GameState.Ending && replay != null && victim.IsRealPlayer && !IsBot(victim))
             SendDeathReplay(victim, replay);
     }
@@ -1177,6 +1187,17 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void EndMatch()
     {
         if (State == GameState.Ending) return;
+        if (State == GameState.Playing && !IsCoop && !InRange)
+        {
+            int cutoff = deferredFinishTick ?? Runner.Tick.Raw;
+            foreach (Player p in Player.All)
+            {
+                if (p == null || !p.PendingCollateral || p.Runner != Runner || p.ReplayDeathTick > cutoff) continue;
+                deferredFinishTick = cutoff;
+                return;
+            }
+        }
+        deferredFinishTick = null;
         FinishPacingRecord();
         FinishWeaponBalanceRecord();
         SelectMatchHighlights();

@@ -1077,7 +1077,7 @@ public class Weapon : NetworkBehaviour
         if (sniper && dealDamage)
         {
             // One accuracy event and one reward group per trigger, even for overlapping deaths.
-            Player.CollateralShot group = sniperKills >= 2 && shotManager != null && shotManager.CountsForSummary &&
+            Player.CollateralShot group = sniperKills >= 2 && shotManager != null && shotManager.CanGroupCollateral &&
                 !shotManager.IsCoop && !shotManager.InRange ? new Player.CollateralShot(sniperKills, sniperCaps) : null;
             for (int i = 0; i < sniperDeaths.Length; i++)
             {
@@ -1399,6 +1399,8 @@ public class Weapon : NetworkBehaviour
                 int damage = ShotRules.SniperDamage(gun.DamageAt(hit.Distance, cap), count, cap && victim != null, target.CombatMaxHealth);
                 if (player.IsDowned) damage = Mathf.Max(1, Mathf.RoundToInt(damage * CoopRules.DownedDamageScale));
                 KillReplayClip.Pose? pose = player.IsBot || victim == null ? null : victim.ReplayPoseAtHit(hit);
+                if (recordReplay && victim != null)
+                    player.ReplayHistory.RecordSniperContact(Runner.Tick.Raw, victim.ActorId, hit.Point, pose ?? victim.ReplayPose);
                 AddPelletHit(target, damage, cap, direction, hit.Point, pose);
             }
             count++;

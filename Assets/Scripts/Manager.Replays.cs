@@ -190,16 +190,27 @@ public partial class Manager
             clip.AddExtra(clip.Killer, killerHistory, pose, tick, -1, false, Vector3.zero,
                 IsGoldenCarrier(clip.Killer), includeShots: false);
         }
-        // Reserve space for the other victims that haven't finished their deaths yet.
-        // Those already despawned are at the front of the reverse history pass below.
-        if (clip.CollateralTier > 0)
+        // A three-target shot needs at most two more tracks besides the victim
+        // and shooter. Reserve them before older deaths, even for a single kill.
+        if (killerHistory != null && !clip.Grenade && killerHistory.TrySniperPose(tick, clip.Victim, out _))
         {
+            for (int i = replayDeaths.Count - 1; i >= 0; i--)
+            {
+                ReplayDeath d = replayDeaths[i];
+                if (d.Tick != tick || replayExtras.Contains(d.Actor) ||
+                    !killerHistory.TrySniperPose(tick, d.Actor, out var pose)) continue;
+                if (!clip.AddExtra(d.Actor, d.History, d.Pose, tick, tick, d.Headshot, d.Push,
+                    d.GoldenCap, impactPose: pose)) return;
+                replayExtras.Add(d.Actor);
+            }
             foreach (Player p in Player.All)
             {
-                if (p == null || p.Object == null || !p.Object.IsValid || !p.IsDead || p.ReplayDeathTick != tick ||
-                    p.ReplayKillerActor != clip.Killer || replayExtras.Contains(p.ActorId)) continue;
-                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, tick, p.ReplayDeathHeadshot,
-                    p.ReplayDeathPush, IsGoldenCarrier(p.ActorId))) return;
+                if (p == null || p.Object == null || !p.Object.IsValid || p.Runner != Runner ||
+                    replayExtras.Contains(p.ActorId) || !killerHistory.TrySniperPose(tick, p.ActorId, out var pose)) continue;
+                bool died = p.IsDead && p.ReplayDeathTick == tick;
+                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, died ? tick : -1,
+                    died && p.ReplayDeathHeadshot, died ? p.ReplayDeathPush : Vector3.zero,
+                    IsGoldenCarrier(p.ActorId), impactPose: pose)) return;
                 replayExtras.Add(p.ActorId);
             }
         }
