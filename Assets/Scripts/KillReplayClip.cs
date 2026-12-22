@@ -28,7 +28,7 @@ internal sealed class KillReplayClip
     // Three vectors per event: kind/tick/actor, world position, event-specific values.
     internal const int FxStride = 3, MaxFxData = 64 * FxStride, HighlightMaxFxData = 160 * FxStride;
     internal const int FxGrenade = 1, FxBlast = 2, FxGrenadeGone = 3, FxGrab = 4,
-        FxSpawn = 5, FxGlass = 6, FxShield = 7, FxHeistBase = 8, FxDash = 9;
+        FxSpawn = 5, FxGlass = 6, FxShield = 7, FxHeistBase = 8, FxDash = 9, FxPierce = 10;
     internal Vector3[] Effects = System.Array.Empty<Vector3>();
     internal static bool ValidFxData(Vector3[] data, bool extended) => data != null &&
         data.Length % FxStride == 0 && data.Length <= (extended ? HighlightMaxFxData : MaxFxData);
@@ -209,9 +209,11 @@ internal sealed class KillReplayClip
     // Best play gives the full recorded sequence room to breathe, then holds on its outcome.
     // Unlike the final kill, it has no steep pre-impact speed ramp or detached cap camera.
     private const float BestPlayContextSpeed = 1f;
-    private const float BestPlayAftermathSpeed = 0.45f;
+    private float BestPlayAftermathSpeed => CollateralTier > 0 ? .28f : .45f;
+    internal float BestPlaySlowStart => CollateralTier > 0 ? Mathf.Max(StartTime, LeadSeconds - .25f) : LeadSeconds;
+    private float ApproachLength => (BestPlaySlowStart - StartTime) / BestPlayContextSpeed;
     private const float BestPlayHold = 0.65f;
-    private float BestPlayContextLength => (LeadSeconds - StartTime) / BestPlayContextSpeed;
+    private float BestPlayContextLength => ApproachLength + (LeadSeconds - BestPlaySlowStart) / .35f;
 
     internal float EndReplayLength(bool bestPlay) => bestPlay
         ? BestPlayContextLength + AftermathLength / BestPlayAftermathSpeed + BestPlayHold
@@ -220,8 +222,9 @@ internal sealed class KillReplayClip
     internal float EndReplayTime(bool bestPlay, float elapsed)
     {
         if (!bestPlay) return FinalPlayback(FinalStart + elapsed);
+        if (elapsed <= ApproachLength) return StartTime + elapsed * BestPlayContextSpeed;
         if (elapsed <= BestPlayContextLength)
-            return Mathf.Min(LeadSeconds, StartTime + elapsed * BestPlayContextSpeed);
+            return Mathf.Min(LeadSeconds, BestPlaySlowStart + (elapsed - ApproachLength) * .35f);
         return Mathf.Min(ClipDuration, LeadSeconds + (elapsed - BestPlayContextLength) * BestPlayAftermathSpeed);
     }
 
@@ -239,6 +242,7 @@ internal sealed class KillReplayClip
     public Vector4[] Shots;
     public int VictimGunForm;
     public int DeathFlags;
+    internal int CollateralTier => (DeathFlags >> 6) & 7;
     public bool Headshot => (DeathFlags & 1) != 0;
     public bool CapDrops => (DeathFlags & 2) != 0;
     // A grab kill (Weapon.Snatch): no shot, the free hand takes the cap (snatch) or shoves. Unarmed: the

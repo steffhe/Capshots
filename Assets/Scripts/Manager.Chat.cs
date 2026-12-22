@@ -10,7 +10,7 @@ public partial class Manager
     // Sent by the host when a player dies, so everyone can show it in the kill feed.
     // killer is -1 when nobody gets the kill. extras: KillStreaks.FirstBloodFlag and PaybackFlag.
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts, byte extras, int remainingHp, int dealt, int repeats)
+    private void RPC_KillFeed(int killer, int victim, string weapon, NetworkBool headshot, byte multiKill, byte streak, byte endedStreak, NetworkBool counts, byte extras, int remainingHp, int dealt, int repeats, byte collateral)
     {
         int me = LocalActor;
         // The killer's drone looks happy for a moment
@@ -71,19 +71,30 @@ public partial class Manager
                     calloutKills = multiName != null ? multiKill : 1;
                 }
 
-                int bonus = KillStreaks.BonusXp(multiKill, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
+                if (collateral != 0) callout = null;
+                int bonus = KillStreaks.BonusXp(collateral == 0 ? multiKill : 1, streak) + KillStreaks.EventXp(firstBlood, shutdown, payback);
                 killXp = ProfileData.CombatXp(xpPerKill + bonus + (headshot ? xpCapshotBonus : 0),
                     IsCapGrab || IsObjectiveCapMode || IsDomination);
                 string reason = callout ?? "KILL";
                 if (headshot) reason = callout == null ? "CAPSHOT" : "CAPSHOT + " + callout;
                 killXp = AwardXp(killXp, reason, showAwardPopup: false);
+                if (collateral != 0 && collateral != byte.MaxValue)
+                {
+                    calloutKills = collateral >> 2;
+                    int caps = collateral & 3;
+                    int tier = ShotRules.CollateralTier(calloutKills, caps);
+                    callout = ShotRules.CollateralTitle(tier);
+                    int award = AwardXp(ShotRules.CollateralXp(tier), callout, showAwardPopup: false);
+                    calloutDetail = $"{calloutKills} ELIMINATIONS  ·  ONE SHOT" + (award > 0 ? $"  +{award} XP" : "");
+                    TrackCollateral(calloutKills, caps);
+                }
                 TrackKill(weapon, headshot, multiKill, streak);
             }
 
             // The elimination line carries the XP. The hit confirmation already showed the cap stamp.
             FeedbackUI.KillAnnounced(GetPlayerName(victim), headshot, killXp, weapon == SnatchWeaponName);
             // After the stamp has started, so the callout can follow it (HudAttention.WaitsForCapshot)
-            if (callout != null) FeedbackUI.KillCallout(callout, calloutDetail, calloutKills);
+            if (callout != null) FeedbackUI.KillCallout(callout, calloutDetail, calloutKills, collateral != 0);
         }
 
         if (victim == me)

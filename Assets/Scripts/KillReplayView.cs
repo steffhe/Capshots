@@ -888,6 +888,12 @@ internal sealed class KillReplayView : MonoBehaviour
                 replayGlass.TryGetValue((int)data.x, out Renderer proxy))
                 OfficeGlass.Instance.SampleReplayPane(proxy, (int)data.y);
             if (age > .5f) continue;
+            if (kind == KillReplayClip.FxPierce)
+            {
+                EnsureReplayImpacts();
+                replayImpacts.Emit(p, data, Weapon.TracerColor(PlayerCap.ColorFor(actor)), 4, ShotEffects.Surface.Default);
+                continue;
+            }
             if (kind == KillReplayClip.FxDash)
             {
                 if (age >= .18f || (initial && age > .05f)) continue;
@@ -1419,7 +1425,7 @@ internal sealed class KillReplayView : MonoBehaviour
         Vector3 normal = KillReplayClip.ShotNormal(shot);
         int count = held.Form.impactSparks;
         if (kind == KillReplayClip.ContactKind.Scenery) replayImpacts.PlaceMark(markPrefab, end, normal, shotTime);
-        else count = Mathf.Max(1, count / 2);
+        else if (held != attacker || clip.CollateralTier == 0 || shotTime < clip.LeadSeconds - .01f) count = Mathf.Max(1, count / 2);
         replayImpacts.Emit(end, normal, Weapon.TracerColor(held.Color), count, KillReplayClip.ShotSurface(shot),
             scenery: kind == KillReplayClip.ContactKind.Scenery);
     }
@@ -1863,7 +1869,7 @@ internal sealed class KillReplayView : MonoBehaviour
         progress.anchorMax = new Vector2(played, 1f);
         if (replayTimeLabel != null)
         {
-            bool slow = final && elapsed >= (bestPlay ? clip.LeadSeconds : KillReplayClip.SlowMotionStart);
+            bool slow = final && elapsed >= (bestPlay ? clip.BestPlaySlowStart : KillReplayClip.SlowMotionStart);
             bool hit = elapsed >= clip.LeadSeconds;
             bool held = bestPlay && elapsed >= clip.ClipDuration;
             int phase = held ? 3 : hit ? 2 : slow ? 1 : 0;

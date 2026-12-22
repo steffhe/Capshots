@@ -25,6 +25,29 @@ public partial class Manager
         }
     }
 
+    // Permanent sniper challenges. TrackKill saves the updated profile immediately afterwards.
+    private void TrackCollateral(int kills, int caps)
+    {
+        if (InRange || IsCoop) return;
+        LifetimeStats life = Profile.stats;
+        life.collateralEliminations += kills;
+        life.bestSniperShot = Mathf.Max(life.bestSniperShot, kills);
+        if (caps == 3) life.tripleCapshots++;
+        else if (caps == 2) life.doubleCapshots++;
+        if (!ProfileData.CountsForChallenges(PracticePvp)) return;
+
+        void Complete(ref bool earned, string title)
+        {
+            if (earned) return;
+            earned = true;
+            life.challengesCompleted++;
+            FeedbackUI.AddKillFeedNote("CHALLENGE COMPLETE  ·  " + title);
+        }
+        Complete(ref life.twoBirds, "TWO BIRDS");
+        if (caps >= 2) Complete(ref life.perfectAlignment, "PERFECT ALIGNMENT");
+        if (kills >= 3) Complete(ref life.threadTheNeedle, "THREAD THE NEEDLE");
+    }
+
     private void TrackKill(string weapon, bool headshot, int multiKill, int streak)
     {
         if (InRange) return;
@@ -32,6 +55,7 @@ public partial class Manager
         if (!IsCoop && profile.Mastery.Record(weapon, headshot))
             ShowMessage($"{weapon.ToUpperInvariant()}  ·  MASTERY {profile.Mastery.Level(WeaponMastery.Slot(weapon))}", PopupQueue.Kind.Minor);
         LifetimeStats life = profile.stats;
+        if (WeaponMastery.Slot(weapon) == 3) life.bestSniperShot = Mathf.Max(1, life.bestSniperShot);
         life.bestStreak = Mathf.Max(life.bestStreak, streak);
         TrackChallenge(ChallengeStat.Kills, 1, false);
         if (headshot) TrackChallenge(ChallengeStat.Capshots, 1, false);

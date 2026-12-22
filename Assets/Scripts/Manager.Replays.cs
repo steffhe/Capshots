@@ -58,11 +58,12 @@ public partial class Manager
             for (int i = 0; i < clip.Samples; i++)
                 distance = Mathf.Min(distance, Mathf.Min((e.Position - clip.Frames[i * 3]).sqrMagnitude,
                     (e.Position - clip.Frames[i * 3 + 1]).sqrMagnitude));
-            if ((int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
+            bool pierce = (int)e.Header.x == KillReplayClip.FxPierce && (int)e.Header.z == clip.Killer && e.Header.y == tick;
+            if (!pierce && (int)e.Header.x != KillReplayClip.FxHeistBase && distance > 45f * 45f) continue;
             // Important discrete events outrank interpolated grenade samples. Air dashes are frequent:
             // the killer's and victim's rank just below the other events, bystanders' below grenades.
             int kind = (int)e.Header.x, actor = (int)e.Header.z;
-            float priority = kind == KillReplayClip.FxHeistBase ? -1f :
+            float priority = pierce ? -2f : kind == KillReplayClip.FxHeistBase ? -1f :
                 kind == KillReplayClip.FxGrenade ? distance + 2500f :
                 kind == KillReplayClip.FxDash ? distance + (actor == clip.Killer || actor == clip.Victim ? 2025f : 5000f) : distance;
             selected.Add((e.Header, e.Position, e.Data, priority, order));
@@ -188,6 +189,19 @@ public partial class Manager
             KillReplayClip.Pose pose = killerHistory.At(tick, default);
             clip.AddExtra(clip.Killer, killerHistory, pose, tick, -1, false, Vector3.zero,
                 IsGoldenCarrier(clip.Killer), includeShots: false);
+        }
+        // Reserve space for the other victims that haven't finished their deaths yet.
+        // Those already despawned are at the front of the reverse history pass below.
+        if (clip.CollateralTier > 0)
+        {
+            foreach (Player p in Player.All)
+            {
+                if (p == null || p.Object == null || !p.Object.IsValid || !p.IsDead || p.ReplayDeathTick != tick ||
+                    p.ReplayKillerActor != clip.Killer || replayExtras.Contains(p.ActorId)) continue;
+                if (!clip.AddExtra(p.ActorId, p.ReplayHistory, p.ReplayPose, tick, tick, p.ReplayDeathHeadshot,
+                    p.ReplayDeathPush, IsGoldenCarrier(p.ActorId))) return;
+                replayExtras.Add(p.ActorId);
+            }
         }
         // Recent deaths first so shortening the clip still retains the relevant opponents.
         for (int i = replayDeaths.Count - 1; i >= 0; i--)

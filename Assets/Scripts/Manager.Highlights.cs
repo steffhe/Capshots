@@ -102,12 +102,14 @@ public partial class Manager
     {
         if (clip == null || clip.Killer == clip.Victim || clip.Killer < 0) return;
         bool defense = ConsumeObjectiveDefense(clip.Killer, clip.Victim);
-        if (!HighlightRules.Qualifies(multiKill, endedStreak, snatch, defense)) return;
+        int tier = clip.CollateralTier;
+        if (tier == 0 && !HighlightRules.Qualifies(multiKill, endedStreak, snatch, defense)) return;
         AddHighlightCandidate(new HighlightCandidate
         {
             Combat = clip, Actor = clip.Killer, Tick = clip.EventTick,
-            Score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch, defense),
-            Reason = HighlightRules.Reason(multiKill, endedStreak, headshot, snatch, defense)
+            Score = HighlightRules.Score(multiKill, endedStreak, headshot, snatch, defense) +
+                (tier == 4 ? 180 : tier == 3 ? 110 : tier == 2 ? 75 : tier == 1 ? 45 : 0),
+            Reason = tier > 0 ? 9 + tier : HighlightRules.Reason(multiKill, endedStreak, headshot, snatch, defense)
         });
     }
 
@@ -161,6 +163,8 @@ public partial class Manager
             case 7: return "PLAY OF THE GAME  /  GOLDEN HOLD";
             case 8: return "PLAY OF THE GAME  /  CAP HEIST";
             case 9: return "PLAY OF THE GAME  /  CONTROL POINT";
+            case 10: case 11: case 12: case 13:
+                return "PLAY OF THE GAME  /  " + ShotRules.CollateralTitle(reason - 9);
             default: return "PLAY OF THE GAME";
         }
     }

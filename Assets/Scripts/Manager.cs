@@ -967,7 +967,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     // Host only: a player died. Updates the score, tells everyone and schedules the respawn.
     internal void PlayerKilled(PlayerRef victim, PlayerRef killer, string weaponName, bool headshot, KillReplayClip replay,
-        int remainingHp, int dealt)
+        int remainingHp, int dealt, byte collateral = 0)
     {
         if (!HasStateAuthority) return;
         if (IsCoop)
@@ -1041,10 +1041,10 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         if (counts) AwardEliminationAssists(victim, killer);
         else ClearPvPDamage(victim);
         RPC_KillFeed(killer.IsRealPlayer ? killer.PlayerId : -1, victim.PlayerId, weaponName, headshot,
-            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras, remainingHp, dealt, repeats);
+            (byte)Mathf.Min(multiKill, 255), (byte)Mathf.Min(streak, 255), (byte)Mathf.Min(endedStreak, 255), counts, extras, remainingHp, dealt, repeats, collateral);
 
         ScheduleSpawn(victim, true);
-        ScoreCheck();
+        if (collateral != byte.MaxValue) ScoreCheck();
         if (State != GameState.Ending && replay != null && victim.IsRealPlayer && !IsBot(victim))
             SendDeathReplay(victim, replay);
     }

@@ -88,8 +88,16 @@ The hip-to-sight travel eases into the authored alignment. Sprint, slide and hov
 4. For each pellet: deterministic direction from `ShotRules.PelletDirection` with current bloom (aim progress, movement and airborne multipliers) → lag-compensated raycast (bots: `BotRaycast`).
 5. Host: per-target damage summed over pellets with `Gun.DamageAt(distance, headshot)`; no friendly fire (`Manager.AreEnemies`); cap shot if the head took ≥ half the damage (`ShotRules.IsCapshot`); `Player.TakeDamage`; `RPC_HitConfirm` or `RPC_ShieldHit` to the shooter.
 6. Glass: `OfficeGlass.Shoot` (shots pass through the Glass layer but crack/shatter panes).
-7. Effects: shooter and host draw their own; others get unreliable `RPC_Shot` and re-trace locally.
+7. Effects: shooter and host draw their own; observers get the sniper path in `RPC_SniperTrace` or re-trace other forms locally from `RPC_Shot`.
 8. Shooter only: `KickView` recoil/shake from the `Gun` "Feel" fields.
+
+### Sniper penetration
+
+The first hitbox on each distinct enemy determines its hit zone. Allies, dead drones and glass cost no penetration. Solid scenery and protected enemies stop the beam. In PvP the first three enemies take 100%, 80% and 60% of normal damage. A Capshot stays lethal at each position. Outbreak allows five infected (then 40% and 20%), preserving infected damage rules and armor. One trigger contributes at most one accuracy hit.
+
+PvP pays one bonus per shot in place of the rapid multikill bonus. Two kills earn **Collateral** (100 XP) or **Double Capshot** (200 XP). Three earn **Triple Collateral** (300 XP) or **Triple Capshot** (500 XP). Practice scaling applies. Each victim retains their own kill feed entry, score rules and cap drop. The play gets extra highlight weight and a slower impact sequence.
+
+The career card tracks collateral eliminations, double and triple Capshots and most kills with one sniper shot. Permanent challenges unlock outside practice for two kills (Two Birds), two Capshots (Perfect Alignment) and three kills (Thread the Needle) in one sniper shot.
 
 ## Plasma grenade (`Core/PlasmaGrenadeRules`)
 

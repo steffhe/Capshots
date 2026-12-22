@@ -232,6 +232,27 @@ public partial class Player
     }
 
     // How a body was killed, kept on the host for the tick between the kill and its removal
+    // The host finishes deaths next tick in object order. Only the last member
+    // settles the trigger bonus and checks the score limit.
+    internal sealed class CollateralShot
+    {
+        public readonly byte result;
+        public int remaining;
+        public CollateralShot(int kills, int caps)
+        {
+            result = (byte)((kills << 2) | caps);
+            remaining = kills;
+        }
+    }
+
+    internal void MarkCollateral(CollateralShot shot)
+    {
+        if (!HasStateAuthority || !Runner.IsForward || !IsDead || DeathTick != Runner.Tick.Raw) return;
+        death.shot = shot;
+        if (death.replay != null)
+            death.replay.DeathFlags |= ShotRules.CollateralTier(shot.result >> 2, shot.result & 3) << 6;
+    }
+
     private struct PendingDeath
     {
         public PlayerRef attacker;
@@ -240,6 +261,7 @@ public partial class Player
         public Vector3 direction, offset;
         public float knockback;
         public KillReplayClip replay;
+        public CollateralShot shot;
         public KillReplayClip.History attackerHistory;
         public int killerActor;
         public bool duelCaptured;
@@ -311,8 +333,10 @@ public partial class Player
             manager.RememberReplayDeath(ActorId, death.killerActor, DeathTick, ReplayHistory, ReplayPose, death.headshot, ReplayDeathPush, goldenVictim);
             manager.RememberCapReplay(droppedCap, death.replay);
             manager.NoteSpawnDeath(transform.position);
+            byte collateral = death.shot == null ? (byte)0 :
+                --death.shot.remaining == 0 ? death.shot.result : byte.MaxValue;
             manager.PlayerKilled(Owner, death.attacker, death.weaponName, death.headshot, death.replay,
-                death.duelCaptured ? death.remainingHp : -1, death.damageDealt);
+                death.duelCaptured ? death.remainingHp : -1, death.damageDealt, collateral);
         }
 
         Runner.Despawn(Object);

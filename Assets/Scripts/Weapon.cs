@@ -915,10 +915,17 @@ public class Weapon : NetworkBehaviour
         if (Runner.IsForward && HasInputAuthority && Manager.Instance != null && Manager.Instance.CountsForSummary) Manager.Summary.Shot();
         // The same random spread on every machine, from the shot and pellet number. A shotgun's ring of
         // pellets is turned differently every blast.
+        bool sniper = pellets == 1 && WeaponMastery.Slot(gun.gunName) == 3;
         int shotSeed = ShotCount * 7919 + (int)Object.Id.Raw * 104729;
         for (int p = 0; p < pellets; p++)
         {
             Vector3 bloom = PelletDirection(view, spread, shotSeed, p, pellets);
+            if (sniper)
+            {
+                contactCount = TraceSniper(gun, origin, bloom, mask, options, shotManager, dealDamage,
+                    recordReplay, ref friendlyCount, ref worldCount);
+                continue;
+            }
 
             Vector3 endPoint = origin + bloom * 1000f;
             Vector3 hitNormal = Vector3.zero;
@@ -987,7 +994,7 @@ public class Weapon : NetworkBehaviour
             // own game draws its prediction, the host its real result; everyone else gets RPC_Shot.
             if (HasInputAuthority || HasStateAuthority) PlayShotEffects(endPoint, shield ? -bloom : hitNormal, hitWorld, p == 0, gun, surface, shield);
         }
-        if (HasStateAuthority) RPC_Shot((byte)Equipped, shotSeed, input.Pitch, input.Yaw, spread);
+        if (HasStateAuthority && !sniper) RPC_Shot((byte)Equipped, shotSeed, input.Pitch, input.Yaw, spread);
 
         // Optional PvP balance telemetry: one trigger, including misses, counted on the host only.
         Manager balanceManager = dealDamage ? Manager.Instance : null;
@@ -997,6 +1004,9 @@ public class Weapon : NetworkBehaviour
         bool candidateHit = false;
         int balanceDamage = 0, balanceKills = 0, balanceContacts = 0;
         float balanceDistance = 0f;
+        int sniperKills = 0, sniperCaps = 0;
+        bool sniperHit = false, sniperHead = false, sniperShield = false;
+        byte sniperWeight = 0;
         foreach (PelletHit h in pelletHits)
         {
             if (h.target == null || h.target.IsDead) continue;
@@ -1038,6 +1048,24 @@ public class Weapon : NetworkBehaviour
                         healthBefore == targetMaxHealth, defendingForm != null ? defendingForm.gunName : null, victim.IsBot);
                 }
             }
+            if (sniper)
+            {
+                if (killed)
+                {
+                    if (victim != null && sniperKills < sniperDeaths.Length) sniperDeaths[sniperKills] = victim;
+                    sniperKills++;
+                    if (capshot) sniperCaps++;
+                }
+                if (wasProtected) sniperShield = true;
+                else if (victim == null || applied > 0 || rejection == "range body drill")
+                {
+                    sniperHit = true;
+                    sniperHead |= capshot;
+                    byte weight = ShotRules.HitWeightByte(applied > 0 ? applied : h.damage, targetMaxHealth);
+                    if (weight > sniperWeight) sniperWeight = weight;
+                }
+                continue;
+            }
             // Bots have no screen. A spawn-protected player gets a shield marker: the shot landed but
             // did nothing, so it doesn't look like a miss.
             if (player.IsBot) continue;
@@ -1045,6 +1073,22 @@ public class Weapon : NetworkBehaviour
             // How hard the hit landed (its share of the target's health), for the marker and sound
             else if (victim == null || applied > 0 || rejection == "range body drill")
                 RPC_HitConfirm(capshot, killed, ShotRules.HitWeightByte(victim != null && applied > 0 ? applied : h.damage, targetMaxHealth), false);
+        }
+        if (sniper && dealDamage)
+        {
+            // One accuracy event and one reward group per trigger, even for overlapping deaths.
+            Player.CollateralShot group = sniperKills >= 2 && shotManager != null && shotManager.CountsForSummary &&
+                !shotManager.IsCoop && !shotManager.InRange ? new Player.CollateralShot(sniperKills, sniperCaps) : null;
+            for (int i = 0; i < sniperDeaths.Length; i++)
+            {
+                if (sniperDeaths[i] != null && group != null) sniperDeaths[i].MarkCollateral(group);
+                sniperDeaths[i] = null;
+            }
+            if (!player.IsBot)
+            {
+                if (sniperHit) RPC_HitConfirm(sniperKills > 0 ? sniperCaps > 0 : sniperHead, sniperKills > 0, sniperWeight, false);
+                else if (sniperShield) RPC_ShieldHit();
+            }
         }
         if (traceCombat || (dealDamage && !player.IsBot && shotManager != null &&
             (unresolvedCount > 0 ? shotManager.TryTraceLobbyCombat(player.ActorId, true) :
@@ -1289,6 +1333,121 @@ public class Weapon : NetworkBehaviour
         }
         MobileHaptics.Shot(gun);
         Rumble.Shot(gun);
+    }
+
+    // RaycastAll can return several hitboxes on one body, in arbitrary order.
+    // Only the host queues damage. The local shooter uses the same path for prediction.
+    private readonly HitboxRoot[] piercedRoots = new HitboxRoot[5];
+    private readonly Vector3[] piercingPoints = new Vector3[5];
+    private readonly Player[] sniperDeaths = new Player[3];
+
+    private static int CompareDistance(LagCompensatedHit a, LagCompensatedHit b)
+    {
+        int distance = a.Distance.CompareTo(b.Distance);
+        if (distance != 0) return distance;
+        // A coincident solid surface takes precedence over a body.
+        return (a.Hitbox != null).CompareTo(b.Hitbox != null);
+    }
+
+    private int TraceSniper(Gun gun, Vector3 origin, Vector3 direction, int mask, HitOptions options,
+        Manager manager, bool dealDamage, bool recordReplay, ref int skippedFriends, ref int worldCount)
+    {
+        bool coop = manager != null && manager.IsCoop;
+        int limit = coop ? 5 : 3;
+        System.Array.Clear(piercingPoints, 0, piercingPoints.Length);
+        botHits.Clear();
+        Runner.LagCompensation.RaycastAll(origin, direction, 1000f, player.IsBot ? PlayerRef.None : Object.InputAuthority,
+            botHits, mask, true, player.IsBot ? HitOptions.IncludePhysX : options, QueryTriggerInteraction.Ignore);
+        botHits.Sort(CompareDistance);
+        Vector3 end = origin + direction * 1000f, normal = Vector3.zero;
+        bool world = false, shield = false, stopped = false;
+        ShotEffects.Surface surface = ShotEffects.Surface.Default;
+        float distance = 1000f;
+        int count = 0;
+        foreach (LagCompensatedHit hit in botHits)
+        {
+            HitboxRoot root = hit.Hitbox != null ? hit.Hitbox.Root : null;
+            if (root != null && root == hitboxRoot) continue;
+            IDamageTarget target = root != null ? root.GetComponent<IDamageTarget>() : null;
+            if (target == null)
+            {
+                if (hit.Collider != null && OfficeGlass.Instance != null && OfficeGlass.Instance.IsPane(hit.Collider)) continue;
+                world = true;
+                worldCount++;
+                distance = hit.Distance;
+                end = hit.Point;
+                normal = hit.Normal;
+                surface = ShotEffects.SurfaceAt(hit.Collider, end);
+                break;
+            }
+            if (target.IsDead) continue;
+            Player victim = target as Player;
+            if (victim != null && (victim == player || coop || (manager != null && !manager.AreEnemies(player.ActorId, victim.ActorId))))
+            {
+                skippedFriends++;
+                continue;
+            }
+            bool duplicate = false;
+            for (int i = 0; i < count; i++) if (piercedRoots[i] == root) { duplicate = true; break; }
+            if (duplicate) continue;
+            piercedRoots[count] = root;
+            piercingPoints[count] = hit.Point;
+            shield = target.IsProtected;
+            if (dealDamage)
+            {
+                bool cap = IsHead(hit.Hitbox.transform, root.transform);
+                int damage = ShotRules.SniperDamage(gun.DamageAt(hit.Distance, cap), count, cap && victim != null, target.CombatMaxHealth);
+                if (player.IsDowned) damage = Mathf.Max(1, Mathf.RoundToInt(damage * CoopRules.DownedDamageScale));
+                KillReplayClip.Pose? pose = player.IsBot || victim == null ? null : victim.ReplayPoseAtHit(hit);
+                AddPelletHit(target, damage, cap, direction, hit.Point, pose);
+            }
+            count++;
+            if (shield || count == limit)
+            {
+                stopped = true;
+                end = hit.Point;
+                normal = shield ? -direction : hit.Normal;
+                distance = hit.Distance;
+                break;
+            }
+        }
+        botHits.Clear();
+        int through = stopped ? count - 1 : count;
+        for (int i = 0; i < count; i++) piercedRoots[i] = null;
+        if (recordReplay)
+        {
+            for (int i = 0; i < through; i++)
+                manager.RecordReplayFx(KillReplayClip.FxPierce, player.ActorId, piercingPoints[i], -direction, Runner.Tick.Raw);
+            var kind = stopped ? KillReplayClip.ContactKind.Drone : !world ? KillReplayClip.ContactKind.Miss :
+                BoundaryField.ContainsPoint(end) ? KillReplayClip.ContactKind.Field : KillReplayClip.ContactKind.Scenery;
+            player.ReplayHistory.RecordShot(Runner.Tick.Raw, Equipped, end, surface, normal, kind);
+        }
+        if (dealDamage) OfficeGlass.Shoot(origin, direction, distance);
+        DrawSniper(gun, end, normal, world, shield, surface, through, -direction);
+        // At most four intermediate contacts. Never use these cosmetic points for scoring.
+        if (dealDamage)
+            RPC_SniperTrace((byte)Equipped, end, normal, world, shield, (byte)surface, (byte)through, -direction,
+                piercingPoints[0], piercingPoints[1], piercingPoints[2], piercingPoints[3]);
+        return count;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All, Channel = RpcChannel.Unreliable)]
+    private void RPC_SniperTrace(byte form, Vector3 end, Vector3 normal, NetworkBool world, NetworkBool shield,
+        byte surface, byte through, Vector3 back, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        if (HasInputAuthority || HasStateAuthority || player == null || loadout == null || form >= loadout.Length) return;
+        piercingPoints[0] = a; piercingPoints[1] = b; piercingPoints[2] = c; piercingPoints[3] = d;
+        DrawSniper(loadout[form], end, normal, world, shield, (ShotEffects.Surface)surface, through, back);
+    }
+
+    private void DrawSniper(Gun gun, Vector3 end, Vector3 normal, bool world, bool shield,
+        ShotEffects.Surface surface, int through, Vector3 back)
+    {
+        PlayShotEffects(end, normal, world, true, gun, surface, shield);
+        for (int i = 0; i < through; i++)
+            ShotEffects.Sparks(piercingPoints[i], back, ShotColor(), Mathf.Max(2, gun.impactSparks / 3));
+        if (through > 0 && !world && !shield && normal != Vector3.zero)
+            ShotEffects.Sparks(end, normal, ShotColor(), Mathf.Max(2, gun.impactSparks / 2));
     }
 
     // Rewind to the human shooter's view as before, but exclude the actual firing body rather
