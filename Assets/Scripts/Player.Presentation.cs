@@ -6,7 +6,7 @@ using Fusion;
 using TMPro;
 using UnityEngine.Rendering.Universal;
 
-// Player presentation, local only: camera, rendered stance and pose, name tag, gun drift and hover,
+// Player presentation, local only: camera, rendered stance and pose, gun drift and hover,
 // other players' guns pulling back from walls, damage and downed overlays. Runs in Update on every machine.
 public partial class Player
 {
@@ -352,16 +352,13 @@ public partial class Player
         head.localScale = headScale;
     }
 
-    // The name above the player's head comes from the host's scoreboard
+    // The player's profile name comes from the host's scoreboard (no name is drawn over the drone)
     private void RefreshNameTag()
     {
-        if (playerUsername == null || manager == null) return;
+        if (manager == null) return;
         string name = manager.GetPlayerName(ActorId);
         if (name == shownName) return;
         shownName = name;
-        // The host has cleaned the name; plain text anyway, so nothing in it is read as a tag
-        playerUsername.richText = false;
-        playerUsername.text = name;
         playerProfile = new ProfileData(name, manager.GetPlayerLevel(ActorId), 0, 150f, 150f);
     }
 

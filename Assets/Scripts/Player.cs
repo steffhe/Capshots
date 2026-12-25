@@ -404,7 +404,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         manager = Manager.Instance != null ? Manager.Instance : FindAnyObjectByType<Manager>();
         if (GetComponent<PlayerSounds>() == null) gameObject.AddComponent<PlayerSounds>();
         if (!All.Contains(this)) All.Add(this);
-        UITheme.SetWorldFont(playerUsername);
+        // No floating names over drones: players are told apart by colour, cap and the HUD
+        if (playerUsername != null) playerUsername.gameObject.SetActive(false);
 
         if (HasStateAuthority)
         {
@@ -870,7 +871,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
 
     #region Helpers
 
-    // Colours this player's name tag and body by team. Runs again whenever the team list changes.
+    // Colours this player's body by team. Runs again whenever the team list changes.
     private void RefreshTeamVisuals()
     {
         if (teamVisualsVersion == Manager.TeamsVersion) return;
@@ -890,13 +891,11 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         }
 
         Color teamColor = Manager.TeamColors[team % 2];
-        if (playerUsername != null) playerUsername.color = teamColor;
-
         Color tint = Color.Lerp(Color.white, teamColor, teamTintStrength);
         MaterialPropertyBlock block = new MaterialPropertyBlock();
         foreach (Renderer body in GetComponentsInChildren<Renderer>(true))
         {
-            // Body meshes only: not the name tag, the gun, effects or the cap (coloured below)
+            // Body meshes only: not the gun, effects or the cap (coloured below)
             if (!(body is MeshRenderer || body is SkinnedMeshRenderer)) continue;
             if (body.GetComponentInParent<PlayerCap>() != null) continue;
             if (body.GetComponentInParent<DroneBody>() != null || body.GetComponentInParent<DroneHands>() != null || body.GetComponentInParent<GunSatellites>() != null) continue; // coloured below
