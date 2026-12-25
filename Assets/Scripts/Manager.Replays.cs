@@ -187,7 +187,17 @@ public partial class Manager
         if (killerHistory != null)
         {
             KillReplayClip.Pose pose = killerHistory.At(tick, default);
-            clip.AddExtra(clip.Killer, killerHistory, pose, tick, -1, false, Vector3.zero,
+            // A plasma thrower can die while the grenade flies: its track dies at that tick
+            int killerDeath = -1;
+            bool killerHeadshot = false;
+            Vector3 killerPush = Vector3.zero;
+            if (clip.Grenade && KillerDeath(killerHistory, tick, out ReplayDeath dead))
+            {
+                killerDeath = dead.Tick;
+                killerHeadshot = dead.Headshot;
+                killerPush = dead.Push;
+            }
+            clip.AddExtra(clip.Killer, killerHistory, pose, tick, killerDeath, killerHeadshot, killerPush,
                 IsGoldenCarrier(clip.Killer), includeShots: false);
         }
         // A three-target shot needs at most two more tracks besides the victim
@@ -242,6 +252,25 @@ public partial class Manager
         // not hit them. Distance is measured along the recorded sequence, not the live map.
         AddNearbyReplayExtras(clip, tick);
         AddPriorReplayLives(clip, tick);
+    }
+
+    // The death of the body that recorded this history, if it died in the window (dead or already removed)
+    private bool KillerDeath(KillReplayClip.History history, int tick, out ReplayDeath death)
+    {
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p.Runner != Runner || p.ReplayHistory != history || !p.IsDead) continue;
+            death = new ReplayDeath { Tick = p.ReplayDeathTick, Headshot = p.ReplayDeathHeadshot, Push = p.ReplayDeathPush };
+            return death.Tick >= tick - KillReplayClip.HighlightWindowTicks && death.Tick <= tick;
+        }
+        foreach (ReplayDeath d in replayDeaths)
+        {
+            if (d.History != history || d.Tick < tick - KillReplayClip.HighlightWindowTicks || d.Tick > tick) continue;
+            death = d;
+            return true;
+        }
+        death = default;
+        return false;
     }
 
     private void AddNearbyReplayExtras(KillReplayClip clip, int tick, Vector3? objective = null)
