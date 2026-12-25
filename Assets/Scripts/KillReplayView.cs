@@ -513,7 +513,9 @@ internal sealed class KillReplayView : MonoBehaviour
             extra.Shell = extra.Body.GetComponent<DroneBody>();
             if (extra.Shell != null) extra.Shell.SetSkin(SkinOf(actor));
             extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
-            extra.PrimaryAttacker = !contextOnly && actor == clip.Killer && clip.ExtraDeathTick(e) < 0;
+            // A plasma thrower that died before the blast stays the attacker rig until its death tick
+            extra.PrimaryAttacker = !contextOnly && actor == clip.Killer &&
+                (clip.ExtraDeathTick(e) < 0 || clip.Grenade && clip.ExtraDeathTick(e) >= clip.KillerStart);
             if (extra.PrimaryAttacker) worldAttacker = extra;
             extra.Trails = new[] { HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, -1), HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, 1) };
             var emitter = new GameObject("Replay Bystander Audio");
@@ -1518,7 +1520,7 @@ internal sealed class KillReplayView : MonoBehaviour
             for (int i = 0; i < clip.ExtraCount; i++)
             {
                 int death = clip.ExtraDeathTick(i);
-                if (death < clip.KillerStart || death >= clip.Ticks) continue;
+                if (death < clip.KillerStart || death >= clip.Ticks || clip.ExtraActor(i) == clip.Killer) continue;
                 float position = Mathf.InverseLerp(clip.StartTime, clip.ClipDuration, death / 40f);
                 RectTransform killMarker = Bar("Earlier elimination", track, clip.ExtraHeadshot(i) ? UITheme.Capshot : UITheme.HudAccent);
                 Place(killMarker, new Vector2(position, 0f), new Vector2(position, 1f), new Vector2(-1.5f, -3f), new Vector2(1.5f, 3f));
@@ -2025,12 +2027,12 @@ internal sealed class KillReplayView : MonoBehaviour
                     bool thirdPerson = worldAttacker != null && cameraOffset.sqrMagnitude > 4f &&
                         (position - worldAttacker.Root.position).sqrMagnitude > 4f;
                     if (gunCamera != null && (thirdPerson || cameraOffset.sqrMagnitude > 0.36f || worldAttacker == null && blendToImpact > .35f)) gunCamera.enabled = false;
-                    if (thirdPerson) worldAttacker.Root.gameObject.SetActive(true);
+                    if (thirdPerson && !worldAttacker.Gone) worldAttacker.Root.gameObject.SetActive(true);
                 }
             }
         }
 
-        if (chasing && worldAttacker != null &&
+        if (chasing && worldAttacker != null && !worldAttacker.Gone &&
             Vector3.Distance(replayCamera.transform.position, worldAttacker.Root.position) > .8f)
             worldAttacker.Root.gameObject.SetActive(true);
         if (worldAttacker != null && worldAttacker.Root.gameObject.activeSelf) DrawCarriedPickups(elapsed);
