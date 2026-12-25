@@ -2027,6 +2027,7 @@ public class Weapon : NetworkBehaviour
     void PlayShotEffects(Vector3 endPoint, Vector3 hitNormal, bool hitWorld, bool first, Gun gun, ShotEffects.Surface surface, bool shield = false)
     {
         ShotLine(endPoint, gun);
+        if (first) FpsCounter.MarkEvent(FpsCounter.GunfireEvent);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (first) CombatFrameCapture.Shot();
 #endif

@@ -28,6 +28,32 @@ public partial class FpsCounter : MonoBehaviour
     private int lateGoalFrames, consecutiveLate, longestLate, initialGoal;
     private int initialLimit, initialSync;
     private float targetBudgetMs;
+    // What happened around each frame over 33 ms (that frame or the one before, whose rendering the
+    // interval includes), so a phone report says which events the slow frames come with
+    internal const int GunfireEvent = 1, KillEvent = 2, CapshotEvent = 4, WarpEvent = 8;
+    private static int eventFrame, eventMask, previousEventMask;
+    private int spikeGunfire, spikeKill, spikeCapshot, spikeWarp, spikeGc, spikeOther, lastGcCount;
+    // The same events over all frames, to tell a cause from something that happens nearly every frame
+    private int allGunfire, allKill, allCapshot, allWarp;
+
+    internal static void MarkEvent(int frameEvent)
+    {
+        if (instance == null || !instance.sampling) return;
+        CurrentEvents();
+        eventMask |= frameEvent;
+    }
+
+    private static int CurrentEvents()
+    {
+        int frame = Time.frameCount;
+        if (eventFrame != frame)
+        {
+            previousEventMask = eventFrame == frame - 1 ? eventMask : 0;
+            eventMask = 0;
+            eventFrame = frame;
+        }
+        return eventMask | previousEventMask;
+    }
     private static readonly System.Collections.Generic.List<(string Key, float Avg, float Low)> history = new System.Collections.Generic.List<(string, float, float)>(12);
     private string benchmarkKey;
     public static int LastBenchmarkSeconds => instance != null ? instance.lastSeconds : 30;
@@ -152,6 +178,9 @@ public partial class FpsCounter : MonoBehaviour
             role = Role(benchmarkManager);
             benchmarkPlayers = Participants(benchmarkManager, out botCount);
             gcStart = System.GC.CollectionCount(0);
+            lastGcCount = gcStart;
+            spikeGunfire = spikeKill = spikeCapshot = spikeWarp = spikeGc = spikeOther = 0;
+            allGunfire = allKill = allCapshot = allWarp = 0;
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             heapStart = Browser.WasmHeapMiB;
@@ -192,7 +221,24 @@ public partial class FpsCounter : MonoBehaviour
             benchmarkTotal++;
             benchmarkMs += ms;
             benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
-            if (ms > 33.33f) benchmarkSpikes++;
+            int gcCount = System.GC.CollectionCount(0);
+            bool collected = gcCount != lastGcCount;
+            lastGcCount = gcCount;
+            int events = CurrentEvents();
+            if ((events & GunfireEvent) != 0) allGunfire++;
+            if ((events & KillEvent) != 0) allKill++;
+            if ((events & CapshotEvent) != 0) allCapshot++;
+            if ((events & WarpEvent) != 0) allWarp++;
+            if (ms > 33.33f)
+            {
+                benchmarkSpikes++;
+                if ((events & GunfireEvent) != 0) spikeGunfire++;
+                if ((events & KillEvent) != 0) spikeKill++;
+                if ((events & CapshotEvent) != 0) spikeCapshot++;
+                if ((events & WarpEvent) != 0) spikeWarp++;
+                if (collected) spikeGc++;
+                if (events == 0 && !collected) spikeOther++;
+            }
             if (targetBudgetMs > 0f && ms > targetBudgetMs * 1.20f)
             {
                 lateGoalFrames++;
@@ -233,6 +279,7 @@ public partial class FpsCounter : MonoBehaviour
             $"\nWarmup pending at request: {warmupAtRequest} | warmup frames during sample: {benchmarkWarmFrames} | end participants: {players}" +
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
+            (benchmarkSpikes > 0 ? $"\nFrames over 33 ms with (that or the previous frame; all frames in brackets): gunfire {spikeGunfire} ({allGunfire}) | drone destroyed {spikeKill} ({allKill}) | capshot {spikeCapshot} ({allCapshot}) | warp-in {spikeWarp} ({allWarp}) | GC {spikeGc} | none of these {spikeOther}" : "") +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
             (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
             (GameSettings.HasAdaptiveVideo ? $"\nAdaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +
