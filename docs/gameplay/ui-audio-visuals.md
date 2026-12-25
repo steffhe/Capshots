@@ -176,7 +176,7 @@ Everything is synthesized once on first use. A sound file in `Assets/Resources/A
 
 ### Player-typed text
 
-Names and match titles are cleaned (`Core/TextRules.CleanName`: no `<` or `>`, control characters or runs of spaces; at most 20 characters for a name, 32 for a title) by the menu as they're typed and saved, and by the host for every name it's sent (`Manager.RPC_Register`), so nobody can put rich text tags into other players' screens. Room titles from other machines are escaped in the room list, names in the kill feed, scoreboard and award cards, and name tags render as plain text.
+Names and match titles are cleaned (`Core/TextRules.CleanName`: no `<` or `>`, control characters or runs of spaces; at most 20 characters for a name, 32 for a title) by the menu as they're typed and saved, and by the host for every name it's sent (`Manager.RPC_Register`), so nobody can put rich text tags into other players' screens. Room titles from other machines are escaped in the room list, and names in the kill feed, scoreboard and award cards. Drones show no name tag over their heads.
 
 ## Combat HUD
 

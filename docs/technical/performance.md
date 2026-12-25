@@ -55,7 +55,7 @@ The local performance report keeps the latest active encounter and the encounter
 - **Loading screen:** its status line is re-texted only when the animated dots change.
 - **Settings reads:** values read every frame (field of view, sensitivities, invert Y, camera effects, colour blind colours) are cached by `GameSettings` instead of calling `PlayerPrefs` each time; setting one writes both.
 - **Networked data to UI:** match state reaches the UI through `Manager.Render`'s `ChangeDetector` (Stats, State, MatchTime), not polling; the local player's own values (`Health`, `Energy`, timers) are read once a frame by `Player` / `Weapon` and handed to `HudFeedback`. A `Stats` change (pings included, at most about once a second per player) rebuilds the small `playerInfo` list (at most 16 entries); judged too small to be worth reusing, not measured.
-- **Text:** legacy uGUI `Text` with `Shadow` / `Outline` components (each multiplies the vertex count); best fit is off everywhere (`UITheme.StyleText`). TextMeshPro is only used for the name tags, which are re-texted only when the name changes. Moving the UI to TextMeshPro is not planned.
+- **Text:** legacy uGUI `Text` with `Shadow` / `Outline` components (each multiplies the vertex count); best fit is off everywhere (`UITheme.StyleText`). TextMeshPro is only used for world-space map signs and labels. Moving the UI to TextMeshPro is not planned.
 
 ## Guidelines for hot paths
 
