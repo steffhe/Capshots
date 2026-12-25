@@ -58,6 +58,7 @@ public class CapshotBurst : MonoBehaviour
     public static void Spawn(Vector3 position, Vector3 push, Color capColor, Transform parent = null)
     {
         CapshotBurst burst = null;
+        FpsCounter.MarkEvent(FpsCounter.CapshotEvent);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         CombatFrameCapture.Burst();
 #endif

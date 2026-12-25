@@ -312,6 +312,7 @@ public partial class Manager
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
     private void RPC_SpawnRagdoll(Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 hitDirection, Vector3 hitOffset, float knockback, NetworkBool headshot, int actor, int launchSeed, NetworkBool capDrops, NetworkBool snatched, int recordedHat)
     {
+        FpsCounter.MarkEvent(FpsCounter.KillEvent);
         int hat = capDrops ? DeadPlayer.NoHat : recordedHat >= 0 ? recordedHat : GetPlayerHat(actor);
         // Camera targets and a hat that will be destroyed by the snatch animation must not
         // be recycled into a later death while another system still holds their reference.

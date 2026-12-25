@@ -75,6 +75,7 @@ public class WarpFlash : MonoBehaviour
     public static void Spawn(Vector3 feet, Color color, bool arriving, bool own = false, float stretch = 1f)
     {
         WarpFlash warp = null;
+        FpsCounter.MarkEvent(FpsCounter.WarpEvent);
         while (warp == null && idle.Count > 0) warp = idle.Pop();
         if (warp == null) warp = Create();
         warp.age = 0f;
