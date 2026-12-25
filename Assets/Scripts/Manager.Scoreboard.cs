@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Both scoreboards use the same columns (per mode: Manager.ModeStats.cs), colors and local-player marker. The live board
+// Both scoreboards use the same columns (per mode: Manager.ModeStats.cs), colors, player-tinted names and local-player marker. The live board
 // reuses its rows as scores and pings change. The results board reveals the final rows in order.
 public partial class Manager
 {
@@ -246,9 +246,11 @@ public partial class Manager
         row.LocalMarker.gameObject.SetActive(mine);
         string team = IsTeamMode ? $"<color={TeamHex(player.team)}>{TeamNames[player.team]}</color>  " : "";
         string you = mine ? $"<color={UITheme.Hex(UITheme.AccentText)}>YOU</color>  " : "";
+        // Tinted in the player's color (team color in team modes), like the killcam's killer name
+        string tint = UITheme.Hex(FeedbackUI.KillerNameTint(IsTeamMode ? TeamColors[player.team] : PlayerCap.ColorFor(player.actor)));
         string name = compact
-            ? you + team + TextRules.Escape(TextRules.Truncate(player.profile.username, IsTeamMode ? 12 : 18))
-            : $"{you}{team}{TextRules.Escape(player.profile.username)}  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
+            ? $"{you}{team}<color={tint}>{TextRules.Escape(TextRules.Truncate(player.profile.username, IsTeamMode ? 12 : 18))}</color>"
+            : $"{you}{team}<color={tint}>{TextRules.Escape(player.profile.username)}</color>  <size=17><color={UITheme.Hex(UITheme.MutedText)}>LVL {player.profile.level}</color></size>{ping}";
         string[] values = BoardValues(player);
         SetBoardCells(row.Cells, (index + 1).ToString(), name, values[0], values[1], values[2], values[3]);
     }
