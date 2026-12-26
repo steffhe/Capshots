@@ -60,6 +60,7 @@ public partial class BotBrain
         Vector3 moveDirection = Vector3.zero;
         bool sprint = false;
         bool reviving = false;
+        onLongJump = false;
         Player ally = downed ? null : DownedAllyToRevive(now, position, fighting ? distance : float.MaxValue);
         if (now >= nextHazardCheckAt)
         {
@@ -146,9 +147,11 @@ public partial class BotBrain
             sprint = false;
         }
 
+        bool longJump = LongJumpSteer(ref moveDirection, ref sprint);
+
         // Where to look: at the infected being fought, the ally being revived, or the way it's going
         Vector2 wantLook;
-        if (danger && moveDirection != Vector3.zero) wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
+        if ((danger || longJump) && moveDirection != Vector3.zero) wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
         else if (fighting)
         {
             if (now >= nextAimOffsetAt)
@@ -173,7 +176,7 @@ public partial class BotBrain
         data.Move = BotLogic.MoveInput(yaw, moveDirection);
         sprint &= data.Move.y > 0.7f;
         data.Buttons.Set(InputButton.Sprint, sprint);
-        if (!downed && !reviving && !danger && !defendingObjective) ApplyMovementManeuvers(ref data, now, fighting, distance, moveDirection);
+        if (longJump || (!downed && !reviving && !danger && !defendingObjective)) ApplyMovementManeuvers(ref data, now, fighting, distance, moveDirection);
         if (jumpNextTick)
         {
             data.Buttons.Set(InputButton.Jump, true);
