@@ -26,6 +26,7 @@ public partial class Player
         {
             RefreshMultiplayerState();
             UpdateProtectionGhost();
+            UpdateDistantShadows();
             RefreshTeamVisuals();
             bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
                 && manager.AreEnemies(Local.ActorId, ActorId);
@@ -75,6 +76,51 @@ public partial class Player
         RefreshDownedOverlay();
         RefreshHealthBar();
         weapon.RefreshAmmo(uiAmmo);
+    }
+
+    // On phones and tablets below High shadows, other drones beyond ShadowDropRange of the view cast
+    // no shadows (their ground glow still grounds them): every part of a drone, its gun and cap is a
+    // shadow-caster draw of its own. Back within ShadowKeepRange they cast again. Left alone while
+    // spawn protection's ghost holds the parts' own shadow settings (EndGhost restores those).
+    private const float ShadowDropRange = 14f, ShadowKeepRange = 12f, ShadowPartsRecheck = 1f;
+    private readonly List<Renderer> shadowParts = new List<Renderer>();
+    private static readonly List<Renderer> shadowScan = new List<Renderer>();
+    private bool distantShadowsOff;
+    private float shadowPartsCheckedAt;
+
+    private void UpdateDistantShadows()
+    {
+        if (ghosted != null) return;
+        bool budget = GameSettings.HasMobileVideo && BrowserGraphics.EffectiveShadows < 2;
+        Camera view = budget && manager != null ? manager.ViewCamera : null;
+        bool off = distantShadowsOff;
+        if (view == null) off = false;
+        else
+        {
+            float range = distantShadowsOff ? ShadowKeepRange : ShadowDropRange;
+            off = (transform.position - view.transform.position).sqrMagnitude > range * range;
+        }
+        if (off == distantShadowsOff && (!off || Time.unscaledTime - shadowPartsCheckedAt < ShadowPartsRecheck)) return;
+        if (off)
+        {
+            // Also catches parts made since the last look (a gun form shown for the first time, a new cap)
+            shadowPartsCheckedAt = Time.unscaledTime;
+            GetComponentsInChildren(true, shadowScan);
+            foreach (Renderer r in shadowScan)
+            {
+                if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.On) continue;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                shadowParts.Add(r);
+            }
+            shadowScan.Clear();
+        }
+        else
+        {
+            foreach (Renderer r in shadowParts)
+                if (r != null) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            shadowParts.Clear();
+        }
+        distantShadowsOff = off;
     }
 
     // Deployed from the sky: a star blink where the drone appears (the one it vanished in at the lobby
