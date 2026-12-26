@@ -39,6 +39,18 @@ public partial class FpsCounter : MonoBehaviour
     private int bodyBuilds;
     private double bodyBuildMs, bodyBuildWorst;
 
+    private string ScaleTimes()
+    {
+        var times = new System.Text.StringBuilder();
+        for (int i = 0; i < scaleSeconds.Length; i++)
+        {
+            if (scaleSeconds[i] < .05f) continue;
+            if (times.Length > 0) times.Append(" | ");
+            times.Append($"{BrowserGraphics.MinScale + i * .05f:P0} {scaleSeconds[i]:0.0}s");
+        }
+        return times.Length > 0 ? times.ToString() : "n/a";
+    }
+
     internal static void RecordBodyBuild(double ms)
     {
         if (instance == null || !instance.sampling) return;
@@ -77,6 +89,8 @@ public partial class FpsCounter : MonoBehaviour
     private static string lastReport, lastSummary, lastCancellation;
     private static readonly float[] lastGraph = new float[30];
     private readonly float[] workingGraph = new float[30];
+    // Seconds of the sample spent at each world scale, 60% to 100% in the controller's 5% steps
+    private readonly float[] scaleSeconds = new float[9];
     private float resultUntil;
     public static string PerformanceReport => (lastReport ?? Diagnostics()) + (instance != null ? instance.MatchHistory() : "");
     public static string BenchmarkSummary => lastCancellation != null
@@ -193,6 +207,7 @@ public partial class FpsCounter : MonoBehaviour
             spikeGunfire = spikeKill = spikeCapshot = spikeWarp = spikeGc = spikeOther = 0;
             allGunfire = allKill = allCapshot = allWarp = 0;
             bodyBuilds = 0;
+            System.Array.Clear(scaleSeconds, 0, scaleSeconds.Length);
             bodyBuildMs = bodyBuildWorst = 0d;
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
@@ -261,6 +276,8 @@ public partial class FpsCounter : MonoBehaviour
             if (benchmarkCount < benchmarkFrames.Length) benchmarkFrames[benchmarkCount++] = ms;
             int bin = Mathf.Clamp((int)((now - benchmarkStart) * workingGraph.Length / benchmarkSeconds), 0, workingGraph.Length - 1);
             workingGraph[bin] = Mathf.Max(workingGraph[bin], ms);
+            int scaleBin = Mathf.Clamp(Mathf.RoundToInt((BrowserGraphics.RenderScale - BrowserGraphics.MinScale) / .05f), 0, scaleSeconds.Length - 1);
+            scaleSeconds[scaleBin] += ms / 1000f;
             minScale = Mathf.Min(minScale, BrowserGraphics.RenderScale);
             maxScale = Mathf.Max(maxScale, BrowserGraphics.RenderScale);
             if (GamePrewarmer.MapWarmupPending) benchmarkWarmFrames++;
@@ -293,6 +310,7 @@ public partial class FpsCounter : MonoBehaviour
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
             (benchmarkSpikes > 0 ? $"\nFrames over 33 ms with (that or the previous frame; all frames in brackets): gunfire {spikeGunfire} ({allGunfire}) | drone destroyed {spikeKill} ({allKill}) | capshot {spikeCapshot} ({allCapshot}) | warp-in {spikeWarp} ({allWarp}) | GC {spikeGc} | none of these {spikeOther}" : "") +
+            (GameSettings.HasAdaptiveVideo ? "\nTime at world scale: " + ScaleTimes() : "") +
             (bodyBuilds > 0 ? $"\nDrone spawns: {bodyBuilds}, set-up {bodyBuildMs / bodyBuilds:0.0} ms mean, {bodyBuildWorst:0.0} ms max" : "") +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
             (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
