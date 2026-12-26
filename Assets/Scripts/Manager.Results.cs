@@ -13,8 +13,9 @@ public partial class Manager
     private Coroutine rewardReveal;
     private GameObject levelUpStar;
     private System.Action finishRewards;
-    private RectTransform resultVotePage, resultReportPage;
-    private Button resultVoteTab, resultReportTab;
+    private RectTransform resultVotePage, resultReportPage, resultSessionPage;
+    private Button resultVoteTab, resultReportTab, resultSessionTab;
+    private enum ResultPage { Vote, Board, Session }
     private bool resultShowingVote;
     private bool? compactResultLayout;
     private RectTransform resultBoardViewport, resultBoardContent;
@@ -39,8 +40,8 @@ public partial class Manager
         RectTransform safe = UITheme.NewSafeArea(dim.transform, "Results Safe Area");
         resultsRoot = NewLayer("Results", new Vector2(0.5f, 0.5f), new Vector2(1440f, 864f), safe);
         compactResultLayout = null;
-        resultVotePage = resultReportPage = null;
-        resultVoteTab = resultReportTab = null;
+        resultVotePage = resultReportPage = resultSessionPage = null;
+        resultVoteTab = resultReportTab = resultSessionTab = null;
         resultBoardViewport = resultBoardContent = null;
         resultBoardUp = resultBoardDown = null;
         resultBoardScroll = null;
@@ -89,6 +90,7 @@ public partial class Manager
         outcomeReveal.alpha = 0f;
         StartCoroutine(RevealOutcome(outcomeReveal));
 
+        CountSessionMatch();
         int me = LocalActor;
         PlayerInfo local = sorted.Find(p => p.actor == me);
         int place = local == null ? 0 : 1;
@@ -111,14 +113,19 @@ public partial class Manager
             if (voting)
             {
                 RectTransform tabs = ResultsPanel("Result navigation", 0f, 132f, 1440f, 56f);
-                resultVoteTab = ResultTab(tabs, "NEXT MAP", 0f, .5f, () => ShowResultPage(true));
-                resultReportTab = ResultTab(tabs, "MATCH SCOREBOARD", .5f, 1f, () => ShowResultPage(false));
-                // Both pages occupy exactly the same space. Personal performance stays visible.
+                bool session = HasSessionPage;
+                float split = session ? 1f / 3f : .5f;
+                resultVoteTab = ResultTab(tabs, "NEXT MAP", 0f, split, () => ShowResultPage(ResultPage.Vote));
+                resultReportTab = ResultTab(tabs, "MATCH SCOREBOARD", split, session ? split * 2f : 1f, () => ShowResultPage(ResultPage.Board));
+                if (session) resultSessionTab = ResultTab(tabs, "SESSION", split * 2f, 1f, () => ShowResultPage(ResultPage.Session));
+                // All pages occupy exactly the same space. Personal performance stays visible.
                 resultVotePage = ResultsPanel("Map Voting", 0f, 324f, 1440f, 350f);
                 resultReportPage = ResultsPanel("Scoreboard", 0f, 324f, 1440f, 350f);
+                if (session) resultSessionPage = ResultsPanel("Session", 0f, 324f, 1440f, 350f);
                 BuildResultsBoard(resultReportPage, sorted, me);
+                if (session) BuildSessionPanel(resultSessionPage, me);
                 BuildVotePanel(resultVotePage);
-                ShowResultPage(true);
+                ShowResultPage(ResultPage.Vote);
             }
             else BuildResultsBoard(ResultsPanel("Scoreboard",0f,324f,1440f,330f),sorted,me);
         }
@@ -338,17 +345,22 @@ public partial class Manager
         return button;
     }
 
-    private void ShowResultPage(bool vote)
+    private void ShowResultPage(ResultPage page)
     {
         if (resultVotePage == null || resultReportPage == null) return;
+        bool vote = page == ResultPage.Vote;
         resultShowingVote = vote;
         resultVotePage.gameObject.SetActive(vote);
-        resultReportPage.gameObject.SetActive(!vote);
+        resultReportPage.gameObject.SetActive(page == ResultPage.Board);
+        if (resultSessionPage != null) resultSessionPage.gameObject.SetActive(page == ResultPage.Session);
         UITheme.StyleButton(resultVoteTab, vote ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
-        UITheme.StyleButton(resultReportTab, vote ? UITheme.ButtonStyle.Secondary : UITheme.ButtonStyle.Primary, UITheme.MenuHeadingSize);
+        UITheme.StyleButton(resultReportTab, page == ResultPage.Board ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
+        if (resultSessionTab != null)
+            UITheme.StyleButton(resultSessionTab, page == ResultPage.Session ? UITheme.ButtonStyle.Primary : UITheme.ButtonStyle.Secondary, UITheme.MenuHeadingSize);
         RefreshVotes();
-        if (!vote) RefreshResultBoardScroll();
-        if (MenuNavigation.UsingGamepad) MenuNavigation.Focus(vote ? resultVoteTab : resultReportTab);
+        if (page == ResultPage.Board) RefreshResultBoardScroll();
+        if (MenuNavigation.UsingGamepad)
+            MenuNavigation.Focus(vote ? resultVoteTab : page == ResultPage.Board ? resultReportTab : resultSessionTab);
     }
 
     private void ResizeResults()
@@ -369,6 +381,7 @@ public partial class Manager
                 MovePanel("Personal Performance", 0f, 200f, width, 112f);
                 MovePanel("Map Voting", 0f, 324f, width, compact ? 558f : 350f);
                 MovePanel("Scoreboard", 0f, 324f, width, compact ? 558f : 350f);
+                MovePanel("Session", 0f, 324f, width, compact ? 558f : 350f);
                 if (resultVoteTab != null) resultVoteTab.transform.parent.SetAsLastSibling();
             }
             else
