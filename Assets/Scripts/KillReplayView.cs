@@ -464,13 +464,25 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         Transform root = new GameObject(name).transform;
         root.SetParent(parent, false);
+        DressedDrone(root, "Body", color, teamMode, hat, face, out droneBody, out droneHead);
+        return root;
+    }
+
+    // A dressed capsule and head under root (from the shelf when one is there), in the player
+    // model's proportions, with the cap on. Also used by the award stages (AwardStage.BuildDrone).
+    internal static DroneBody DressedDrone(Transform root, string bodyName, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
+    {
         droneBody = TakeShelvedDrone(root, out DroneBody reused);
         if (droneBody == null)
         {
-            droneBody = Primitive(PrimitiveType.Capsule, "Body", root);
+            droneBody = Primitive(PrimitiveType.Capsule, bodyName, root);
             droneHead = Primitive(PrimitiveType.Sphere, "Head", droneBody);
         }
-        else droneHead = droneBody.Find("Head");
+        else
+        {
+            droneHead = droneBody.Find("Head");
+            droneBody.name = bodyName;
+        }
         droneBody.SetLocalPositionAndRotation(new Vector3(0f, -0.34f, 0f), Quaternion.identity);
         droneBody.localScale = new Vector3(1f, 0.61387f, 1f);
         droneHead.SetLocalPositionAndRotation(new Vector3(0f, 1.4498f, 0f), Quaternion.identity);
@@ -485,13 +497,14 @@ internal sealed class KillReplayView : MonoBehaviour
             foreach (PlayerCap old in droneHead.GetComponentsInChildren<PlayerCap>(true)) Destroy(old.gameObject);
         }
         PlayerCap.Attach(droneHead, color, false, hat);
-        return root;
+        return dressed;
     }
 
     // Replay drones are kept when a replay closes (Close) and dressed again for the next one, instead
     // of being built from scratch as the replay starts: a drone is dozens of parts, and a replay with
     // every player in it built them all in its first frame. Only the dressed capsule and head are kept
-    // (trails, guns and caps are the replay's own). Scene-local: a new map starts with an empty shelf.
+    // (trails, guns and caps are the replay's own). Award stages take drones from the shelf too, but
+    // never put them back (their drones keep award moods and damage). Scene-local: a new map starts with an empty shelf.
     private const int MaxShelvedDrones = 16;
     private static readonly Stack<Transform> shelvedDrones = new Stack<Transform>();
     private static Transform droneShelf;

@@ -378,16 +378,46 @@ public partial class Manager
         return announcement;
     }
 
-    private IEnumerator PlayBestPlayerIntro(float duration)
+    // The Play of the Game stage, built ahead while the match's end plays (PrepareBestPlayIntro) and
+    // shown by PlayBestPlayerIntro if the best play is still the one it was built for
+    private AwardStage preparedHighlight;
+    private string preparedHighlightKey;
+    private IEnumerator preparedHighlightSteps;
+
+    private IEnumerator PrepareBestPlayIntro()
     {
-        float until = Time.unscaledTime + duration;
+        DiscardPreparedHighlight();
         Camera template = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
         if (template == null) yield break;
+        AwardStage.Entry entry = BestPlayEntry(out string reason, out string key);
+        AwardStage stage = AwardStage.PrepareHighlight(entry, template, MatchCanvas, reason, out IEnumerator steps);
+        preparedHighlight = stage;
+        preparedHighlightKey = key;
+        preparedHighlightSteps = steps;
+        // A step a frame, so the build never adds up to one long frame
+        while (preparedHighlight == stage && preparedHighlightSteps == steps)
+        {
+            yield return null;
+            if (preparedHighlight != stage || preparedHighlightSteps != steps) yield break;
+            if (!steps.MoveNext()) break;
+        }
+        if (preparedHighlight == stage) preparedHighlightSteps = null;
+    }
+
+    private void DiscardPreparedHighlight()
+    {
+        if (preparedHighlight != null) Destroy(preparedHighlight.gameObject);
+        preparedHighlight = null;
+        preparedHighlightKey = null;
+        preparedHighlightSteps = null;
+    }
+
+    private AwardStage.Entry BestPlayEntry(out string reason, out string key)
+    {
         GameObject prefab = Resources.Load<GameObject>(playerPrefab);
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         Gun form = weapon != null && weapon.loadout != null && BestPlayForm >= 0 && BestPlayForm < weapon.loadout.Length
             ? weapon.loadout[BestPlayForm] : null;
-        EndWinnerShot();
         string name = BestPlayName.ToString();
         var entry = new AwardStage.Entry
         {
@@ -400,9 +430,20 @@ public partial class Manager
         };
         string label = BestPlayLabel(FinalBestPlayReason);
         int separator = label.IndexOf("  /  ", System.StringComparison.Ordinal);
-        string reason = separator >= 0 ? label.Substring(separator + 5) : "MATCH HIGHLIGHT";
+        reason = separator >= 0 ? label.Substring(separator + 5) : "MATCH HIGHLIGHT";
         entry.titles.Add(reason);
         entry.details.Add("");
+        key = $"{BestPlayActor}|{entry.name}|{BestPlayTeam}|{entry.hat}|{entry.face}|{entry.gunFinish}|{entry.droneSkin}|{BestPlayForm}|{entry.mine}|{reason}";
+        return entry;
+    }
+
+    private IEnumerator PlayBestPlayerIntro(float duration)
+    {
+        float until = Time.unscaledTime + duration;
+        Camera template = mapcam != null ? mapcam.GetComponentInChildren<Camera>(true) : null;
+        if (template == null) { DiscardPreparedHighlight(); yield break; }
+        AwardStage.Entry entry = BestPlayEntry(out string reason, out string key);
+        EndWinnerShot();
         GameObject localCamera = Player.Local != null ? Player.Local.cameraParent : null;
         bool wasLocal = localCamera != null && localCamera.activeSelf;
         if (localCamera != null) localCamera.SetActive(false);
@@ -413,7 +454,19 @@ public partial class Manager
         AudioListener stageListener = null;
         try
         {
-            activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
+            if (preparedHighlight != null && preparedHighlightKey == key)
+            {
+                activeAwardsStage = preparedHighlight;
+                activeAwardsStage.RevealHighlight(preparedHighlightSteps);
+                preparedHighlight = null;
+                preparedHighlightKey = null;
+                preparedHighlightSteps = null;
+            }
+            else
+            {
+                DiscardPreparedHighlight();
+                activeAwardsStage = AwardStage.CreateHighlight(entry, template, MatchCanvas, reason);
+            }
             // The local camera (and its listener) is off: the stage must still be heard, with music under it
             stageListener = MenuAudio.EnsureListener(activeAwardsStage.gameObject);
             MatchMusic.PlayHighlight();
@@ -843,6 +896,7 @@ public partial class Manager
         float replayLength = clip != null ? clip.EndReplayLength(false) : 0f;
         float bestLength = BestPlaySeconds;
         float bestIntro = BestPlayIntroDuration;
+        if (bestIntro > 0f && BestPlayActor >= 0 && !SkipRequested) StartCoroutine(PrepareBestPlayIntro());
         float remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
         float hold = Mathf.Clamp(remaining - HighlightDuration - replayLength - bestIntro - bestLength, 0f, FinalPlayDuration + BannerTime);
         Image black = null;
@@ -920,6 +974,7 @@ public partial class Manager
             }
         }
 
+        DiscardPreparedHighlight();
         // The outcome has already been shown. Preserve the common tick deadline rather
         // than showing a second result banner after the Play of the Game.
         remaining = FinishViewDeadline.RemainingTime(Runner) ?? 0f;
