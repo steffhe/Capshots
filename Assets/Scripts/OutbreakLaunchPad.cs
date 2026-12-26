@@ -8,7 +8,8 @@ using UnityEngine.Rendering;
 // query on maps without any. Sizes its own trigger (a body is launched once it stands on the plate);
 // FlightClear lets a map test a spot's flights before it puts a pad there.
 // Every pad is drawn here, so they look alike on every map: a dark plate, two lit rails with chevrons
-// pointing at the landing (red and still while Outbreak's Reactor power is off) and a rising pulse on a
+// pointing at the landing (red and still while Outbreak's Reactor power is off), two faint wave rings
+// rising on a loop while powered (so a pad reads as one from a distance) and a bright rising pulse on a
 // launch. Visuals are local, collider-free and reuse the WorldRibbon shader.
 public sealed class OutbreakLaunchPad : MonoBehaviour
 {
@@ -26,9 +27,12 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
     private static readonly int Tint = Shader.PropertyToID("_Color");
     private MaterialPropertyBlock tint;
     private MeshRenderer guides, pulse;
+    private readonly MeshRenderer[] updraft = new MeshRenderer[2];
     private MeshFilter guideMesh;
     private float launchedAt = -1f;
     private const float Duration = .48f;
+    // One idle ring's climb; the second runs half a loop behind
+    private const float UpdraftLoop = 1.6f;
 
     // The trigger is the 3 m plate less the 0.8 m Player.FindLaunchPad reaches past it, so a body is
     // launched once it stands on the plate: at most LaunchReach from the pad's middle
@@ -97,6 +101,8 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
         launchedAt = -1f;
         if (pulse != null) pulse.enabled = false;
         if (guides != null) guides.enabled = false;
+        foreach (MeshRenderer ring in updraft)
+            if (ring != null) ring.enabled = false;
     }
 
     internal static void PulseAt(Vector3 position)
@@ -131,6 +137,7 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
         guides = Surface(rails, facing, .04f, HoverVisuals.RibbonMaterial());
         guideMesh = guides.GetComponent<MeshFilter>();
         pulse = Surface(burst, facing, .04f, HoverVisuals.RibbonMaterial());
+        for (int i = 0; i < updraft.Length; i++) updraft[i] = Surface(burst, facing, .04f, HoverVisuals.RibbonMaterial());
     }
 
     private MeshRenderer Surface(Mesh mesh, Quaternion facing, float lift, Material material)
@@ -159,12 +166,30 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
         float age = (Time.time - launchedAt) / Duration;
         bool firing = online && age < 1f;
         if (pulse.enabled != firing) pulse.enabled = firing;
+        // The idle updraft yields to a launch's own wave
+        bool drafting = online && !firing;
+        foreach (MeshRenderer ring in updraft)
+            if (ring.enabled != drafting) ring.enabled = drafting;
         if (!ready) return;
 
-        if (!firing && !guides.isVisible) return;
+        if (!firing && !guides.isVisible && !(drafting && (updraft[0].isVisible || updraft[1].isVisible))) return;
         float idle = online ? .7f + .12f * Mathf.Sin(Time.time * 3f) : .6f;
         tint.SetColor(Tint, new Color(1f, 1f, 1f, firing ? 1f : idle));
         guides.SetPropertyBlock(tint);
+        if (drafting)
+        {
+            for (int i = 0; i < updraft.Length; i++)
+            {
+                // Each ring widens a little as it climbs to about 2 m and fades in and out
+                float t = Mathf.Repeat(Time.time / UpdraftLoop + i * .5f, 1f);
+                float radius = Mathf.Lerp(.9f, 1.3f, t);
+                updraft[i].transform.position = transform.position + Vector3.up * (.08f + t * 1.9f);
+                updraft[i].transform.localScale = new Vector3(radius, .35f, radius);
+                tint.SetColor(Tint, new Color(1f, 1f, 1f, .42f * Mathf.Sin(t * Mathf.PI)));
+                updraft[i].SetPropertyBlock(tint);
+            }
+            return;
+        }
         if (!firing) return;
         float ease = 1f - (1f - age) * (1f - age);
         float radius = Mathf.Lerp(.48f, 1.46f, ease);
