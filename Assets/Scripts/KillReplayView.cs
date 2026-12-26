@@ -464,15 +464,79 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         Transform root = new GameObject(name).transform;
         root.SetParent(parent, false);
-        droneBody = Primitive(PrimitiveType.Capsule, "Body", root);
-        droneBody.localPosition = new Vector3(0f, -0.34f, 0f);
+        droneBody = TakeShelvedDrone(root, out DroneBody reused);
+        if (droneBody == null)
+        {
+            droneBody = Primitive(PrimitiveType.Capsule, "Body", root);
+            droneHead = Primitive(PrimitiveType.Sphere, "Head", droneBody);
+        }
+        else droneHead = droneBody.Find("Head");
+        droneBody.SetLocalPositionAndRotation(new Vector3(0f, -0.34f, 0f), Quaternion.identity);
         droneBody.localScale = new Vector3(1f, 0.61387f, 1f);
-        droneHead = Primitive(PrimitiveType.Sphere, "Head", droneBody);
-        droneHead.localPosition = new Vector3(0f, 1.4498f, 0f);
+        droneHead.SetLocalPositionAndRotation(new Vector3(0f, 1.4498f, 0f), Quaternion.identity);
         droneHead.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
-        DroneBody.Dress(droneBody, droneHead, color, teamMode, false, face).showSparks = false;
+        DroneBody dressed = DroneBody.Dress(droneBody, droneHead, color, teamMode, false, face);
+        dressed.showSparks = false;
+        if (reused != null)
+        {
+            // Dress keeps a dressed drone's face unless one is given; a new drone starts on the default
+            reused.SetFace(face);
+            reused.SetThrust(0f, 0f, reset: true);
+            foreach (PlayerCap old in droneHead.GetComponentsInChildren<PlayerCap>(true)) Destroy(old.gameObject);
+        }
         PlayerCap.Attach(droneHead, color, false, hat);
         return root;
+    }
+
+    // Replay drones are kept when a replay closes (Close) and dressed again for the next one, instead
+    // of being built from scratch as the replay starts: a drone is dozens of parts, and a replay with
+    // every player in it built them all in its first frame. Only the dressed capsule and head are kept
+    // (trails, guns and caps are the replay's own). Scene-local: a new map starts with an empty shelf.
+    private const int MaxShelvedDrones = 16;
+    private static readonly Stack<Transform> shelvedDrones = new Stack<Transform>();
+    private static Transform droneShelf;
+
+    private static Transform TakeShelvedDrone(Transform root, out DroneBody shell)
+    {
+        shell = null;
+        while (droneShelf != null && shelvedDrones.Count > 0)
+        {
+            Transform body = shelvedDrones.Pop();
+            if (body == null || body.Find("Head") == null) continue;
+            shell = body.GetComponent<DroneBody>();
+            if (shell == null) { Destroy(body.gameObject); continue; }
+            body.SetParent(root, false);
+            body.gameObject.SetActive(true);
+            return body;
+        }
+        if (droneShelf == null) shelvedDrones.Clear();
+        return null;
+    }
+
+    private static void ShelveDrone(Transform body)
+    {
+        if (body == null || body.GetComponent<DroneBody>() == null) return;
+        if (shelvedDrones.Count >= MaxShelvedDrones) return;
+        if (droneShelf == null)
+        {
+            var shelf = new GameObject("Replay drone shelf");
+            shelf.SetActive(false);
+            droneShelf = shelf.transform;
+            shelvedDrones.Clear();
+        }
+        body.SetParent(droneShelf, false);
+        shelvedDrones.Push(body);
+    }
+
+    private void ShelveDrones()
+    {
+        if (body != null) ShelveDrone(body);
+        body = null;
+        foreach (ExtraDrone extra in extras)
+        {
+            if (extra.Body != null) ShelveDrone(extra.Body);
+            extra.Body = null;
+        }
     }
 
     // Other participants use the same shell poses, weapon effects and isolated ragdolls as the main victim.
@@ -2200,6 +2264,7 @@ internal sealed class KillReplayView : MonoBehaviour
     public void Close()
     {
         ReleaseDeathScene();
+        ShelveDrones();
         if (overlay != null) overlay.gameObject.SetActive(false);
         if (!contextOnly && replayCamera != null) replayCamera.enabled = false;
         if (gunCamera != null) gunCamera.enabled = false;
