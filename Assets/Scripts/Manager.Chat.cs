@@ -25,6 +25,7 @@ public partial class Manager
         // team coloured in team modes; in free for all yours is in the accent, the rest white.
         bool byOther = killer >= 0 && killer != victim;
         string killerName = byOther ? GetPlayerName(killer) : null;
+        if (counts && byOther) CountSessionDuel(killer, victim, me);
         string you = UITheme.Hex(UITheme.AccentText);
         string killerColor = IsTeamMode ? TeamHex(GetTeam(killer)) : killer == me ? you : null;
         string victimColor = IsTeamMode ? TeamHex(GetTeam(victim)) : victim == me ? you : null;
@@ -111,7 +112,7 @@ public partial class Manager
             string headline = byOther ? null : fell ? "YOU FELL" : killer == victim ? "SELF-ELIMINATED" : null;
             estimatedRespawnAt = Time.time + DeathRespawnDuration;
             string duel = remainingHp >= 0 ? $"{dealt} DMG DEALT   ·   {remainingHp} HP LEFT" : null;
-            string tag = payback ? "REVENGE" : repeats >= 2 ? $"RIVAL ×{repeats}" : null;
+            string tag = payback ? "REVENGE" : repeats >= 2 ? $"RIVAL ×{repeats}" : counts && byOther ? SessionDeathTag(killer) : null;
             FeedbackUI.ShowDeath(killerName, fell ? null : weapon, headshot,
                 DeathRespawnDuration, headline, DeathReplayRespawnSeconds, byOther ? EliminationColor(killer) : (Color?)null, duel, tag);
             // Watch whoever it was until respawning (not after a fall or your own grenade)
