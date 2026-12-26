@@ -100,7 +100,7 @@ public class AwardStage : MonoBehaviour
     private bool myGunRestSet;
     private RectTransform screen;
     private CanvasGroup titleGroup;
-    private bool fogWas;
+    private bool fogWas, fogTaken;
 
     // Your own drone, if you won an award: it jumps and crouches with the game's Jump and Crouch
     // (crouch toggles, as in a match; jumping stands it up)
@@ -155,10 +155,48 @@ public class AwardStage : MonoBehaviour
     // Local featured player can pose and fire using the same stage controls as award winners.
     public static AwardStage CreateHighlight(Entry entry, Camera template, Transform canvas, string reason)
     {
-        AwardStage stage = new GameObject("Play of the Game Stage").AddComponent<AwardStage>();
-        stage.transform.position = StageOrigin;
-        stage.BuildHighlight(entry, template, canvas, reason);
+        AwardStage stage = PrepareHighlight(entry, template, canvas, reason, out IEnumerator steps);
+        stage.RevealHighlight(steps);
         return stage;
+    }
+
+    // The same stage built ahead, hidden (stage and screen inactive, so its camera, lights and fog
+    // change wait too): the caller runs steps a step a frame (Manager, during the final replay) and
+    // RevealHighlight shows it, finishing any steps left. Building it all in the frame of the cut
+    // into the Play of the Game froze that cut on phones and tablets.
+    public static AwardStage PrepareHighlight(Entry entry, Camera template, Transform canvas, string reason, out IEnumerator steps)
+    {
+        AwardStage stage = new GameObject("Play of the Game Stage").AddComponent<AwardStage>();
+        stage.gameObject.SetActive(false);
+        stage.transform.position = StageOrigin;
+        steps = stage.HighlightSteps(entry, template, canvas, reason);
+        return stage;
+    }
+
+    public void RevealHighlight(IEnumerator steps)
+    {
+        if (steps != null) while (steps.MoveNext()) { }
+        // The maps' fog is for their distances; on this little stage it would only grey the drones
+        fogWas = RenderSettings.fog;
+        fogTaken = true;
+        RenderSettings.fog = false;
+        gameObject.SetActive(true);
+        if (screen != null)
+        {
+            screen.gameObject.SetActive(true);
+            screen.SetAsLastSibling();
+        }
+        // Renderers report their bounds only once active
+        highlightDrone.root.rotation = Quaternion.Euler(0f, 180f, 0f);
+        highlightDrone.top = MeasureTop(highlightDrone.root);
+        // Fit the actual dressed silhouette, not a spherical envelope plus permanent jump room.
+        // Measure the full range of the hero's short turn once, not during gameplay frames.
+        highlightBodyBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.root);
+        highlightHeadBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.head);
+        highlightDrone.root.rotation = Quaternion.Euler(0f, 180f, 0f);
+        highlightDrone.shownAt = Time.unscaledTime;
+        LayoutHighlight();
+        FrameHighlight(GameSettings.ReducedMotion ? 1f : 0f, 0f);
     }
 
     private bool highlightStage;
@@ -174,25 +212,20 @@ public class AwardStage : MonoBehaviour
     private Image highlightFade;
     private Transform highlightWeapon;
 
-    private void BuildHighlight(Entry entry, Camera template, Transform canvas, string reason)
+    // Built while the stage is inactive; RevealHighlight measures and frames it once it's shown
+    private IEnumerator HighlightSteps(Entry entry, Camera template, Transform canvas, string reason)
     {
         highlightStage = true;
-        fogWas = RenderSettings.fog;
-        RenderSettings.fog = false;
         LoadForms();
         BuildCamera(template);
         BuildLights();
+        yield return null;
         highlightDrone = BuildDrone(entry, 0);
         highlightDrone.root.gameObject.SetActive(true);
         highlightDrone.scale = 1f;
-        highlightDrone.shownAt = Time.unscaledTime;
         highlightDrone.home = transform.position;
         highlightDrone.root.SetPositionAndRotation(highlightDrone.home, Quaternion.Euler(0f, 180f, 0f));
-        // Fit the actual dressed silhouette, not a spherical envelope plus permanent jump room.
-        // Measure the full range of the hero's short turn once, not during gameplay frames.
-        highlightBodyBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.root);
-        highlightHeadBounds = MeasureHighlightBounds(highlightDrone.root, highlightDrone.head);
-        highlightDrone.root.rotation = Quaternion.Euler(0f, 180f, 0f);
+        yield return null;
         float floorY = highlightDrone.home.y - FeetToRoot - HoverHeight;
         Vector3 feet = new Vector3(highlightDrone.home.x, floorY, highlightDrone.home.z);
         Pedestal(feet, entry.color);
@@ -201,11 +234,12 @@ public class AwardStage : MonoBehaviour
         drones.Add(highlightDrone);
         BuildHighlightBackdrop(entry, floorY);
         highlightWeapon = highlightDrone.root.Find("Weapon");
+        yield return null;
 
         screen = new GameObject("Highlight Introduction", typeof(RectTransform)).GetComponent<RectTransform>();
+        screen.gameObject.SetActive(false);
         screen.SetParent(canvas, false);
         UITheme.Stretch(screen);
-        screen.SetAsLastSibling();
         highlightText = new GameObject("Featured Player", typeof(RectTransform)).GetComponent<RectTransform>();
         RectTransform safe = UITheme.NewSafeArea(screen, "Highlight safe area");
         highlightText.SetParent(safe, false);
@@ -228,8 +262,6 @@ public class AwardStage : MonoBehaviour
             BuildStageControls(safe);
             highlightFade.transform.SetAsLastSibling();
         }
-        LayoutHighlight();
-        FrameHighlight(GameSettings.ReducedMotion ? 1f : 0f, 0f);
     }
 
     private void BuildHighlightBackdrop(Entry entry, float floorY)
@@ -381,7 +413,8 @@ public class AwardStage : MonoBehaviour
     {
         if (cam != null) cam.enabled = false;
         if (screen != null) screen.gameObject.SetActive(false);
-        RenderSettings.fog = fogWas;
+        if (fogTaken) RenderSettings.fog = fogWas;
+        fogTaken = false;
         gameObject.SetActive(false);
     }
 
@@ -462,7 +495,7 @@ public class AwardStage : MonoBehaviour
 
     private void OnDestroy()
     {
-        RenderSettings.fog = fogWas;
+        if (fogTaken) RenderSettings.fog = fogWas;
         foreach (ConfettiBatch batch in confetti)
             if (batch.mesh != null) Destroy(batch.mesh);
         if (screen != null) Destroy(screen.gameObject);
@@ -474,6 +507,7 @@ public class AwardStage : MonoBehaviour
     {
         // The maps' fog is for their distances; on this little stage it would only grey the drones
         fogWas = RenderSettings.fog;
+        fogTaken = true;
         RenderSettings.fog = false;
 
         LoadForms();
@@ -754,21 +788,17 @@ public class AwardStage : MonoBehaviour
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
 
-        Transform body = Primitive(PrimitiveType.Capsule, "Standing", drone.root);
-        body.localPosition = new Vector3(0f, -0.34f, 0f);
-        body.localScale = new Vector3(1f, 0.61387f, 1f);
-        Transform head = Primitive(PrimitiveType.Sphere, "Head", body);
-        head.localPosition = new Vector3(0f, 1.4498f, 0f);
-        head.localScale = new Vector3(0.70853f, 1.1542f, 0.70853f);
-
-        DroneBody dressed = DroneBody.Dress(body, head, entry.color, entry.teamMode, false, entry.face, entry.droneSkin);
+        // Off the kill replays' shelf when it has one: a drone built from scratch is most of a stage's cost
+        DroneBody dressed = KillReplayView.DressedDrone(drone.root, "Standing", entry.color, entry.teamMode, entry.hat, entry.face,
+            out Transform body, out Transform head);
+        dressed.showSparks = true;
+        dressed.SetSkin(entry.droneSkin);
         drone.shell = dressed;
         // The punching bag has taken a beating: its lights flicker and its collar sparks
         if (dressed != null && entry.titles.Contains("PUNCHING BAG")) dressed.SetHealth(0.2f);
         // The match's winners beam; everyone else is pleased with their award
         else if (dressed != null && entry.won) dressed.Triumph(float.PositiveInfinity);
         else if (dressed != null) dressed.Celebrate(float.PositiveInfinity);
-        PlayerCap.Attach(head, entry.color, false, entry.hat);
         drone.head = head;
         drone.body = body;
         drone.bodyPosition = body.localPosition; drone.bodyScale = body.localScale; drone.bodyRotation = body.localRotation;
