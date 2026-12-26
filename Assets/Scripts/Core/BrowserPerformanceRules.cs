@@ -30,8 +30,16 @@ public static class BrowserPerformanceRules
     public static bool SevereWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
         => !collected && hitchFraction < .12f && meanRatio >= 1.35f && lateFraction - hitchFraction >= .5f;
 
+    // Up to 5% late frames still counts as stable: well under ShouldLower's 9%, so a match with the
+    // odd slow frame can earn its resolution back instead of only ever losing it
+    public const float StableLateFraction = .05f;
+
     public static bool StableWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
-        => !collected && meanRatio <= 1.025f && lateFraction <= .02f && hitchFraction == 0f;
+        => !collected && meanRatio <= 1.025f && lateFraction <= StableLateFraction && hitchFraction == 0f;
+
+    // Clearly inside the budget (frames at most 80% of it, almost none late): recovery counts double
+    public static bool HeadroomWindow(float meanRatio, float lateFraction, float hitchFraction, bool collected)
+        => StableWindow(meanRatio, lateFraction, hitchFraction, collected) && meanRatio <= .8f && lateFraction <= .01f;
 
     public static int ParticleCount(int original, int minimum, float density)
     {

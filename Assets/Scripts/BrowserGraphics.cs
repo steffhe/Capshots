@@ -14,8 +14,8 @@ using UnityEngine.SceneManagement;
 // the user-selected scale is its ceiling, or a fixed value when adaptive resolution is disabled.
 // Menus and the HUD are drawn at full resolution either way. If a lower resolution doesn't help
 // (the processor is the limit, not the graphics), it goes back up and stops trying for a while.
-// Raising counts stable windows without resetting on GC or isolated-hitch windows (only slow
-// windows reset), and a raise that turns out too much is undone exactly, never overshot by a
+// Raising counts stable windows (up to 5% late frames; windows with clear headroom count double)
+// without resetting on GC or isolated-freeze windows (only irregular or slow windows reset), and a raise that turns out too much is undone exactly, never overshot by a
 // bigger drop, so failed raise attempts cannot ratchet the scale downward.
 //
 // When a lower resolution doesn't help, adaptive steps effects down below the player's settings
@@ -556,7 +556,8 @@ public class BrowserGraphics : MonoBehaviour
                 goodWindows = 0;
                 return;
             }
-            if (++goodWindows < GoodWindowsToRaise) return;
+            goodWindows += BrowserPerformanceRules.HeadroomWindow(mean / budget, late, hitches, collected) ? 2 : 1;
+            if (goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
             scaleBeforeRaise = RenderScale;
@@ -564,12 +565,12 @@ public class BrowserGraphics : MonoBehaviour
             raises++;
             lastDecision = "stable recovery";
         }
-        // Ignore isolated hitches and GC, but don't accumulate recovery
-        // credit across stretches of irregular (neither stable nor slow) frames.
+        // A window with a single freeze (a respawn, a replay starting) or a GC pauses the count without
+        // losing it; only a stretch of irregular frames (more late ones than a stable window allows) restarts it
         else
         {
             slowWindows = 0;
-            if (!collected && ordinaryLateFrames > Mathf.Max(1f, sampledFrames * .04f)) goodWindows = 0;
+            if (!collected && ordinaryLateFrames > Mathf.Max(1f, sampledFrames * BrowserPerformanceRules.StableLateFraction)) goodWindows = 0;
         }
     }
 
