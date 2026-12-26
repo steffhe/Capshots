@@ -35,6 +35,17 @@ public partial class FpsCounter : MonoBehaviour
     private int spikeGunfire, spikeKill, spikeCapshot, spikeWarp, spikeGc, spikeOther, lastGcCount;
     // The same events over all frames, to tell a cause from something that happens nearly every frame
     private int allGunfire, allKill, allCapshot, allWarp;
+    // Time spent setting up each drone that spawned (Player.Spawned: the body, gun, hat and effects)
+    private int bodyBuilds;
+    private double bodyBuildMs, bodyBuildWorst;
+
+    internal static void RecordBodyBuild(double ms)
+    {
+        if (instance == null || !instance.sampling) return;
+        instance.bodyBuilds++;
+        instance.bodyBuildMs += ms;
+        instance.bodyBuildWorst = System.Math.Max(instance.bodyBuildWorst, ms);
+    }
 
     internal static void MarkEvent(int frameEvent)
     {
@@ -181,6 +192,8 @@ public partial class FpsCounter : MonoBehaviour
             lastGcCount = gcStart;
             spikeGunfire = spikeKill = spikeCapshot = spikeWarp = spikeGc = spikeOther = 0;
             allGunfire = allKill = allCapshot = allWarp = 0;
+            bodyBuilds = 0;
+            bodyBuildMs = bodyBuildWorst = 0d;
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             heapStart = Browser.WasmHeapMiB;
@@ -280,6 +293,7 @@ public partial class FpsCounter : MonoBehaviour
             $"\nGC gen0 count delta: {System.GC.CollectionCount(0)-gcStart} (runtime dependent)" +
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
             (benchmarkSpikes > 0 ? $"\nFrames over 33 ms with (that or the previous frame; all frames in brackets): gunfire {spikeGunfire} ({allGunfire}) | drone destroyed {spikeKill} ({allKill}) | capshot {spikeCapshot} ({allCapshot}) | warp-in {spikeWarp} ({allWarp}) | GC {spikeGc} | none of these {spikeOther}" : "") +
+            (bodyBuilds > 0 ? $"\nDrone spawns: {bodyBuilds}, set-up {bodyBuildMs / bodyBuilds:0.0} ms mean, {bodyBuildWorst:0.0} ms max" : "") +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
             (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
             (GameSettings.HasAdaptiveVideo ? $"\nAdaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +

@@ -401,6 +401,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
 
     public override void Spawned()
     {
+        long buildStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         manager = Manager.Instance != null ? Manager.Instance : FindAnyObjectByType<Manager>();
         if (GetComponent<PlayerSounds>() == null) gameObject.AddComponent<PlayerSounds>();
         if (!All.Contains(this)) All.Add(this);
@@ -480,12 +481,13 @@ public partial class Player : NetworkBehaviour, IDamageTarget
 
         // The player's colour (their team's in Team Deathmatch), for the body, hands, gun pieces and hat
         Color capColor = PlayerCap.ColorFor(ActorId);
-        // The body is a little round drone (standing and crouching), on the same layers as the capsule and head
+        // The body is a little round drone, on the same layers as the capsule and head. Only the standing
+        // shapes are dressed: crouching morphs them towards the crouching shapes' pose (ApplyShellPose),
+        // and the crouching shapes themselves stay hidden, so a drone built on them was never seen.
         bool teamMode = manager != null && manager.IsTeamMode;
         drones = new DroneBody[]
         {
             DroneBody.Dress(standingCollider != null ? standingCollider.transform : null, standingColliderHead != null ? standingColliderHead.transform : null, capColor, teamMode, false, WornFace()),
-            DroneBody.Dress(crouchingCollider != null ? crouchingCollider.transform : null, crouchingColliderHead != null ? crouchingColliderHead.transform : null, capColor, teamMode, false, WornFace()),
         };
         // You don't see your own body, so its damage sparks would only show in front of your eyes
         foreach (DroneBody drone in drones) if (drone != null) drone.showSparks = !IsLocal;
@@ -527,6 +529,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
                 deploying ? DeploymentWarpStretch : 1f);
             if (HasInputAuthority && !watched) FeedbackUI.Respawned();
         }
+        FpsCounter.RecordBodyBuild((System.Diagnostics.Stopwatch.GetTimestamp() - buildStarted) * 1000d / System.Diagnostics.Stopwatch.Frequency);
     }
 
     public override void Despawned(NetworkRunner runner, bool hasState)
