@@ -94,11 +94,16 @@ public static class SessionStats
 
     private static int Compare(Entry x, Entry y)
     {
+        int byStats = CompareStats(x, y);
+        return byStats != 0 ? byStats : string.CompareOrdinal(x.name, y.name);
+    }
+
+    private static int CompareStats(Entry x, Entry y)
+    {
         if (x.wins != y.wins) return y.wins.CompareTo(x.wins);
         if (x.points != y.points) return y.points.CompareTo(x.points);
         if (x.capshots != y.capshots) return y.capshots.CompareTo(x.capshots);
-        if (x.deaths != y.deaths) return x.deaths.CompareTo(y.deaths);
-        return string.CompareOrdinal(x.name, y.name);
+        return x.deaths.CompareTo(y.deaths);
     }
 
     // The session MVP: the top of the standings, once two matches are in and nobody ties them
@@ -107,7 +112,7 @@ public static class SessionStats
         if (Matches < 2) return null;
         List<Entry> ranked = Standings();
         if (ranked.Count == 0 || ranked[0].wins + ranked[0].points == 0) return null;
-        if (ranked.Count > 1 && Compare(ranked[0], ranked[1]) == 0) return null;
+        if (ranked.Count > 1 && CompareStats(ranked[0], ranked[1]) == 0) return null;
         return ranked[0];
     }
 
