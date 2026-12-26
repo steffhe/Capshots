@@ -10,12 +10,18 @@ using UnityEngine.AI;
 // room to:
 // - drop down a ledge (up to MaxDrop), one way; both ways when the ledge is low enough to jump back
 //   up (MaxJumpUp, well under the jump's 2.7 m apex)
-// - jump a gap to floor at the same height (up to MaxGap), both ways.
+// - jump a gap to floor at the same height (up to MaxGap), both ways
+// - sprint-jump a long gap (up to MaxLongGap) from a ledge to floor at about the same height, one way
+//   (the far side's own scan adds the way back), only where there's floor under the whole gap, so a
+//   jump that falls short lands on the floor below instead of off the map. These start a run-up back
+//   from the edge: BotBrain sprints from there, jumps at the edge and air dashes if it would fall short.
 // Links use the built-in Jump area. Only BotBrain's own paths may use them (FindPath with jumps);
 // objective, spawn and Outbreak placement, and the infected, still ask for walking routes only.
-// BotBrain jumps when it reaches a link start whose end is higher or across a gap (LinkNeedsJump).
-// Launch pads marked BotLink (Test Site 07's and Downtown's tower pads, Orbit's centre pads) also get a link up and one back down.
-// The link up is in its own area (3, unnamed), so a Golden Cap carrier, whom pads don't launch, plans without it.
+// BotBrain jumps when it reaches a link start whose end is higher or across a gap (LinkNeedsJump), or
+// at the edge of a long gap (LongJump).
+// Launch pads marked BotLink (Test Site 07's and Downtown's tower pads, Orbit's centre pads, Containment 09's Hub pads) also get a link up and one back down.
+// The link up is in its own area (3, unnamed), so a Golden Cap carrier, whom pads don't launch, and every bot while
+// Reactor-powered pads are off plan without it.
 public static partial class BotNavigation
 {
     // Built-in navigation area 2 ("Jump")
@@ -28,15 +34,22 @@ public static partial class BotNavigation
     private const float MaxDrop = 8f;
     private const float MinDrop = 0.6f;
     private const float MaxGap = 4f;
+    // A sprint jump (15 m/s for about a second) carries ~15 m and an air dash a little more; walking
+    // speed with a dash about 14 m. Orbit's transfer decks are 12.2 m apart.
+    private const float MaxLongGap = 13f;
+    private const float RunUp = 4f;
     private const float EdgeSpacing = 1f;
-    private const int MaxLinks = 400;
+    private const int MaxLinks = 500;
     private const double BudgetMs = 0.5;
     private static readonly float[] ProbeDistances = { 1f, 1.6f, 2.4f, 3.2f, MaxGap };
+    private static readonly float[] LongProbeDistances = { 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, MaxLongGap };
 
     private struct Link
     {
         public Vector3 start, end;
-        public bool both, gap, pad;
+        // Long gaps: where the run-up meets the edge
+        public Vector3 takeoff;
+        public bool both, gap, pad, sprint;
     }
 
     private static readonly List<Link> links = new List<Link>();
@@ -165,8 +178,46 @@ public static partial class BotNavigation
                 continue;
             }
             Vector3 end = floor.position;
-            if (rise <= -MinDrop) AddDrop(edge, end);
+            if (rise <= -MinDrop)
+            {
+                AddDrop(edge, end);
+                TryLongGap(edge, outward, filter);
+            }
             else if (rise < MinDrop && distance > 1.2f && clearBelow) AddGap(edge, end);
+            return;
+        }
+        TryLongGap(edge, outward, filter);
+    }
+
+    // Past a ledge: floor at about the edge's height further out, with something under the whole gap
+    private static void TryLongGap(Vector3 edge, Vector3 outward, NavMeshQueryFilter filter)
+    {
+        foreach (float distance in LongProbeDistances)
+        {
+            Vector3 probe = edge + outward * distance;
+            // Nothing below: a jump that falls short would leave the map
+            if (!Physics.Raycast(new Vector3(probe.x, edge.y + 1.2f, probe.z), Vector3.down, out RaycastHit hit,
+                    MaxDrop + 1.7f, Player.WorldMask, QueryTriggerInteraction.Ignore))
+                return;
+            float rise = hit.point.y - edge.y;
+            if (rise <= -MinDrop) continue;
+            // A wall, or higher than a jump clears with room to spare
+            if (hit.normal.y < 0.7f || rise > 0.3f) return;
+            if (!NavMesh.SamplePosition(hit.point, out NavMeshHit floor, 0.5f, filter) ||
+                Mathf.Abs(floor.position.y - hit.point.y) > 0.4f) return;
+            // Aim a little way in from the far lip
+            Vector3 end = floor.position;
+            if (NavMesh.SamplePosition(end + outward * 1.5f, out NavMeshHit inner, 0.3f, filter) &&
+                Mathf.Abs(inner.position.y - end.y) < 0.3f) end = inner.position;
+            // Room for the arc (about 2.7 m at its top) and for a run-up straight at the edge
+            Vector3 top = (edge + end) * 0.5f + Vector3.up * 2.2f;
+            if (!ClearBodyTravel(edge + Vector3.up * 0.4f, top) || !ClearBodyTravel(top, end + Vector3.up * 0.4f)) return;
+            if (!NavMesh.SamplePosition(edge - outward * RunUp, out NavMeshHit back, 0.5f, filter) ||
+                Mathf.Abs(back.position.y - edge.y) > 0.3f) return;
+            Vector3 start = back.position;
+            if (NavMesh.Raycast(start, edge - outward * 0.2f, out NavMeshHit _, filter) ||
+                !ClearBodyTravel(start, edge)) return;
+            AddLink(new Link { start = start, end = end, takeoff = edge, both = false, gap = true, sprint = true }, 1.5f);
             return;
         }
     }
@@ -221,8 +272,14 @@ public static partial class BotNavigation
 
     private static void AddLink(Link link, float cost, int area = JumpArea)
     {
+        // Long gaps' run-ups sit side by side along the edge: keep them further apart
+        float near = link.sprint ? 6.25f : 2.25f;
         foreach (Link other in links)
-            if ((other.start - link.start).sqrMagnitude < 2.25f && (other.end - link.end).sqrMagnitude < 2.25f) return;
+        {
+            if ((other.start - link.start).sqrMagnitude < near && (other.end - link.end).sqrMagnitude < near) return;
+            // The far side's scan finds a two-way link again from its end
+            if (link.both && other.both && (other.start - link.end).sqrMagnitude < near && (other.end - link.start).sqrMagnitude < near) return;
+        }
         var linkData = new NavMeshLinkData
         {
             startPosition = link.start,
@@ -246,9 +303,22 @@ public static partial class BotNavigation
         {
             bool forward = (link.start - from).sqrMagnitude < 0.36f && (link.end - to).sqrMagnitude < 0.36f;
             bool back = link.both && (link.end - from).sqrMagnitude < 0.36f && (link.start - to).sqrMagnitude < 0.36f;
-            // A pad launches the bot by itself: walk onto it, don't jump
-            if (forward || back) return !link.pad && (link.gap || to.y > from.y + AgentClimb);
+            // A pad launches the bot by itself: walk onto it, don't jump. A long gap is jumped at its edge (LongJump).
+            if (forward || back) return !link.pad && !link.sprint && (link.gap || to.y > from.y + AgentClimb);
         }
+        return false;
+    }
+
+    // A path going from one corner to the next along a long gap's link: where to jump from
+    public static bool LongJump(Vector3 from, Vector3 to, out Vector3 takeoff)
+    {
+        foreach (Link link in links)
+        {
+            if (!link.sprint || (link.start - from).sqrMagnitude >= 0.36f || (link.end - to).sqrMagnitude >= 0.36f) continue;
+            takeoff = link.takeoff;
+            return true;
+        }
+        takeoff = default;
         return false;
     }
 }

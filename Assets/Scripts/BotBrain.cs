@@ -11,8 +11,11 @@ using UnityEngine.AI;
 // included, so it can miss) is on the target, with the odd
 // plasma grenade at mid range, and grabs at enemies within reach (a cap from behind). It briefly
 // ducks during fights and slides along clear approaches. Its paths may drop off ledges and jump up
-// low ones or over short gaps (BotNavigation.Links.cs). Stuck against something mid-fight, it jumps,
-// then breaks off along a walkable path for a moment (CheckBlocked).
+// low ones or over short gaps (BotNavigation.Links.cs), and sprint-jump longer gaps between floors:
+// it faces the way it's going from the run-up, jumps at the edge and air dashes if it would fall
+// short (LongJumpSteer). Launch pads' links are left out while the pads have no power. Stuck
+// against something mid-fight, it jumps, then breaks off along a walkable path for a moment
+// (CheckBlocked).
 // On Normal and Hard (BotLogic.Skill.tactical) it also backs off into cover to heal when badly hurt,
 // and gets clear of a plasma grenade about to go off nearby. With the scoped form it holds its ground.
 // It goes for the head (a cap shot) now and then, more often the better it is and in Cap Grab, where
@@ -90,6 +93,12 @@ public partial class BotBrain : MonoBehaviour
     private float nextStuckCheckAt;
     private int stuckCount;
     private bool jumpNextTick;
+    // A long gap's link (BotNavigation.LongJump): whether the path's current stretch is one (checked
+    // once per stretch), where its edge is, whether this tick's movement follows it, and whether the
+    // bot has jumped it and is still in the air (its path is kept until it lands)
+    private int longCheckedIndex = -1;
+    private bool longStretch, onLongJump, inLongJump;
+    private Vector3 longTakeoff;
     // While fighting: how long it has been pushing against something without moving, where it was last
     // tick, and until when it's breaking off along a path instead (CheckBlocked)
     private float blockedFor;
@@ -207,6 +216,7 @@ public partial class BotBrain : MonoBehaviour
         // Where to go and which way to move
         Vector3 moveDirection = Vector3.zero;
         bool sprint = false;
+        onLongJump = false;
         UpdateRetreat(now);
         bool grenadeNear = manager.GrenadeThreat(player, out Vector3 grenadeAt, out bool grenadeOnMe);
         if (grenadeNear && grenadeOnMe)
@@ -285,10 +295,15 @@ public partial class BotBrain : MonoBehaviour
             moveDirection = RoamMovement(now);
             sprint = moveDirection != Vector3.zero;
         }
+        bool longJump = LongJumpSteer(ref moveDirection, ref sprint);
 
-        // Where to look: at the target, or the way the bot is going
+        // Where to look: at the target, or the way the bot is going (all the way over a long gap)
         Vector2 wantLook;
-        if (fighting)
+        if (longJump && moveDirection != Vector3.zero)
+        {
+            wantLook = new Vector2(Mathf.Atan2(moveDirection.x, moveDirection.z) * Mathf.Rad2Deg, 0f);
+        }
+        else if (fighting)
         {
             if (now >= nextAimOffsetAt)
             {
@@ -423,6 +438,11 @@ public partial class BotBrain : MonoBehaviour
     private void ApplyMovementManeuvers(ref PlayerInputData data, float now, bool fighting, float targetDistance, Vector3 moveDirection)
     {
         if (jumpNextTick) return;
+        if (onLongJump || inLongJump)
+        {
+            LongJumpDash(ref data);
+            return;
+        }
         if (!player.IsGrounded)
         {
             // Commit only near the apex on a long, clear approach. Keep the same
@@ -688,6 +708,8 @@ public partial class BotBrain : MonoBehaviour
                 nextRepathAt = now + Random.Range(0.4f, 0.6f);
             }
             travel = FollowPath(feet);
+            // Running up to a long gap or over it: straight on, no sidestep
+            if (onLongJump) return travel;
         }
         else if (distance < preferred * 0.6f && CanStep(feet, -forward))
         {
@@ -833,9 +855,13 @@ public partial class BotBrain : MonoBehaviour
     // against a wall).
     private void PlanPath(Vector3 feet, Vector3 to)
     {
+        // In the air over a long gap: snapped from here, a new path would start on the floor below
+        if (inLongJump && !player.IsGrounded && cornerCount > 0) return;
         cornerIndex = 0;
-        // The Golden Cap carrier stays on the ground (Player.FindLaunchPad): no pad links for it
-        bool pads = manager == null || !manager.IsGoldenCarrier(player.ActorId);
+        longCheckedIndex = -1;
+        // The Golden Cap carrier stays on the ground (Player.FindLaunchPad), and unpowered pads launch
+        // nobody: no pad links then
+        bool pads = manager == null || (!manager.IsGoldenCarrier(player.ActorId) && manager.LaunchPadsPowered);
         if (BotNavigation.FindPath(feet, to, path, out bool complete, true, pads))
         {
             cornerCount = BotNavigation.ReadCorners(path, ref corners);
@@ -880,10 +906,68 @@ public partial class BotBrain : MonoBehaviour
             BotNavigation.LinkNeedsJump(corners[cornerIndex - 1], corners[cornerIndex]))
             jumpNextTick = true;
 
+        if (cornerIndex != longCheckedIndex)
+        {
+            longCheckedIndex = cornerIndex;
+            longStretch = cornerIndex > 0 && BotNavigation.LongJump(corners[cornerIndex - 1], corners[cornerIndex], out longTakeoff);
+        }
+        if (longStretch && player.IsGrounded && !jumpNextTick)
+        {
+            Vector3 start = corners[cornerIndex - 1];
+            if (feet.y < start.y - 1f)
+            {
+                // Fell short onto the floor below: plan again from here
+                longStretch = false;
+                nextRepathAt = 0f;
+            }
+            else if (Mathf.Abs(feet.y - start.y) < 1f)
+            {
+                // Along the run-up: jump at the edge
+                Vector3 along = Flat(corners[cornerIndex] - start);
+                Vector3 offset = feet - longTakeoff;
+                offset.y = 0f;
+                float past = Vector3.Dot(offset, along);
+                if (past > -0.6f && past < 1.5f)
+                {
+                    jumpNextTick = true;
+                    inLongJump = true;
+                }
+            }
+        }
+        onLongJump = longStretch;
+
         Vector3 toCorner = corners[cornerIndex] - feet;
         toCorner.y = 0f;
         if (toCorner.sqrMagnitude < CornerReach * CornerReach) return Vector3.zero;
         return toCorner.normalized;
+    }
+
+    // After the tick's movement is chosen: once a long gap is jumped, keep flying along the path
+    // (whatever else is going on) until landing, and sprint up to it and over it
+    private bool LongJumpSteer(ref Vector3 moveDirection, ref bool sprint)
+    {
+        if (inLongJump && player.IsGrounded && !jumpNextTick) inLongJump = false;
+        if (inLongJump) moveDirection = FollowPath(player.transform.position + Vector3.up * player.bodyBottom);
+        bool longJump = onLongJump || inLongJump;
+        if (longJump && moveDirection != Vector3.zero) sprint = true;
+        return longJump;
+    }
+
+    // In the air over a long gap: air dash towards the landing if the jump would come down short of it
+    private void LongJumpDash(ref PlayerInputData data)
+    {
+        if (player.IsGrounded || player.AirDashTick != 0 || !player.DashEnabled || cornerIndex >= cornerCount) return;
+        Vector3 feet = player.transform.position + Vector3.up * player.bodyBottom;
+        Vector3 landing = corners[cornerIndex];
+        Vector3 velocity = player.CurrentVelocity;
+        float gravity = -Physics.gravity.y;
+        float above = feet.y - landing.y;
+        float rising = velocity.y * velocity.y + 2f * gravity * above;
+        if (gravity <= 0f || rising < 0f) return;
+        float time = (velocity.y + Mathf.Sqrt(rising)) / gravity;
+        float reach = new Vector2(velocity.x, velocity.z).magnitude * time;
+        // The landing point is 1.5 m in from the far lip
+        if (reach < FlatDistance(feet, landing) - 1f) data.Buttons.Set(InputButton.AirDash, true);
     }
 
     private bool AtPathEnd(Vector3 feet)

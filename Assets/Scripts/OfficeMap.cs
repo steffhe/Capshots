@@ -1039,8 +1039,8 @@ public class OfficeMap : MonoBehaviour
             OutbreakLaunchPad pad = go.AddComponent<OutbreakLaunchPad>();
             pad.LaunchVelocity = launchPad.velocity;
             pad.Landing = launchPad.landing;
-            // Bots plan through pads that are always live (Downtown's tower pads), not Reactor-powered ones
-            pad.BotLink = !data.hasPowerConsole;
+            // Bots plan through them; Reactor-powered ones only once the power is on (BotBrain.PlanPath)
+            pad.BotLink = true;
         }
         var traps = new List<CoopMapTrap>();
         int warningMaterial = data.materials.FindIndex(m => m.name == "glow_warm");
