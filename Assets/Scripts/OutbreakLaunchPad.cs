@@ -182,9 +182,9 @@ public sealed class OutbreakLaunchPad : MonoBehaviour
             {
                 // Each ring widens a little as it climbs to about 2 m and fades in and out
                 float t = Mathf.Repeat(Time.time / UpdraftLoop + i * .5f, 1f);
-                float radius = Mathf.Lerp(.9f, 1.3f, t);
+                float width = Mathf.Lerp(.9f, 1.3f, t);
                 updraft[i].transform.position = transform.position + Vector3.up * (.08f + t * 1.9f);
-                updraft[i].transform.localScale = new Vector3(radius, .35f, radius);
+                updraft[i].transform.localScale = new Vector3(width, .35f, width);
                 tint.SetColor(Tint, new Color(1f, 1f, 1f, .42f * Mathf.Sin(t * Mathf.PI)));
                 updraft[i].SetPropertyBlock(tint);
             }
