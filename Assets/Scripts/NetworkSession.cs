@@ -373,6 +373,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             runner = go.AddComponent<NetworkRunner>();
             runner.ProvideInput = true;
             go.AddComponent<NetworkSceneManagerDefault>().IsSceneTakeOverEnabled = false;
+            go.AddComponent<NetworkObjectTimer>();
             runner.AddCallbacks(this);
             leaving = false;
             return runner;
@@ -732,6 +733,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             SessionName = sessionName,
             SessionProperties = properties,
             SceneManager = startRunner.GetComponent<NetworkSceneManagerDefault>(),
+            ObjectProvider = startRunner.GetComponent<NetworkObjectTimer>(),
             CustomPhotonAppSettings = AppSettings(),
             // A match created without a name gets a room code as its name
             SessionNameGenerator = NewRoomCode,
@@ -1208,6 +1210,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             HostMigrationToken = token,
             HostMigrationResume = ResumeAfterHostMigration,
             SceneManager = newRunner.GetComponent<NetworkSceneManagerDefault>(),
+            ObjectProvider = newRunner.GetComponent<NetworkObjectTimer>(),
             CustomPhotonAppSettings = AppSettings(),
         };
         // The new host reloads the map; everyone else follows its scene
