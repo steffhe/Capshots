@@ -38,6 +38,20 @@ public partial class FpsCounter : MonoBehaviour
     // Time spent setting up each drone that spawned (Player.Spawned: the body, gun, hat and effects)
     private int bodyBuilds;
     private double bodyBuildMs, bodyBuildWorst;
+    // Creating each drone's Player object before that (NetworkObjectTimer: prefab instantiate and Awake),
+    // and the frames around a warp-in, so what's left of them is drawing and the rest of the frame
+    private int droneCreates, warpFrames;
+    private double droneCreateMs, droneCreateWorst, warpFrameMs, warpFrameWorst;
+
+    internal static bool Sampling => instance != null && instance.sampling;
+
+    internal static void RecordDroneCreate(double ms)
+    {
+        if (instance == null || !instance.sampling) return;
+        instance.droneCreates++;
+        instance.droneCreateMs += ms;
+        instance.droneCreateWorst = System.Math.Max(instance.droneCreateWorst, ms);
+    }
 
     private string ScaleTimes()
     {
@@ -209,6 +223,8 @@ public partial class FpsCounter : MonoBehaviour
             bodyBuilds = 0;
             System.Array.Clear(scaleSeconds, 0, scaleSeconds.Length);
             bodyBuildMs = bodyBuildWorst = 0d;
+            droneCreates = 0;
+            droneCreateMs = droneCreateWorst = warpFrameMs = warpFrameWorst = 0d;
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             heapStart = Browser.WasmHeapMiB;
@@ -256,7 +272,12 @@ public partial class FpsCounter : MonoBehaviour
             if ((events & GunfireEvent) != 0) allGunfire++;
             if ((events & KillEvent) != 0) allKill++;
             if ((events & CapshotEvent) != 0) allCapshot++;
-            if ((events & WarpEvent) != 0) allWarp++;
+            if ((events & WarpEvent) != 0)
+            {
+                allWarp++;
+                warpFrameMs += ms;
+                warpFrameWorst = System.Math.Max(warpFrameWorst, ms);
+            }
             if (ms > 33.33f)
             {
                 benchmarkSpikes++;
@@ -311,7 +332,9 @@ public partial class FpsCounter : MonoBehaviour
             $"\nManaged heap delta: {(System.GC.GetTotalMemory(false)-managedStart)/1048576d:+0.00;-0.00;0.00} MiB | Unity allocated delta: {(UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong()-allocatedStart)/1048576d:+0.00;-0.00;0.00} MiB" +
             (benchmarkSpikes > 0 ? $"\nFrames over 33 ms with (that or the previous frame; all frames in brackets): gunfire {spikeGunfire} ({allGunfire}) | drone destroyed {spikeKill} ({allKill}) | capshot {spikeCapshot} ({allCapshot}) | warp-in {spikeWarp} ({allWarp}) | GC {spikeGc} | none of these {spikeOther}" : "") +
             (GameSettings.HasAdaptiveVideo ? "\nTime at world scale: " + ScaleTimes() : "") +
-            (bodyBuilds > 0 ? $"\nDrone spawns: {bodyBuilds}, set-up {bodyBuildMs / bodyBuilds:0.0} ms mean, {bodyBuildWorst:0.0} ms max" : "") +
+            (bodyBuilds > 0 ? $"\nDrone spawns: {bodyBuilds}, set-up {bodyBuildMs / bodyBuilds:0.0} ms mean, {bodyBuildWorst:0.0} ms max" +
+                (droneCreates > 0 ? $" | object creation ({droneCreates}) {droneCreateMs / droneCreates:0.0} ms mean, {droneCreateWorst:0.0} ms max" : "") : "") +
+            (allWarp > 0 ? $"\nWarp-in frames (that or the previous frame): {allWarp}, {warpFrameMs / allWarp:0.0} ms mean, {warpFrameWorst:0.0} ms max" : "") +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
             (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
             (GameSettings.HasAdaptiveVideo ? $"\nAdaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +

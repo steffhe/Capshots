@@ -94,6 +94,9 @@ internal sealed class KillReplayView : MonoBehaviour
         public DroneHands Hands;
         // Gun Game's unarmed step: only the hands show, like Weapon.ShowUnarmed
         public bool Unarmed;
+        // The model's own Anchor pose (a change of form moves the new model's anchor to the old one's)
+        public Vector3 AnchorHome;
+        public Quaternion AnchorTurn;
     }
     private Color victimColor;
     private bool teamMode;
@@ -526,23 +529,94 @@ internal sealed class KillReplayView : MonoBehaviour
         return null;
     }
 
-    private static void ShelveDrone(Transform body)
+    private static Transform Shelf()
     {
-        if (body == null || body.GetComponent<DroneBody>() == null) return;
-        if (shelvedDrones.Count >= MaxShelvedDrones) return;
         if (droneShelf == null)
         {
             var shelf = new GameObject("Replay drone shelf");
             shelf.SetActive(false);
             droneShelf = shelf.transform;
             shelvedDrones.Clear();
+            shelvedGuns.Clear();
         }
-        body.SetParent(droneShelf, false);
+        return droneShelf;
+    }
+
+    private static void ShelveDrone(Transform body)
+    {
+        if (body == null || body.GetComponent<DroneBody>() == null) return;
+        if (shelvedDrones.Count >= MaxShelvedDrones) return;
+        body.SetParent(Shelf(), false);
         shelvedDrones.Push(body);
+    }
+
+    // Gun models go on the same shelf when a replay closes or a gun is swapped without a morph: a new
+    // form model with its hands and parts was most of the rest of a replay's first frame. Kept per form
+    // and layer; colour, clocks and pose are set again when taken. Unarmed (hidden) models are not kept.
+    private sealed class ShelvedGun
+    {
+        public GameObject Model;
+        public Gun Form;
+        public int Layer;
+        public LineRenderer Beam;
+        public float SwayRecovery;
+        public Vector3 AnchorHome;
+        public Quaternion AnchorTurn;
+        public DroneHands Hands;
+        public GunSatellites Parts;
+    }
+    private const int MaxShelvedGuns = 12;
+    private static readonly List<ShelvedGun> shelvedGuns = new List<ShelvedGun>();
+
+    private static ShelvedGun TakeShelvedGun(Gun form, int layer)
+    {
+        if (droneShelf == null) { shelvedGuns.Clear(); return null; }
+        for (int i = shelvedGuns.Count - 1; i >= 0; i--)
+        {
+            ShelvedGun gun = shelvedGuns[i];
+            if (gun.Model == null || gun.Hands == null || gun.Parts == null)
+            {
+                if (gun.Model != null) Destroy(gun.Model);
+                shelvedGuns.RemoveAt(i);
+                continue;
+            }
+            if (gun.Form != form || gun.Layer != layer) continue;
+            shelvedGuns.RemoveAt(i);
+            return gun;
+        }
+        return null;
+    }
+
+    private static void ShelveGun(HeldGun held)
+    {
+        if (held == null || held.Model == null) return;
+        GameObject model = held.Model.gameObject;
+        held.Model = null;
+        if (held.Unarmed || held.Form == null || held.Hands == null || held.Parts == null || shelvedGuns.Count >= MaxShelvedGuns)
+        {
+            model.SetActive(false);
+            Destroy(model);
+            return;
+        }
+        GunMorph morphing = model.GetComponent<GunMorph>();
+        if (morphing != null) morphing.Complete();
+        held.Hands.ReplayClock = null;
+        held.Parts.ReplayClock = null;
+        held.Parts.ReplayViewer = null;
+        model.SetActive(false);
+        model.transform.SetParent(Shelf(), false);
+        shelvedGuns.Add(new ShelvedGun
+        {
+            Model = model, Form = held.Form, Layer = held.Layer, Beam = held.BeamTemplate, SwayRecovery = held.SwayRecovery,
+            AnchorHome = held.AnchorHome, AnchorTurn = held.AnchorTurn, Hands = held.Hands, Parts = held.Parts,
+        });
     }
 
     private void ShelveDrones()
     {
+        ShelveGun(attacker);
+        ShelveGun(defender);
+        foreach (ExtraDrone extra in extras) ShelveGun(extra.Gun);
         if (body != null) ShelveDrone(body);
         body = null;
         foreach (ExtraDrone extra in extras)
@@ -1290,8 +1364,13 @@ internal sealed class KillReplayView : MonoBehaviour
         held.Morph = null;
         if (old != null)
         {
-            held.Model.gameObject.SetActive(false);
-            Destroy(held.Model.gameObject);
+            // A change of form morphs from the old model, so that one goes at the frame's end
+            if (morph >= 0f)
+            {
+                old.gameObject.SetActive(false);
+                Destroy(old.gameObject);
+            }
+            else ShelveGun(held);
         }
         held.Form = form;
         held.BeamTemplate = null;
@@ -1300,34 +1379,72 @@ internal sealed class KillReplayView : MonoBehaviour
         held.Stroke = Vector3.zero;
         if (form == null || form.prefab == null) return;
 
-        GameObject model = Instantiate(form.prefab, held.Mount, false);
-        model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-        GunModel.Build(model, form);
-        model.GetComponentsInChildren(true, modelTransforms);
-        foreach (Transform part in modelTransforms) part.gameObject.layer = held.Layer;
-        modelTransforms.Clear();
-        model.GetComponentsInChildren(true, modelColliders);
-        foreach (Collider collider in modelColliders) collider.enabled = false;
-        modelColliders.Clear();
-        model.GetComponentsInChildren(true, modelSways);
-        foreach (Sway sway in modelSways) sway.enabled = false;
-        modelSways.Clear();
-        LineRenderer line = model.GetComponentInChildren<LineRenderer>(true);
-        if (line != null) line.enabled = false;
-        Sway swaySettings = model.GetComponent<Sway>();
-        held.SwayRecovery = swaySettings != null ? swaySettings.smooth : 10f;
+        ShelvedGun reused = TakeShelvedGun(form, held.Layer);
+        GameObject model;
+        LineRenderer line;
+        if (reused != null)
+        {
+            model = reused.Model;
+            model.transform.SetParent(held.Mount, false);
+            model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            line = reused.Beam;
+            held.SwayRecovery = reused.SwayRecovery;
+        }
+        else
+        {
+            model = Instantiate(form.prefab, held.Mount, false);
+            model.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            GunModel.Build(model, form);
+            model.GetComponentsInChildren(true, modelTransforms);
+            foreach (Transform part in modelTransforms) part.gameObject.layer = held.Layer;
+            modelTransforms.Clear();
+            model.GetComponentsInChildren(true, modelColliders);
+            foreach (Collider collider in modelColliders) collider.enabled = false;
+            modelColliders.Clear();
+            model.GetComponentsInChildren(true, modelSways);
+            foreach (Sway sway in modelSways) sway.enabled = false;
+            modelSways.Clear();
+            line = model.GetComponentInChildren<LineRenderer>(true);
+            if (line != null) line.enabled = false;
+            Sway swaySettings = model.GetComponent<Sway>();
+            held.SwayRecovery = swaySettings != null ? swaySettings.smooth : 10f;
+        }
+        Transform anchor = model.transform.Find("Anchor");
+        if (reused != null)
+        {
+            held.AnchorHome = reused.AnchorHome;
+            held.AnchorTurn = reused.AnchorTurn;
+            if (anchor != null) anchor.SetLocalPositionAndRotation(held.AnchorHome, held.AnchorTurn);
+        }
+        else if (anchor != null)
+        {
+            held.AnchorHome = anchor.localPosition;
+            held.AnchorTurn = anchor.localRotation;
+        }
         if (old != null && morph >= 0f)
         {
             held.Morph = GunMorph.Begin(model, old.gameObject, 1f);
         }
         held.Model = model.transform;
         held.BeamTemplate = line;
-        held.Anchor = held.Model.Find("Anchor");
+        held.Anchor = anchor;
         held.Hip = held.Model.Find("States/Hip");
         held.Ads = held.Model.Find("States/ADS");
-        held.Hands = DroneHands.AttachToDisplay(held.Model, model, held.Color);
+        GunSatellites parts;
+        if (reused != null)
+        {
+            held.Hands = reused.Hands;
+            held.Hands.SetColor(held.Color);
+            parts = reused.Parts;
+            parts.SetColor(held.Color);
+            model.SetActive(true);
+        }
+        else
+        {
+            held.Hands = DroneHands.AttachToDisplay(held.Model, model, held.Color);
+            parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
+        }
         held.Hands.ReplayClock = held.Clock;
-        GunSatellites parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
         parts.ReplayViewer = replayCamera != null ? replayCamera.transform : null;
