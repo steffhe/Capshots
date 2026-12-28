@@ -14,9 +14,9 @@ using UnityEngine;
 //   a Golden Cap carrier can't use them (Player).
 // - The visual pass (cosmetic, from Dress in MapLook). What's drawn is one mesh, the prefab's shell; its
 //   greybox cubes are switched off. The shell becomes a dark core, and its upright faces, found in the mesh
-//   and sampled so nothing crosses an opening, get white armour plates, louvred service bays and lit window
-//   bands on storeys shared by the whole building, a plinth and a belt in the flank's colour (cyan west,
-//   amber east), lit doorway headers and a white coping. Floors get deck plates and ceilings lamps. On top:
+//   and sampled so nothing crosses an opening, get big plain white plates (a few with a vent), one window band
+//   round the upper storey, a dark plinth and a white coping. The only lights are a belt and the doorway
+//   headers, in the flank's colour (cyan west, amber east). Floors get deck plates and ceilings lamps. On top:
 //   "ORBITAL COMMAND" boards, a comms mast, a landing ring and beacons on the roof block, and a slowly
 //   turning hologram globe above the jump pads' landing. Nothing has a collider; what's within reach
 //   stands at most 0.1 m off its wall.
@@ -119,12 +119,11 @@ public partial class OrbitalPlatform
     private static readonly Color CommandSlab = new Color(0.27f, 0.33f, 0.41f);
     private static readonly Color CommandCore = new Color(0.21f, 0.27f, 0.35f);
     private static readonly Color PlateShade = new Color(0.56f, 0.62f, 0.70f);
-    private static readonly Color FloorPlate = new Color(0.33f, 0.40f, 0.48f), FloorPlateDark = new Color(0.29f, 0.35f, 0.43f);
+    private static readonly Color FloorPlate = new Color(0.31f, 0.375f, 0.455f);
     // Window glass is dim, so a drone in front of it still stands out
-    private static readonly Color GlassCool = new Color(0.07f, 0.17f, 0.24f);
-    private static readonly Color GlassWarm = new Color(0.46f, 0.32f, 0.16f);
+    private static readonly Color Glass = new Color(0.07f, 0.17f, 0.24f);
 
-    private readonly List<Matrix4x4> glassCool = new(), glassWarm = new(), cyanTrims = new(), amberTrims = new(), ceilingLamps = new();
+    private readonly List<Matrix4x4> glass = new(), cyanTrims = new(), amberTrims = new(), ceilingLamps = new();
     // The sign boards, which plates and windows leave room for
     private readonly List<Bounds> signBoards = new();
 
@@ -172,8 +171,7 @@ public partial class OrbitalPlatform
         }
         Lights("Command structure trims", cyanTrims, Cyan);
         Lights("Command structure amber trims", amberTrims, Amber);
-        Lights("Command structure windows", glassCool, GlassCool);
-        Lights("Command structure lit windows", glassWarm, GlassWarm);
+        Lights("Command structure windows", glass, Glass);
         Lights("Command structure lamps", ceilingLamps, WorkLight);
     }
 
@@ -335,8 +333,7 @@ public partial class OrbitalPlatform
     private const float BeltFrom = 5.04f, BeltTo = 5.54f, Coping = .34f, ShellGrid = .25f;
     private static readonly (float from, float to, bool window)[] CommandRows =
     {
-        (.6f, 2.3f, false), (2.42f, 3.72f, true), (3.84f, 4.94f, false),
-        (5.64f, 7.28f, false), (7.4f, 8.72f, false), (8.84f, 10.34f, true), (10.46f, 12.6f, false),
+        (.6f, 4.94f, false), (5.64f, 8.72f, false), (8.84f, 10.34f, true), (10.46f, 12.6f, false),
     };
 
     // One upright face of the shell. Pieces are placed by u (metres along it, world x or z) and y.
@@ -470,12 +467,10 @@ public partial class OrbitalPlatform
         Levels(tops, _ => true, 1f, (a, b, top) =>
         {
             On(Hull, (a + b) * .5f, top - .12f, b - a + .06f, .24f, .08f);
-            if (top > floor + 6f) Lit(code, (a + b) * .5f, top - .29f, b - a - .1f, .06f, .06f);
         });
         Runs(i => face.SolidSpan(U(i), floor + .06f, floor + .46f), 1f, (a, b, _) =>
         {
             On(HullDark, (a + b) * .5f, floor + .24f, b - a, .48f, .1f);
-            Lit(code, (a + b) * .5f, floor + .5f, b - a - .1f, .04f, .08f);
         });
         // The lower edge over an opening is lit, so the ways in read from a distance
         Levels(lows, i => lows[i] > floor + 2f && lows[i] < floor + BeltTo + .1f, 1.5f, (a, b, low) =>
@@ -483,21 +478,29 @@ public partial class OrbitalPlatform
         Runs(i => tops[i] > floor + BeltTo + Coping && face.SolidSpan(U(i), floor + BeltFrom, floor + BeltTo - .02f), 1f, (a, b, _) =>
         {
             On(HullDark, (a + b) * .5f, floor + (BeltFrom + BeltTo) * .5f, b - a, BeltTo - BeltFrom, .08f);
-            Lit(code, (a + b) * .5f, floor + (BeltFrom + BeltTo) * .5f, b - a - .1f, .1f, .1f);
+            Lit(code, (a + b) * .5f, floor + (BeltFrom + BeltTo) * .5f, b - a, .08f, .1f);
         });
 
         foreach (var row in CommandRows)
         {
             float y0 = floor + row.from, y1 = floor + row.to;
-            // What each column has of this row: all of it, or the part up to the coping or down to an opening
+            // What each column has of this row: all of it, or the part under the coping and above a gap
             var lower = new float[columns + 1];
             var upper = new float[columns + 1];
             for (int i = 0; i <= columns; i++)
             {
                 lower[i] = upper[i] = 0f;
                 if (tops[i] == float.MinValue) continue;
-                float a = Mathf.Max(y0, lows[i] + .16f), b = Mathf.Min(y1, tops[i] - Coping);
-                if (b - a < .4f || !face.SolidSpan(U(i), a, b)) continue;
+                float u = U(i), b = Mathf.Min(y1, tops[i] - Coping), a = b;
+                if (b - y0 < .3f || !face.Solid(u, b)) continue;
+                // Down to the row's foot, or to just above whatever interrupts the wall (an opening, a floor)
+                while (a > y0 && face.Solid(u, Mathf.Max(y0, a - ShellGrid))) a = Mathf.Max(y0, a - ShellGrid);
+                if (a > y0)
+                {
+                    for (int k = 0; k < 24 && face.Solid(u, a - .01f); k++) a -= .01f;
+                    a += .16f;
+                }
+                if (b - a < .3f) continue;
                 lower[i] = a;
                 upper[i] = b;
             }
@@ -507,57 +510,39 @@ public partial class OrbitalPlatform
                 int last = i;
                 while (last < columns && Mathf.Abs(upper[last + 1] - upper[i]) < .04f && Mathf.Abs(lower[last + 1] - lower[i]) < .04f) last++;
                 float a = i == 0 ? face.from : U(i), b = last == columns ? face.to : U(last);
-                if (b - a >= .7f) Bays(face, row.window && upper[i] - lower[i] > y1 - y0 - .05f, row.from, a, b, lower[i], upper[i], west, code, On, Lit);
+                if (b - a >= .7f) Bays(face, row.window && upper[i] - lower[i] > y1 - y0 - .05f, row.from, a, b, lower[i], upper[i], On, Lit);
                 i = last;
             }
         }
     }
 
-    // One stretch of a row, split into bays about 2.3 m wide: windows, or plates with louvred bays among them
-    private void Bays(ShellFace face, bool window, float row, float from, float to, float y0, float y1, bool west, List<Matrix4x4> code,
+    // One stretch of a row, split into bays about 4.6 m wide: windows, or plain plates, every third one at
+    // ground level with a vent let into its foot
+    private void Bays(ShellFace face, bool window, float row, float from, float to, float y0, float y1,
         System.Action<Color, float, float, float, float, float> on, System.Action<List<Matrix4x4>, float, float, float, float, float> lit)
     {
-        int bays = Mathf.Max(1, Mathf.RoundToInt((to - from) / 2.3f));
-        float span = (to - from) / bays, plate = span - .12f, height = y1 - y0, y = (y0 + y1) * .5f;
+        int bays = Mathf.Max(1, Mathf.RoundToInt((to - from) / 4.6f));
+        float span = (to - from) / bays, plate = span - .1f, height = y1 - y0, y = (y0 + y1) * .5f;
         for (int k = 0; k < bays; k++)
         {
             float u = from + (k + .5f) * span;
             var area = new Bounds(face.At(u, y, 0f), face.Size(plate, height, .2f));
             if (signBoards.Exists(sign => sign.Intersects(area))) continue;
-            if (window && span > 1.3f)
+            if (window)
             {
-                CommandWindow(on, lit, u, y, plate, height, k);
+                // Glass in a dark surround, with one post in the middle of a wide one
+                on(HullDark, u, y, plate, height, .04f);
+                int panes = plate > 3f ? 2 : 1;
+                float pane = (plate - .16f - (panes - 1) * .08f) / panes;
+                for (int i = 0; i < panes; i++)
+                    lit(glass, u + (i - (panes - 1) * .5f) * (pane + .08f), y, pane, height - .2f, .055f);
                 continue;
             }
-            if (row < 1f && k % 3 == 1 && span > 1.5f && height > 1.5f)
-            {
-                // A louvred service bay, with its flank's one or two marks
-                on(Frame, u, y, plate, height, .05f);
-                on(HullDark, u, y - .12f, plate - .24f, height - .5f, .065f);
-                for (int slat = 0; slat < 6; slat++)
-                    on(Frame, u, y - .12f + (slat - 2.5f) * .19f, plate - .34f, .07f, .085f);
-                for (int i = 0; i < (west ? 1 : 2); i++)
-                    lit(code, u - plate * .5f + .24f + i * .2f, y1 - .15f, .12f, .1f, .07f);
-                continue;
-            }
-            Color tint = row > 5f && row < 6f || (k + (row > 3f ? 1 : 0)) % 4 == 3 ? PlateShade : Hull;
-            // A plate with notched corners
-            const float notch = .13f;
-            on(tint, u, y, plate - notch * 2f, height, .06f);
-            on(tint, u, y, plate, height - notch * 2f, .06f);
+            on(Hull, u, y, plate, height, .06f);
+            if (row > 1f || k % 3 != 1 || height < 2f || plate < 2.4f) continue;
+            on(HullDark, u, y0 + .85f, 1.7f, .9f, .07f);
+            for (int slat = -1; slat <= 1; slat++) on(Frame, u, y0 + .85f + slat * .26f, 1.5f, .08f, .085f);
         }
-    }
-
-    // A framed window of three panes; a few are lit warm
-    private void CommandWindow(System.Action<Color, float, float, float, float, float> on,
-        System.Action<List<Matrix4x4>, float, float, float, float, float> lit, float l, float y, float width, float height, int bay)
-    {
-        on(HullDark, l, y, width, height, .04f);
-        float pane = (width - .28f) / 3f;
-        for (int i = 0; i < 3; i++)
-            lit((bay * 5 + i * 3 + (y > 5f ? 2 : 0)) % 11 == 0 ? glassWarm : glassCool, l + (i - 1) * (pane + .06f), y, pane, height - .24f, .055f);
-        on(Frame, l, y + height * .5f - .04f, width, .08f, .09f);
-        on(Frame, l, y - height * .5f + .04f, width, .08f, .09f);
     }
 
     // "ORBITAL COMMAND" on a dark board, on the highest outside wall facing this way with room for it
@@ -576,8 +561,6 @@ public partial class OrbitalPlatform
                         if (!SignFits(face, at, y, width, height)) continue;
                         Vector3 middle = face.At(at, y, 0f), size = face.Size(width, height, .1f);
                         Detail(HullDark, middle, size);
-                        foreach (int end in new[] { -1, 1 })
-                            cyanTrims.Add(Matrix4x4.TRS(middle + Vector3.up * end * .68f, Quaternion.identity, face.Size(width - .3f, .05f, .13f)));
                         TextMeshPro text = DowntownDistrict.WorldLabel(transform, "ORBITAL COMMAND", face.At(at, y, .07f),
                             Quaternion.LookRotation(-face.Normal), width - .8f, 1.5f);
                         text.color = WorkLight;
@@ -601,7 +584,7 @@ public partial class OrbitalPlatform
         return !face.shell.Raycast(new Ray(face.At(u, y, .05f), face.Normal), out _, 30f);
     }
 
-    // Deck plates on the building's floors, in two tones of steel, and lamps on its ceilings
+    // Deck plates on the building's floors, and lamps on its ceilings
     private void FloorsAndCeilings(MeshCollider shell)
     {
         Bounds b = shell.bounds;
@@ -617,7 +600,7 @@ public partial class OrbitalPlatform
             }
             return true;
         }
-        const float cell = 1.6f;
+        const float cell = 1.85f;
         int nx = Mathf.FloorToInt(b.size.x / cell), nz = Mathf.FloorToInt(b.size.z / cell);
         for (int i = 0; i < nx; i++)
         for (int j = 0; j < nz; j++)
@@ -625,8 +608,8 @@ public partial class OrbitalPlatform
             float x = b.min.x + (i + .5f) * b.size.x / nx, z = b.min.z + (j + .5f) * b.size.z / nz;
             float w = b.size.x / nx - .08f, d = b.size.z / nz - .08f;
             if (Level(new Vector3(x, b.max.y + 1f, z), Vector3.down, 12f, w * .5f, d * .5f, out float top) && top > floor + 3f)
-                Detail((i * 3 + j * 5) % 4 == 0 ? FloorPlateDark : FloorPlate, new Vector3(x, top + .004f, z), new Vector3(w, .012f, d));
-            if (i % 2 == 0 && j % 2 == 0 && Level(new Vector3(x, floor + 2f, z), Vector3.up, 8f, .75f, .4f, out float ceiling))
+                Detail(FloorPlate, new Vector3(x, top + .004f, z), new Vector3(w, .012f, d));
+            if (i % 3 == 1 && j % 2 == 0 && Level(new Vector3(x, floor + 2f, z), Vector3.up, 8f, .75f, .4f, out float ceiling))
             {
                 Detail(Frame, new Vector3(x, ceiling - .012f, z), new Vector3(1.4f, .024f, .7f));
                 ceilingLamps.Add(Matrix4x4.TRS(new Vector3(x, ceiling - .03f, z), Quaternion.identity, new Vector3(1.2f, .02f, .5f)));
@@ -654,8 +637,8 @@ public partial class OrbitalPlatform
                     new Vector3(2f * Mathf.PI * r / segments * 1.04f, width, width)));
             }
         }
-        for (int i = 0; i < 4; i++) Circle(lines, Vector3.zero, Quaternion.Euler(0f, i * 45f, 0f) * Quaternion.Euler(90f, 0f, 0f), radius, .035f);
-        foreach (float latitude in new[] { -50f, -25f, 0f, 25f, 50f })
+        for (int i = 0; i < 3; i++) Circle(lines, Vector3.zero, Quaternion.Euler(0f, i * 60f, 0f) * Quaternion.Euler(90f, 0f, 0f), radius, .035f);
+        foreach (float latitude in new[] { -40f, 0f, 40f })
         {
             float a = latitude * Mathf.Deg2Rad;
             Circle(lines, Vector3.up * Mathf.Sin(a) * radius, Quaternion.identity, Mathf.Cos(a) * radius, .035f);
