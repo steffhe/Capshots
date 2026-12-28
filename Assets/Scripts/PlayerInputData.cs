@@ -50,7 +50,7 @@ public class InputCollector
     private bool lastFire, slideJump;
     private Vector2 dashDirection;
 
-    // A new body (just spawned) starts by asking for the form picked in the settings
+    // A new body (just spawned) starts by asking for the last form chosen, or the one picked in the settings
     private void SyncBody(Player local)
     {
         if (ReferenceEquals(local, inputBody)) return;
@@ -114,6 +114,8 @@ public class InputCollector
             FpsCounter.BenchmarkRunning) firstPressAt = Time.realtimeSinceStartupAsDouble;
 
         if (bodyWeapon == null) return;
+        // Gun Game's ladder decides the form: presses there aren't a choice to remember
+        if (Manager.Instance != null && Manager.Instance.IsGunGame) return;
         int count = bodyWeapon.loadout.Length;
         // Next and previous wrap round, so the touch SWAP button (next only) reaches every form. They
         // step from the form asked for, so quick notches mid-transformation all count.

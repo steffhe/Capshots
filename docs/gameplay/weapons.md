@@ -76,7 +76,7 @@ The hip-to-sight travel eases into the authored alignment. Sprint, slide and hov
 - During a swap, the hand follows the socket, the satellites fan out and the new cell aligns before insertion. The hand-held cell gives way to the core at 58% of the swap. Ejection uses the sampled reload progress so a replay can start mid-swap. Reduced motion limits roll, travel and flashes and suppresses the cell tumble.
 - During form changes, machined parts slide along their guides and seat at the 80% lock cue. Only the release axis compresses briefly after lock, and only with normal motion.
 - Cell swap (Reload, or firing on empty) takes `cellSwapTime` 1.8 s; `autoSwapPatience` 0.25 s waits for the refill when only slightly short.
-- Changing form takes `morphTime` 0.35 s; the gun can't fire or aim meanwhile. The starting form (`defaultStartingGun`, or `GameSettings.StartingGun`) may be taken instantly in the first `StartingFormSeconds` (1 s) after spawning.
+- Changing form takes `morphTime` 0.35 s; the gun can't fire or aim meanwhile. A new body holds the form the player last chose this session (`GunFormRequest`, on their own game; Gun Game presses don't count), else the starting form (`GameSettings.StartingGun`, or `defaultStartingGun`). It may be taken instantly in the first `StartingFormSeconds` (1 s) after spawning.
 - The requested form is sent in every input (`PlayerInputData.WeaponSlot`) so a lost input can't lose a change.
 - Gun Game overrides the form from the ladder (`Manager.GunGame`, `Core/GunGameRules`).
 

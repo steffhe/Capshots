@@ -80,6 +80,8 @@ public class FeedbackUI : MonoBehaviour
 
     // Downed (Outbreak): fed every frame by the local player while downed (Downed), gone when it isn't
     private RectTransform downedPanel;
+    // The bleed-out countdown and revive prompt, for HUD markers to keep off
+    public static RectTransform DownedPanel => Instance != null ? Instance.downedPanel : null;
     private CanvasGroup downedGroup;
     private Image downedEdge, downedTimeFill, downedReviveTrack, downedReviveFill;
     private Text downedCount, downedPrompt;
