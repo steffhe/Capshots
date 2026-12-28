@@ -542,6 +542,9 @@ internal sealed class KillReplayView : MonoBehaviour
         return droneShelf;
     }
 
+    // A drone dressed outside a replay (GamePrewarmer's stage warmup), kept for the first one
+    internal static void ShelveSpareDrone(Transform body) => ShelveDrone(body);
+
     private static void ShelveDrone(Transform body)
     {
         if (body == null || body.GetComponent<DroneBody>() == null) return;

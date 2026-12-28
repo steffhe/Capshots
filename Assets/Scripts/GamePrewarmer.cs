@@ -508,9 +508,89 @@ public sealed class GamePrewarmer : MonoBehaviour
         {
             foreach (IEnumerator queue in queues) (queue as IDisposable)?.Dispose();
         }
+        IEnumerator stage = WarmStageLook();
+        while (Advance(stage)) yield return null;
         if (!outbreak) yield break;
         IEnumerator visuals = PrepareInfectedVisuals();
         while (Advance(visuals)) yield return null;
+    }
+
+    // The award and Play of the Game stages draw with the map's fog off and their own unshadowed
+    // lights. A browser compiles those shader versions the first time they're drawn, a 100+ ms cut
+    // into the stage, so a dressed drone, its cap and the stage materials are drawn that way once
+    // here, in the map's own lighting. The drone then goes on the replay shelf for later use.
+    // Skipped on a late join into a live match, where it would be a hitch of its own.
+    private static IEnumerator WarmStageLook()
+    {
+        if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) yield break;
+        if (Manager.Instance == null || Manager.Instance.CountsForSummary) yield break;
+        var root = new GameObject("Stage look warmup");
+        Vector3 origin = new Vector3(40f, 3000f, 0f);
+        root.transform.position = origin;
+        RenderTexture target = null;
+        bool fog = RenderSettings.fog;
+        Transform body = null;
+        try
+        {
+            KillReplayView.DressedDrone(root.transform, "Standing", Color.cyan, false, GameSettings.Hat, 0, out body, out _);
+            Mesh box = GunParts.MeshOf(GunDesign.Shape.Box);
+            Material[] stageMaterials = { DroneBody.ShellMaterial, DroneBody.GlowMaterial };
+            for (int i = 0; i < stageMaterials.Length; i++)
+            {
+                var part = new GameObject("Stage material");
+                part.transform.SetParent(root.transform, false);
+                part.transform.localPosition = new Vector3(i * 1.2f - .6f, -.6f, 0f);
+                part.AddComponent<MeshFilter>().sharedMesh = box;
+                part.AddComponent<MeshRenderer>().sharedMaterial = stageMaterials[i];
+            }
+            var lights = new List<Light>();
+            void AddLight(LightType type, Quaternion rotation, Vector3 offset)
+            {
+                var go = new GameObject("Stage light");
+                go.transform.SetParent(root.transform, false);
+                go.transform.SetLocalPositionAndRotation(offset, rotation);
+                Light light = go.AddComponent<Light>();
+                light.type = type;
+                light.shadows = LightShadows.None;
+                light.range = 12f;
+                light.enabled = false;
+                lights.Add(light);
+            }
+            AddLight(LightType.Directional, Quaternion.Euler(38f, 18f, 0f), Vector3.zero);
+            AddLight(LightType.Directional, Quaternion.Euler(25f, 200f, 0f), Vector3.zero);
+            AddLight(LightType.Spot, Quaternion.Euler(60f, 0f, 0f), new Vector3(0f, 5f, -2.5f));
+            AddLight(LightType.Point, Quaternion.identity, new Vector3(0f, 1f, -1f));
+
+            var camGo = new GameObject("Stage look camera");
+            camGo.transform.SetParent(root.transform, false);
+            camGo.transform.SetLocalPositionAndRotation(new Vector3(0f, 1f, -5f), Quaternion.Euler(3f, 0f, 0f));
+            Camera camera = camGo.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.nearClipPlane = .1f;
+            camera.farClipPlane = 40f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.useOcclusionCulling = false;
+            UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(camera).renderPostProcessing = true;
+            // The drone dresses itself over a frame (DroneBody, PlayerCap)
+            yield return null;
+            target = RenderTexture.GetTemporary(128, 128, 24);
+            var request = new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest { destination = target };
+            if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(camera, request)) yield break;
+            // Synchronous, so no other camera ever draws without fog or under these lights
+            RenderSettings.fog = false;
+            foreach (Light light in lights) light.enabled = true;
+            Step(() => UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(camera, request));
+            foreach (Light light in lights) light.enabled = false;
+            RenderSettings.fog = fog;
+        }
+        finally
+        {
+            RenderSettings.fog = fog;
+            if (body != null) KillReplayView.ShelveSpareDrone(body);
+            UnityEngine.Object.Destroy(root);
+            if (target != null) RenderTexture.ReleaseTemporary(target);
+        }
     }
 
     // Warm only static procedural visual caches for an Outbreak party, not scene-local
