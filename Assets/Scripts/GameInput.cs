@@ -205,9 +205,10 @@ public static class GameInput
 #if UNITY_WEBGL && !UNITY_EDITOR
             // In a browser, Escape always releases the mouse, and the game pauses when that happens
             // (see Player.PauseWhenBrowserReleasesMouse). Here Escape only resumes, so the two can't fight.
-            // With touch controls nothing locks the mouse, so there Escape on a keyboard pauses too.
+            // While the mouse isn't locked (touch controls, or a browser that refused the lock) there's
+            // nothing to release, so there Escape pauses too.
             // A controller's Start button isn't Escape, so it pauses as anywhere else.
-            if (!Pause.paused && !TouchControls.UsingTouch && !FromGamepad(PauseMenu)) return false;
+            if (!Pause.paused && Browser.IsPointerLocked && !TouchControls.UsingTouch && !FromGamepad(PauseMenu)) return false;
 #endif
             return !IsRebinding && !ChatUI.IsTyping && ChatUI.ClosedFrame != Time.frameCount && PauseMenu.WasPressedThisFrame();
         }

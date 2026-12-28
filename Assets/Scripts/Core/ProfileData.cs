@@ -56,7 +56,7 @@ public class ProfileData
         if (stats == null) stats = new LifetimeStats();
         if (outbreak == null) outbreak = new OutbreakRecords();
         outbreak.ResetLegacyContainmentRecords();
-        challenges.Refresh(ChallengeRules.DayNumber(utcNow));
+        challenges.Refresh(ChallengeRules.DayNumber(utcNow), outbreak.Tried);
     }
 
     // XP needed to go from this level to the next one

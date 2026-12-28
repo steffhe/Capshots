@@ -89,7 +89,8 @@ GitHub Pages one-time setup:
 - `Browser.cs` + `Assets/Plugins/WebGL/Browser.jslib`: pointer lock, leave-page guard, invite links, gamepad (`BrowserGamepad`).
 - `BrowserGraphics` lowers render scale (down to 60%) when FPS drops below about 52 and forces lighter shadows/FXAA.
 - Crouch is bound to `Z` in the browser (Ctrl+W closes tabs).
-- Template: `Assets/WebGLTemplates/`.
+- Template: `Assets/WebGLTemplates/`. It keeps the data and code files in Unity's browser cache (`cacheControl`, revalidated each visit), says when a download has stalled for 5 s, and logs a refused mouse lock instead of letting Unity report a crash.
+- Escape pauses when the browser releases the mouse lock (`Player.PauseWhenBrowserReleasesMouse`), or directly while the mouse isn't locked (`GameInput.PausePressed`).
 
 ### Managed Windows installation
 

@@ -13,8 +13,6 @@ public class Look : MonoBehaviour
 {
 
     #region Variables
-    public static bool cursorLocked = true;
-
     public Transform player;
     public Transform cam;
     public Transform weapon;
@@ -424,26 +422,9 @@ public class Look : MonoBehaviour
         // Touch controls have no mouse to lock, and the pause menu has its own on-screen button
         if (TouchControls.UsingTouch || (Manager.Instance != null && Manager.Instance.EndScreenHasCursor)) return;
 
-        if (cursorLocked)
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-
-            if (GameInput.PausePressed)
-            {
-                cursorLocked = false;
-            }
-        }
-        else {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
-            if (GameInput.PausePressed)
-            {
-                cursorLocked = true;
-            }
-        }
-
+        // Only runs while not paused (Update): Player opens the pause menu, which frees the mouse
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 
     // Kicks the view by the given degrees. The kick is smoothed in and then recovers back on its own.

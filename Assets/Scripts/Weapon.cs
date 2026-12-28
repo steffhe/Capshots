@@ -7,8 +7,8 @@ using Fusion;
 // A player's gun: one sidearm that transforms between forms, with small pieces floating round it
 // that rearrange for each form (GunSatellites) (shotgun, machine gun, pistol, sniper
 // rifle: shortest range first, so "next" always reaches further), each with its own stats (the Gun
-// assets in loadout). Everyone spawns holding defaultStartingGun, or the form they picked in the
-// settings (GameSettings.StartingGun). All forms draw on one shared pool of energy,
+// assets in loadout). Everyone spawns holding the form they last chose this session, else the one picked
+// in the settings (GameSettings.StartingGun), else defaultStartingGun. All forms draw on one shared pool of energy,
 // which refills by itself shortly after the last shot; each shot costs its form's energyPerShot.
 // Trying to fire without enough energy swaps the energy cell (a full refill, which the reload key
 // also does), unless the refill is about to cover the shot anyway. Changing form takes a moment, during which the gun can't fire or aim (GunMorph
@@ -243,7 +243,7 @@ public class Weapon : NetworkBehaviour
     public int DefaultSlot => defaultStartingGun != null ? GunForms.IndexOf(loadout, defaultStartingGun.gunName, 0) : 0;
 
     // The form picked in the settings, which the player's first input after spawning asks for
-    // (see InputCollector)
+    // unless they have chosen another this session (see InputCollector and GunFormRequest)
     public int PreferredStartingSlot => GunForms.IndexOf(loadout, GameSettings.StartingGun, DefaultSlot);
 
     public override void Despawned(NetworkRunner runner, bool hasState)

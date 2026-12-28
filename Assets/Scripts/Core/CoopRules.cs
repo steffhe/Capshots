@@ -628,6 +628,8 @@ public class OutbreakRecords
         if (containmentReceipts.Count > 64) containmentReceipts.RemoveAt(0);
         return fresh;
     }
+    // Has played Outbreak: started a Containment 09 run, or cleared a wave on any map
+    public bool Tried => wavesCleared > 0 || victories > 0 || (containmentReceipts != null && containmentReceipts.Count > 0);
     public int containmentArchive;
     public int containmentContracts;
     public int containmentPuzzleCompletions;

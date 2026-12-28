@@ -52,26 +52,32 @@ public static class GunTransform
 
 // The form a player's game asks for, sent with every input (PlayerInputData.WeaponSlot) rather than
 // once, so one lost input can't lose a change of form (the host changes form whenever the form asked
-// for differs from the one held). A new body starts by asking for the starting form picked in the
-// settings, marked as that automatic pick so the host can take it instantly; any choice the player
-// makes clears the mark.
+// for differs from the one held). A new body starts by asking for the form the player last chose this
+// session, or the starting form picked in the settings if they haven't chosen one (or have picked a
+// different starting form since). That is marked as the automatic pick so the host can take it
+// instantly; any choice the player makes clears the mark.
 public sealed class GunFormRequest
 {
     // The loadout index asked for, or -1 for none yet
     public int Wanted { get; private set; } = -1;
     // Wanted is the automatic starting pick for this body, not the player's own choice
     public bool IsStartingPick { get; private set; }
+    // The form last chosen by hand, kept from one body to the next (-1 for none)
+    private int chosen = -1;
+    private int lastStartingForm = -1;
 
     public void NewBody(int startingForm)
     {
-        Wanted = startingForm;
-        IsStartingPick = startingForm >= 0;
+        if (startingForm != lastStartingForm) chosen = -1;
+        lastStartingForm = startingForm;
+        Wanted = chosen >= 0 ? chosen : startingForm;
+        IsStartingPick = Wanted >= 0;
     }
 
     public void Pick(int form)
     {
         if (form < 0) return;
-        Wanted = form;
+        Wanted = chosen = form;
         IsStartingPick = false;
     }
 

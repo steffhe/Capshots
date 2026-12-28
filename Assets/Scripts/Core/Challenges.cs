@@ -3,8 +3,9 @@ using System.Collections.Generic;
 
 // Daily and weekly challenges, and the player's lifetime statistics. Three daily challenges and one
 // weekly one, the same for everyone on the same UTC day or week (picked from a seed), so friends can
-// chase the same goals. Progress is saved with the profile (ProfileData.challenges); Manager.Challenges.cs
-// counts the local player's own events and pays the XP. Pool indices are saved: append only.
+// chase the same goals (players who haven't tried Outbreak get others in place of its challenges).
+// Progress is saved with the profile (ProfileData.challenges); Manager.Challenges.cs counts the local
+// player's own events and pays the XP. Pool indices are saved: append only.
 public enum ChallengeStat
 {
     Kills = 0,
@@ -91,24 +92,34 @@ public static class ChallengeRules
     // Weeks starting on Monday (1 January 1970 was a Thursday)
     public static int WeekNumber(int day) => (int)Math.Floor((day + 3) / 7.0);
 
-    // Today's three daily challenges: indices into DailyPool, all different
-    public static int[] DailyFor(int day)
+    private static bool IsOutbreak(ChallengeStat stat) =>
+        stat == ChallengeStat.OutbreakWaves || stat == ChallengeStat.OutbreakContracts || stat == ChallengeStat.ContainmentExtractions;
+
+    // Today's three daily challenges: indices into DailyPool, all different. outbreak false (a player
+    // who hasn't tried it yet) passes over Outbreak's and draws on, so the others still match everyone's.
+    public static int[] DailyFor(int day, bool outbreak = true)
     {
         Random random = new Random(Seed(day, 7919));
         List<int> pool = new List<int>();
         for (int i = 0; i < DailyPool.Length; i++) pool.Add(i);
-        int[] picks = new int[Math.Min(DailyCount, pool.Count)];
-        for (int i = 0; i < picks.Length; i++)
+        List<int> picks = new List<int>();
+        while (picks.Count < DailyCount && pool.Count > 0)
         {
             int at = random.Next(pool.Count);
-            picks[i] = pool[at];
+            if (outbreak || !IsOutbreak(DailyPool[pool[at]].Stat)) picks.Add(pool[at]);
             pool.RemoveAt(at);
         }
-        return picks;
+        return picks.ToArray();
     }
 
-    // This week's challenge: an index into WeeklyPool
-    public static int WeeklyFor(int week) => new Random(Seed(week, 104729)).Next(WeeklyPool.Length);
+    // This week's challenge: an index into WeeklyPool (outbreak: as DailyFor)
+    public static int WeeklyFor(int week, bool outbreak = true)
+    {
+        Random random = new Random(Seed(week, 104729));
+        int pick = random.Next(WeeklyPool.Length);
+        while (!outbreak && IsOutbreak(WeeklyPool[pick].Stat)) pick = random.Next(WeeklyPool.Length);
+        return pick;
+    }
 
     private static int Seed(int value, int salt) => unchecked(value * 486187739 + salt);
 }
@@ -124,14 +135,15 @@ public class ChallengeProgress
     public int weekly = -1;
     public int weeklyProgress;
 
-    // Brings the challenges up to this day and week. Returns true if anything changed.
-    public bool Refresh(int today)
+    // Brings the challenges up to this day and week. Returns true if anything changed. outbreak:
+    // whether new ones may ask for Outbreak; those already drawn stay for their day or week.
+    public bool Refresh(int today, bool outbreak = true)
     {
         bool changed = false;
         if (day != today || daily == null || daily.Length != ChallengeRules.DailyCount)
         {
             day = today;
-            daily = ChallengeRules.DailyFor(today);
+            daily = ChallengeRules.DailyFor(today, outbreak);
             dailyProgress = new int[daily.Length];
             changed = true;
         }
@@ -139,7 +151,7 @@ public class ChallengeProgress
         if (week != thisWeek)
         {
             week = thisWeek;
-            weekly = ChallengeRules.WeeklyFor(thisWeek);
+            weekly = ChallengeRules.WeeklyFor(thisWeek, outbreak);
             weeklyProgress = 0;
             changed = true;
         }

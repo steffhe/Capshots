@@ -440,6 +440,7 @@ public partial class Manager
         ExcludeFromMarkers(coopHudLayer, effectsPanel);
         ExcludeFromMarkers(coopHudLayer, coopPromptPanel);
         ExcludeFromMarkers(coopHudLayer, minimap);
+        ExcludeFromMarkers(coopHudLayer, FeedbackUI.DownedPanel);
         if (Hud != null)
         {
             if (hudAmmoRect == null) hudAmmoRect = Hud.transform.Find("Ammo") as RectTransform;
@@ -890,6 +891,9 @@ public partial class Manager
             color * 1.6f, InfectedFx.Target, ExtractionFraction, 0.8f);
     }
 
+    // Downed, the objective is out of reach: its markers make way for the bleed-out countdown
+    private static bool LocalDowned => Player.Local != null && Player.Local.IsDowned;
+
     private void UpdateFacilityNavigation()
     {
         if (facilityDialog != null && Time.unscaledTime >= facilityNextRefresh)
@@ -900,7 +904,7 @@ public partial class Manager
         Camera cam = CoopViewCamera();
         Vector3 target = default; string label = "";
         bool passage = false;
-        bool show = (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label, out passage);
+        bool show = !LocalDowned && (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label, out passage);
         facilityWaypointShown = show;
         facilityWaypointTarget = target;
         if (!show)
@@ -946,7 +950,7 @@ public partial class Manager
 
     private void UpdateFacilityContractWaypoint(Camera cam)
     {
-        bool active = TryFacilityContractObjective(out Vector3 target) && cam != null;
+        bool active = TryFacilityContractObjective(out Vector3 target) && cam != null && !LocalDowned;
         if (!active) { contractShownKey = -1; HideMarker(facilityContractWaypoint); return; }
         if (facilityContractWaypoint == null)
         {

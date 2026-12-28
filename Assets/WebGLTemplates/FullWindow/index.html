@@ -53,7 +53,7 @@
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="loading">
       <img id="loading-logo" src="logo.png" alt="{{{ PRODUCT_NAME }}}">
-      Loading...
+      <span id="loading-status">Loading...</span>
       <div id="loading-track"><div id="loading-fill"></div></div>
     </div>
     <div id="message"></div>
@@ -99,17 +99,26 @@
         var lock = canvas.requestPointerLock;
         if (!lock) return;
         var raw = true;
+        // A browser may refuse the lock (an embedded page, or asking again too soon after Escape).
+        // Left unhandled, Unity reports that as a crash; the game plays on and asks again.
+        function refused(error) { console.warn("Mouse lock refused: " + error); }
+        function lockPlain(el) {
+          try {
+            var result = lock.call(el);
+            return result && result.catch ? result.catch(refused) : result;
+          } catch (e) { refused(e); }
+        }
         canvas.requestPointerLock = function () {
           var el = this;
-          if (!raw) return lock.call(el);
+          if (!raw) return lockPlain(el);
           var result;
-          try { result = lock.call(el, { unadjustedMovement: true }); } catch (e) { raw = false; return lock.call(el); }
+          try { result = lock.call(el, { unadjustedMovement: true }); } catch (e) { raw = false; return lockPlain(el); }
           // Older Chrome returns nothing; newer browsers return a promise that fails without raw input
           if (result && result.catch) {
             return result.catch(function (error) {
-              if (!error || error.name !== "NotSupportedError") throw error;
+              if (!error || error.name !== "NotSupportedError") { refused(error); return; }
               raw = false;
-              return lock.call(el);
+              return lockPlain(el);
             });
           }
           return result;
@@ -184,17 +193,44 @@
         productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
         productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
         showBanner: showMessage,
+        // Unity only keeps the data file between visits and downloads the code (14 MB) every time.
+        // Keep both, asking the server each time whether they changed.
+        cacheControl: function (url) {
+          return url === config.codeUrl || url === config.dataUrl || /\.bundle/.test(url) ? "must-revalidate" : "no-store";
+        },
         // High-DPI screens (most laptops) would otherwise render 2-4x the pixels of the window.
         // 1.5 keeps the picture sharp while keeping the frame rate up.
         devicePixelRatio: ratio,
       };
 
+      // Say so when the download makes no progress for a while, rather than sit on a still bar.
+      // Unity reports the downloads as the first 90% and starting the game as the rest.
+      var loadingStatus = document.getElementById("loading-status");
+      var loadingProgress = 0, stallTimer;
+      function watchForStall() {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(function () {
+          loadingStatus.textContent = "Still downloading. This can take a minute on a slow connection.";
+        }, 5000);
+      }
+      function showProgress(progress) {
+        document.getElementById("loading-fill").style.width = (100 * progress) + "%";
+        if (progress <= loadingProgress) return;
+        loadingProgress = progress;
+        if (progress >= 0.9) {
+          clearTimeout(stallTimer);
+          loadingStatus.textContent = "Starting the game...";
+          return;
+        }
+        loadingStatus.textContent = "Loading...";
+        watchForStall();
+      }
+      watchForStall();
+
       var script = document.createElement("script");
       script.src = buildUrl + "/{{{ LOADER_FILENAME }}}" + version;
       script.onload = function () {
-        createUnityInstance(canvas, config, function (progress) {
-          document.getElementById("loading-fill").style.width = (100 * progress) + "%";
-        }).then(function () {
+        createUnityInstance(canvas, config, showProgress).then(function () {
           loading.style.display = "none";
           canvas.focus();
         }).catch(function (error) {
