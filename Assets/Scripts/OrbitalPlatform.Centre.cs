@@ -12,8 +12,8 @@ using UnityEngine;
 //   anywhere. Domination B and the middle Golden Cap site stand on the ground under the deck, so
 //   neither can be played from up there. Bots get a link up and one back down (BotNavigation.Links);
 //   a Golden Cap carrier can't use them (Player).
-// - The visual pass (cosmetic, from Dress in MapLook): two-tone paint (white walls and blocks, dark steel
-//   floors and the stairs against it), panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
+// - The visual pass (cosmetic, from Dress in MapLook): white thin walls, blocks dressed like the cargo modules, dark steel
+//   floors and the stairs against it, panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
 //   bars and trims on the tall walls and floor edges over amber hazard bands, ceiling lamps under the
 //   decks, deck plate seams, "ORBITAL COMMAND" lettering on the south and east faces, a comms mast,
 //   and a landing ring with beacons on the roof block. Read from the structure's own renderers, so
@@ -163,9 +163,9 @@ public partial class OrbitalPlatform
             }
             else
             {
-                // Tall solid blocks are most of the structure's walls: the same white hull as the
-                // thin walls, with storey seams (the roof block's top keeps its landing markings)
-                Retint(r, HullPanel, .18f, .38f, "command wall");
+                // Tall solid blocks are most of the structure's walls: dressed like the deck's cargo
+                // modules, off-white framed panels and ribbed louvres on a blue-grey frame (BlockDetail)
+                Retint(r, Frame, .3f, .42f, "command block");
                 BlockDetail(b, trims);
                 if (!haveRoof || b.max.y > roof.max.y) roof = b;
                 haveRoof = true;
@@ -373,30 +373,85 @@ public partial class OrbitalPlatform
     }
 
     // A chunky block (the roof block): horizontal grooves round its sides and a glowing trim round its top
+    // A tall block, dressed like the deck's cargo modules (CargoModule): a frame coping over the
+    // top, corner posts, a dark plinth, and on each face a grid of bays (about 2.4 m by a storey,
+    // 1.845 m) holding off-white framed panels, every third a ribbed louvre, some with an amber tag;
+    // a cyan light channel under the coping. Faces against another block are hidden, so harmless.
+    private const float BlockCoping = .06f;
+
     private void BlockDetail(Bounds b, List<Matrix4x4> trims)
     {
         Vector3 c = b.center, s = b.size;
-        // The walkable top in the floors' dark steel, under the roof markings (+8 mm), so the white
-        // hull doesn't glare underfoot
-        Detail(CommandSlab, new Vector3(c.x, b.max.y + .0025f, c.z), new Vector3(s.x - .02f, .004f, s.z - .02f));
-        foreach (int side in new[] { -1, 1 })
+        Detail(Frame, new Vector3(c.x, b.max.y + BlockCoping * .5f, c.z), new Vector3(s.x + .06f, BlockCoping, s.z + .06f));
+        // A dark inset top, as on the cargo modules, so the walkable top doesn't glare
+        Detail(HullDark, new Vector3(c.x, b.max.y + BlockCoping + .006f, c.z), new Vector3(s.x - .22f, .012f, s.z - .22f));
+        for (int i = 0; i < 4; i++)
         {
-            float zFace = c.z + side * (s.z * .5f + .007f), xFace = c.x + side * (s.x * .5f + .007f);
-            // Storey seams, as on the thin walls (WallDetail)
-            for (float y = b.min.y + 1.845f; y < b.max.y - .4f; y += 1.845f)
+            bool zFace = i < 2;
+            float side = i % 2 == 0 ? -1f : 1f;
+            Vector3 normal = zFace ? new Vector3(0f, 0f, side) : new Vector3(side, 0f, 0f);
+            Vector3 along = zFace ? Vector3.right : Vector3.forward;
+            float width = zFace ? s.x : s.z, depth = zFace ? s.z : s.x;
+            if (width < .7f) continue;
+            Vector3 face = new Vector3(c.x, 0f, c.z) + normal * (depth * .5f);
+            FacePanels(face, along, normal, width, b.min.y, b.max.y);
+            trims.Add(Matrix4x4.TRS(new Vector3(face.x, b.max.y - .16f, face.z) + normal * .017f, Quaternion.identity,
+                zFace ? new Vector3(s.x + .03f, .16f, .03f) : new Vector3(.03f, .16f, s.z + .03f)));
+        }
+    }
+
+    private void FacePanels(Vector3 face, Vector3 along, Vector3 normal, float width, float bottom, float top)
+    {
+        Vector3 Size(float u, float h, float n) => along * u + Vector3.up * h + new Vector3(Mathf.Abs(normal.x), 0f, Mathf.Abs(normal.z)) * n;
+        Vector3 At(float u, float y, float n) => face + along * u + Vector3.up * y + normal * n;
+
+        // Corner posts, proud of the face like the cargo modules' corner guards
+        foreach (int end in new[] { -1, 1 })
+            Detail(Frame, At(end * (width * .5f - .08f), (bottom + top) * .5f, .02f), Size(.16f, top - bottom, .04f));
+        float panelsFrom = bottom;
+        if (bottom <= floor + .1f)
+        {
+            float baseY = Mathf.Max(floor, bottom);
+            Detail(HullDark, At(0f, baseY + .22f, .012f), Size(width - .3f, .44f, .024f));
+            Detail(Frame, At(0f, baseY + .49f, .014f), Size(width - .3f, .09f, .028f));
+            panelsFrom = baseY + .54f;
+        }
+        float usable = width - .32f;
+        int bays = Mathf.Max(1, Mathf.RoundToInt(usable / 2.4f));
+        float bayWidth = usable / bays;
+        int storey = 0;
+        for (float y0 = panelsFrom; y0 + .9f < top - .34f; y0 += 1.845f, storey++)
+        {
+            float y1 = Mathf.Min(y0 + 1.845f, top - .34f);
+            float h = y1 - y0, mid = (y0 + y1) * .5f;
+            for (int k = 0; k < bays; k++)
             {
-                Detail(HullDark, new Vector3(c.x, y, zFace), new Vector3(s.x - .04f, .05f, .014f));
-                Detail(HullDark, new Vector3(xFace, y, c.z), new Vector3(.014f, .05f, s.z - .04f));
+                float u = -usable * .5f + (k + .5f) * bayWidth;
+                // The recess round each panel
+                Detail(HullDark, At(u, mid, .008f), Size(bayWidth - .08f, h - .08f, .016f));
+                if ((k + storey) % 3 == 1)
+                {
+                    // Ribbed louvre on a frame backing
+                    Detail(Frame, At(u, mid, .018f), Size(bayWidth - .26f, h - .26f, .012f));
+                    int ribs = Mathf.Max(3, Mathf.RoundToInt((h - .3f) / .2f));
+                    for (int r = 0; r < ribs; r++)
+                        Detail(HullDark, At(u, y0 + .15f + (r + .5f) * (h - .3f) / ribs, .026f), Size(bayWidth - .32f, .045f, .012f));
+                }
+                else
+                {
+                    Detail(Hull, At(u, mid, .02f), Size(bayWidth - .22f, h - .22f, .016f));
+                    if ((k * 7 + storey * 3) % 5 == 0)
+                        Detail(Amber, At(u, y1 - .26f, .03f), Size(Mathf.Min(.5f, bayWidth * .3f), .08f, .012f));
+                }
             }
-            trims.Add(Matrix4x4.TRS(new Vector3(c.x, b.max.y - .16f, zFace + side * .01f), Quaternion.identity, new Vector3(s.x + .03f, .16f, .03f)));
-            trims.Add(Matrix4x4.TRS(new Vector3(xFace + side * .01f, b.max.y - .16f, c.z), Quaternion.identity, new Vector3(.03f, .16f, s.z + .03f)));
         }
     }
 
     // The top: a landing ring in the middle and a red beacon blinking at each corner
     private void RoofMarkings(Bounds b, List<Matrix4x4> trims)
     {
-        float top = b.max.y + .008f;
+        // On the coping (BlockDetail)
+        float top = b.max.y + BlockCoping + .02f;
         Vector3 ring = new Vector3(b.center.x, top, b.center.z);
         const int segments = 24;
         const float radius = 1.35f;
@@ -412,7 +467,7 @@ public partial class OrbitalPlatform
         foreach (int sx in new[] { -1, 1 })
         foreach (int sz in new[] { -1, 1 })
         {
-            Vector3 at = new Vector3(b.center.x + sx * (b.extents.x - .35f), b.max.y + .08f, b.center.z + sz * (b.extents.z - .35f));
+            Vector3 at = new Vector3(b.center.x + sx * (b.extents.x - .35f), b.max.y + BlockCoping + .08f, b.center.z + sz * (b.extents.z - .35f));
             Blink(Box("Roof beacon", at, new Vector3(.2f, .16f, .2f), Red, lit: true), Red, 2.4f, beacon++ * .25f);
         }
     }
