@@ -597,6 +597,8 @@ public partial class Manager
         rangeDrillSkippedLesson = false;
         freeRange = false;
         offerMatch = false;
+        // Back to the firing line, facing the target, wherever the last drill or free practice ended
+        if (Player.Local != null) Player.Local.ReturnTo(shooterSpawn);
         EnterRangeStep(NextRangeStep(RangeStep.None));
     }
 

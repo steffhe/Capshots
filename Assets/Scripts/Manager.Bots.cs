@@ -34,6 +34,12 @@ public partial class Manager
     public static bool IsBot(PlayerRef player) => player.RawEncoded >= BotRawBase;
     public static bool IsBotActor(int actor) => actor >= BotActorBase;
 
+    // How many drones the room holds, bots included. An Outbreak squad is four at most, whatever the
+    // session allows (a solo run's included).
+    internal int RoomSize => IsCoop ? WaveRules.MaxSurvivors
+        : Runner.IsSinglePlayer ? NetworkSession.PracticeRoomSize
+        : Runner.SessionInfo.MaxPlayers > 0 ? Mathf.Min(Runner.SessionInfo.MaxPlayers, MaxPlayers) : MaxPlayers;
+
     // Host only: adds or removes bots until the room has as many as it should. joining: people about
     // to be added to the player list, to make room for.
     private void UpdateBots(int joining = 0)
@@ -46,10 +52,7 @@ public partial class Manager
             if (!IsBot(entry.Key)) humans++;
         }
 
-        // An Outbreak squad is four at most, whatever the session allows (a solo run's included)
-        int roomSize = IsCoop ? WaveRules.MaxSurvivors
-            : Runner.SessionInfo.MaxPlayers > 0 ? Runner.SessionInfo.MaxPlayers : MaxPlayers;
-        int wanted = BotLogic.DesiredBotCount(botSetting, humans, Mathf.Min(roomSize, MaxPlayers));
+        int wanted = BotLogic.DesiredBotCount(botSetting, humans, RoomSize);
 
         while (bots.Count > wanted) RemoveBot(ChooseBotToRemove());
         while (bots.Count < wanted && Stats.Count + joining < MaxPlayers)

@@ -320,6 +320,30 @@ public class OfficeMap : MonoBehaviour
         return texture;
     }
 
+    // The film's mountains: (middle, half width, height in m, tone) along one 6 m repeat
+    private const float MountainFoot = 0.95f;
+    private static readonly float[,] peaks =
+    {
+        { 0.08f, 0.20f, 2.55f, 1f }, { 0.40f, 0.24f, 2.25f, 1f }, { 0.74f, 0.17f, 2.65f, 1f },
+        { 0.25f, 0.09f, 1.75f, 0.86f }, { 0.58f, 0.11f, 1.95f, 0.86f }, { 0.93f, 0.10f, 1.70f, 0.86f },
+    };
+
+    // The film's tone at u (0 to 1 along the repeat) and h metres up, or 0 where the glass is clear.
+    // OfficeGlass uses it too, so bots can't see through what players can't.
+    internal static float MountainTone(float u, float h)
+    {
+        if (h < MountainFoot) return 0f;
+        float best = 0f, tone = 0f;
+        for (int i = 0; i < peaks.GetLength(0); i++)
+        {
+            float du = Mathf.Abs(u - peaks[i, 0]);
+            du = Mathf.Min(du, 1f - du);
+            float ridge = peaks[i, 2] - du / peaks[i, 1] * (peaks[i, 2] - MountainFoot);
+            if (ridge > h && ridge > best) { best = ridge; tone = peaks[i, 3]; }
+        }
+        return tone;
+    }
+
     // The frosted film on the glass walls, as in the real offices: a range of mountains from 0.95 m
     // up to about 2.6 m (two tones, the far peaks lighter), with a row of small orange rings at 0.72
     // m, clear glass everywhere else. One repeat covers 6 m by 6 m of wall (the frost material's
@@ -327,13 +351,7 @@ public class OfficeMap : MonoBehaviour
     private static Texture2D Mountains()
     {
         const int size = 512;
-        const float span = 6f, foot = 0.95f;
-        // (middle, half width, height in m, tone) along one 6 m repeat
-        float[,] peaks =
-        {
-            { 0.08f, 0.20f, 2.55f, 1f }, { 0.40f, 0.24f, 2.25f, 1f }, { 0.74f, 0.17f, 2.65f, 1f },
-            { 0.25f, 0.09f, 1.75f, 0.86f }, { 0.58f, 0.11f, 1.95f, 0.86f }, { 0.93f, 0.10f, 1.70f, 0.86f },
-        };
+        const float span = 6f;
         var pixels = new Color32[size * size];
         for (int y = 0; y < size; y++)
         {
@@ -341,14 +359,7 @@ public class OfficeMap : MonoBehaviour
             for (int x = 0; x < size; x++)
             {
                 float u = (x + 0.5f) / size;
-                float best = 0f, tone = 0f;
-                for (int i = 0; i < peaks.GetLength(0); i++)
-                {
-                    float du = Mathf.Abs(u - peaks[i, 0]);
-                    du = Mathf.Min(du, 1f - du);
-                    float ridge = peaks[i, 2] - du / peaks[i, 1] * (peaks[i, 2] - foot);
-                    if (h >= foot && ridge > h && ridge > best) { best = ridge; tone = peaks[i, 3]; }
-                }
+                float tone = MountainTone(u, h);
                 Color32 c = new Color32(255, 255, 255, 0);
                 if (tone > 0f)
                 {

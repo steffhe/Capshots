@@ -75,6 +75,8 @@ public class OfficeGlass : MonoBehaviour
     private Material crackedMaterial;
     private readonly OfficeMap.MeshBuilder builder = new OfficeMap.MeshBuilder();
     private int glassMask;
+    // Whether any pane has a frosted band
+    private bool frosted;
     private float frostTile;
     private Material shardMaterial;
     private Mesh shardMesh;
@@ -149,6 +151,7 @@ public class OfficeGlass : MonoBehaviour
         for (int i = 0; i < paneData.Count && i < OfficeMapData.MaxPanes; i++)
         {
             OfficeMapData.Pane d = paneData[i];
+            if (d.frostHeight > 0f) frosted = true;
             var key = (Mathf.FloorToInt(d.center.x / CellSize), Mathf.FloorToInt(d.center.z / CellSize));
             if (!chunkOf.TryGetValue(key, out Chunk chunk))
             {
@@ -254,6 +257,28 @@ public class OfficeGlass : MonoBehaviour
             }
             pane.obstacle.enabled = pane.state != Broken;
         }
+    }
+
+    // Whether the frosted film on an unbroken pane hides 'to' from 'from' (see OfficeMap.MountainTone).
+    // Scenery isn't checked. The glass itself, cracked or not, can be seen through.
+    internal static bool FrostBetween(Vector3 from, Vector3 to)
+    {
+        OfficeGlass glass = Instance;
+        if (glass == null || !glass.frosted) return false;
+        Vector3 line = to - from;
+        int count = Physics.RaycastNonAlloc(from, line.normalized, hits, line.magnitude, glass.glassMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (!glass.paneOfCollider.TryGetValue(hits[i].collider, out int index)) continue;
+            OfficeMapData.Pane pane = glass.panes[index].data;
+            Vector3 at = glass.transform.InverseTransformPoint(hits[i].point);
+            if (pane.frostHeight <= 0f || Mathf.Abs(at.y - pane.frostY) > pane.frostHeight * 0.5f) continue;
+            // A plain band is frosted all over; the mountains repeat along the wall, as the film's UVs do
+            if (glass.frostTile <= 0f) return true;
+            float along = pane.size.x < pane.size.z ? at.z : at.x;
+            if (OfficeMap.MountainTone(Mathf.Repeat(along / glass.frostTile, 1f), at.y) > 0f) return true;
+        }
+        return false;
     }
 
     internal bool IsPane(Collider collider) => paneOfCollider.ContainsKey(collider);

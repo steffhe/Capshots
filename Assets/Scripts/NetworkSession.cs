@@ -607,9 +607,11 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     public static Task<StartGameResult> Practice(Dictionary<string, SessionProperty> properties, int sceneIndex)
     {
         practiceProperties = new Dictionary<string, SessionProperty>(properties);
-        // Room for the player and up to 7 bots (bots fill up to the room size)
-        return Start(GameMode.Single, "Practice", 8, properties, sceneIndex);
+        return Start(GameMode.Single, "Practice", PracticeRoomSize, properties, sceneIndex);
     }
+
+    // Room for the player and up to 7 bots (bots fill up to the room size)
+    public const int PracticeRoomSize = 8;
 
     // A practice match's settings. A single-player session isn't in Photon's cloud, so its
     // properties are kept here instead of trusting SessionInfo to have them.

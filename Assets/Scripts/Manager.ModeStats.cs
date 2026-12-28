@@ -316,6 +316,9 @@ public partial class Manager
     // The first stat column is cap shots (with the gold sparkle over it) in every mode but Domination
     private bool BoardShowsCapshots => !IsDomination;
 
+    private static string GunGameStep(PlayerInfo p) =>
+        GunGameRules.Unarmed(p.kills) ? "SNATCH" : $"{HudRules.GunGameForm(p.kills)}/{GunGameRules.Steps}";
+
     // A player's four stat cells for this mode
     private string[] BoardValues(PlayerInfo p)
     {
@@ -324,11 +327,7 @@ public partial class Manager
         if (IsDomination) return new[] { p.captures.ToString(), HudRules.ClockText(p.zoneSeconds), p.kills.ToString(), p.deaths.ToString() };
         if (IsObjectiveCapMode) return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), p.snatches.ToString() };
         if (IsCapGrab) return new[] { capshots, p.kills.ToString(), p.snatches.ToString(), p.denies.ToString() };
-        if (IsGunGame)
-        {
-            string step = GunGameRules.Unarmed(p.kills) ? "SNATCH" : $"{HudRules.GunGameForm(p.kills)}/{GunGameRules.Steps}";
-            return new[] { capshots, step, p.kills.ToString(), p.deaths.ToString() };
-        }
+        if (IsGunGame) return new[] { capshots, GunGameStep(p), p.kills.ToString(), p.deaths.ToString() };
         if (mode == MatchMode.TeamDeathmatch) return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), p.assists.ToString() };
         return new[] { capshots, p.kills.ToString(), p.deaths.ToString(), MatchResults.KillDeathRatio(p.kills, p.deaths) };
     }

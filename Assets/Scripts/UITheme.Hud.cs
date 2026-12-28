@@ -536,7 +536,6 @@ public static partial class UITheme
                 title.text = "PAUSED";
                 title.rectTransform.sizeDelta = new Vector2(312f, 90f);
                 Text note = NewText("Pause Note", title.transform, MenuCaptionSize, MutedText, TextAnchor.LowerLeft);
-                note.text = "THE ONLINE MATCH CONTINUES";
                 Place(note.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 8f), new Vector2(312f, 20f));
             }
 
