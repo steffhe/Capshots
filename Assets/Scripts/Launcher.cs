@@ -549,7 +549,7 @@ public partial class Launcher : MonoBehaviour
             // it starts (Manager.ReloadRangeMap) restores the Practice settings kept under these keys.
             properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
             properties["practicemode"] = practiceMode;
-            if (properties.TryGetValue("matchlength", out var length)) properties["practicelength"] = length;
+            if (properties.TryGetValue("matchlength", out var length) && (int)length > 0) properties["practicelength"] = length;
             else properties["practicekills"] = properties["killcount"];
             properties.Remove("matchlength");
             properties["killcount"] = 10;
@@ -612,12 +612,13 @@ public partial class Launcher : MonoBehaviour
     {
         Dictionary<string, SessionProperty> properties = new Dictionary<string, SessionProperty>();
         properties.Add("map", currentmap);
-        // Only the limit the match is won on: a match won on kills has no clock, one won on time no
-        // kill limit (Manager.ReadMatchSettings reads the missing one as 0). That, and leaving the map
-        // name to "map" (NetworkSession.MapName), keeps a hosted lobby well within Fusion's 10 custom
-        // session properties (9, with "lobby", "coop" and "web").
-        if (currentWinBy == WinByTime) properties.Add("matchlength", matchMinutes * 60);
-        else properties.Add("killcount", FixedObjectiveTarget > 0 ? FixedObjectiveTarget : LobbySetupRules.RoomTarget(ScoreTarget));
+        // Both limits, the one the match isn't won on as 0: Fusion only updates properties a room was
+        // created with, so a lobby that later switches between kills and time (LobbyMatchSetup) needs
+        // both keys. Leaving the map name to "map" (NetworkSession.MapName) keeps a hosted lobby within
+        // Fusion's 10 custom session properties (exactly 10, with "lobby", "coop" and "web").
+        bool timed = currentWinBy == WinByTime;
+        properties.Add("matchlength", timed ? matchMinutes * 60 : 0);
+        properties.Add("killcount", timed ? 0 : FixedObjectiveTarget > 0 ? FixedObjectiveTarget : LobbySetupRules.RoomTarget(ScoreTarget));
         properties.Add("mode", currentmode);
         properties.Add("coop", 0);
         properties.Add("bots", currentbots);
