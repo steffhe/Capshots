@@ -376,6 +376,9 @@ public partial class OrbitalPlatform
     private void BlockDetail(Bounds b, List<Matrix4x4> trims)
     {
         Vector3 c = b.center, s = b.size;
+        // The walkable top in the floors' dark steel, under the roof markings (+8 mm), so the white
+        // hull doesn't glare underfoot
+        Detail(CommandSlab, new Vector3(c.x, b.max.y + .0025f, c.z), new Vector3(s.x - .02f, .004f, s.z - .02f));
         foreach (int side in new[] { -1, 1 })
         {
             float zFace = c.z + side * (s.z * .5f + .007f), xFace = c.x + side * (s.x * .5f + .007f);
