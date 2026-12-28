@@ -12,8 +12,8 @@ using UnityEngine;
 //   anywhere. Domination B and the middle Golden Cap site stand on the ground under the deck, so
 //   neither can be played from up there. Bots get a link up and one back down (BotNavigation.Links);
 //   a Golden Cap carrier can't use them (Player).
-// - The visual pass (cosmetic, from Dress in MapLook): two-tone paint (white walls, dark steel floors
-//   and roof block), panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
+// - The visual pass (cosmetic, from Dress in MapLook): two-tone paint (white walls and blocks, dark steel
+//   floors and the stairs against it), panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
 //   bars and trims on the tall walls and floor edges over amber hazard bands, ceiling lamps under the
 //   decks, deck plate seams, "ORBITAL COMMAND" lettering on the south and east faces, a comms mast,
 //   and a landing ring with beacons on the roof block. Read from the structure's own renderers, so
@@ -115,7 +115,6 @@ public partial class OrbitalPlatform
     }
 
     private static readonly Color CommandSlab = new Color(0.27f, 0.33f, 0.41f);
-    private static readonly Color CommandRoof = new Color(0.16f, 0.20f, 0.26f);
 
     private void BuildCentreDetail()
     {
@@ -164,20 +163,51 @@ public partial class OrbitalPlatform
             }
             else
             {
-                Retint(r, CommandRoof, .5f, .5f, "command roof");
+                // Tall solid blocks are most of the structure's walls: the same white hull as the
+                // thin walls, with storey seams (the roof block's top keeps its landing markings)
+                Retint(r, HullPanel, .18f, .38f, "command wall");
                 BlockDetail(b, trims);
                 if (!haveRoof || b.max.y > roof.max.y) roof = b;
                 haveRoof = true;
             }
         }
         if (!any) return;
-        Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls)");
+        int stairs = RetintAttached(all, parts);
+        Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls, {stairs} attached)");
         if (haveRoof) RoofMarkings(roof, trims);
         CommandSigns(all, walls);
         CommandMast(all);
         serviceAssets.Flush(this, "Command structure");
         if (trims.Count > 0) Merged("Command structure trims", PrimitiveType.Cube, trims, Cyan, true);
         if (lamps.Count > 0) Merged("Command structure lamps", PrimitiveType.Cube, lamps, WorkLight, true);
+    }
+
+    // The stairs up to the deck and roof are separate prefabs with the same prototype grid: anything
+    // with that StarterAssets material standing against the structure gets the dark steel of its floors
+    private int RetintAttached(Bounds structure, List<MeshRenderer> parts)
+    {
+        Bounds near = structure;
+        near.Expand(new Vector3(1f, 0f, 1f));
+        int count = 0;
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        {
+            if (root.transform == transform) continue;
+            foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!r.enabled || parts.Contains(r) || !near.Intersects(r.bounds)) continue;
+                Bounds b = r.bounds;
+                // Not the deck under everything
+                if (b.size.x > structure.size.x * 1.5f || b.size.z > structure.size.z * 1.5f) continue;
+                bool grid = false;
+                foreach (Material m in r.sharedMaterials)
+                    if (m != null && (m.name.StartsWith("BuiltInTriplanar") || m.name.StartsWith("GridWhite") || m.name.StartsWith("ShaderGraphGrid")))
+                        grid = true;
+                if (!grid) continue;
+                Retint(r, CommandSlab, .45f, .5f, "command stair");
+                count++;
+            }
+        }
+        return count;
     }
 
     private void Retint(MeshRenderer r, Color color, float metallic, float smoothness, string variant)
@@ -349,7 +379,8 @@ public partial class OrbitalPlatform
         foreach (int side in new[] { -1, 1 })
         {
             float zFace = c.z + side * (s.z * .5f + .007f), xFace = c.x + side * (s.x * .5f + .007f);
-            for (float y = b.min.y + .62f; y < b.max.y - .3f; y += .62f)
+            // Storey seams, as on the thin walls (WallDetail)
+            for (float y = b.min.y + 1.845f; y < b.max.y - .4f; y += 1.845f)
             {
                 Detail(HullDark, new Vector3(c.x, y, zFace), new Vector3(s.x - .04f, .05f, .014f));
                 Detail(HullDark, new Vector3(xFace, y, c.z), new Vector3(.014f, .05f, s.z - .04f));
