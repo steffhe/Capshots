@@ -84,12 +84,14 @@ public partial class OrbitalPlatform
         station.gameObject.AddComponent<Spin>();
     }
 
-    // Turns the distant station about its own axis (still with reduced motion)
+    // Turns the distant station and the command hologram about their own axis (still with reduced motion)
     private sealed class Spin : MonoBehaviour
     {
+        public float speed = 1.2f;
+
         private void LateUpdate()
         {
-            if (!GameSettings.ReducedMotion) transform.Rotate(0f, 1.2f * Time.deltaTime, 0f, Space.Self);
+            if (!GameSettings.ReducedMotion) transform.Rotate(0f, speed * Time.deltaTime, 0f, Space.Self);
         }
     }
 }
