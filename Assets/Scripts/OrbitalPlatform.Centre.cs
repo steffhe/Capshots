@@ -12,7 +12,8 @@ using UnityEngine;
 //   anywhere. Domination B and the middle Golden Cap site stand on the ground under the deck, so
 //   neither can be played from up there. Bots get a link up and one back down (BotNavigation.Links);
 //   a Golden Cap carrier can't use them (Player).
-// - The visual pass (cosmetic, from Dress in MapLook): white thin walls, blocks dressed like the cargo modules, dark steel
+// - The visual pass (cosmetic, from Dress in MapLook): white thin walls and shell (its solid faces, found by raycasts, get
+//   big framed panels, vents, light channels and hatches), blocks dressed like the cargo modules, dark steel
 //   floors and the stairs against it, panel seams, grooves, kick plates, copings and hatches on the walls, cyan light
 //   bars and trims on the tall walls and floor edges over amber hazard bands, ceiling lamps under the
 //   decks, deck plate seams, "ORBITAL COMMAND" lettering on the south and east faces, a comms mast,
@@ -142,6 +143,7 @@ public partial class OrbitalPlatform
         var walls = new List<Bounds>();
         bool haveRoof = false, any = false;
         float roofCoping = 0f;
+        int shellPanels = 0;
         Bounds roof = default, all = default;
         foreach (MeshRenderer r in parts)
         {
@@ -173,14 +175,18 @@ public partial class OrbitalPlatform
                     Retint(r, Frame, .3f, .42f, "command block");
                     BlockDetail(b, trims);
                 }
-                else Retint(r, HullPanel, .18f, .38f, "command wall");
+                else
+                {
+                    Retint(r, HullPanel, .18f, .38f, "command wall");
+                    shellPanels += ShellDetail(r, trims);
+                }
                 if (!haveRoof || b.max.y > roof.max.y) { roof = b; roofCoping = block ? BlockCoping : 0f; }
                 haveRoof = true;
             }
         }
         if (!any) return;
         int stairs = RetintAttached(all, parts);
-        Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls, {stairs} attached)");
+        Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls, {stairs} attached, {shellPanels} shell panels)");
         if (haveRoof) RoofMarkings(roof, roofCoping, trims);
         CommandSigns(all, walls);
         CommandMast(all);
@@ -384,7 +390,7 @@ public partial class OrbitalPlatform
     // top, corner posts, a dark plinth, and on each face a grid of large bays (about 4 m by two storeys,
     // 3.69 m) holding off-white framed panels, every fourth a ribbed louvre, some with an amber tag;
     // a cyan light channel under the coping. Faces against another block are hidden, so harmless.
-    private const float BlockCoping = .06f, PanelHeight = 3.69f;
+    private const float BlockCoping = .06f, PanelHeight = 3.69f, ShellGrid = .25f;
 
     private void BlockDetail(Bounds b, List<Matrix4x4> trims)
     {
@@ -454,6 +460,149 @@ public partial class OrbitalPlatform
             }
             if (y1 >= top - .34f) break;
         }
+    }
+
+    // The prefab's shell mesh: find its upright faces from the mesh, sample each with short raycasts
+    // against its own MeshCollider, and lay panels only over solid wall of that face, so nothing
+    // crosses a doorway, window or recess: big panels about 4 m by PanelHeight, then one storey, then
+    // small hatches in what's left. Returns the pieces.
+    private int ShellDetail(MeshRenderer r, List<Matrix4x4> trims)
+    {
+        // The collider's mesh: static batching can swap the renderer's mesh for a combined one
+        if (!r.TryGetComponent(out MeshCollider shell) || !shell.enabled || shell.sharedMesh == null
+            || !shell.sharedMesh.isReadable) return 0;
+        Physics.SyncTransforms();
+        Mesh mesh = shell.sharedMesh;
+        Vector3[] vertices = mesh.vertices;
+        int[] triangles = mesh.triangles;
+        Matrix4x4 world = r.transform.localToWorldMatrix;
+        // Plane key: axis (0 = x, 1 = z), outward sign, offset in 5 mm steps -> along-face and height range
+        var faces = new Dictionary<(int, int, int), Vector4>();
+        for (int t = 0; t + 2 < triangles.Length; t += 3)
+        {
+            Vector3 a = world.MultiplyPoint3x4(vertices[triangles[t]]);
+            Vector3 b = world.MultiplyPoint3x4(vertices[triangles[t + 1]]);
+            Vector3 c = world.MultiplyPoint3x4(vertices[triangles[t + 2]]);
+            Vector3 n = Vector3.Cross(b - a, c - a);
+            if (n.sqrMagnitude < 1e-6f) continue;
+            n.Normalize();
+            int axis;
+            if (Mathf.Abs(n.x) > .999f) axis = 0;
+            else if (Mathf.Abs(n.z) > .999f) axis = 1;
+            else continue;
+            int sign = (axis == 0 ? n.x : n.z) > 0f ? 1 : -1;
+            float offset = axis == 0 ? a.x : a.z;
+            var key = (axis, sign, Mathf.RoundToInt(offset * 200f));
+            Vector4 span = faces.TryGetValue(key, out Vector4 had) ? had : new Vector4(float.MaxValue, float.MinValue, float.MaxValue, float.MinValue);
+            foreach (Vector3 v in new[] { a, b, c })
+            {
+                float u = axis == 0 ? v.z : v.x;
+                span = new Vector4(Mathf.Min(span.x, u), Mathf.Max(span.y, u), Mathf.Min(span.z, v.y), Mathf.Max(span.w, v.y));
+            }
+            faces[key] = span;
+        }
+
+        int pieces = 0, bayIndex = 0;
+        foreach (var face in faces)
+        {
+            (int axis, int sign, int step) = face.Key;
+            Vector4 span = face.Value;
+            float plane = step / 200f;
+            Vector3 normal = axis == 0 ? new Vector3(sign, 0f, 0f) : new Vector3(0f, 0f, sign);
+            Vector3 along = axis == 0 ? Vector3.forward : Vector3.right;
+            Vector3 Point(float u, float y) => (axis == 0 ? new Vector3(plane, y, u) : new Vector3(u, y, plane));
+            Vector3 Size(float u, float h, float n) => along * u + Vector3.up * h + new Vector3(Mathf.Abs(normal.x), 0f, Mathf.Abs(normal.z)) * n;
+            float width = span.y - span.x, height = span.w - span.z;
+            if (width < 1f || height < 1f) continue;
+            // Sample the face every ShellGrid: a point is solid if a short ray back onto it hits this
+            // face of the shell; a cell is solid if all four corners are
+            int nu = Mathf.FloorToInt(width / ShellGrid), ny = Mathf.FloorToInt(height / ShellGrid);
+            float u0 = span.x + (width - nu * ShellGrid) * .5f, y0 = span.z + (height - ny * ShellGrid) * .5f;
+            var hits = new bool[nu + 1, ny + 1];
+            for (int i = 0; i <= nu; i++)
+            for (int j = 0; j <= ny; j++)
+                hits[i, j] = shell.Raycast(new Ray(Point(u0 + i * ShellGrid, y0 + j * ShellGrid) + normal * .3f, -normal), out RaycastHit hit, .36f)
+                    && Mathf.Abs(hit.distance - .3f) < .02f && Vector3.Dot(hit.normal, normal) > .98f;
+            var used = new bool[nu, ny];
+            bool Free(int i, int j) => !used[i, j] && hits[i, j] && hits[i + 1, j] && hits[i, j + 1] && hits[i + 1, j + 1];
+
+            // Bands of two storeys, then one, then hatch height: each run of free cells across the
+            // band becomes panels about 4 m wide; a hatch takes the middle of a run
+            foreach ((float band, bool hatch) in new[] { (PanelHeight, false), (PanelHeight * .5f, false), (1.2f, true) })
+            {
+                int bh = Mathf.RoundToInt(band / ShellGrid);
+                for (int j = 0; j + bh <= ny;)
+                {
+                    bool placed = false;
+                    for (int i = 0; i < nu;)
+                    {
+                        bool ColumnFree(int column) { for (int row = j; row < j + bh; row++) if (!Free(column, row)) return false; return true; }
+                        if (!ColumnFree(i)) { i++; continue; }
+                        int k = i;
+                        while (k < nu && ColumnFree(k)) k++;
+                        int first = i, last = k;
+                        if ((last - first) * ShellGrid >= (hatch ? 1.2f : 1f))
+                        {
+                            if (hatch)
+                            {
+                                int w = Mathf.Min(last - first, Mathf.RoundToInt(1.6f / ShellGrid));
+                                first = (first + last - w) / 2;
+                                last = first + w;
+                            }
+                            int count = hatch ? 1 : Mathf.Max(1, Mathf.RoundToInt((last - first) * ShellGrid / 4f));
+                            for (int n = 0; n < count; n++)
+                            {
+                                float a = u0 + (first + (last - first) * n / count) * ShellGrid, b = u0 + (first + (last - first) * (n + 1) / count) * ShellGrid;
+                                if (hatch) ShellHatch(Point((a + b) * .5f, y0 + (j + bh * .5f) * ShellGrid), normal, Size, b - a, bh * ShellGrid, bayIndex++);
+                                else ShellPanel(Point((a + b) * .5f, y0 + (j + bh * .5f) * ShellGrid), normal, Size, b - a, bh * ShellGrid, bayIndex++, trims);
+                                pieces++;
+                            }
+                            for (int c = first; c < last; c++)
+                                for (int y = j; y < j + bh; y++) used[c, y] = true;
+                            placed = true;
+                        }
+                        i = k;
+                    }
+                    j += placed ? bh : 1;
+                }
+            }
+        }
+        return pieces;
+    }
+
+    private delegate Vector3 FaceSize(float along, float height, float depth);
+
+    // One big framed panel (or, every fourth, a ribbed vent) centred on mid, with a cyan light channel
+    // along its top and now and then an amber tag
+    private void ShellPanel(Vector3 mid, Vector3 normal, FaceSize size, float bw, float bh, int index, List<Matrix4x4> trims)
+    {
+        Detail(HullDark, mid + normal * .008f, size(bw - .08f, bh - .08f, .016f));
+        if (index % 4 == 1)
+        {
+            Detail(Frame, mid + normal * .018f, size(bw - .26f, bh - .26f, .012f));
+            int ribs = Mathf.Max(3, Mathf.RoundToInt((bh - .3f) / .3f));
+            for (int i = 0; i < ribs; i++)
+                Detail(HullDark, mid + Vector3.up * (-bh * .5f + .15f + (i + .5f) * (bh - .3f) / ribs) + normal * .026f, size(bw - .32f, .045f, .012f));
+            return;
+        }
+        Detail(Hull, mid + normal * .02f, size(bw - .22f, bh - .22f, .016f));
+        if (bh >= 1.6f)
+            trims.Add(Matrix4x4.TRS(mid + Vector3.up * (bh * .5f - .3f) + normal * .034f, Quaternion.identity, size(bw * .55f, .07f, .016f)));
+        if (index % 5 == 0)
+            Detail(Amber, mid + Vector3.up * (-bh * .5f + .45f) + normal * .034f, size(Mathf.Min(.6f, bw * .3f), .09f, .012f));
+    }
+
+    // A small service hatch: louvred, or plain with an amber tag
+    private void ShellHatch(Vector3 mid, Vector3 normal, FaceSize size, float w, float h, int index)
+    {
+        w -= .2f; h -= .25f;
+        Detail(Frame, mid + normal * .008f, size(w, h, .016f));
+        Detail(HullDark, mid + normal * .02f, size(w - .12f, h - .12f, .016f));
+        if (index % 2 == 0)
+            for (int i = -1; i <= 1; i++)
+                Detail(Frame, mid + Vector3.up * (i * h * .22f) + normal * .032f, size(w - .24f, .05f, .012f));
+        else
+            Detail(Amber, mid + Vector3.up * (h * .5f - .14f) + normal * .032f, size(w * .5f, .06f, .012f));
     }
 
     // The top: a landing ring in the middle and a red beacon blinking at each corner
