@@ -141,6 +141,7 @@ public partial class OrbitalPlatform
         var lamps = new List<Matrix4x4>();
         var walls = new List<Bounds>();
         bool haveRoof = false, any = false;
+        float roofCoping = 0f;
         Bounds roof = default, all = default;
         foreach (MeshRenderer r in parts)
         {
@@ -163,18 +164,24 @@ public partial class OrbitalPlatform
             }
             else
             {
-                // Tall solid blocks are most of the structure's walls: dressed like the deck's cargo
-                // modules, off-white framed panels and ribbed louvres on a blue-grey frame (BlockDetail)
-                Retint(r, Frame, .3f, .42f, "command block");
-                BlockDetail(b, trims);
-                if (!haveRoof || b.max.y > roof.max.y) roof = b;
+                // The prefab's own shell (Structure_Mesh, a MeshCollider) has doorways, recesses and stair
+                // wells inside its bounds: paint it only, in the cargo modules' off-white. The cube blocks
+                // (BoxCollider, so their bounds are their shape) get the cargo-module dressing (BlockDetail).
+                bool block = r.TryGetComponent(out BoxCollider _);
+                if (block)
+                {
+                    Retint(r, Frame, .3f, .42f, "command block");
+                    BlockDetail(b, trims);
+                }
+                else Retint(r, HullPanel, .18f, .38f, "command wall");
+                if (!haveRoof || b.max.y > roof.max.y) { roof = b; roofCoping = block ? BlockCoping : 0f; }
                 haveRoof = true;
             }
         }
         if (!any) return;
         int stairs = RetintAttached(all, parts);
         Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls, {stairs} attached)");
-        if (haveRoof) RoofMarkings(roof, trims);
+        if (haveRoof) RoofMarkings(roof, roofCoping, trims);
         CommandSigns(all, walls);
         CommandMast(all);
         serviceAssets.Flush(this, "Command structure");
@@ -374,10 +381,10 @@ public partial class OrbitalPlatform
 
     // A chunky block (the roof block): horizontal grooves round its sides and a glowing trim round its top
     // A tall block, dressed like the deck's cargo modules (CargoModule): a frame coping over the
-    // top, corner posts, a dark plinth, and on each face a grid of bays (about 2.4 m by a storey,
-    // 1.845 m) holding off-white framed panels, every third a ribbed louvre, some with an amber tag;
+    // top, corner posts, a dark plinth, and on each face a grid of large bays (about 4 m by two storeys,
+    // 3.69 m) holding off-white framed panels, every fourth a ribbed louvre, some with an amber tag;
     // a cyan light channel under the coping. Faces against another block are hidden, so harmless.
-    private const float BlockCoping = .06f;
+    private const float BlockCoping = .06f, PanelHeight = 3.69f;
 
     private void BlockDetail(Bounds b, List<Matrix4x4> trims)
     {
@@ -417,23 +424,24 @@ public partial class OrbitalPlatform
             panelsFrom = baseY + .54f;
         }
         float usable = width - .32f;
-        int bays = Mathf.Max(1, Mathf.RoundToInt(usable / 2.4f));
+        int bays = Mathf.Max(1, Mathf.RoundToInt(usable / 4f));
         float bayWidth = usable / bays;
         int storey = 0;
-        for (float y0 = panelsFrom; y0 + .9f < top - .34f; y0 += 1.845f, storey++)
+        for (float y0 = panelsFrom; y0 + .9f < top - .34f; y0 += PanelHeight, storey++)
         {
-            float y1 = Mathf.Min(y0 + 1.845f, top - .34f);
+            float y1 = Mathf.Min(y0 + PanelHeight, top - .34f);
+            if (top - .34f - y1 < 1.2f) y1 = top - .34f;
             float h = y1 - y0, mid = (y0 + y1) * .5f;
             for (int k = 0; k < bays; k++)
             {
                 float u = -usable * .5f + (k + .5f) * bayWidth;
                 // The recess round each panel
                 Detail(HullDark, At(u, mid, .008f), Size(bayWidth - .08f, h - .08f, .016f));
-                if ((k + storey) % 3 == 1)
+                if ((k + storey) % 4 == 1)
                 {
                     // Ribbed louvre on a frame backing
                     Detail(Frame, At(u, mid, .018f), Size(bayWidth - .26f, h - .26f, .012f));
-                    int ribs = Mathf.Max(3, Mathf.RoundToInt((h - .3f) / .2f));
+                    int ribs = Mathf.Max(3, Mathf.RoundToInt((h - .3f) / .3f));
                     for (int r = 0; r < ribs; r++)
                         Detail(HullDark, At(u, y0 + .15f + (r + .5f) * (h - .3f) / ribs, .026f), Size(bayWidth - .32f, .045f, .012f));
                 }
@@ -444,14 +452,15 @@ public partial class OrbitalPlatform
                         Detail(Amber, At(u, y1 - .26f, .03f), Size(Mathf.Min(.5f, bayWidth * .3f), .08f, .012f));
                 }
             }
+            if (y1 >= top - .34f) break;
         }
     }
 
     // The top: a landing ring in the middle and a red beacon blinking at each corner
-    private void RoofMarkings(Bounds b, List<Matrix4x4> trims)
+    private void RoofMarkings(Bounds b, float coping, List<Matrix4x4> trims)
     {
-        // On the coping (BlockDetail)
-        float top = b.max.y + BlockCoping + .02f;
+        // On the coping of a dressed block (BlockDetail)
+        float top = b.max.y + coping + (coping > 0f ? .02f : .008f);
         Vector3 ring = new Vector3(b.center.x, top, b.center.z);
         const int segments = 24;
         const float radius = 1.35f;
@@ -467,7 +476,7 @@ public partial class OrbitalPlatform
         foreach (int sx in new[] { -1, 1 })
         foreach (int sz in new[] { -1, 1 })
         {
-            Vector3 at = new Vector3(b.center.x + sx * (b.extents.x - .35f), b.max.y + BlockCoping + .08f, b.center.z + sz * (b.extents.z - .35f));
+            Vector3 at = new Vector3(b.center.x + sx * (b.extents.x - .35f), b.max.y + coping + .08f, b.center.z + sz * (b.extents.z - .35f));
             Blink(Box("Roof beacon", at, new Vector3(.2f, .16f, .2f), Red, lit: true), Red, 2.4f, beacon++ * .25f);
         }
     }
