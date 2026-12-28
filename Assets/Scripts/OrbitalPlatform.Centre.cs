@@ -108,17 +108,33 @@ public partial class OrbitalPlatform
         return null;
     }
 
+    private static void FindAllNamed(Transform parent, string name, List<Transform> found)
+    {
+        if (parent.name == name) found.Add(parent);
+        foreach (Transform child in parent) FindAllNamed(child, name, found);
+    }
+
     private static readonly Color CommandSlab = new Color(0.27f, 0.33f, 0.41f);
     private static readonly Color CommandRoof = new Color(0.16f, 0.20f, 0.26f);
 
     private void BuildCentreDetail()
     {
-        Transform structure = null;
+        // Every object of that name counts (the first match can be an empty or hidden copy), and so
+        // does a renderer on the structure's own root
+        var structures = new List<Transform>();
         foreach (GameObject root in gameObject.scene.GetRootGameObjects())
-            if ((structure = FindNamed(root.transform, "Structure_Prefab")) != null) break;
-        if (structure == null)
+            FindAllNamed(root.transform, "Structure_Prefab", structures);
+        var parts = new List<MeshRenderer>();
+        int disabled = 0;
+        foreach (Transform structure in structures)
+            foreach (MeshRenderer r in structure.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy) { disabled++; continue; }
+                if (!parts.Contains(r)) parts.Add(r);
+            }
+        if (parts.Count == 0)
         {
-            Debug.LogWarning("OrbitalPlatform: no Structure_Prefab found; the command structure keeps its plain look");
+            Debug.LogWarning($"OrbitalPlatform: {structures.Count} Structure_Prefab found with no visible parts ({disabled} hidden); the command structure keeps its plain look");
             return;
         }
 
@@ -127,9 +143,8 @@ public partial class OrbitalPlatform
         var walls = new List<Bounds>();
         bool haveRoof = false, any = false;
         Bounds roof = default, all = default;
-        foreach (MeshRenderer r in structure.GetComponentsInChildren<MeshRenderer>())
+        foreach (MeshRenderer r in parts)
         {
-            if (r.transform == structure || !r.enabled) continue;
             Bounds b = r.bounds;
             if (!any) all = b;
             else all.Encapsulate(b);
@@ -156,6 +171,7 @@ public partial class OrbitalPlatform
             }
         }
         if (!any) return;
+        Debug.Log($"OrbitalPlatform: command structure restyled ({parts.Count} parts, {walls.Count} walls)");
         if (haveRoof) RoofMarkings(roof, trims);
         CommandSigns(all, walls);
         CommandMast(all);

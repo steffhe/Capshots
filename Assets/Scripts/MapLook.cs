@@ -121,7 +121,11 @@ public static class MapLook
                 preset = Day(0.3f, 1.2f);
                 return true;
             case "Prototype":
+                // Lunar Outpost: the walls facing away from the sun went near black, hiding drones
+                // against them, so a little more ambient fill than the bare Moon look
                 preset = Moon();
+                preset.ambientSky = new Color(0.30f, 0.34f, 0.42f);
+                preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
                 return true;
             case "Containment 09":
                 // The station's rooms are half roofed (ceiling bands round each section): a little

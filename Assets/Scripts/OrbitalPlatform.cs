@@ -199,6 +199,8 @@ public partial class OrbitalPlatform : SetDressing
         built.Dress();
     }
 
+    private const float OrbitFieldFarVisibility = .03f;
+
     // The boundary walls' rectangle (x, z) and the height of their foot
     private static bool ArenaRect(Scene scene, out Rect rect, out float wallBase)
     {
@@ -211,6 +213,9 @@ public partial class OrbitalPlatform : SetDressing
             if (field != null) break;
         }
         if (field == null) return false;
+        // Against black space the field's far grid reads as lines across the stars and the Earth;
+        // the deck's lit edge (BoundaryEdge) already shows the boundary from afar. Set before its Start.
+        field.farVisibility = Mathf.Min(field.farVisibility, OrbitFieldFarVisibility);
         BoxCollider[] walls = field.walls != null && field.walls.Length > 0 ? field.walls : field.GetComponentsInChildren<BoxCollider>(true);
         bool any = false;
         Bounds all = default;
@@ -570,7 +575,8 @@ public partial class OrbitalPlatform : SetDressing
                     {
                         materials[i] = DroneBody.GlowMaterial;
                         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                        Paint(r, Cyan, 1.2f);
+                        // Wide floor strips: bright enough to guide, not so bright they outshine the drones
+                        Paint(r, Cyan, .85f);
                     }
                     else continue;
                     changed = true;

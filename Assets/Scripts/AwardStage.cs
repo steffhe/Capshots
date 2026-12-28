@@ -815,7 +815,7 @@ public class AwardStage : MonoBehaviour
             if (entry.mine) myGun = holder;
             holder.SetParent(drone.root, false);
             holder.localPosition = highlightStage ? new Vector3(-.031f, RootToGun, 0f)
-                : new Vector3(-.14f, RootToGun - .10f, 0f);
+                : new Vector3(-.20f, RootToGun - .10f, 0f); // out past the head, so a turned drone's gun doesn't cross its face or cap
             drone.weapon = holder;
             drone.gunPosition = holder.localPosition;
             drone.weaponRest = holder.localRotation;
@@ -1325,7 +1325,7 @@ public class AwardStage : MonoBehaviour
                 drone.root.position += Vector3.up * (0.22f * flourish);
                 float side = Mathf.Sin(drone.phase + 0.7f) >= 0f ? 1f : -1f;
                 turn += side * 22f * flourish;
-                bank -= side * 12f * flourish;
+                bank -= side * 7f * flourish;
             }
             if (GameSettings.ReducedMotion) { bob = drop = turn = bank = 0f; drone.root.position = drone.home + Vector3.up * jump; }
             float awardFlourish = GameSettings.ReducedMotion ? 0f : Mathf.Sin(Mathf.Clamp01((age-PopTime)/1.15f)*Mathf.PI);

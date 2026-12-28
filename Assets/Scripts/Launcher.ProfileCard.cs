@@ -252,16 +252,18 @@ public partial class Launcher
             }
         }
 
+        // SYNCING only while an upload runs: changes wait up to 30 s for the next sync, saved on this
+        // device meanwhile (SAVED), so a pending change doesn't read as a sync that never finishes
         int sync = CloudProfile.Status == CloudProfile.State.Starting ? 0
             : !CloudProfile.SignedIn ? 1
-            : CloudProfile.Busy || CloudProfile.Pending ? 2 : 3;
+            : CloudProfile.Busy ? 2 : CloudProfile.Pending ? 4 : 3;
         if (sync != shownSync)
         {
             shownSync = sync;
             Color color = sync == 3 ? UITheme.Success : sync == 2 ? UITheme.Reward : UITheme.MutedText;
             syncDot.color = color;
             syncText.color = color;
-            syncText.text = sync == 0 ? "CLOUD" : sync == 1 ? "LOCAL" : sync == 2 ? "SYNCING" : "SYNCED";
+            syncText.text = sync == 0 ? "CLOUD" : sync == 1 ? "LOCAL" : sync == 2 ? "SYNCING" : sync == 4 ? "SAVED" : "SYNCED";
         }
     }
 

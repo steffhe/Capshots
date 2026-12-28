@@ -349,7 +349,8 @@ public class DeathCam : MonoBehaviour
     private float orbitDistance;
     private static readonly RaycastHit[] hits = new RaycastHit[16];
     private static readonly float[] turns = { 0f, 35f, -35f, 70f, -70f, 110f, -110f, 150f, -150f, 180f };
-    private static readonly float[] lifts = { 0f, 20f };
+    // The steep last lift looks down from over the body: in a narrow corridor that is often the only clear side
+    private static readonly float[] lifts = { 0f, 20f, 55f };
 
     // Back and up from the focus, as a direction
     private static Vector3 PreferredDirection(Vector3 back) => (back * Distance + Vector3.up * Height).normalized;
