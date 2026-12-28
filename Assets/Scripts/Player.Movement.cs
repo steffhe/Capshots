@@ -334,6 +334,29 @@ public partial class Player
         return normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) - 0.001f;
     }
 
+    // Offline range only: puts the local body on this mark, standing still and facing its way, on the next tick
+    private Transform returnMark;
+
+    internal void ReturnTo(Transform mark)
+    {
+        if (!HasStateAuthority || !IsLocal || mark == null) return;
+        returnMark = mark;
+        look.Initialize(mark.eulerAngles.y);
+    }
+
+    private void TakeReturn()
+    {
+        if (returnMark == null || !Runner.IsForward) return;
+        // The CharacterController would put the body back where it was
+        controller.enabled = false;
+        GetComponent<NetworkTransform>().Teleport(returnMark.position, transform.rotation);
+        controller.enabled = true;
+        returnMark = null;
+        Velocity = Vector3.zero;
+        Sliding = false;
+        SlideTimer = TickTimer.None;
+    }
+
     // The tick batch the physics scene was last brought up to date in
     private static int syncedFrame = -1, syncedTick = -1;
 

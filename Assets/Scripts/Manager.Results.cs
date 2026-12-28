@@ -104,10 +104,30 @@ public partial class Manager
             AddResultMetric(performance, 0, IsTeamMode ? "TEAM OUTCOME" : "PLACEMENT", IsTeamMode ? title : place > 0 ? Ordinal(place) : "—",
                 IsTeamMode && title == "VICTORY" ? UITheme.Success : IsTeamMode && title == "DEFEAT" ? UITheme.DangerText : UITheme.TextColor);
             int eliminations = !IsCapGrab && !IsGunGame && !IsObjectiveCapMode ? local?.kills ?? 0 : Summary.kills;
-            AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
-            AddResultMetric(performance, 2, "K/D", local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : "—");
-            AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");
-            string summary = SummaryText();
+            string ratio = local != null ? MatchResults.KillDeathRatio(eliminations, local.deaths) : null;
+            string score = ResultScoreLabel;
+            if (IsDomination)
+            {
+                AddResultMetric(performance, 1, "CAPTURES", local != null ? local.captures.ToString() : "—");
+                AddResultMetric(performance, 2, "ZONE TIME", local != null ? HudRules.ClockText(local.zoneSeconds) : "—");
+                AddResultMetric(performance, 3, "KILLS", local != null ? eliminations.ToString() : "—", UITheme.TextColor);
+            }
+            else
+            {
+                if (score != null)
+                {
+                    AddResultMetric(performance, 1, score, local == null ? "—" : IsGunGame ? GunGameStep(local) : local.kills.ToString());
+                    AddResultMetric(performance, 2, "KILLS", local != null ? eliminations.ToString() : "—");
+                }
+                else
+                {
+                    AddResultMetric(performance, 1, "KILLS", local != null ? eliminations.ToString() : "—");
+                    AddResultMetric(performance, 2, "K/D", ratio ?? "—");
+                }
+                AddResultMetric(performance, 3, "CAPSHOTS", local != null ? local.capshots.ToString() : "—");
+            }
+            // Where the mode's own numbers take the K/D's place, it leads the line underneath
+            string summary = SummaryText(IsDomination || score != null ? ratio : null, IsDomination && local != null ? local.capshots : -1);
             ResultText(performance, "Tracked Statistics", string.IsNullOrEmpty(summary) ? "YOUR MATCH PERFORMANCE" : summary, 18, UITheme.MutedText, 80f, 28f, TextAnchor.MiddleCenter);
 
             if (voting)
@@ -597,10 +617,16 @@ public partial class Manager
         yield return FadeGroup(group, 0.24f);
     }
 
-    private static string SummaryText()
+    // What the player's own score counts on the results, in modes that don't score kills (null for those
+    // that do). Domination has no personal score: it shows captures and zone time.
+    private string ResultScoreLabel => IsGoldenCap ? "SECONDS HELD" : IsGunGame ? "STEP" : IsCapHeist || IsCapGrab ? ScoreWord : null;
+
+    private static string SummaryText(string ratio, int capshots)
     {
         MatchSummary summary = Summary;
         List<string> stats = new List<string>();
+        if (ratio != null) stats.Add($"K/D {ratio}");
+        if (capshots >= 0) stats.Add($"CAPSHOTS {capshots}");
         if (summary.shots > 0) stats.Add($"ACCURACY {summary.AccuracyPercent}%");
         if (summary.kills > 0)
         {

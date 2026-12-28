@@ -645,15 +645,16 @@ public partial class BotBrain : MonoBehaviour
         // through the wall. It sees nothing from there.
         if (Physics.CheckSphere(eye, EyeClearance, sightMask, QueryTriggerInteraction.Ignore)) return false;
 
-        // Clear to the body, or failing that to the head...
-        bool clear = !Physics.Linecast(eye, point, sightMask, QueryTriggerInteraction.Ignore) ||
-                     !Physics.Linecast(eye, p.EyePosition, sightMask, QueryTriggerInteraction.Ignore);
-        if (!clear) return false;
+        // Clear to the body, or failing that to the head, with no frosted glass in the way...
+        if (!ClearLine(eye, point) && !ClearLine(eye, p.EyePosition)) return false;
 
         // ...and the same line the other way, from the target's eye. This also catches walls the
         // first check started inside of: the bot can only see someone who could see it back.
         return !Physics.Linecast(p.EyePosition, eye, sightMask, QueryTriggerInteraction.Ignore);
     }
+
+    private bool ClearLine(Vector3 from, Vector3 to) =>
+        !Physics.Linecast(from, to, sightMask, QueryTriggerInteraction.Ignore) && !OfficeGlass.FrostBetween(from, to);
 
     // How close to the eye solid scenery may be before the bot counts as looking from inside it
     private const float EyeClearance = 0.12f;

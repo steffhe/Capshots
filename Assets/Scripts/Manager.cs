@@ -87,6 +87,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     [Networked, Capacity(MaxPlayers)] private NetworkDictionary<PlayerRef, PlayerStats> Stats => default;
     [Networked] private GameState State { get; set; }
+    internal bool InPlay => State == GameState.Playing;
     [Networked] private int MatchTime { get; set; }
     // Ticks once a second on the host to run the match timer
     [Networked] private TickTimer Heartbeat { get; set; }

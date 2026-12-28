@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// The in-match menu (the Pause prefab in each map scene). It doesn't pause the match, which carries
-// on behind it, dimmed: a button card on the left (RESUME, Settings and Customize
+// The in-match menu (the Pause prefab in each map scene). Only an offline practice match stands still
+// behind it (HoldOfflineMatch); any other carries on, dimmed: a button card on the left (RESUME, Settings and Customize
 // (SettingsMenu adds them), PLAYERS online (mute, and the host's remove), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
 // the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Both
 // cards fit together inside the safe area, including shorter windows and range options. Leaving
@@ -49,6 +49,7 @@ public class Pause : MonoBehaviour
     // so anyone can leave there without waiting for them to finish.
     private void Update()
     {
+        HoldOfflineMatch(paused && !resumeAfterDialog && CanHoldMatch);
         // Keep the closing press out of gameplay, including Escape on WebGL.
         if (resumeAfterDialog)
         {
@@ -65,6 +66,7 @@ public class Pause : MonoBehaviour
             RefreshLobbyButtons();
             RefreshRangeButtons();
             RefreshSummary(false);
+            RefreshPauseNote();
         }
 
         // A controller's B resumes, unless it's closing an option list or the Settings or Customize
@@ -177,7 +179,37 @@ public class Pause : MonoBehaviour
     private void OnDestroy()
     {
         Browser.SetLeaveWarning(false);
+        HoldOfflineMatch(false);
     }
+
+    // An offline practice match stands still while this menu is open during play. Everything else goes
+    // on: online matches, warmup and the end screens, and the range and Outbreak, whose menu buttons act on the game.
+    private bool CanHoldMatch => manager != null && manager.Object != null && manager.Object.IsValid && !disconnecting
+        && NetworkSession.IsPractice(manager.Runner) && !manager.InRange && !manager.IsCoop && manager.InPlay;
+    private bool holding;
+    private Fusion.NetworkRunner heldRunner;
+
+    private void HoldOfflineMatch(bool hold)
+    {
+        if (hold == holding) return;
+        holding = hold;
+        if (hold) heldRunner = manager.Runner;
+        if (heldRunner != null && heldRunner.IsRunning) heldRunner.SinglePlayerPause(hold);
+        if (!hold) heldRunner = null;
+    }
+
+    private void RefreshPauseNote()
+    {
+        if (pauseNote == null)
+        {
+            foreach (UnityEngine.UI.Text text in GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                if (text.name == "Pause Note") { pauseNote = text; break; }
+            if (pauseNote == null) return;
+        }
+        bool offline = manager != null && NetworkSession.IsPractice(manager.Runner);
+        pauseNote.text = CanHoldMatch ? "THE MATCH IS PAUSED" : offline ? "PLAYING OFFLINE" : "THE ONLINE MATCH CONTINUES";
+    }
+    private UnityEngine.UI.Text pauseNote;
 
     // The match's room code under the pause menu's title, so it can be read out to friends. It's a
     // row of the menu's button column (laid out by its layout group), so it sits between the title
@@ -486,8 +518,10 @@ public class Pause : MonoBehaviour
         toggledFrame = Time.frameCount;
 
         paused = !paused;
+        if (manager == null) manager = FindAnyObjectByType<Manager>();
         if (paused)
         {
+            RefreshPauseNote();
             RefreshLobbyButtons();
             RefreshRangeButtons();
             RefreshSummary(true);
@@ -528,6 +562,7 @@ public class Pause : MonoBehaviour
     {
         if (disconnecting) return;
         disconnecting = true;
+        HoldOfflineMatch(false);
         // Shuts the runner down, which then loads the main menu
         NetworkSession.Leave();
     }
@@ -625,7 +660,7 @@ public class Pause : MonoBehaviour
         SetRow(scoreRow, !string.IsNullOrEmpty(score), summaryScore, score);
         string goal = range ? null : m.GoalSummary;
         SetRow(goalRow, !string.IsNullOrEmpty(goal), summaryGoal, goal);
-        summaryPlayers.text = $"{m.playerInfo.Count} / {Manager.MaxPlayers}";
+        summaryPlayers.text = $"{m.playerInfo.Count} / {m.RoomSize}";
     }
 
     private static void SetRow(GameObject row, bool show, UnityEngine.UI.Text value, string text)

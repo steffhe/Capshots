@@ -100,7 +100,7 @@ Where each map gets it:
 
 ## Map features
 
-- Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks.
+- Office glass (`OfficeGlass`, `Manager.Glass`, layer 11 `Glass`): cracks on the first hit, shatters on the second; blocks movement, not shots or spawn sight checks. Its frosted film blocks bots' sight until the pane breaks.
   - On Office, the minimap draws intact panes in cyan and cracked panes in amber. Shattered panes reveal the underlying floor and fixed obstacles. A floor refreshes only when visible and its glass state has changed. The overlay tracks glass condition, so an opening may still have a sill or furniture behind it.
   - Fractures line up on the two faces of each Office pane. Shards spread away from the centre, with slower spin and less scatter under reduced motion.
 - Office wing colours (`MapArtPass.Office.cs`, built at load on every peer, cosmetic): the four wings round the courtyard each have an accent colour, a waist band (1.05 m) and a trim just under the ceiling (3.1 m, above the room number plates) on the exposed faces of their full-height walls: north teal, west plum (including the narrow corridor to the south wing), east amber, south green. Rooms, room numbers and signs are unchanged, and the bake is unaffected.

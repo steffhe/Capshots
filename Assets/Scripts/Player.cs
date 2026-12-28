@@ -672,6 +672,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         if (Runner.IsResimulation) SetControllerShape(Crouched);
 
         SyncPhysicsBeforeFirstTick();
+        TakeReturn();
         Move(input, pressed);
 
         if (HasStateAuthority)
