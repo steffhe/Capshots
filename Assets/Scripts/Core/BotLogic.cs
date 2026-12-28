@@ -53,8 +53,8 @@ public static class BotLogic
             case Easy:
                 return new Skill
                 {
-                    reactionMin = 0.85f, reactionMax = 1.35f, turnSpeed = 240f, aimSharpness = 3.5f,
-                    aimErrorStart = 11f, aimErrorSettled = 4.5f, aimSettleTime = 3.5f, sightRange = 50f,
+                    reactionMin = 1.0f, reactionMax = 1.55f, turnSpeed = 240f, aimSharpness = 3.5f,
+                    aimErrorStart = 11f, aimErrorSettled = 5.5f, aimSettleTime = 4f, sightRange = 50f,
                     tactical = false, maneuverIntervalScale = 1.8f, headAim = 0.05f,
                 };
             case Hard:

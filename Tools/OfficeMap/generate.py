@@ -628,6 +628,11 @@ def conifer(x, z, height):
         y0 = 0.35 + i * (height - 0.35) / layers
         cbox("conifer", x, y0 + (height - 0.35) / layers / 2 + 0.05, z, w, (height - 0.35) / layers + 0.1, w,
              "-" if i < 3 else "n")
+        # Softer lumps across each layer (no collider), so the outline isn't a stack of square steps
+        lh = (height - 0.35) / layers * 0.8
+        ly = y0 + (height - 0.35) / layers * 0.6
+        cbox("conifer", x, ly, z, w * 1.12, lh, w * 0.62, "n")
+        cbox("conifer", x, ly, z, w * 0.62, lh, w * 1.12, "n")
 
 
 def bare_tree(x, z, height):

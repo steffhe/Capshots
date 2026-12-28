@@ -786,12 +786,32 @@ public partial class Manager
         {
             Vector3 candidate = Quaternion.Euler(0f, subject.eulerAngles.y + angle, 0f) * new Vector3(0f, .25f, 4.8f);
             Vector3 clear = DeathCam.ClipOffset(focus, candidate, Player.WorldMask);
-            if (clear.sqrMagnitude <= best || Physics.CheckSphere(focus + clear, .15f, Player.WorldMask, QueryTriggerInteraction.Ignore)) continue;
+            if (clear.sqrMagnitude <= best || Physics.CheckSphere(focus + clear, .15f, Player.WorldMask, QueryTriggerInteraction.Ignore)
+                || DroneInWinnerShot(subject, focus + clear, focus)) continue;
             best = clear.sqrMagnitude;
             direction = candidate.normalized;
             if (best >= 4.4f * 4.4f) break;
         }
         return best >= 3.4f * 3.4f;
+    }
+
+    // Another drone near the camera or in front of the winner: the camera would sit inside its body
+    // (drawn from inside, so only its gun shows, floating) or have it block the winner
+    private static bool DroneInWinnerShot(Transform subject, Vector3 cameraAt, Vector3 focus)
+    {
+        Vector3 line = focus - cameraAt;
+        float length = line.magnitude;
+        if (length < .01f) return false;
+        foreach (Player p in Player.All)
+        {
+            if (p == null || p.transform == subject || p.Object == null || !p.Object.IsValid || p.IsDead) continue;
+            Vector3 centre = p.transform.position + Vector3.up * .25f;
+            float along = Mathf.Clamp(Vector3.Dot(centre - cameraAt, line) / (length * length), 0f, 1f);
+            // Close to the winner along the line means beside them, which is fine
+            if (along * length > length - 1.2f) continue;
+            if ((cameraAt + line * along - centre).sqrMagnitude < 1.1f * 1.1f) return true;
+        }
+        return false;
     }
 
     private void UpdateWinnerShot()
