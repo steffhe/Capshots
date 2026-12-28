@@ -18,6 +18,13 @@ public class CapshotBurst : MonoBehaviour
 
     internal static float CombatEffectScale(Vector3 at)
     {
+        // Your own death: the death camera starts at your eyes, right in the burst, so it is drawn smaller
+        // there (the burst can come a moment before the death camera, so a dead player's eyes count too)
+        Transform deathView = DeathCam.View;
+        if (deathView == null && Player.Local != null && Player.Local.IsDead && Player.Local.normalCam != null)
+            deathView = Player.Local.normalCam.transform;
+        if (deathView != null)
+            return Mathf.Lerp(.45f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 4.5f, Vector3.Distance(deathView.position, at))));
         if (Manager.Instance == null || !Manager.Instance.IsCoop || Player.Local == null) return 1f;
         Camera view = Player.Local.normalCam;
         if (view == null || !view.isActiveAndEnabled) return 1f;

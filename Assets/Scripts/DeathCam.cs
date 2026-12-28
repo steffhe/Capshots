@@ -28,6 +28,8 @@ public class DeathCam : MonoBehaviour
     private const float Height = 1.4f;
 
     public static bool Active => instance != null;
+    // Where the death camera is looking from, while it runs (CapshotBurst keeps your own death's burst small)
+    internal static Transform View => instance != null ? instance.transform : null;
     internal static bool ReadyForReplay => instance == null || instance.spectating;
 
     private static DeathCam instance;
