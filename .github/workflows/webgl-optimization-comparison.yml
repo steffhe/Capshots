@@ -22,13 +22,13 @@ jobs:
     env:
       OPTIMIZATION: ${{ matrix.optimization }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Start build timer
         run: echo "BUILD_START=$(date +%s)" >> "$GITHUB_ENV"
       - name: Build with Unity
-        uses: game-ci/unity-builder@v5
+        uses: game-ci/unity-builder@v6
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -57,7 +57,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'Commit: %s\nOptimization: %s\nBuild seconds: %s\nGame file bytes: %s\n' "$GITHUB_SHA" "$OPTIMIZATION" "$elapsed" "$bytes" > "$dir/optimization-report.txt"
       - name: Upload comparison artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Capshots-WebGL-${{ matrix.optimization }}-${{ github.sha }}
           path: build/WebGL/Capshots/
