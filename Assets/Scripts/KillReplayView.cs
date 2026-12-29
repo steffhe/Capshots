@@ -899,7 +899,10 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Ragdoll.Launch(velocity, push.normalized, Vector3.up * (headshot ? Player.HeadHeight : 0.3f),
             push.magnitude, headshot, extra.CapColor, hat, unchecked(actor * 397 + tick) & 0xffff, WorldRoot);
         extra.Ragdoll.ShowInReplay();
-        if (!headshot) extra.Discharge = KillSpark.ReplayDestruction(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
+        if (headshot) return;
+        extra.Discharge = KillSpark.ReplayDestruction(position + Vector3.up * 0.3f, push.normalized, extra.CapColor, WorldRoot);
+        EnsureReplayImpacts();
+        replayImpacts.EmitKill(position + Vector3.up * 0.3f, extra.CapColor, 1f);
     }
 
     private void StepExtraDeath(ExtraDrone extra, float age)
@@ -1599,7 +1602,7 @@ internal sealed class KillReplayView : MonoBehaviour
                 bool aimedShot = !fromVictim && (clip.ActionsAt(shotTick, false) & 256) != 0;
                 held.Stroke = Weapon.KickModel(held.Model, held.Form, sight);
                 held.Flash.Fire(held.Mount, held.Form, Weapon.TracerColor(held.Color), held.Layer,
-                    aimedShot && held.Form.scopeViewmodelFov > 0f, shotTime);
+                    aimedShot && held.Form.scopeViewmodelFov > 0f, shotTime, sight: sight);
                 PlayerSounds sounds = fromVictim ? returnFire : gunSounds;
                 if (sounds != null) sounds.PlayShot(held.Form);
             }
@@ -2323,7 +2326,12 @@ internal sealed class KillReplayView : MonoBehaviour
             replayCap.ReplayFlight(0f);
         }
         ragdoll.ShowInReplay();
-        if (!clip.Headshot) discharge = KillSpark.ReplayDestruction(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
+        if (!clip.Headshot)
+        {
+            discharge = KillSpark.ReplayDestruction(position + clip.DeathHitOffset, impulse.normalized, capColor, WorldRoot);
+            EnsureReplayImpacts();
+            replayImpacts.EmitKill(position + clip.DeathHitOffset, capColor, 1f);
+        }
         victim.gameObject.SetActive(false);
         nextAudioScan = 0f;
     }

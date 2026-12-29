@@ -280,6 +280,23 @@ public class ShotEffects : MonoBehaviour
             dust ? 0.6f : 0.4f, puff * RoomLight, dust ? 0.3f : 0.16f);
     }
 
+    // What an ordinary kill adds to its KillSpark: a hot point, a glow in the dead player's colour and a
+    // wisp of smoke. Well under the cap shot burst; scale shrinks it close to the camera.
+    public static void Kill(Vector3 position, Color color, float scale) => Instance.EmitKill(position, color, scale);
+
+    internal void EmitKill(Vector3 position, Color color, float scale)
+    {
+        bool reduced = GameSettings.ReducedMotion;
+        float bright = reduced ? 0.35f : 1f;
+        Soft.Add(SoftSprites.Kind.Glow, position, Vector3.zero, Vector3.zero, 0.16f * scale, 0.4f * scale, 0.09f, HotWhite, 1.4f * bright);
+        Soft.Add(SoftSprites.Kind.Glow, position, Vector3.zero, Vector3.zero, 0.35f * scale, 0.75f * scale, 0.18f, color, 0.4f * bright);
+        int puffs = GameSettings.CosmeticCount(reduced ? 1 : 4);
+        Color smoke = new Color(0.34f, 0.35f, 0.38f) * RoomLight;
+        for (int i = 0; i < puffs; i++)
+            Soft.Add(SoftSprites.Kind.Puff, position + Random.insideUnitSphere * (0.12f * scale), Vector3.zero, Random.insideUnitSphere * 0.7f + Vector3.up * 1.1f,
+                0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), smoke, 0.32f);
+    }
+
     // What a plasma grenade adds to its PlasmaBlast: a white-hot core, light on the floor, smoke low
     // along the ground and a scorch mark. In the air only the core.
     public static void Blast(Vector3 position, Color color) => Instance.EmitBlast(position, color);
