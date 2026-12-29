@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Containment 09's visual identity at runtime, local and cosmetic on every client; OfficeMap adds it
 // for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
-// ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
+// ambient light (and with it how strongly things mirror their surroundings) and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
 // directional light and the area lamps) at an emergency level until then, with the infected glowing
 // brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
@@ -32,7 +32,7 @@ public class ContainmentAtmosphere : MonoBehaviour
     private readonly List<AudioClip> zoneSounds = new List<AudioClip>();
     private readonly List<KineticGroup> groups = new List<KineticGroup>();
     private Color baseSky, baseEquator, baseGround, baseFog;
-    private float baseDensity;
+    private float baseDensity, baseReflection;
     private readonly AudioSource[] ambience = new AudioSource[2];
     private int activeSource;
     private bool? lastPowered;
@@ -109,6 +109,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         baseGround = RenderSettings.ambientGroundColor;
         baseFog = RenderSettings.fogColor;
         baseDensity = RenderSettings.fogDensity;
+        baseReflection = RenderSettings.reflectionIntensity;
         foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
@@ -126,6 +127,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = baseGround;
         RenderSettings.fogColor = baseFog;
         RenderSettings.fogDensity = baseDensity;
+        RenderSettings.reflectionIntensity = baseReflection;
         ApplyMainLights(AtmosphereRules.LightsWaveSeconds);
     }
 
@@ -233,6 +235,9 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, ground, k);
         RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, fog, k);
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
+        // Metal must not shine in a dark room
+        float light = Mathf.Clamp01(RenderSettings.ambientSkyColor.grayscale / Mathf.Max(0.01f, baseSky.grayscale));
+        RenderSettings.reflectionIntensity = baseReflection * light * light;
     }
 
     // The power wave runs forward when power returns and all the way back (every light down together,

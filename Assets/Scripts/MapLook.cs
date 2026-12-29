@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 
 // One look for every match map, applied when its scene loads (docs/gameplay/maps.md "Map style"):
 // the sun's colour and strength, trilight ambient, fog, the procedural sky (Resources/Sky.shader)
-// and a global volume with neutral tone mapping and the map's exposure. The Earth maps share one
+// what shiny surfaces mirror (MapReflection) and a global volume with neutral tone mapping, the map's
+// exposure and its colour mood. The Earth maps share one
 // clear-day preset, with small per-map adjustments (the Office and the range are lit for indoors);
 // Prototype (and Containment 09, the Outbreak map, a little brighter inside) is a station on the Moon: black sky with stars and the Earth, no fog, a low hard sun and
 // a generated lunar surface round it (MoonSurface). Proving Ground is a platform in orbit: space all
@@ -31,6 +32,12 @@ public static class MapLook
         public float sunSize, sunGlow, stars, planetSize;
         public Vector3 planetDirection;
         public float exposure;
+        // The map's colour mood, kept slight so team colours stay true: contrast and saturation (percent),
+        // warmth (+ warm, - cool) and the tint of its shadows (grey: none)
+        public float contrast, saturation, warmth;
+        public Color shadowTint;
+        // What shiny surfaces mirror; the planet is filled in from the sky's (ReflectSurroundings)
+        public MapReflection.Surroundings reflection;
         public bool moon;
         public bool orbit;
         // A rocket launch complex in the backdrop (LaunchSite): the full one, or a distant rocket
@@ -56,6 +63,18 @@ public static class MapLook
         sunSize = 0.03f,
         sunGlow = 0.35f,
         exposure = exposure,
+        contrast = 12f,
+        saturation = 14f,
+        warmth = 8f,
+        shadowTint = new Color(0.495f, 0.497f, 0.505f),
+        reflection = new MapReflection.Surroundings
+        {
+            sky = new Color(0.45f, 0.60f, 0.76f),
+            horizon = new Color(0.72f, 0.77f, 0.82f),
+            ground = new Color(0.40f, 0.39f, 0.37f),
+            // Held back in the sun: drones are dark against bright walls, and a stronger sheen hides them
+            strength = 0.4f,
+        },
     };
 
     private static Preset Moon() => new Preset
@@ -76,6 +95,17 @@ public static class MapLook
         stars = 1f,
         planetSize = 0.12f,
         planetDirection = new Vector3(0.5f, 0.42f, 0.76f),
+        contrast = 15f,
+        saturation = 5f,
+        shadowTint = Color.grey,
+        // Black sky over bright, sunlit ground
+        reflection = new MapReflection.Surroundings
+        {
+            sky = new Color(0.10f, 0.12f, 0.16f),
+            horizon = new Color(0.36f, 0.39f, 0.45f),
+            ground = new Color(0.55f, 0.56f, 0.58f),
+            strength = 0.45f,
+        },
         moon = true,
     };
 
@@ -98,6 +128,17 @@ public static class MapLook
         // Set from the sun when applied (OnSceneLoaded): high in the sky, on the side away from it
         planetDirection = new Vector3(0.45f, 0.55f, 0.7f),
         exposure = 0.1f,
+        contrast = 9f,
+        saturation = 8f,
+        warmth = -5f,
+        shadowTint = new Color(0.488f, 0.497f, 0.515f),
+        reflection = new MapReflection.Surroundings
+        {
+            sky = new Color(0.10f, 0.14f, 0.22f),
+            horizon = new Color(0.36f, 0.43f, 0.54f),
+            ground = new Color(0.46f, 0.52f, 0.62f),
+            strength = 0.9f,
+        },
         orbit = true,
     };
 
@@ -114,11 +155,28 @@ public static class MapLook
                 return true;
             case "Test Site 07":
                 preset = Day();
+                preset.warmth = 12f;
+                preset.shadowTint = new Color(0.508f, 0.50f, 0.49f);
+                preset.reflection.ground = new Color(0.52f, 0.45f, 0.36f);
                 preset.launchSite = true;
                 return true;
             case "Office":
             case "Shooting Range":
                 preset = Day(0.3f, 1.2f);
+                preset.contrast = 7f;
+                preset.saturation = 9f;
+                preset.warmth = 4f;
+                preset.shadowTint = new Color(0.505f, 0.50f, 0.493f);
+                // Indoors: a pale ceiling with lamp panels over a wooden floor
+                preset.reflection = new MapReflection.Surroundings
+                {
+                    sky = new Color(0.52f, 0.55f, 0.60f),
+                    horizon = new Color(0.62f, 0.66f, 0.70f),
+                    ground = new Color(0.40f, 0.35f, 0.29f),
+                    lamp = new Color(0.957f, 0.973f, 0.988f),
+                    lampStrength = 1.6f,
+                    strength = 0.85f,
+                };
                 return true;
             case "Prototype":
                 // Lunar Outpost: the walls facing away from the sun went near black, hiding drones
@@ -135,6 +193,16 @@ public static class MapLook
                 preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
                 preset.sunIntensity = 1.45f;
                 preset.exposure = 0.15f;
+                // Cold, but only slightly, so the emergency light stays red, and with no extra contrast:
+                // that would crush the dark start further
+                preset.contrast = 0f;
+                preset.saturation = 0f;
+                preset.warmth = -4f;
+                preset.shadowTint = new Color(0.495f, 0.50f, 0.503f);
+                // Follows the power: ContainmentAtmosphere turns it down in the dark
+                preset.reflection.lamp = new Color(0.80f, 0.90f, 1f);
+                preset.reflection.lampStrength = 0.7f;
+                preset.reflection.strength = 0.8f;
                 // The Reactor pit, the sunken Vault and the tunnel stairwells go below the surface mesh
                 preset.surfaceHole = new Vector2(70f, 60f);
                 return true;
@@ -171,6 +239,12 @@ public static class MapLook
         Preset p = Moon();
         p.sunAngles = Quaternion.LookRotation(sunTravel.normalized, Vector3.up).eulerAngles;
         p.planetDirection = earthDirection;
+        // The menu keeps the project's plain grade and reflections; the moods are for the maps
+        p.contrast = 12f;
+        p.saturation = 10f;
+        p.warmth = 0f;
+        p.shadowTint = Color.grey;
+        p.reflection.strength = 0f;
         Apply(scene, p, false);
     }
 
@@ -203,7 +277,8 @@ public static class MapLook
             if (away.sqrMagnitude > 0.001f) p.planetDirection = away.normalized * 0.75f + Vector3.up * 0.55f;
         }
         ApplySky(p, sun);
-        CreateVolume(scene, p.exposure);
+        ReflectSurroundings(p);
+        CreateVolume(scene, p);
         if (buildSurface) MoonSurface.Build(scene, Vector3.zero, p.surfaceHole);
         if (buildSurface && scene.name == "Prototype") LunarOutpost.Build(scene);
         if (p.orbit) OrbitalPlatform.Build(scene);
@@ -218,6 +293,15 @@ public static class MapLook
             SetDressing.BuildPropKit(scene);
             MapArtPass.BuildAuthored(scene);
         }
+    }
+
+    private static void ReflectSurroundings(Preset p)
+    {
+        if (p.reflection.strength <= 0f) return;
+        MapReflection.Surroundings around = p.reflection;
+        around.planetDirection = p.planetDirection;
+        around.planetSize = p.planetSize;
+        MapReflection.Apply(around);
     }
 
     private static Light FindSun(Scene scene)
@@ -275,9 +359,9 @@ public static class MapLook
         material.SetVector("_PlanetDirection", p.planetDirection.normalized);
     }
 
-    // Neutral tone mapping and the map's exposure, for the whole scene (low priority: the end of
-    // match and menu looks go over it)
-    private static void CreateVolume(Scene scene, float exposure)
+    // Neutral tone mapping, the map's exposure and its colour mood, for the whole scene (low priority: the
+    // end of match and menu looks go over it). An exposure of 0 leaves the project's default in place.
+    private static void CreateVolume(Scene scene, Preset p)
     {
         GameObject go = new GameObject("Map Look");
         SceneManager.MoveGameObjectToScene(go, scene);
@@ -287,7 +371,13 @@ public static class MapLook
         if (profile != null) Object.Destroy(profile);
         profile = ScriptableObject.CreateInstance<VolumeProfile>();
         profile.Add<Tonemapping>(true).mode.Override(TonemappingMode.Neutral);
-        if (exposure != 0f) profile.Add<ColorAdjustments>(true).postExposure.Override(exposure);
+        // Only what is set here is overridden: the default profile has a contrast and saturation of its own
+        ColorAdjustments color = profile.Add<ColorAdjustments>();
+        if (p.exposure != 0f) color.postExposure.Override(p.exposure);
+        color.contrast.Override(p.contrast);
+        color.saturation.Override(p.saturation);
+        profile.Add<WhiteBalance>().temperature.Override(p.warmth);
+        profile.Add<SplitToning>().shadows.Override(p.shadowTint);
         volume.sharedProfile = profile;
     }
 }
