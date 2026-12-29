@@ -33,6 +33,9 @@ Shader "Capshots/Soft Sprite"
                 half near = input.uv.z > 0.0 ? saturate((-view.z - 0.4) / 1.2) : 1.0h;
                 view.xy += input.uv.xy * input.uv.z;
                 output.positionCS = TransformWViewToHClip(view);
+                // Drawn as if up to 0.3 m nearer, so a glow inside a drone's body isn't hidden by it
+                float4 nearer = TransformWViewToHClip(view + float3(0.0, 0.0, min(input.uv.z * 0.6, 0.3)));
+                if (nearer.w > 0.1) output.positionCS.z = nearer.z / nearer.w * output.positionCS.w;
                 output.color = input.color * _Tint * near;
                 output.uv = input.uv.xy;
                 return output;
