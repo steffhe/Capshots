@@ -79,13 +79,18 @@ public sealed partial class MapArtPass
             else if (name == "corten") BedEdgeShade(b);
         }
         CeilingFixtures();
+        OfficeLampLight(data);
         GardenDetail();
         OfficeStreets(data);
         officeStreet.Flush(this, "Office street detail", true);
         ofFloors.Clear(); ofDesks.Clear(); ofCeilings.Clear(); ofCounts.Clear();
     }
 
-    private void ReleaseOfficeDetail() => officeStreet.Release();
+    private void ReleaseOfficeDetail()
+    {
+        officeStreet.Release();
+        ReleaseOfficeLight();
+    }
 
     // ---------------------------------------------------------------- floors
 
