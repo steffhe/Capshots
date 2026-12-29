@@ -719,7 +719,7 @@ public partial class Manager
             if (entry.leaf == null || !CoopRules.IsDoorOpen(OpenDoors, entry.door) || !NearObjective(me.transform.position, entry.point.position, CoopRules.BarricadeReach)) continue;
             int integrity = BarricadeIntegrity[i];
             if (integrity >= CoopRules.BarricadeMaxIntegrity) return "ENTRANCE REINFORCED  ·  3/3";
-            if (LocalScrap < CoopRules.BarricadeRepairCost) return $"REINFORCE ENTRANCE  ·  {CoopRules.BarricadeRepairCost} SCRAP REQUIRED";
+            if (LocalScrap < CoopRules.BarricadeRepairCost) return BeforeTouchdown ? null : $"REINFORCE ENTRANCE  ·  {CoopRules.BarricadeRepairCost} SCRAP REQUIRED";
             promptBarricade = i;
             return $"{InteractKey()}  REINFORCE ENTRANCE  ·  {CoopRules.BarricadeRepairCost} SCRAP  ({integrity}/3)";
         }

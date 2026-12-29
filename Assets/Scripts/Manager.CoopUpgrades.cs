@@ -43,6 +43,8 @@ public partial class Manager
     // Host only: each player's current Capshot Chain and multi-kill
     private readonly Dictionary<PlayerRef, CoopStreak> coopStreaks = new Dictionary<PlayerRef, CoopStreak>();
     private MenuDialog upgradeDialog;
+    // The Workshop is open or a purchase is on its way: the simulation must run (Pause.CanHoldMatch)
+    internal bool WorkshopBusy => upgradeDialog != null || pickPending || rerollPending;
     private bool upgradeDialogCards, upgradeDialogMods;
     private int upgradeHintWave = -1;
     private int availableWave = -1, availableScrap;

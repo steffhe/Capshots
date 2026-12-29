@@ -115,7 +115,7 @@ public class ChatUI : MonoBehaviour
     {
         if (log == null || input == null) return;
         HudFeedback hud = HudFeedback.Instance;
-        float clearance = hud != null ? hud.ChatClearance((RectTransform)transform) : 0f;
+        float clearance = Mathf.Max(hud != null ? hud.ChatClearance((RectTransform)transform) : 0f, FeedbackUI.DeathCardClearance((RectTransform)transform));
         RectTransform box = (RectTransform)input.transform;
         float y = Mathf.Max(192f, clearance);
         if (!Mathf.Approximately(box.anchoredPosition.y, y))

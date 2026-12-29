@@ -322,7 +322,7 @@ public class FeedbackUI : MonoBehaviour
         Stretch(spawnEdge.rectTransform);
         spawnEdge.canvasRenderer.cullTransparentMesh = true;
 
-        // The death card in the middle of the screen while waiting to respawn
+        // The death card while waiting to respawn, clear of the killer in the middle (PlaceDeathCard)
         Image deathPanel = UITheme.NewAnnounceCard("Death Card", root, UITheme.Danger);
         deathCard = deathPanel.rectTransform;
         UITheme.Place(deathCard, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(DeathCardWidth, 200f));
@@ -1661,12 +1661,7 @@ public class FeedbackUI : MonoBehaviour
             }
             if (deathCard.gameObject.activeSelf)
             {
-                float safeHeight = canvasRect.rect.height - top - bottom;
-                float scale = Mathf.Clamp01(Mathf.Min((safeWidth - 32f) / (DeathCardWidth * 1.05f),
-                    (safeHeight - 24f) / (deathCard.sizeDelta.y * 1.05f)));
-                deathFit = scale;
-                float lift = Mathf.Clamp((safeHeight - deathCard.sizeDelta.y * scale * 1.05f) * .5f - 12f, 0f, 40f);
-                deathCard.anchoredPosition = new Vector2((left - right) * .5f, (bottom - top) * .5f + lift);
+                PlaceDeathCard(canvasRect, safeWidth, canvasRect.rect.height - top - bottom, left, right, bottom);
             }
             float feedScale = touch ? Mathf.Min(.84f * TouchControls.HudFactor, safeWidth * .25f / 245f) : 1f;
             feedScale = Mathf.Max(.25f, feedScale);
@@ -2005,6 +2000,35 @@ public class FeedbackUI : MonoBehaviour
         } while (wait < 3f);
         deathCard.gameObject.SetActive(false);
         deathRoutine = null;
+    }
+
+    // In the lower half, so the death camera's view of the killer stays clear: at the lower left, where the
+    // kill cam shows the same card (KillReplayView.LayoutReplay), or on a narrow screen centred above the
+    // SPECTATING card (DeathCam)
+    private void PlaceDeathCard(RectTransform canvasRect, float safeWidth, float safeHeight, float left, float right, float bottom)
+    {
+        bool dock = safeWidth >= 760f && (safeWidth >= 1.5f * safeHeight || (safeWidth >= 1000f && safeWidth >= 1.2f * safeHeight));
+        float above = dock ? 90f : 198f;
+        RectTransform spectating = DeathCam.SpectateCard;
+        if (!dock && spectating != null) // its canvas scales differently from this one
+        {
+            Vector3 top = spectating.TransformPoint(new Vector3(0f, spectating.rect.yMax, 0f));
+            above = canvasRect.InverseTransformPoint(top).y - canvasRect.rect.yMin - bottom + UITheme.HudGap;
+        }
+        float room = Mathf.Max(1f, safeHeight * .5f - above - 20f);
+        deathFit = Mathf.Min(dock ? .82f : .92f, Mathf.Min(Mathf.Max(1f, safeWidth - 48f) / (DeathCardWidth * 1.05f),
+            room / (deathCard.sizeDelta.y * 1.05f)));
+        deathCard.anchorMin = deathCard.anchorMax = deathCard.pivot = new Vector2(dock ? 0f : .5f, 0f);
+        deathCard.anchoredPosition = new Vector2(dock ? left + 24f : (left - right) * .5f, bottom + above);
+    }
+
+    // The height the chat keeps clear of while the death card is up; 0 without one
+    internal static float DeathCardClearance(RectTransform chat)
+    {
+        if (Instance == null || Instance.deathCard == null || !Instance.deathCard.gameObject.activeInHierarchy) return 0f;
+        RectTransform card = Instance.deathCard;
+        Vector3 top = card.TransformPoint(new Vector3(0f, card.rect.yMax, 0f));
+        return chat.InverseTransformPoint(top).y - chat.rect.yMin + UITheme.HudGap;
     }
 
     // Fades and settles in; hidden while the kill cam's overlay shows the same card

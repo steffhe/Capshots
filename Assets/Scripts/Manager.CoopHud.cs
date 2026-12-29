@@ -894,6 +894,9 @@ public partial class Manager
     // Downed, the objective is out of reach: its markers make way for the bleed-out countdown
     private static bool LocalDowned => Player.Local != null && Player.Local.IsDowned;
 
+    // Until Touchdown is cleared there is nowhere to go: no waypoint to a door nobody can pay for yet
+    private bool BeforeTouchdown => IsOperation && !OperationRules.Done(OperationProgress, OperationEncounter.Touchdown);
+
     private void UpdateFacilityNavigation()
     {
         if (facilityDialog != null && Time.unscaledTime >= facilityNextRefresh)
@@ -904,7 +907,7 @@ public partial class Manager
         Camera cam = CoopViewCamera();
         Vector3 target = default; string label = "";
         bool passage = false;
-        bool show = !LocalDowned && (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label, out passage);
+        bool show = !LocalDowned && !BeforeTouchdown && (HasQuest || ExtractionStarted) && State == GameState.Playing && cam != null && TryFacilityGuidance(cam.transform.position, out target, out label, out passage);
         facilityWaypointShown = show;
         facilityWaypointTarget = target;
         if (!show)
@@ -1735,7 +1738,7 @@ public partial class Manager
             if (canReady)
             {
                 int ready = CoopReadyCount(out int humans);
-                detail = $"SQUAD READY {ready}/{humans}";
+                detail = humans > 1 ? $"SQUAD READY {ready}/{humans}" : ready > 0 ? "READY" : "PREPARE";
             }
             else if (IsOperation && upcoming == OperationEncounter.None) detail = "START AN OBJECTIVE TO STOP THE ALARM";
             else detail = last ? "FINAL PREPARATIONS" : "PREPARE";

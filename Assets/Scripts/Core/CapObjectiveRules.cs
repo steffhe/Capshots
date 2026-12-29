@@ -3,12 +3,18 @@ public static class CapObjectiveRules
 {
     public const int GoldenScoreToWin = 60;
     public const int HeistScoreToWin = 3;
-    // Cap Grab's AUTO cap target. A room sends it as "killcount" (a positive value is a target the host
+    // The AUTO target of Cap Grab, Team Cap Grab and Team Deathmatch. A room sends it as "killcount" (a positive value is a target the host
     // picked); the host settles the real target from the players and bots in the match until play starts.
     public const int AutoTarget = -1;
     // Shown and used until the host's first settled target arrives
-    public const int DefaultCapTarget = 10;
-    public static bool AllowsAutoTarget(int mode) => mode == 2 || mode == 4;
+    public const int DefaultCapTarget = 10, DefaultTeamKillTarget = 40;
+    public static bool AllowsAutoTarget(int mode) => mode == 1 || mode == 2 || mode == 4;
+    public static int AutoTargetFor(int mode, int participants) =>
+        mode == 1 ? AutoTeamKillTarget(participants) : AutoCapTarget(participants);
+    public static int DefaultAutoTarget(int mode) => mode == 1 ? DefaultTeamKillTarget : DefaultCapTarget;
+    // Kills come faster the more drones there are: about 12 a minute for the leading team with eight
+    public static int AutoTeamKillTarget(int participants) =>
+        participants <= 2 ? 10 : participants <= 4 ? 20 : participants <= 6 ? 30 : participants <= 8 ? 40 : 50;
     public static int AutoCapTarget(int participants) =>
         participants <= 3 ? 5 : participants <= 6 ? 10 : participants <= 8 ? 15 : 20;
     public const float ReturnSeconds = 15f;

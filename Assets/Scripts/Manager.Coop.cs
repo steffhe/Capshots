@@ -1038,7 +1038,8 @@ public partial class Manager
             : OutbreakPhase == CoopPhase.Victory ? CoopExtracted ? "SQUAD EXTRACTED" : "CORRUPTION CONTAINED"
             : OutbreakPhase == CoopPhase.Defeat ? "SQUAD ELIMINATED" : "SURVIVE TOGETHER";
         if (OutbreakPhase == CoopPhase.Preparing && CoopDeadline.Expired(Runner)) label = "DEPLOYING SQUAD / PREPARING ENCOUNTER";
-        if (CanReadyForCoop)
+        // An operation's countdown card already shows it (UpdateEncounterStatus)
+        if (CanReadyForCoop && !IsOperation)
         {
             int ready = CoopReadyCount(out int humans);
             label += $"  ·  READY {ready}/{humans}";
