@@ -848,16 +848,16 @@ internal sealed class KillReplayView : MonoBehaviour
         // No ground flag in a recorded segment. Ignore flat travel and small steps.
         float lift = DroneBody.LiftThrust(motion.y, Mathf.Abs(motion.y) <= 1.5f);
         motion.y = 0f;
-        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
+        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f), boost = 0f;
         if (!reset && !sliding && motion.sqrMagnitude > 1f && replayDashes.TryGetValue(actor, out var dash))
         {
-            float boost = HoverVisuals.DashBoost(clock - dash.Start);
+            boost = HoverVisuals.DashBoost(clock - dash.Start);
             push = Mathf.Max(push, boost);
             motion = Vector3.Lerp(motion, dash.Direction * sprint, boost);
         }
         Vector3 local = root.InverseTransformDirection(motion);
         return shell != null ? shell.SampleReplayThrust(lift, push,
-            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset) : push;
+            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset, boost) : push;
     }
 
     private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
@@ -1058,6 +1058,9 @@ internal sealed class KillReplayView : MonoBehaviour
             if (kind == KillReplayClip.FxDash)
             {
                 if (age >= .18f || (initial && age > .05f)) continue;
+                bool ownView = !contextOnly && actor == clip.Killer;
+                EnsureReplayImpacts();
+                replayImpacts.EmitRocket(p, data, PlayerCap.ColorFor(actor), ownView);
                 if (!contextOnly && actor == clip.Killer && h.y >= clip.KillerStart) gunSounds.PlayReplayDash();
                 else if (!contextOnly && actor == clip.Victim && h.y >= clip.VictimStart) returnFire.PlayReplayDash();
                 else

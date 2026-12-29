@@ -757,7 +757,7 @@ public class DroneBody : MonoBehaviour
     private float driveYaw;
     private bool rearDetailed = true;
     private float liftRingEmission = LightGlow * .65f, rearRingEmission = LightGlow * .45f;
-    private float liftWanted, pushWanted, liftNow, pushNow, ignition, liftIgnition;
+    private float liftWanted, pushWanted, liftNow, pushNow, ignition, liftIgnition, rocketWanted, rocketNow;
     private float slideWanted, slideNow, replayClock = -1f;
     private bool gameplayJets, detailedJets, replayJets, jetsOff;
     private static int jetSettingsFrame = -1;
@@ -907,7 +907,7 @@ public class DroneBody : MonoBehaviour
 
     private void ResetPropulsion(bool off)
     {
-        liftNow = pushNow = ignition = liftIgnition = slideNow = 0f;
+        liftNow = pushNow = ignition = liftIgnition = slideNow = rocketNow = 0f;
         steerNow = Vector2.zero;
         driveYaw = 0f;
         if (drive != null) drive.localRotation = Quaternion.identity;
@@ -926,7 +926,7 @@ public class DroneBody : MonoBehaviour
     }
 
     public void SetThrust(float lift, float push, Vector2 steering = default, float braking = 0f,
-        bool reset = false, bool gameplay = false, bool detail = false, bool off = false, float sliding = 0f)
+        bool reset = false, bool gameplay = false, bool detail = false, bool off = false, float sliding = 0f, float rocket = 0f)
     {
         gameplayJets = gameplay;
         detailedJets = detail;
@@ -935,7 +935,7 @@ public class DroneBody : MonoBehaviour
         if (reset || off)
         {
             if (!off || !wasOff) ResetPropulsion(off);
-            lift = push = sliding = braking = 0f;
+            lift = push = sliding = braking = rocket = 0f;
             steering = Vector2.zero;
         }
         else
@@ -949,6 +949,8 @@ public class DroneBody : MonoBehaviour
         liftWanted = Mathf.Clamp01(lift);
         pushWanted = Mathf.Clamp01(push);
         slideWanted = Mathf.Clamp01(sliding);
+        // An air dash: the rear exhaust becomes a long rocket flame
+        rocketWanted = Mathf.Clamp01(rocket);
         steerWanted = Vector2.ClampMagnitude(steering, 1f);
         brakeWanted = Mathf.Clamp01(braking);
     }
@@ -965,12 +967,12 @@ public class DroneBody : MonoBehaviour
 
     // Smooth on the recorded clock (not render delta), with a snap on entry or discontinuity.
     internal float SampleReplayThrust(float lift, float push, Vector2 steering, float clock, bool sliding,
-        bool reset = false)
+        bool reset = false, float rocket = 0f)
     {
         float delta = clock - replayClock;
         bool discontinuity = reset || replayClock < 0f || delta < 0f || delta > .35f;
         replayJets = true;
-        SetThrust(lift, push, steering, detail: true, sliding: sliding ? 1f : 0f, reset: reset);
+        SetThrust(lift, push, steering, detail: true, sliding: sliding ? 1f : 0f, reset: reset, rocket: rocket);
         if (discontinuity)
         {
             liftNow = liftWanted;
@@ -978,6 +980,7 @@ public class DroneBody : MonoBehaviour
             steerNow = steerWanted;
             driveYaw = 0f;
             slideNow = slideWanted;
+            rocketNow = rocketWanted;
             ignition = liftIgnition = 0f;
         }
         replayClock = clock;
@@ -1011,6 +1014,7 @@ public class DroneBody : MonoBehaviour
         liftNow = Mathf.MoveTowards(liftNow, liftWanted, dt * (liftWanted > liftNow ? 15f : 4.5f));
         pushNow = Mathf.MoveTowards(pushNow, pushWanted, dt * (pushWanted > pushNow ? 10f : 4f));
         slideNow = Mathf.MoveTowards(slideNow, slideWanted, dt * 8f);
+        rocketNow = Mathf.MoveTowards(rocketNow, rocketWanted, dt * (rocketWanted > rocketNow ? 25f : 6f));
         ignition = Mathf.MoveTowards(ignition, 0f, dt * 5f);
         liftIgnition = Mathf.MoveTowards(liftIgnition, 0f, dt * 5f);
         steerNow = Vector2.Lerp(steerNow, steerWanted, 1f - Mathf.Exp(-dt * 9f));
@@ -1063,7 +1067,7 @@ public class DroneBody : MonoBehaviour
             pushNow * (1f + power * .2f * ignition), flicker, false);
         // Extend the exhaust briefly at ignition before settling into sustained thrust.
         float liftLength = MaxLiftFlame * (1f + power * (.25f + .46f * liftIgnition));
-        float driveLength = MaxPushFlame * (1f + power * (.28f + .38f * ignition + .28f * slideNow));
+        float driveLength = MaxPushFlame * (1f + power * (.28f + .38f * ignition + .28f * slideNow + 1.7f * rocketNow));
         DrawJet(liftJet, Mathf.Max(IdleLift, liftNow), liftLength, flicker, true, coreDetail, moteDetail,
             liftIgnition, 1f + .38f * liftNow, time, 0f);
         if (rearDetailed)
@@ -1074,7 +1078,7 @@ public class DroneBody : MonoBehaviour
                 float side = i == 0 ? -1f : 1f;
                 float throttle = Mathf.Clamp01(pushNow * (1f - side * steerNow.x * .24f * motion));
                 DrawJet(rearJets[i], throttle, driveLength, flicker, false, coreDetail, moteDetail,
-                    ignition, 1f + (.13f + power * .17f) * throttle + .23f * slideNow, time, .5f * i);
+                    ignition, 1f + (.13f + power * .17f) * throttle + .23f * slideNow + power * .55f * rocketNow, time, .5f * i);
             }
         }
         else if (simpleRearPlume != null)

@@ -349,6 +349,7 @@ public static class GameSettings
             SetInt(QualityKey, level);
             PlayerPrefs.Save();
             QualitySettings.SetQualityLevel(level, true);
+            MapSurface.ApplyQuality();
             ApplyVSync();
         }
     }

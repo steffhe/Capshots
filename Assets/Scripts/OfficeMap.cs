@@ -141,7 +141,7 @@ public class OfficeMap : MonoBehaviour
     {
         if (forAssets) textures.Clear();
         Material[] materials = new Material[data.materials.Count];
-        for (int i = 0; i < materials.Length; i++) materials[i] = CreateMaterial(data.materials[i]);
+        for (int i = 0; i < materials.Length; i++) materials[i] = CreateMaterial(data.materials[i], forAssets);
 
         BuildMeshes(data, materials, root, !forAssets);
         BuildColliders(data, root);
@@ -171,9 +171,20 @@ public class OfficeMap : MonoBehaviour
 
     private static Material mapGlow;
 
-    private Material CreateMaterial(OfficeMapData.MaterialDef def)
+    // forAssets: a bake needs a shader that reads lightmaps
+    private Material CreateMaterial(OfficeMapData.MaterialDef def, bool forAssets = false)
     {
         Material material;
+        if (def.kind == OfficeMapData.MaterialKind.Opaque && !forAssets && MapSurface.Supported)
+        {
+            string surface = MapSurface.KindOf(def.name, def.texture, def.smoothness);
+            if (surface != null)
+            {
+                material = MapSurface.Create(surface, def.color, def.smoothness, def.tile, surface == def.texture);
+                material.name = "Office " + def.name;
+                return material;
+            }
+        }
         switch (def.kind)
         {
             case OfficeMapData.MaterialKind.Glass:

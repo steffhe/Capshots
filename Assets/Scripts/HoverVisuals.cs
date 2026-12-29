@@ -12,7 +12,8 @@ using UnityEngine;
 //    jets dead and its glow flickering. It rights itself when revived.
 //  - A hover cushion: the body sinks on landing and dips as it lifts off, then springs back
 //    (Suspension; Player also lets the local player's gun ride it).
-//  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust).
+//  - The drone's jets, from how fast it rises and moves (DroneBody.SetThrust), an air dash's rocket
+//    exhaust, and dust blown off the ground by landings, jumps and slides (ShotEffects).
 //  - A soft glow on the ground under the body (brightest in the middle, fading to nothing at its edge, so
 //    it reads as light rather than a solid disc), in the player's colour (the team colour in Team
 //    Deathmatch). It pulses with the bob and brightens while moving. It stays on the ground during a
@@ -370,7 +371,8 @@ public class HoverVisuals : MonoBehaviour
         return ribbonMaterial;
     }
 
-    internal static float DashBoost(float age) => age >= 0f ? Mathf.InverseLerp(.18f, .1f, age) : 0f;
+    private const float DashFlame = .36f;
+    internal static float DashBoost(float age) => age >= 0f ? Mathf.InverseLerp(DashFlame, .2f, age) : 0f;
 
     internal static TrailRenderer ReplayMovementTrail(Transform parent, Color tint, int side)
     {
@@ -488,11 +490,15 @@ public class HoverVisuals : MonoBehaviour
         // the wrong way during a brake or a network correction.
         Vector2 steer = Vector2.ClampMagnitude(new Vector2(local.x, local.z) / speed, 1f) * (1f - downed);
         int dashTick = player.AirDashTick;
+        float rocket = 0f;
         if (!grounded && dashTick != 0 && motion.sqrMagnitude > 1f)
         {
             float age = (player.Runner.Tick.Raw - dashTick) * player.Runner.DeltaTime;
-            if (age >= 0f && age < .18f)
-                push = Mathf.Max(push, DashBoost(age) * (1f - downed));
+            if (age >= 0f && age < DashFlame)
+            {
+                rocket = DashBoost(age) * (1f - downed);
+                push = Mathf.Max(push, rocket);
+            }
         }
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
@@ -502,11 +508,56 @@ public class HoverVisuals : MonoBehaviour
         foreach (DroneBody drone in drones)
         {
             if (drone == null || !drone.isActiveAndEnabled) continue;
-            drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail, sliding: slide);
+            drone.SetThrust(lift, push, steer, brake, gameplay: true, detail: detail, sliding: slide, rocket: rocket);
             drone.AdvanceGameplayThrust(dt);
             rendered = Mathf.Max(rendered, drone.RenderedRearThrust);
         }
         return rendered;
+    }
+
+    // The air dash's ignition, and the wash off the ground when it lands, jumps or slides (ShotEffects):
+    // once each, for drones near the camera
+    private const float WashRange = 35f;
+    private int rocketTick;
+    private bool washGrounded = true;
+    private float nextSlideWash;
+
+    private void EmitWash(Vector3 motion, bool grounded, bool sliding, bool reset)
+    {
+        bool lifted = washGrounded && !grounded && motion.y > 5f;
+        bool landed = !washGrounded && grounded && LandingPulse > .1f;
+        washGrounded = grounded;
+        int dash = player.AirDashTick;
+        if (reset || dash == 0)
+        {
+            rocketTick = dash;
+            if (reset) return;
+        }
+        bool ownView = player.IsLocal && player.FirstPersonView;
+        if (dash != rocketTick)
+        {
+            // Another drone's dash is known a moment before its body is drawn dashing
+            float age = (player.Runner.Tick.Raw - dash) * player.Runner.DeltaTime;
+            Vector3 flat = new Vector3(motion.x, 0f, motion.z);
+            if (age > .3f) rocketTick = dash;
+            else if (flat.magnitude > player.SprintSpeed * player.ThrusterSpeedScale * 1.25f)
+            {
+                rocketTick = dash;
+                ShotEffects.Rocket(transform.position, flat, color, ownView);
+                if (ownView) player.DashKick();
+            }
+        }
+        bool slide = sliding && grounded && Time.time >= nextSlideWash && motion.sqrMagnitude > 49f;
+        if (!lifted && !landed && !slide) return;
+        Camera cam = Camera.main;
+        Vector3 ground = transform.position + Vector3.up * feet;
+        if (cam == null || (cam.transform.position - ground).sqrMagnitude > WashRange * WashRange) return;
+        if (slide)
+        {
+            nextSlideWash = Time.time + .055f;
+            ShotEffects.Wash(ground, new Vector3(motion.x, 0f, motion.z).normalized, 1f);
+        }
+        else ShotEffects.Wash(ground, Vector3.zero, landed ? LandingPulse : .35f);
     }
 
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
@@ -560,6 +611,7 @@ public class HoverVisuals : MonoBehaviour
                 LandingPulse = Mathf.InverseLerp(3f, 12f, fallSpeed);
             airborneTime = fallSpeed = 0f;
         }
+        EmitWash(motion, grounded, sliding, reset);
         measured.y = 0f;
         Vector3 beforeVelocity = velocity;
         velocity = snapped ? Vector3.zero : Vector3.Lerp(velocity, measured, 1f - Mathf.Exp(-dt / 0.05f));

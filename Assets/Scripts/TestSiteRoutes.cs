@@ -10,7 +10,7 @@ public static class TestSiteRoutes
 {
     private const string Group = "Survey routes";
     public const float DeckHeight = 1.75f;
-    public const float DeckBack = 34f;
+    public const float DeckBack = 32.5f;
     public const float DeckFront = 38.75f;
     public const float DeckZ = (DeckBack + DeckFront) * .5f;
     public const float Depth = DeckFront - DeckBack;
@@ -88,6 +88,9 @@ public static class TestSiteRoutes
                 if (prop.name.StartsWith("Car Turquoise", System.StringComparison.Ordinal) &&
                     Mathf.Abs(x - 40.5f) < .01f && Mathf.Abs(z - 31f) < .01f)
                     prop.position = new Vector3(south ? 42f : 78f, at.y, at.z);
+                if (prop.name.StartsWith("Pickup Truck", System.StringComparison.Ordinal) &&
+                    Mathf.Abs(x - 80.5f) < .01f && Mathf.Abs(z - 27.6f) < .01f)
+                    prop.position = new Vector3(south ? 79.2f : 40.8f, at.y, at.z);
             }
         }
 

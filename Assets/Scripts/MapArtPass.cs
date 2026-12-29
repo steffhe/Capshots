@@ -410,6 +410,7 @@ public sealed partial class MapArtPass : SetDressing
             }
             art.BuildTestSiteSectors();
             art.BuildTestSiteDetail();
+            MapSurface.ApplyTestSite(scene);
         }
         else if (scene.name == "Map 2")art.BuildOrbitTraffic();
         art.Finish();

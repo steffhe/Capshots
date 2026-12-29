@@ -164,7 +164,7 @@ public class DowntownTraversalTests
             Vector3 direction = new Vector3(-.56f, 0f, 1f).normalized * sign;
             int Flight(float speed, int tick) => MovementRules.SampleJump(samples, tuning, walk, speed,
                 Setting("jumpForce") * MovementRules.LegacyStep, Physics.gravity.y,
-                walk * Setting("slideModifier"), tick, 0f);
+                walk * Setting("dashModifier"), tick, 0f);
             Assert.Less(samples[Flight(walk, -1)].x * Mathf.Abs(direction.z), 10.7f,
                 "Walking takeoff should require the dash");
             foreach (float entry in new[] { walk, tuning.airSoftCap })

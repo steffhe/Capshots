@@ -337,6 +337,19 @@ def thrust():
         return rush + lift
     return ps_make(0.3, w)
 
+def dash():
+    rng = NetRandom(23); st = [0.0] * 5
+    def w(t):
+        noise = rng.random() * 2 - 1
+        st[0] += (noise - st[0]) * 0.45; st[1] += (noise - st[1]) * 0.11
+        st[2] += (st[1] - st[2]) * 0.11; st[3] += (noise - st[3]) * 0.004
+        burn = min(1, t / 0.014) * (1 if t < 0.22 else decay(t - 0.22, 8))
+        st[4] += TAU * (52 + 70 * decay(t, 7)) / R
+        rumble = math.tanh(2.2 * math.sin(st[4])) * 0.42
+        body = st[2] * 5.5 * (1 + 9 * st[3]) + (st[0] - st[1]) * 0.3
+        return math.tanh(1.5 * ((body + rumble) * burn + (noise - st[0]) * 0.9 * decay(t, 38)))
+    return ps_make(0.62, w)
+
 def swipe():
     rng = NetRandom(31); st = [0.0, 0.0]
     def w(t):

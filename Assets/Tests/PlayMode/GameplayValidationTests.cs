@@ -239,7 +239,7 @@ public partial class NetworkSmokeTests
         };
         float walk = (float)Get(pilot, "WalkSpeed");
         float jump = (float)Field(pilot, "jumpForce") * MovementRules.LegacyStep;
-        float dash = walk * (float)Field(pilot, "slideModifier");
+        float dash = walk * (float)Field(pilot, "dashModifier");
         int mask = (int)PlayerType.GetField("WorldMask", Any).GetValue(null);
         Vector3 low = Vector3.up * body.radius, high = Vector3.up * (body.height - body.radius);
         float radius = body.radius - .01f;
@@ -409,7 +409,7 @@ public partial class NetworkSmokeTests
                 string label = $"Orbit {form.name} from {line}";
                 int last = MovementRules.SampleJump(arc, tuning, walk, tuning.airSoftCap,
                     (float)Field(pilot, "jumpForce") * MovementRules.LegacyStep, Physics.gravity.y,
-                    walk * (float)Field(pilot, "slideModifier"), 1, 0f);
+                    walk * (float)Field(pilot, "dashModifier"), 1, 0f);
                 Assert.Greater(last, 0, label);
                 Vector3 previous = line;
                 for (int i = 1; i <= last; i++)

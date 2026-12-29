@@ -286,7 +286,7 @@ namespace TestSite07
             Put("Camper Trailer", 55f, 28.4f, 90f);
             Put("Delivery Van", 68f, 30.5f, 270f);
             Put("Car Turquoise", 42f, 31f, 90f);
-            Put("Pickup Truck", 80.5f, 27.6f, 90f);
+            Put("Pickup Truck", 79.2f, 27.6f, 90f);
             Put("Jersey Barrier", 86.6f, 27.8f, 90f);
             Put("Streetlight", 47f, 25.2f);
             Put("Streetlight", 73f, 25.2f);
