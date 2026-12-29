@@ -14,7 +14,7 @@ public static class LobbySetupRules
     public static int BotLimit(bool coop, int capacity) => System.Math.Max(0, System.Math.Min(coop ? 3 : 7, capacity - 1));
     public static int TargetLimit(bool timed) => timed ? 20 : 50;
     public const int DefaultScoreLimit = 20;
-    // A score limit of 0 is AUTO where the mode allows it (CapObjectiveRules.AutoCapTarget); elsewhere
+    // A score limit of 0 is AUTO where the mode allows it (CapObjectiveRules.AutoTargetFor); elsewhere
     // AUTO falls back to the default score limit
     public static int ClampLimit(int value, bool timed, bool autoAllowed = false) =>
         !timed && value <= 0 ? (autoAllowed ? 0 : DefaultScoreLimit) : System.Math.Max(1, System.Math.Min(TargetLimit(timed), value));

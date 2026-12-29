@@ -61,6 +61,8 @@ public class DeathCam : MonoBehaviour
     private bool spectating;
     private float fadeInAge;
     private GameObject spectateCard;
+    // For the death card, which sits above it on a narrow screen (FeedbackUI.PlaceDeathCard)
+    internal static RectTransform SpectateCard => instance != null && instance.spectateCard != null ? (RectTransform)instance.spectateCard.transform : null;
     private Text spectateName;
 
     // The local player's body just went away. eyes: its camera, for where to start from.

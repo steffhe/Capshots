@@ -6,7 +6,8 @@
 // a player's first two runs, never blocking play; the full card opens from the pause menu's BRIEFING)
 // and the field guide (Core/FieldGuide): the next step as a tip at each preparation until the player
 // has finished an operation. Tips queue one after another (tipQueue), so mode tips, the briefing and
-// the guide never crowd each other out.
+// the guide never crowd each other out. The briefing stands in for that preparation's guide tip, and an
+// offline run without squadmates skips the squad's tips (AloneInRun).
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -56,6 +57,7 @@ public partial class Manager
                 PlayerPrefs.SetInt(BriefingKey, shown + 1);
                 PlayerPrefs.Save();
                 QueueTips(BriefingTips());
+                guidedWave = OutbreakWave;
             }
         }
         if (guidedWave == OutbreakWave || !FieldGuideActive) return;
@@ -75,6 +77,9 @@ public partial class Manager
             new Tip("THE TRACKER SHOWS YOUR NEXT STEP  ·  THE FULL BRIEFING IS IN THE PAUSE MENU", UITheme.Sparkle),
         };
     }
+
+    // An offline run without bot squadmates: nobody can join, so nothing about a squad applies
+    private bool AloneInRun => IsCoop && botSetting == 0 && NetworkSession.IsPractice(Runner);
 
     // In a Containment 09 operation: the pause menu's BRIEFING
     public bool CanOpenOperationBriefing => IsCoop && FacilityBalanceEnabled && !InRange && state == GameState.Playing
@@ -103,9 +108,9 @@ public partial class Manager
             "ALARM  ·  LET A PREPARATION RUN OUT WITHOUT AN OBJECTIVE AND THE FACILITY SENDS THEM TO YOU, HARDER EACH TIME.",
             "SQUAD  ·  HOLD GRAB BY A DOWNED SQUADMATE TO REVIVE. PING ENEMIES AND PLACES FOR THE TEAM.",
         };
-        foreach (string line in lines)
+        for (int i = 0; i < lines.Length - (AloneInRun ? 1 : 0); i++) // the last line is about the squad
         {
-            Text text = UITheme.NewLabel(briefingDialog.Content, line, UITheme.MenuBodySize - 4, UITheme.HudText, TextAnchor.MiddleLeft, 34f);
+            Text text = UITheme.NewLabel(briefingDialog.Content, lines[i], UITheme.MenuBodySize - 4, UITheme.HudText, TextAnchor.MiddleLeft, 34f);
             UITheme.SetFont(text, UITheme.FontRole.Data);
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
         }
@@ -127,7 +132,8 @@ public partial class Manager
         }
         int bit = 1 << (int)mode;
         int seen = PlayerPrefs.GetInt(ModeTipsKey, 0);
-        if ((seen & bit) == 0)
+        // Outbreak's are all about the squad: kept for the first run with one
+        if ((seen & bit) == 0 && !AloneInRun)
         {
             PlayerPrefs.SetInt(ModeTipsKey, seen | bit);
             tips.AddRange(ModeTips());

@@ -258,9 +258,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         OutbreakEndless = properties.TryGetValue("coopendless", out value) && (int)value != 0
             && WaveRules.HasEndless(NetworkSession.MapName(properties));
         OutbreakFinalWave = WaveRules.FinalWaveFor(NetworkSession.MapName(properties));
-        // Cap Grab's AUTO target: a stand-in until the host settles it from the player count (SettleCapTarget)
-        autoCapTarget = killcount == CapObjectiveRules.AutoTarget && IsCapGrab;
-        if (killcount == CapObjectiveRules.AutoTarget) killcount = IsCapGrab ? CapObjectiveRules.DefaultCapTarget : 0;
+        // An AUTO target: a stand-in until the host settles it from the player count (SettleTarget)
+        autoTarget = killcount == CapObjectiveRules.AutoTarget && CapObjectiveRules.AllowsAutoTarget((int)mode);
+        if (killcount == CapObjectiveRules.AutoTarget) killcount = autoTarget ? CapObjectiveRules.DefaultAutoTarget((int)mode) : 0;
         // A match needs some way to end
         if (!HasKillLimit && !HasTimeLimit) killcount = 20;
         // Gun Game always ends at the top of the ladder (and maybe on time as well)
@@ -284,7 +284,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     private void Update()
     {
         if (!ready) return;
-        FollowCapTarget();
+        FollowTarget();
         UpdateDeathReplay();
         UpdateWinnerShot();
 
@@ -844,7 +844,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         }
 
         SpawnWaitingPlayers();
-        SettleCapTarget();
+        SettleTarget();
         UpdateBotChat();
         CheckCaps();
         TickCapObjectives();

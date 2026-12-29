@@ -61,7 +61,7 @@ public sealed class LobbyMatchSetup
         mode == (int)MatchMode.CapHeist ? CapObjectiveRules.HeistScoreToWin :
         mode == (int)MatchMode.GunGame ? GunGameRules.KillsToWin : 0;
 
-    // Cap Grab's score limit can be AUTO (limit 0): the target follows the number of players and bots
+    // Cap Grab's and Team Deathmatch's score limit can be AUTO (limit 0): the target follows the number of players and bots
     public bool AutoAllowed => !coop && CapObjectiveRules.AllowsAutoTarget(mode);
 
     public string WinRule => timed ? limit + " MIN" : mode == (int)MatchMode.GunGame ? "WEAPON LADDER" :

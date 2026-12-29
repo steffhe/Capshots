@@ -138,6 +138,8 @@ public class ControlsHint : MonoBehaviour
 
     private void Update()
     {
+        // The death card has this corner; the rest of the time comes after the respawn
+        if (DeathCam.Active) { group.alpha = 0f; return; }
         age += Time.unscaledDeltaTime;
         // Out of the way once the match is over or the pause menu is up
         if (Pause.paused || (Manager.Instance != null && Manager.Instance.MatchOver)) age = Mathf.Max(age, ShowTime);

@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// The in-match menu (the Pause prefab in each map scene). Only an offline practice match stands still
-// behind it (HoldOfflineMatch); any other carries on, dimmed: a button card on the left (RESUME, Settings and Customize
+// The in-match menu (the Pause prefab in each map scene). Only an offline match (practice or solo
+// Outbreak) stands still behind it (HoldOfflineMatch); any other carries on, dimmed: a button card on the left (RESUME, Settings and Customize
 // (SettingsMenu adds them), PLAYERS online (mute, and the host's remove), LEAVE MATCH, the room code with an invite link, and in a lobby READY UP and
 // the host's START MATCH NOW), a CURRENT MATCH summary card on the right and an input hint. Both
 // cards fit together inside the safe area, including shorter windows and range options. Leaving
@@ -182,10 +182,11 @@ public class Pause : MonoBehaviour
         HoldOfflineMatch(false);
     }
 
-    // An offline practice match stands still while this menu is open during play. Everything else goes
-    // on: online matches, warmup and the end screens, and the range and Outbreak, whose menu buttons act on the game.
+    // An offline match, solo Outbreak included, stands still while this menu is open during play. Everything
+    // else goes on: online matches, warmup, the end screens and the range, whose menu buttons act on the game.
+    // So does Outbreak's Workshop, opened from here or not: the host's ticks carry out what is bought there.
     private bool CanHoldMatch => manager != null && manager.Object != null && manager.Object.IsValid && !disconnecting
-        && NetworkSession.IsPractice(manager.Runner) && !manager.InRange && !manager.IsCoop && manager.InPlay;
+        && NetworkSession.IsPractice(manager.Runner) && !manager.InRange && !manager.WorkshopBusy && manager.InPlay;
     private bool holding;
     private Fusion.NetworkRunner heldRunner;
 

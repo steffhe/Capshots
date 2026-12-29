@@ -212,7 +212,7 @@ public sealed class LobbySetupDialog : MonoBehaviour
         if (!draft.coop) draft.limit = LobbySetupRules.DraftLimit(draft.timed, scoreLimit, timeLimit, draft.FixedTarget, draft.AutoAllowed);
     }
 
-    // The limit slider's readout: Cap Grab's lowest step is AUTO (the target follows the player count)
+    // The limit slider's readout: the lowest step of Cap Grab and Team Deathmatch is AUTO (the target follows the player count)
     private string LimitText(float value) => value < 0.5f ? "AUTO" : Mathf.RoundToInt(value).ToString();
 
     private string ScoreUnit => draft.mode == (int)MatchMode.CapGrab || draft.mode == (int)MatchMode.TeamCapGrab ? "CAPS" :

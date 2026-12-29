@@ -115,7 +115,7 @@ public partial class Manager
             activeMatchSeconds = ActiveMatchSeconds,
             domination = SaveDomination(),
             heistScore = IsCapHeist ? new[] { HeistScore(0), HeistScore(1) } : null,
-            capTarget = autoCapTarget ? killcount : 0,
+            capTarget = autoTarget ? killcount : 0,
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
@@ -170,7 +170,7 @@ public partial class Manager
             MatchTime = from.matchTime;
             RestoreDomination(from.domination);
             migratedCapDrops=from.capDrops;
-            if (autoCapTarget && from.capTarget > 0) SettledCapTarget = killcount = from.capTarget;
+            if (autoTarget && from.capTarget > 0) SettledTarget = killcount = from.capTarget;
             migratedCapSeconds=from.capDropSeconds;
             if (IsCapHeist && from.heistScore != null && from.heistScore.Length == 2)
                 for (int i = 0; i < 2; i++) HeistScores.Set(i, from.heistScore[i]);

@@ -29,28 +29,28 @@ public partial class Manager
     // What a player's own score counts (Domination scores teams; players still count kills)
     public string PlayerScoreWord => IsDomination ? "KILLS" : ScoreWord;
 
-    // AUTO cap target (picked in the create tab or lobby settings): the host settles it from everyone in
-    // the match, players and bots (CapObjectiveRules.AutoCapTarget), until play starts; then it stays.
-    [Networked] private int SettledCapTarget { get; set; }
-    private bool autoCapTarget;
+    // AUTO target of Cap Grab and Team Deathmatch (picked in the create tab or lobby settings): the host settles
+    // it from everyone in the match, players and bots (CapObjectiveRules.AutoTargetFor), until play starts; then it stays.
+    [Networked] private int SettledTarget { get; set; }
+    private bool autoTarget;
 
     // Host, every tick
-    private void SettleCapTarget()
+    private void SettleTarget()
     {
-        if (!autoCapTarget) return;
-        bool locked = (State == GameState.Playing || State == GameState.Ending) && SettledCapTarget > 0;
+        if (!autoTarget) return;
+        bool locked = (State == GameState.Playing || State == GameState.Ending) && SettledTarget > 0;
         if (!locked)
         {
-            int target = CapObjectiveRules.AutoCapTarget(Stats.Count);
-            if (SettledCapTarget != target) SettledCapTarget = target;
+            int target = CapObjectiveRules.AutoTargetFor((int)mode, Stats.Count);
+            if (SettledTarget != target) SettledTarget = target;
         }
-        killcount = SettledCapTarget;
+        killcount = SettledTarget;
     }
 
     // Everyone, every frame: the host's settled target
-    private void FollowCapTarget()
+    private void FollowTarget()
     {
-        if (autoCapTarget && Object != null && Object.IsValid && SettledCapTarget > 0) killcount = SettledCapTarget;
+        if (autoTarget && Object != null && Object.IsValid && SettledTarget > 0) killcount = SettledTarget;
     }
 
     private readonly Dictionary<int, CapPickup> caps = new Dictionary<int, CapPickup>();
