@@ -17,6 +17,8 @@ using UnityEngine;
 //    mulch and leaf litter in the beds
 //  - the streets below: centre dashes and manholes, parking bay lines, wheels and shade under the
 //    parked cars, joints in the pavements
+//  - the street trees: the layout's box crowns ("leaves", "leaves2") are hidden and drawn as rounded,
+//    irregular low-poly crowns of the same size and material, merged per material and 160 m square
 // Indoor pieces go into MapArtPass's sector batches (culled by distance) and, like the street batch,
 // receive shadows. Ground pieces sit 15 mm (shading) and 27 mm (joints, tones) over the one floor block
 // they cover, are skipped where they would cross onto another floor, and each layer has one colour per
@@ -82,6 +84,7 @@ public sealed partial class MapArtPass
         OfficeLampLight(data);
         GardenDetail();
         OfficeStreets(data);
+        OfficeTrees(data);
         officeStreet.Flush(this, "Office street detail", true);
         ofFloors.Clear(); ofDesks.Clear(); ofCeilings.Clear(); ofCounts.Clear();
     }
@@ -90,6 +93,9 @@ public sealed partial class MapArtPass
     {
         officeStreet.Release();
         ReleaseOfficeLight();
+        foreach (Mesh mesh in ofTreeMeshes)
+            if (mesh != null) Destroy(mesh);
+        ofTreeMeshes.Clear();
     }
 
     // ---------------------------------------------------------------- floors
@@ -603,5 +609,127 @@ public sealed partial class MapArtPass
                 Part(officeStreet, joint, p, q, new Vector3(wide - .04f, .004f, .03f));
             }
         }
+    }
+
+    // ---------------------------------------------------------------- street trees
+
+    private const float OfTreeCell = 160f;
+    private readonly List<Mesh> ofTreeMeshes = new();
+    private static Vector3[] ofCrownPoints;
+    private static int[] ofCrownTriangles;
+
+    private void OfficeTrees(OfficeMapData data)
+    {
+        var crowns = new Dictionary<string, List<Bounds>>();
+        foreach (var b in data.boxes)
+        {
+            if (b.material < 0 || b.pitch != 0f) continue;
+            string name = data.materials[b.material].name;
+            if (name != "leaves" && name != "leaves2") continue;
+            if (!crowns.TryGetValue("Office " + name, out var list)) crowns["Office " + name] = list = new List<Bounds>();
+            list.Add(b.Bounds);
+        }
+        if (crowns.Count == 0) return;
+
+        // The merged box meshes (built at load, or the editor bake), one material each
+        var looks = new Dictionary<string, MeshRenderer>();
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>())
+        {
+            Material m = r.sharedMaterial;
+            if (r.sharedMaterials.Length != 1 || m == null) continue;
+            string key = crowns.ContainsKey(r.name) ? r.name : crowns.ContainsKey(m.name) ? m.name : null;
+            if (key == null) continue;
+            if (!looks.ContainsKey(key)) looks[key] = r;
+            r.enabled = false;
+        }
+
+        CrownShape();
+        foreach (var entry in crowns)
+        {
+            if (!looks.TryGetValue(entry.Key, out MeshRenderer look)) continue;
+            var cells = new Dictionary<Vector2Int, (List<Vector3> points, List<Vector2> uvs, List<int> triangles)>();
+            foreach (Bounds crown in entry.Value)
+            {
+                var cell = new Vector2Int(Mathf.FloorToInt(crown.center.x / OfTreeCell), Mathf.FloorToInt(crown.center.z / OfTreeCell));
+                if (!cells.TryGetValue(cell, out var mesh)) cells[cell] = mesh = (new List<Vector3>(), new List<Vector2>(), new List<int>());
+                AddCrown(mesh.points, mesh.uvs, mesh.triangles, crown);
+            }
+            foreach (var cell in cells.Values)
+            {
+                var mesh = new Mesh { name = entry.Key + " crowns" };
+                mesh.SetVertices(cell.points);
+                mesh.SetUVs(0, cell.uvs);
+                // White, in case the material is a corner-shaded copy (MapSurface.Shaded)
+                var white = new Color32[cell.points.Count];
+                for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255);
+                mesh.SetColors(white);
+                mesh.SetTriangles(cell.triangles, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                ofTreeMeshes.Add(mesh);
+                var go = new GameObject(mesh.name) { layer = look.gameObject.layer };
+                go.transform.SetParent(transform, true);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = look.sharedMaterial;
+                renderer.shadowCastingMode = look.shadowCastingMode;
+                renderer.receiveShadows = look.receiveShadows;
+            }
+        }
+    }
+
+    // A rounded crown filling about the box: a once-divided icosahedron (42 points, 80 faces) stretched to
+    // the box, its points pushed in or out by position so no two crowns are alike
+    private static void AddCrown(List<Vector3> points, List<Vector2> uvs, List<int> triangles, Bounds box)
+    {
+        int start = points.Count, seed = OfSeed(box.center);
+        Vector3 radius = Vector3.Scale(box.extents, new Vector3(1.12f, 1.08f, 1.12f));
+        for (int i = 0; i < ofCrownPoints.Length; i++)
+        {
+            Vector3 d = ofCrownPoints[i];
+            float bump = .84f + .28f * ((seed + i * 2654435761u) % 1000u / 999f);
+            // Flatter underneath, as leaves hang
+            if (d.y < -.4f) bump *= .9f;
+            Vector3 p = box.center + Vector3.Scale(d, radius) * bump;
+            points.Add(p);
+            uvs.Add(Mathf.Abs(d.y) > .6f ? new Vector2(p.x, p.z) / 1.5f : Mathf.Abs(d.x) > Mathf.Abs(d.z) ? new Vector2(p.z, p.y) / 1.5f : new Vector2(p.x, p.y) / 1.5f);
+        }
+        foreach (int t in ofCrownTriangles) triangles.Add(start + t);
+    }
+
+    private static void CrownShape()
+    {
+        if (ofCrownPoints != null) return;
+        float g = (1f + Mathf.Sqrt(5f)) * .5f;
+        var points = new List<Vector3>
+        {
+            new(-1, g, 0), new(1, g, 0), new(-1, -g, 0), new(1, -g, 0), new(0, -1, g), new(0, 1, g),
+            new(0, -1, -g), new(0, 1, -g), new(g, 0, -1), new(g, 0, 1), new(-g, 0, -1), new(-g, 0, 1),
+        };
+        for (int i = 0; i < points.Count; i++) points[i] = points[i].normalized;
+        int[] faces =
+        {
+            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+        };
+        var middles = new Dictionary<(int, int), int>();
+        int Middle(int a, int b)
+        {
+            var key = a < b ? (a, b) : (b, a);
+            if (middles.TryGetValue(key, out int m)) return m;
+            points.Add(((points[a] + points[b]) * .5f).normalized);
+            return middles[key] = points.Count - 1;
+        }
+        var triangles = new List<int>();
+        for (int f = 0; f < faces.Length; f += 3)
+        {
+            int a = faces[f], b = faces[f + 1], c = faces[f + 2];
+            int ab = Middle(a, b), bc = Middle(b, c), ca = Middle(c, a);
+            triangles.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+        }
+        ofCrownPoints = points.ToArray();
+        ofCrownTriangles = triangles.ToArray();
     }
 }

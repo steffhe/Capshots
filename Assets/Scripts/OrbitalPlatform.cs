@@ -11,8 +11,9 @@ using UnityEngine.SceneManagement;
 // a segmented service bus, rim lights, articulated truss arms with photovoltaic blankets, radiator panels, a docking arm with a parked
 // service vehicle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
-// renderers use scene-local material copies, keeping the deck grid and replacing the placeholder
-// grid on cargo and command panels. MapLook builds scenery only.
+// renderers use scene-local material copies, replacing the placeholder grid on cargo and command
+// panels; the deck, walls and cargo then go on the maps' surface shader
+// (SurfaceArena). MapLook builds scenery only.
 // Manager installs the separate solid maintenance routes (and the centre jump pad) on every peer before
 // navigation. The Moon and the distant ring station in the sky are in OrbitalPlatform.Views.cs; the
 // central command structure's jump pad and visual pass are in OrbitalPlatform.Centre.cs; the deck's
@@ -197,6 +198,7 @@ public partial class OrbitalPlatform : SetDressing
         HideOutside(scene, arena, grounds, built.transform);
         built.RestyleArena(scene, arena, grounds);
         built.Dress();
+        built.SurfaceArena();
     }
 
     private const float OrbitFieldFarVisibility = .03f;
@@ -478,6 +480,9 @@ public partial class OrbitalPlatform : SetDressing
         foreach (Material copy in restyled.Values)
             if (copy != null) Destroy(copy);
         restyled.Clear();
+        foreach (Material made in surfaces.Values)
+            if (made != null) Destroy(made);
+        surfaces.Clear();
     }
 
     private void Beam(string name, Vector3 from, Vector3 to, float width, Color color)
@@ -552,16 +557,22 @@ public partial class OrbitalPlatform : SetDressing
                     if (!floor && name.StartsWith("GridWhite") && r.name.StartsWith("Wall_Prefab"))
                     {
                         materials[i] = Copy(m, HullPanel, .2f, .38f, "bulkhead", true);
+                        Surface(r, i, materials[i], "panels");
                         // The two halves have different heights. Keep the low half open above its edge.
                         foreach (BoxCollider section in r.GetComponents<BoxCollider>())
                             if (section.enabled && !section.isTrigger && SquareToWorld(section.transform.rotation))
                                 WallDetail(section.bounds, detailLamps);
                     }
-                    else if (floor || name.StartsWith("GridWhite")) materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                    else if (floor || name.StartsWith("GridWhite"))
+                    {
+                        materials[i] = Copy(m, DeckSteel, 0.3f, 0.35f);
+                        Surface(r, i, materials[i], "tile");
+                    }
                     else if (name.StartsWith("Concrete"))
                     {
                         isHull = true;
                         materials[i] = Copy(m, HullPanel, 0.15f, 0.55f);
+                        Surface(r, i, materials[i], "panels");
                     }
                     else if (name.StartsWith("GridOrange"))
                     {
@@ -570,6 +581,7 @@ public partial class OrbitalPlatform : SetDressing
                         materials[i] = tunnel ? Copy(m, HullDark, .36f, .36f, "airlock", true)
                             : crate % 3 == 1 ? Copy(m, FoilGold, .55f, .42f, "foil", true)
                             : Copy(m, HullPanel, .2f, .38f, "cargo", true);
+                        Surface(r, i, materials[i], tunnel || crate % 3 == 1 ? "metal" : "panels");
                     }
                     else if (name.StartsWith("Blue_Mat") || name.StartsWith("GridBlue") || name.StartsWith("GreyBlue"))
                     {
@@ -591,6 +603,47 @@ public partial class OrbitalPlatform : SetDressing
                 else if (isHull) hullRenderers.Add(r);
             }
         }
+    }
+
+    // The restyled deck, walls and cargo on the maps' surface shader (MapSurface: relief and wear, no
+    // extra draws), applied once Dress is done. A slot that Dress gave another finish since (the central
+    // command structure's own look, OrbitalPlatform.Centre.cs) keeps it, and nothing under the structure
+    // changes.
+    private readonly List<(MeshRenderer renderer, int slot, Material restyled, string kind)> surfaced = new();
+    private readonly Dictionary<Material, Material> surfaces = new();
+
+    private void Surface(MeshRenderer r, int slot, Material restyled, string kind) => surfaced.Add((r, slot, restyled, kind));
+
+    private void SurfaceArena()
+    {
+        if (!MapSurface.Supported)
+        {
+            surfaced.Clear();
+            return;
+        }
+        Transform structure = null;
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            if ((structure = FindNamed(root.transform, "Structure_Prefab")) != null) break;
+        foreach (var (r, slot, restyled, kind) in surfaced)
+        {
+            if (r == null || (structure != null && r.transform.IsChildOf(structure))) continue;
+            Material[] materials = r.sharedMaterials;
+            if (slot >= materials.Length || materials[slot] != restyled || !restyled.HasProperty("_BaseColor")) continue;
+            if (!surfaces.TryGetValue(restyled, out Material made))
+            {
+                // Simple Lit has no metallic: darken the colour about as much as Lit's metallic did
+                Color color = restyled.GetColor("_BaseColor");
+                float metallic = restyled.HasProperty("_Metallic") ? restyled.GetFloat("_Metallic") : 0f;
+                color = new Color(color.r, color.g, color.b) * (1f - .7f * metallic);
+                float smoothness = restyled.HasProperty("_Smoothness") ? restyled.GetFloat("_Smoothness") : .35f;
+                made = MapSurface.Create(kind, color, smoothness, 0f, false);
+                made.name = restyled.name + " surface";
+                surfaces[restyled] = made;
+            }
+            materials[slot] = made;
+            r.sharedMaterials = materials;
+        }
+        surfaced.Clear();
     }
 
     private Material Copy(Material original, Color color, float metallic, float smoothness, string variant = "", bool clean = false)

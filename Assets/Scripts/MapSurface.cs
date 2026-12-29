@@ -4,8 +4,9 @@ using UnityEngine;
 // What the maps' walls, floors and props are made of: small tileable detail textures (relief, tone and
 // gloss, all in one) made once (in the menu's warmup, or when a map first needs one) and drawn by
 // Resources/MapSurface.shader, so there is nothing to download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
-// ApplyTestSite swaps the Test Site 07 kit's plain colours at load. Local and cosmetic: colliders, bullet
-// impact surfaces (material names) and the saved scenes don't change.
+// ApplyTestSite swaps the Test Site 07 kit's plain colours at load (Orbit's restyled arena: OrbitalPlatform.SurfaceArena).
+// Shaded copies also darken by the mesh's vertex colours (OfficeMap's corner shading). Local and cosmetic:
+// colliders, bullet impact surfaces (material names) and the saved scenes don't change.
 public static class MapSurface
 {
     private const int Size = 256;
@@ -92,6 +93,18 @@ public static class MapSurface
         { "Paint", "plaster" }, { "Red", "plaster" }, { "RoofFlat", "concrete" }, { "RoofRed", "concrete" }, { "RoofSlate", "concrete" },
         { "Sand", "sand" }, { "SandDark", "sand" }, { "Sidewalk", "pavement" }, { "Turquoise", "plaster" }, { "Wood", "wood" }, { "Yellow", "plaster" },
     };
+
+    public static bool IsSurface(Material material) => material != null && shader != null && material.shader == shader;
+
+    // A copy that also darkens by the mesh's vertex colours (OfficeMap's corner shading): only for
+    // meshes that have them
+    public static Material Shaded(Material surface)
+    {
+        var material = new Material(surface) { name = surface.name };
+        Color spec = material.GetColor("_SpecColor");
+        material.SetColor("_SpecColor", new Color(1f, 0f, 0f, spec.a));
+        return material;
+    }
 
     // Test Site 07's kit has plain colours: the same renderers with the same colours, on a surface. Metal,
     // glass, chain link and lamps keep their own shader.
