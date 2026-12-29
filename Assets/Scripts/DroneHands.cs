@@ -285,9 +285,7 @@ public class DroneHands : MonoBehaviour
 
     private Renderer GlowPart(Transform parent, PrimitiveType type, Vector3 position, Quaternion rotation, Vector3 scale)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        DestroyImmediate(part.GetComponent<Collider>());
-        part.name = ReticleGlowName;
+        GameObject part = SetDressing.Primitive(ReticleGlowName, type);
         part.layer = parent.gameObject.layer;
         part.transform.SetParent(parent, false);
         part.transform.localPosition = position;
@@ -346,10 +344,8 @@ public class DroneHands : MonoBehaviour
 
     private static Renderer Part(Transform parent, string name, PrimitiveType type, Material material, Vector3 scale, bool shadows)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        // No collider: right away, so it never trips the player's movement or blocks shots
-        DestroyImmediate(part.GetComponent<Collider>());
-        part.name = name;
+        // No collider, so it never trips the player's movement or blocks shots
+        GameObject part = SetDressing.Primitive(name, type);
         part.transform.SetParent(parent, false);
         part.transform.localScale = scale;
         Renderer renderer = part.GetComponent<Renderer>();

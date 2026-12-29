@@ -204,9 +204,9 @@ public class DroneBody : MonoBehaviour
         PaintFaceInk();
     }
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
-    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    internal static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    internal static readonly int ColorId = Shader.PropertyToID("_Color");
+    internal static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     private static readonly Dictionary<(Material, Color), Material> steadyMaterials = new Dictionary<(Material, Color), Material>();
     private static readonly Dictionary<Material, Material> steadySources = new Dictionary<Material, Material>();
@@ -419,24 +419,24 @@ public class DroneBody : MonoBehaviour
         ShellRadius = R;
         Head = head;
         HeadRadius = headRadius;
-        Renderer skirtEdge = Part(root, "Skirt Edge", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, beltY, 0f), new Vector3(beltWidth + 0.008f, 0.008f, beltWidth + 0.008f));
+        Piece skirtEdge = Shape(PrimitiveType.Cylinder, new Vector3(0f, beltY, 0f), new Vector3(beltWidth + 0.008f, 0.008f, beltWidth + 0.008f));
 
         // Chest light: a flat round lamp on the front, between the skirt and the head
         float chestY = beltY + Mathf.Min(0.16f, (headBottom - beltY) * 0.5f);
         float chestZ = BodyRadiusAt(chestY, R, cylinderTop, shellBottom + R);
-        Renderer chest = Part(root, "Chest Light", PrimitiveType.Sphere, GlowMaterial, new Vector3(0f, chestY, chestZ - 0.01f), new Vector3(0.12f, 0.12f, 0.05f), false);
+        Piece chest = Shape(PrimitiveType.Sphere, new Vector3(0f, chestY, chestZ - 0.01f), new Vector3(0.12f, 0.12f, 0.05f));
 
         // Thruster: a dark cap under the shell with a glowing nozzle and the flame below it
-        Renderer housing = Part(root, "Thruster housing", PrimitiveType.Cylinder, TrimMaterial,
+        Piece housing = Shape(PrimitiveType.Cylinder,
             new Vector3(0f, shellBottom + 0.025f, 0f), new Vector3(0.31f, 0.04f, 0.31f));
         thruster = MeshPart(root, "Lift ion ring", NozzleRing(), GlowMaterial,
             new Vector3(0f, shellBottom - 0.045f, 0f), Quaternion.identity, new Vector3(0.20f, 0.019f, 0.20f), false);
 
-        // A glowing collar where the body meets the head (an empty marker keeps its place for sparks
-        // once its mesh is merged with the chest light)
+        // A glowing collar where the body meets the head, merged with the chest light (an empty marker
+        // keeps its place for sparks)
         float collarY = headBottom + 0.02f;
         float collarWidth = 2f * BodyRadiusAt(collarY, R, cylinderTop, shellBottom + R) + 0.03f;
-        Renderer neck = Part(root, "Collar", PrimitiveType.Cylinder, GlowMaterial, new Vector3(0f, collarY, 0f), new Vector3(collarWidth, 0.01f, collarWidth), false);
+        Piece neck = Shape(PrimitiveType.Cylinder, new Vector3(0f, collarY, 0f), new Vector3(collarWidth, 0.01f, collarWidth));
         collar = new GameObject("Collar Point").transform;
         collar.SetParent(root, false);
         collar.localPosition = new Vector3(0f, collarY, 0f);
@@ -444,28 +444,28 @@ public class DroneBody : MonoBehaviour
         var shellList = new List<Renderer> { egg };
         var accentList = new List<Renderer> { skirt };
         var lightList = new List<Renderer>();
-        var trim = new List<Renderer> { housing, skirtEdge };
+        var trim = new List<Piece> { housing, skirtEdge };
         // Mechanical details are merged with the existing trim, keeping the drone silhouette intact.
-        trim.Add(Part(root, "Chest Bezel", PrimitiveType.Sphere, TrimMaterial,
+        trim.Add(Shape(PrimitiveType.Sphere,
             new Vector3(0f, chestY, chestZ - 0.023f), new Vector3(0.155f, 0.155f, 0.055f)));
         // Layered annular engine bell: an armoured lip, recessed ion ring and dark throat.
-        trim.Add(MeshPart(root, "Lift bell", NozzleRing(), TrimMaterial,
+        trim.Add(new Piece(NozzleRing(),
             new Vector3(0f, shellBottom - 0.025f, 0f), Quaternion.identity, new Vector3(0.31f, 0.075f, 0.31f)));
-        trim.Add(MeshPart(root, "Lift rim", NozzleRing(), TrimMaterial,
+        trim.Add(new Piece(NozzleRing(),
             new Vector3(0f, shellBottom - 0.060f, 0f), Quaternion.identity, new Vector3(0.255f, 0.024f, 0.255f)));
-        trim.Add(Part(root, "Lift throat", PrimitiveType.Cylinder, TrimMaterial,
+        trim.Add(Shape(PrimitiveType.Cylinder,
             new Vector3(0f, shellBottom - 0.018f, 0f), new Vector3(0.15f, 0.013f, 0.15f)));
         for (int i = 0; i < 6; i++)
         {
             Quaternion turn = Quaternion.Euler(0f, i * 60f + 30f, 0f);
             Vector3 radial = turn * Vector3.forward;
-            trim.Add(Part(root, "Nozzle Fin", PrimitiveType.Cube, TrimMaterial,
-                radial * 0.142f + Vector3.up * (shellBottom + 0.028f), new Vector3(0.04f, 0.07f, 0.055f), true, turn.eulerAngles));
+            trim.Add(Shape(PrimitiveType.Cube,
+                radial * 0.142f + Vector3.up * (shellBottom + 0.028f), new Vector3(0.04f, 0.07f, 0.055f), turn.eulerAngles));
             if (straight > 0.14f)
             {
                 float seamY = Mathf.Min(cylinderTop - 0.035f, beltY + 0.05f);
-                trim.Add(Part(root, "Armor Seam", PrimitiveType.Cube, TrimMaterial,
-                    radial * (R - 0.001f) + Vector3.up * seamY, new Vector3(0.012f, 0.065f, 0.008f), false, turn.eulerAngles));
+                trim.Add(Shape(PrimitiveType.Cube,
+                    radial * (R - 0.001f) + Vector3.up * seamY, new Vector3(0.012f, 0.065f, 0.008f), turn.eulerAngles));
             }
         }
 
@@ -481,17 +481,17 @@ public class DroneBody : MonoBehaviour
         drive = new GameObject("Directional drive").transform;
         drive.gameObject.layer = root.gameObject.layer;
         drive.SetParent(root, false);
-        var rearShrouds = new List<Renderer>();
-        var simpleBells = new List<Renderer>();
-        var simpleRings = new List<Renderer>();
+        var rearShrouds = new List<Piece>();
+        var simpleBells = new List<Piece>();
+        var simpleRings = new List<Piece>();
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
             Vector3 at = new Vector3(side * RearSpread, podY, podZ);
-            rearShrouds.Add(MeshPart(drive, "Drive mount", GunParts.MeshOf(GunDesign.Shape.Chamfer), ShellMaterial,
+            rearShrouds.Add(new Piece(GunParts.MeshOf(GunDesign.Shape.Chamfer),
                 at + Vector3.forward * 0.018f, Quaternion.identity, new Vector3(0.15f, 0.15f, 0.13f)));
-            rearShrouds.Add(Part(drive, "Drive ceramic shroud", PrimitiveType.Cylinder, ShellMaterial,
-                at + Vector3.back * 0.028f, new Vector3(0.142f, 0.045f, 0.142f), true, rear.eulerAngles));
+            rearShrouds.Add(Shape(PrimitiveType.Cylinder,
+                at + Vector3.back * 0.028f, new Vector3(0.142f, 0.045f, 0.142f), rear.eulerAngles));
             // Each bell can also tilt independently within its shroud.
             Transform pivot = new GameObject("Vector drive").transform;
             pivot.gameObject.layer = root.gameObject.layer;
@@ -499,11 +499,11 @@ public class DroneBody : MonoBehaviour
             pivot.localPosition = at + Vector3.back * .068f;
             pivot.localRotation = rear;
             rearPivots[i] = pivot;
-            var bell = new List<Renderer>
+            var bell = new List<Piece>
             {
-                MeshPart(pivot, "Drive bell", NozzleRing(), TrimMaterial, Vector3.zero,
+                new Piece(NozzleRing(), Vector3.zero,
                     Quaternion.identity, new Vector3(.15f, .060f, .15f)),
-                Part(pivot, "Drive throat", PrimitiveType.Cylinder, TrimMaterial,
+                Shape(PrimitiveType.Cylinder,
                     Vector3.up * .020f, new Vector3(.085f, .012f, .085f))
             };
             rearBells[i] = Merge(pivot, "Vector bell", TrimMaterial, bell, true);
@@ -511,10 +511,10 @@ public class DroneBody : MonoBehaviour
             rearRings[i] = MeshPart(pivot, "Drive ion ring", NozzleRing(), GlowMaterial,
                 Vector3.down * .018f, Quaternion.identity, new Vector3(.105f, .018f, .105f), false);
             // Build the fixed pair from the very same meshes and neutral pose.
-            simpleBells.Add(MeshPart(drive, "Fixed drive bell", rearBells[i].GetComponent<MeshFilter>().sharedMesh,
-                TrimMaterial, pivot.localPosition, rear, Vector3.one));
-            simpleRings.Add(MeshPart(drive, "Fixed drive ring", NozzleRing(), GlowMaterial,
-                at + Vector3.back * .086f, rear, new Vector3(.105f, .018f, .105f), false));
+            simpleBells.Add(new Piece(rearBells[i].GetComponent<MeshFilter>().sharedMesh,
+                pivot.localPosition, rear, Vector3.one));
+            simpleRings.Add(new Piece(NozzleRing(),
+                at + Vector3.back * .086f, rear, new Vector3(.105f, .018f, .105f)));
             if (!dead) rearJets[i] = BuildJet(pivot, "Rear exhaust", Vector3.down * .030f, .062f, false);
         }
         simpleRearBell = Merge(drive, "Fixed rear bells", TrimMaterial, simpleBells, true);
@@ -528,17 +528,17 @@ public class DroneBody : MonoBehaviour
             simpleRearHolder.SetParent(drive, false);
             simpleRearHolder.localPosition = new Vector3(0f, podY, podZ - .098f);
             simpleRearHolder.localRotation = rear;
-            var plumes = new List<Renderer>();
+            var plumes = new List<Piece>();
             for (int i = 0; i < 2; i++)
-                plumes.Add(Part(simpleRearHolder, "Flame plume", PrimitiveType.Sphere, GlowMaterial,
-                    new Vector3(i == 0 ? -RearSpread : RearSpread, -.51f, 0f), new Vector3(.072f, .98f, .072f), false));
+                plumes.Add(Shape(PrimitiveType.Sphere,
+                    new Vector3(i == 0 ? -RearSpread : RearSpread, -.51f, 0f), new Vector3(.072f, .98f, .072f)));
             simpleRearPlume = Merge(simpleRearHolder, "Fixed rear flames", GlowMaterial, plumes, false);
             simpleRearPlume.enabled = false;
             liftJet = BuildJet(root, "Lift exhaust", new Vector3(0f, shellBottom - .067f, 0f), .11f, true);
             BuildScorches(root, R, skirtBottom + skirtHeight + 0.03f, cylinderTop, head);
         }
 
-        lightList.Add(Merge(root, "Body Lights", GlowMaterial, new List<Renderer> { chest, neck }, false));
+        lightList.Add(Merge(root, "Body Lights", GlowMaterial, new List<Piece> { chest, neck }, false));
         if (head != null) BuildHead(head, shellList, accentList, lightList);
 
         shell = shellList.ToArray();
@@ -553,12 +553,12 @@ public class DroneBody : MonoBehaviour
 
     // Raised, curved ceramic panels fitted to the capsule, with visible graphite joints.
     // Meshes are shared across drones of the same standing/crouching shape.
-    private static readonly Dictionary<string, Mesh> armorArcs = new Dictionary<string, Mesh>();
+    private static readonly Dictionary<ulong, Mesh> armorArcs = new Dictionary<ulong, Mesh>();
 
     private static Mesh ArmorArc(float r, float bottom, float topCentre, float low, float high,
         float angle, float span, float rise)
     {
-        string key = System.FormattableString.Invariant($"Armor {r:F4}/{bottom:F4}/{topCentre:F4}/{low:F4}/{high:F4}/{angle:F2}/{span:F2}/{rise:F4}");
+        ulong key = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(HashStart, r), bottom), topCentre), low), high), angle), span), rise);
         if (armorArcs.TryGetValue(key, out Mesh existing) && existing != null) return existing;
         const int rows = 5, cols = 8;
         var vertices = new List<Vector3>((rows + 1) * (cols + 1));
@@ -584,7 +584,7 @@ public class DroneBody : MonoBehaviour
             tris.Add(a); tris.Add(a + 1); tris.Add(b);
             tris.Add(a + 1); tris.Add(b + 1); tris.Add(b);
         }
-        var mesh = new Mesh { name = key };
+        var mesh = new Mesh { name = "Drone Armor" };
         mesh.SetVertices(vertices);
         mesh.SetUVs(0, uv);
         mesh.SetTriangles(tris, 0);
@@ -611,37 +611,37 @@ public class DroneBody : MonoBehaviour
     }
 
     private void BuildArmor(Transform root, float r, float bottom, float top, float topCentre, float belt,
-        float headBottom, List<Renderer> shells, List<Renderer> trim)
+        float headBottom, List<Renderer> shells, List<Piece> trim)
     {
         float low = belt + 0.016f, high = Mathf.Min(top - 0.07f, headBottom + 0.035f);
         if (high - low < 0.095f) return; // the short crouched form must not intersect its head
-        var ceramic = new List<Renderer>();
+        var ceramic = new List<Piece>();
         for (int i = 1; i <= 5; i++)
         {
             float angle = i * 60f;
             // The front remains uninterrupted around the chest light; the flanks and back are
             // separate curved plates, not little flat boxes stuck into the silhouette.
-            trim.Add(MeshPart(root, "Armor joint", ArmorArc(r, bottom, topCentre, low, high, angle, 59f, 0.004f),
-                TrimMaterial, Vector3.zero, Quaternion.identity, Vector3.one, false));
+            trim.Add(new Piece(ArmorArc(r, bottom, topCentre, low, high, angle, 59f, 0.004f),
+                Vector3.zero, Quaternion.identity, Vector3.one));
             bool removable = !dead && (i == 2 || i == 4);
-            Renderer panel = MeshPart(root, "Ceramic panel", ArmorArc(r, bottom, topCentre, low + 0.009f, high - 0.009f,
-                angle, 49f, 0.011f), ShellMaterial, Vector3.zero, Quaternion.identity, Vector3.one);
-            if (!removable) ceramic.Add(panel);
+            Mesh plate = ArmorArc(r, bottom, topCentre, low + 0.009f, high - 0.009f, angle, 49f, 0.011f);
+            if (!removable) ceramic.Add(new Piece(plate, Vector3.zero, Quaternion.identity, Vector3.one));
             else
             {
+                Renderer panel = MeshPart(root, "Ceramic panel", plate, ShellMaterial, Vector3.zero, Quaternion.identity, Vector3.one);
                 int slot = i == 2 ? 0 : 1;
                 detachableArmor[slot] = panel;
                 shells.Add(panel);
                 // Reveal a lower, ribbed energy substrate at critical health. Everything is
                 // constructed once; changing health only toggles the two existing renderers.
                 float mid = (low + high) * 0.5f;
-                var ribs = new List<Renderer>();
+                var ribs = new List<Piece>();
                 for (int row = -1; row <= 1; row++)
                 {
                     float y = mid + row * (high - low) * 0.24f;
                     float half = Mathf.Min(0.009f, (high - low) * 0.06f);
-                    ribs.Add(MeshPart(root, "Power bus", ArmorArc(r, bottom, topCentre, y - half, y + half,
-                        angle, 35f, 0.007f), GlowMaterial, Vector3.zero, Quaternion.identity, Vector3.one, false));
+                    ribs.Add(new Piece(ArmorArc(r, bottom, topCentre, y - half, y + half,
+                        angle, 35f, 0.007f), Vector3.zero, Quaternion.identity, Vector3.one));
                 }
                 exposedCore[slot] = Merge(root, "Exposed power bus " + slot, GlowMaterial, ribs, false);
                 exposedCore[slot].enabled = false;
@@ -667,7 +667,7 @@ public class DroneBody : MonoBehaviour
         }
     }
 
-    private void BuildStabilizers(Transform root, float r, float bottom, List<Renderer> trim)
+    private void BuildStabilizers(Transform root, float r, float bottom, List<Piece> trim)
     {
         // Compact hinged stabilizers live on the lower aft flanks, below the head. The same
         // static assemblies are present on the ragdoll; neither assembly has collision.
@@ -676,7 +676,7 @@ public class DroneBody : MonoBehaviour
         {
             float side = i == 0 ? -1f : 1f;
             Vector3 mount = new Vector3(side * r * 0.79f, bottom + r * 0.88f, -r * 0.31f);
-            trim.Add(MeshPart(root, "Stabilizer hinge", chamfer, TrimMaterial, mount,
+            trim.Add(new Piece(chamfer, mount,
                 Quaternion.Euler(0f, side * 25f, 0f), new Vector3(0.105f, 0.075f, 0.15f)));
             var pivot = new GameObject("Vector stabilizer").transform;
             pivot.gameObject.layer = root.gameObject.layer;
@@ -1207,41 +1207,55 @@ public class DroneBody : MonoBehaviour
     #region Merging
 
     // Merged meshes, shared by every drone with the same parts in the same places
-    private static readonly Dictionary<string, Mesh> mergedMeshes = new Dictionary<string, Mesh>();
+    private static readonly Dictionary<ulong, Mesh> mergedMeshes = new Dictionary<ulong, Mesh>();
 
-    // Puts parts that share a material and a colour (and never move on their own) into one mesh under
-    // parent, in place of the parts: one draw call instead of several. The parts must be parent's
-    // direct children, built from readable meshes.
-    private static Renderer Merge(Transform parent, string name, Material material, List<Renderer> parts, bool shadows)
+    // A part that only exists inside a merged mesh: its shape and where it goes under the merge's
+    // parent. Never an object of its own, because a drone is built every time somebody respawns.
+    private readonly struct Piece
     {
-        if (parts.Count == 1) return parts[0];
-        var key = new System.Text.StringBuilder(name);
-        var combine = new CombineInstance[parts.Count];
-        for (int i = 0; i < parts.Count; i++)
+        public readonly Mesh Mesh;
+        public readonly Vector3 Position, Scale;
+        public readonly Quaternion Rotation;
+
+        public Piece(Mesh mesh, Vector3 position, Quaternion rotation, Vector3 scale)
         {
-            Transform t = parts[i].transform;
-            Mesh mesh = parts[i].GetComponent<MeshFilter>().sharedMesh;
-            combine[i] = new CombineInstance { mesh = mesh, transform = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) };
-            key.Append('|').Append(mesh.name).Append(t.localPosition.ToString("F4")).Append(t.localRotation.ToString("F4")).Append(t.localScale.ToString("F4"));
+            Mesh = mesh;
+            Position = position;
+            Rotation = rotation;
+            Scale = scale;
         }
-        string id = key.ToString();
-        if (!mergedMeshes.TryGetValue(id, out Mesh merged) || merged == null)
+    }
+
+    private static Piece Shape(PrimitiveType type, Vector3 position, Vector3 scale, Vector3 euler = default) =>
+        new Piece(SetDressing.PrimitiveMesh(type), position, Quaternion.Euler(euler), scale);
+
+    // FNV-1a over values rounded to a tenth of a millimetre, so the same part always finds the same mesh
+    private const ulong HashStart = 14695981039346656037UL;
+    private static ulong Mix(ulong hash, int value) => unchecked((hash ^ (uint)value) * 1099511628211UL);
+    private static ulong Mix(ulong hash, float value) => Mix(hash, Mathf.RoundToInt(value * 10000f));
+    private static ulong Mix(ulong hash, Vector3 value) => Mix(Mix(Mix(hash, value.x), value.y), value.z);
+
+    // Parts that share a material and a colour (and never move on their own) as one mesh under parent:
+    // one draw call instead of several. Their meshes must be readable.
+    private static Renderer Merge(Transform parent, string name, Material material, List<Piece> parts, bool shadows)
+    {
+        ulong key = HashStart;
+        foreach (Piece part in parts)
         {
+            key = Mix(Mix(Mix(key, part.Mesh.GetHashCode()), part.Position), part.Scale);
+            key = Mix(Mix(key, new Vector3(part.Rotation.x, part.Rotation.y, part.Rotation.z)), part.Rotation.w);
+        }
+        if (!mergedMeshes.TryGetValue(key, out Mesh merged) || merged == null)
+        {
+            var combine = new CombineInstance[parts.Count];
+            for (int i = 0; i < parts.Count; i++)
+                combine[i] = new CombineInstance { mesh = parts[i].Mesh, transform = Matrix4x4.TRS(parts[i].Position, parts[i].Rotation, parts[i].Scale) };
             merged = new Mesh { name = name };
             merged.CombineMeshes(combine, true, true);
             merged.RecalculateBounds();
-            mergedMeshes[id] = merged;
+            mergedMeshes[key] = merged;
         }
-        foreach (Renderer part in parts) DestroyImmediate(part.gameObject);
-
-        GameObject go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-        go.layer = parent.gameObject.layer;
-        go.transform.SetParent(parent, false);
-        go.GetComponent<MeshFilter>().sharedMesh = merged;
-        MeshRenderer renderer = go.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = material;
-        if (!shadows) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        return renderer;
+        return MeshPart(parent, name, merged, material, Vector3.zero, Quaternion.identity, Vector3.one, shadows);
     }
 
     #endregion
@@ -1276,16 +1290,16 @@ public class DroneBody : MonoBehaviour
         faceSize = r;
         BuildFace(Faces.Classic);
 
-        var ears = new List<Renderer>();
-        var earLights = new List<Renderer>();
+        var ears = new List<Piece>();
+        var earLights = new List<Piece>();
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
             // Ear pods: round discs on the sides of the head, with a glowing dot in the middle
             Vector3 earPosition = new Vector3(side * 0.97f * r, -0.02f * r, 0f);
-            ears.Add(Part(root, "Ear", PrimitiveType.Cylinder, TrimMaterial, earPosition, new Vector3(0.45f * r, 0.1f * r, 0.45f * r), true, new Vector3(0f, 0f, 90f)));
-            ears.Add(Part(root, "Ear Bezel", PrimitiveType.Cylinder, TrimMaterial, earPosition + Vector3.right * (side * 0.055f * r), new Vector3(0.32f * r, 0.065f * r, 0.32f * r), true, new Vector3(0f, 0f, 90f)));
-            earLights.Add(Part(root, "Ear Light", PrimitiveType.Cylinder, GlowMaterial, earPosition + Vector3.right * (side * 0.09f * r), new Vector3(0.2f * r, 0.11f * r, 0.2f * r), false, new Vector3(0f, 0f, 90f)));
+            ears.Add(Shape(PrimitiveType.Cylinder, earPosition, new Vector3(0.45f * r, 0.1f * r, 0.45f * r), new Vector3(0f, 0f, 90f)));
+            ears.Add(Shape(PrimitiveType.Cylinder, earPosition + Vector3.right * (side * 0.055f * r), new Vector3(0.32f * r, 0.065f * r, 0.32f * r), new Vector3(0f, 0f, 90f)));
+            earLights.Add(Shape(PrimitiveType.Cylinder, earPosition + Vector3.right * (side * 0.09f * r), new Vector3(0.2f * r, 0.11f * r, 0.2f * r), new Vector3(0f, 0f, 90f)));
         }
         accentList.Add(Merge(root, "Ears", TrimMaterial, ears, true));
         lightList.Add(Merge(root, "Ear Lights", GlowMaterial, earLights, false));
@@ -1331,7 +1345,7 @@ public class DroneBody : MonoBehaviour
         public float idleAmount, idlePhase;
         public Vector3 pivot;  // metres from the anchor, across the shape's mesh
     }
-    private static readonly Dictionary<string, FaceTemplate[]> faceTemplates = new Dictionary<string, FaceTemplate[]>();
+    private static readonly Dictionary<(int, int, bool, int), FaceTemplate[]> faceTemplates = new Dictionary<(int, int, bool, int), FaceTemplate[]>();
 
     // One mood's shapes on this drone
     private sealed class MoodParts
@@ -1484,11 +1498,12 @@ public class DroneBody : MonoBehaviour
         for (int i = 0; i < shapes.Length; i++)
         {
             FaceTemplate shape = shapes[i];
-            GameObject part = new GameObject(shape.ink == FaceInk.Dark ? "Face Dark" : shape.ink == FaceInk.Blush ? "Blush" : "Face Glow");
+            GameObject part = new GameObject(shape.ink == FaceInk.Dark ? "Face Dark" : shape.ink == FaceInk.Blush ? "Blush" : "Face Glow",
+                typeof(MeshFilter), typeof(MeshRenderer));
             part.layer = parts.root.layer;
             part.transform.SetParent(parts.root.transform, false);
-            part.AddComponent<MeshFilter>().sharedMesh = shape.mesh;
-            MeshRenderer renderer = part.AddComponent<MeshRenderer>();
+            part.GetComponent<MeshFilter>().sharedMesh = shape.mesh;
+            MeshRenderer renderer = part.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = shape.ink == FaceInk.Dark ? VisorMaterial : GlowMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
@@ -1509,7 +1524,7 @@ public class DroneBody : MonoBehaviour
     // A face's shapes in a mood for a head of this drone's size, made once and shared
     private FaceTemplate[] Templates(int face, FaceMood mood)
     {
-        string key = face + " " + (int)mood + (dead ? " dead " : " ") + Mathf.RoundToInt(faceSize * 1000f);
+        var key = (face, (int)mood, dead, Mathf.RoundToInt(faceSize * 1000f));
         if (faceTemplates.TryGetValue(key, out FaceTemplate[] cached) && cached.Length > 0 && cached[0].mesh != null) return cached;
 
         List<FaceShape> design = FaceDesigns.Design(face, mood, dead);
@@ -1790,11 +1805,8 @@ public class DroneBody : MonoBehaviour
 
     internal static Renderer Part(Transform parent, string name, PrimitiveType type, Material material, Vector3 position, Vector3 scale, bool shadows = true, Vector3 euler = default)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        // No collider: the drone's parts must never block bullets, movement or the ragdoll. Removed
-        // straight away, because a plain Destroy only happens at the end of the frame.
-        DestroyImmediate(part.GetComponent<Collider>());
-        part.name = name;
+        // No collider: the drone's parts must never block bullets, movement or the ragdoll
+        GameObject part = SetDressing.Primitive(name, type);
         part.layer = parent.gameObject.layer;
         part.transform.SetParent(parent, false);
         part.transform.localPosition = position;

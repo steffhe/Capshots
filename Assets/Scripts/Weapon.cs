@@ -2228,7 +2228,7 @@ internal sealed class GunFlash
 
     // One unit long, +Z out of the barrel: a tongue of two crossed soft quads, a star of petals leaning
     // forward and a faint round glow. Additive (alpha 0), coloured by the renderer's _Tint.
-    private static Mesh FlareMesh()
+    internal static Mesh FlareMesh()
     {
         if (flareMesh != null) return flareMesh;
         const int petals = 5;
@@ -2278,11 +2278,7 @@ internal sealed class GunFlash
             flashLight.type = LightType.Point;
             flashLight.shadows = LightShadows.None;
 
-            GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            core.name = "Muzzle Flash Core";
-            Collider coreCollider = core.GetComponent<Collider>();
-            coreCollider.enabled = false;
-            Object.Destroy(coreCollider);
+            GameObject core = SetDressing.Primitive("Muzzle Flash Core", PrimitiveType.Sphere);
             core.transform.SetParent(owner, false);
             flashCoreRenderer = core.GetComponent<Renderer>();
             flashCoreRenderer.sharedMaterial = DroneBody.GlowMaterial;

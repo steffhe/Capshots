@@ -120,12 +120,11 @@ public sealed class GamePrewarmer : MonoBehaviour
         Player prefab = Resources.Load<GameObject>("Player")?.GetComponent<Player>();
         if (prefab != null)
         {
-            // Use the actual standing and crouching dimensions; cache keys include the face size
-            // and combined mesh transforms. Never instantiate the networked player prefab itself.
-            IEnumerator standing = WarmPose(prefab.standingCollider, prefab.standingColliderHead, true);
+            // Use the actual standing dimensions; cache keys include the face size and combined mesh
+            // transforms. (Crouching bends the standing drone, see Player.ApplyCrouchVisuals.) Never
+            // instantiate the networked player prefab itself.
+            IEnumerator standing = WarmPose(prefab.standingCollider, prefab.standingColliderHead);
             while (Advance(standing)) yield return null;
-            IEnumerator crouching = WarmPose(prefab.crouchingCollider, prefab.crouchingColliderHead);
-            while (Advance(crouching)) yield return null;
         }
         Stage("WORLD EFFECTS");
         IEnumerator effects = WarmWorldEffects();
@@ -134,6 +133,15 @@ public sealed class GamePrewarmer : MonoBehaviour
         // The menu uses the standard lunar surface; Containment's large opening is a
         // second deterministic mesh. In built players both normally load baked assets.
         Step(() => MoonSurface.GetMesh(new Vector2(70f, 60f)));
+        yield return null;
+        // The maps' surface textures, or the map load has to draw them all in one go
+        foreach (string kind in MapSurface.Kinds)
+        {
+            string surface = kind;
+            Step(() => { if (MapSurface.Supported) MapSurface.Detail(surface); });
+            yield return null;
+        }
+        Step(() => GunFlash.FlareMesh());
         yield return null;
         Stage("GRAPHICS");
         IEnumerator graphics = GraphicsWarmup.WarmCaptured();
@@ -192,7 +200,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         return go;
     }
 
-    private IEnumerator WarmPose(GameObject bodySource, GameObject headSource, bool allFaces = false)
+    private IEnumerator WarmPose(GameObject bodySource, GameObject headSource)
     {
         if (bodySource == null || headSource == null) yield break;
         GameObject root = new GameObject("Warmup visual");
@@ -208,7 +216,6 @@ public sealed class GamePrewarmer : MonoBehaviour
             CollectSamples(root);
             for (int face = 0; face < Faces.Count; face++)
             {
-                if (!allFaces && !Faces.IsUnlocked(face, BotLogic.MaxBotLevel)) continue;
                 int id = face;
                 Step(() => drone.SetFace(id));
                 yield return null;
@@ -477,6 +484,7 @@ public sealed class GamePrewarmer : MonoBehaviour
             CapshotBurst.PrewarmPool(), PlasmaBlast.PrewarmPool(), PlasmaGrenade.PrewarmProjectiles(), CapPickup.PrewarmPool(), DeadPlayer.Prewarm(), DeadPlayer.PrewarmReplay(),
             ShotEffects.PrepareMapSurfaces(), OfficeGlass.PrewarmRendering()
         };
+        if (!outbreak) queues.Add(KillReplayView.PrewarmShelf());
         try
         {
             while (queues.Count > 0)

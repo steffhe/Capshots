@@ -406,10 +406,8 @@ public partial class PlayerCap : MonoBehaviour
     // A part made from one of Unity's primitives. collide: gets a box collider on a ragdoll's hat.
     private Renderer Primitive(string name, PrimitiveType type, Shade shade, Vector3 position, Vector3 scale, Vector3 euler, bool collide, Transform parent = null)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        // No collider: the hat must never block bullets, movement or the ragdoll. Removed straight away,
-        // because a plain Destroy only happens at the end of the frame.
-        DestroyImmediate(part.GetComponent<Collider>());
+        // No collider: the hat must never block bullets, movement or the ragdoll
+        GameObject part = SetDressing.Primitive(name, type);
         return AddPart(part, name, shade, position, scale, euler, collide, parent);
     }
 

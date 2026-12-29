@@ -268,10 +268,8 @@ public class HoverVisuals : MonoBehaviour
         if (material != null)
         {
             // A flat quad facing up, painted with a round falloff: a pool of light, not a solid disc
-            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            disc.name = "Disc";
-            // Right away, not at the end of the frame: a collider under the player would trip its own movement
-            DestroyImmediate(disc.GetComponent<Collider>());
+            // No collider: one under the player would trip its own movement
+            GameObject disc = SetDressing.Primitive("Disc", PrimitiveType.Quad);
             disc.layer = layer;
             disc.transform.SetParent(glow, false);
             disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);

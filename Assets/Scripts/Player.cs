@@ -999,8 +999,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         ghostedGun = null;
     }
 
-    // A hat on both heads (standing and crouching), drawn like the head: hidden from your own camera,
-    // visible to everyone else
+    // A hat on the head, drawn like the head: hidden from your own camera, visible to everyone else.
+    // Only the standing head: the crouching one is never shown (see Spawned)
     private void PutOnHat(int hat)
     {
         wornHat = hat;
@@ -1009,7 +1009,6 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         caps = new PlayerCap[]
         {
             PlayerCap.Attach(standingColliderHead != null ? standingColliderHead.transform : null, color, false, hat),
-            PlayerCap.Attach(crouchingColliderHead != null ? crouchingColliderHead.transform : null, color, false, hat),
         };
         // See-through while spawn protected: look again for parts to ghost, so the new hat is too
         ghostedGun = null;

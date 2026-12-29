@@ -90,7 +90,7 @@ public class KillSpark : MonoBehaviour
         while (smallPool.Count > 0 && smallPool.Peek() == null) smallPool.Pop();
         while (fullPool.Count > 0 && fullPool.Peek() == null) fullPool.Pop();
         int smallTarget = Application.isMobilePlatform ? 3 : 6;
-        int fullTarget = Application.isMobilePlatform ? 1 : 3;
+        int fullTarget = Application.isMobilePlatform ? 1 : 5;
         for (int i = 0; i < smallTarget && smallPool.Count < smallTarget; i++)
         {
             smallPool.Push(Create(true, true));

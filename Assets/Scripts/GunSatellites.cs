@@ -262,10 +262,8 @@ public class GunSatellites : MonoBehaviour
 
     private static Renderer Part(Transform parent, string name, Material material, Vector3 position, Vector3 scale)
     {
-        GameObject part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        // No collider: right away, so it never trips the player's movement or blocks shots
-        DestroyImmediate(part.GetComponent<Collider>());
-        part.name = name;
+        // No collider, so it never trips the player's movement or blocks shots
+        GameObject part = SetDressing.Primitive(name, PrimitiveType.Cube);
         part.transform.SetParent(parent, false);
         part.transform.localPosition = position;
         part.transform.localScale = scale;

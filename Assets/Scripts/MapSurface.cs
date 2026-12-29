@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // What the maps' walls, floors and props are made of: small tileable detail textures (relief, tone and
-// gloss, all in one) made once at load and drawn by Resources/MapSurface.shader, so there is nothing to
-// download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
+// gloss, all in one) made once (in the menu's warmup, or when a map first needs one) and drawn by
+// Resources/MapSurface.shader, so there is nothing to download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
 // ApplyTestSite swaps the Test Site 07 kit's plain colours at load. Local and cosmetic: colliders, bullet
 // impact surfaces (material names) and the saved scenes don't change.
 public static class MapSurface
@@ -11,6 +11,9 @@ public static class MapSurface
     private const int Size = 256;
     private static readonly Dictionary<string, Texture2D> details = new Dictionary<string, Texture2D>();
     private static Shader shader;
+    // Everything Detail can draw, for GamePrewarmer
+    internal static readonly string[] Kinds = { "tile", "plaster", "concrete", "panels", "metal", "wood", "boards", "carpet",
+        "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand" };
 
     private static Shader Shader
     {

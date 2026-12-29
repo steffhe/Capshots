@@ -27,10 +27,7 @@ public class SetDressing : MonoBehaviour
         if (solid) part = GameObject.CreatePrimitive(type);
         else
         {
-            Mesh mesh = PrimitiveMesh(type);
-            part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-            part.GetComponent<MeshFilter>().sharedMesh = mesh;
-            part.GetComponent<MeshRenderer>().sharedMaterial = defaultMaterial;
+            part = Primitive(name, type);
         }
         part.name = name;
         part.transform.SetParent(transform, false);
@@ -46,8 +43,19 @@ public class SetDressing : MonoBehaviour
     private static readonly Dictionary<PrimitiveType, Mesh> primitiveMeshes = new Dictionary<PrimitiveType, Mesh>();
     private static Material defaultMaterial;
 
+    // A primitive that never had a collider. Unity's own comes with one, and making and destroying it
+    // is physics work for every part of every drone, hat and gun that is built during a match.
+    internal static GameObject Primitive(string name, PrimitiveType type)
+    {
+        Mesh mesh = PrimitiveMesh(type);
+        GameObject part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        part.GetComponent<MeshFilter>().sharedMesh = mesh;
+        part.GetComponent<MeshRenderer>().sharedMaterial = defaultMaterial;
+        return part;
+    }
+
     // Unity's mesh for a primitive (and its default material, which the palette material is made from)
-    private static Mesh PrimitiveMesh(PrimitiveType type)
+    internal static Mesh PrimitiveMesh(PrimitiveType type)
     {
         if (primitiveMeshes.TryGetValue(type, out Mesh mesh) && mesh != null) return mesh;
         GameObject probe = GameObject.CreatePrimitive(type);

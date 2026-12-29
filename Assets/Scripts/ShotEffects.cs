@@ -224,8 +224,8 @@ public class ShotEffects : MonoBehaviour
             if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
             if (surface == Surface.Glass) c = Color.Lerp(new Color(0.55f, 0.85f, 1f), Color.white, Random.value);
             if (dust) c = (surface == Surface.Dirt ? new Color(0.62f, 0.46f, 0.30f) : new Color(0.84f, 0.79f, 0.69f)) * Random.Range(0.9f, 1f);
-            fx.sparkBlock.SetColor("_BaseColor", c);
-            fx.sparkBlock.SetColor("_Color", c);
+            fx.sparkBlock.SetColor(DroneBody.BaseColorId, c);
+            fx.sparkBlock.SetColor(DroneBody.ColorId, c);
             fx.sparkRenderers[i].SetPropertyBlock(fx.sparkBlock);
 
             // Spend one slot on the point of contact. The rest carry the surface response.
@@ -414,9 +414,7 @@ public class ShotEffects : MonoBehaviour
         Transform spark = sparks[i];
         if (spark == null)
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(go.GetComponent<Collider>());
-            go.name = "Impact Spark";
+            GameObject go = SetDressing.Primitive("Impact Spark", PrimitiveType.Cube);
             go.transform.SetParent(transform, false);
             Renderer renderer = go.GetComponent<Renderer>();
             renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);
