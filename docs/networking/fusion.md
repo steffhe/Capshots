@@ -117,6 +117,7 @@ Outbreak additionally carries its phase, wave, unspawned count, deterministic co
 ## Common pitfalls
 
 - Changing gameplay state outside `FixedUpdateNetwork`, or without `HasStateAuthority`, desyncs or gets overwritten.
+- Comparing runners with `==` after a failed start: Fusion has destroyed that runner, and Unity's `==` calls a destroyed object equal to null, so an empty field matches it. Use `ReferenceEquals` (this once stopped quick play from ever hosting).
 - Using `Time.deltaTime` / `Update` for simulation instead of `Runner.DeltaTime` / ticks.
 - Spawning effects or counting stats without `Runner.IsForward` (duplicates on resimulation).
 - Random numbers in simulation: use deterministic seeds like `ShotRules`. `UnityEngine.Random` is only used for local looks (recoil sideways, sparks, flash).
