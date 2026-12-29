@@ -803,7 +803,10 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         if (!result.Ok)
         {
             Debug.LogWarning($"Couldn't start the session: {result.ShutdownReason} {result.ErrorMessage}");
-            if (session.menuSceneReadyRunner == startRunner || (LobbyRoom.Current != null && LobbyRoom.Current.Owns(startRunner)))
+            // By reference: Fusion has destroyed the failed runner, and Unity's == calls a destroyed object
+            // equal to null, so an empty menuSceneReadyRunner would match and cancel the caller's next step
+            // (quick play's hosting, a wrong code's message).
+            if (ReferenceEquals(session.menuSceneReadyRunner, startRunner) || (LobbyRoom.Current != null && LobbyRoom.Current.Owns(startRunner)))
             {
                 session.RecoverMenu("CONNECTION FAILED / RETURNING TO MENU");
                 throw new OperationCanceledException("Failed after adopting menu scene.");
