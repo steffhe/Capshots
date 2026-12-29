@@ -349,6 +349,7 @@ namespace TestSite07
             };
             float jump = pilot.jumpForce * MovementRules.LegacyStep;
             float burst = pilot.WalkSpeed * pilot.slideModifier;
+            float dash = pilot.WalkSpeed * pilot.dashModifier;
             float slide = MovementRules.SteerSlide(Vector2.right, burst, Vector2.right, pilot.slideSteering,
                 pilot.slideFriction, pilot.WalkSpeed * pilot.crouchModifier, pilot.SprintSpeed,
                 1f / MovementRules.SimulationHz).magnitude;
@@ -367,7 +368,7 @@ namespace TestSite07
                 var profile = tuning;
                 profile.airSoftCap *= scale;
                 int last = MovementRules.SampleJump(samples, profile, pilot.WalkSpeed * scale, speed * scale, jump,
-                    Physics.gravity.y, burst * scale, dashTick, landingHeight - start.y);
+                    Physics.gravity.y, dash * scale, dashTick, landingHeight - start.y);
                 if (last == 0 || !Supported(start, source))
                 {
                     problem($"{label} missing takeoff or insufficient jump height at {Fmt(start)}");
@@ -485,7 +486,7 @@ namespace TestSite07
                 float rise = target.y - y;
                 if (rise > apex) return false;
                 float gap = source == null ? 0f : Gap(source.rect, target.rect);
-                if (gap > Mathf.Max(burst, pilot.SprintSpeed) * 3f) return false;
+                if (gap > Mathf.Max(dash, pilot.SprintSpeed) * 3f) return false;
                 for (int profile = 0; profile < moves.Length; profile++)
                 {
                     var move = moves[profile];
@@ -493,7 +494,7 @@ namespace TestSite07
                     {
                         arc = new Vector2[MovementRules.SimulationHz * 3];
                         int steps = MovementRules.SampleJump(arc, tuning, pilot.WalkSpeed, move.speed,
-                            jump, Physics.gravity.y, burst, move.dash, rise);
+                            jump, Physics.gravity.y, dash, move.dash, rise);
                         Array.Resize(ref arc, steps + 1);
                         arcs.Add((rise, profile), arc);
                     }

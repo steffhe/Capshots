@@ -207,11 +207,11 @@ public class MovementRulesTests
     public void ProbeUsesDescendingCrossingAndRejectsUnreachableDecks()
     {
         var arc = new Vector2[100];
-        int last = MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 18f, -1, 2.5f);
+        int last = MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 28f, -1, 2.5f);
         Assert.Greater(last, 1);
         Assert.AreEqual(2.5f, arc[last].y, .0001f);
         Assert.Greater(arc[last - 1].y, arc[last].y);
-        Assert.AreEqual(0, MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 18f, -1, 3f));
+        Assert.AreEqual(0, MovementRules.SampleJump(arc, Tuning, Walk, Sprint, 10.4f, -20f, 28f, -1, 3f));
     }
 
     [Test]
@@ -219,14 +219,18 @@ public class MovementRulesTests
     {
         var run = new Vector2[100];
         var burst = new Vector2[100];
-        int last = MovementRules.SampleJump(run, Tuning, Walk, Sprint, 10.4f, -20f, 18f, 0, 0f);
+        int last = MovementRules.SampleJump(run, Tuning, Walk, Sprint, 10.4f, -20f, 28f, 0, 0f);
         Assert.Greater(last, 3);
-        Assert.AreEqual(last, MovementRules.SampleJump(burst, Tuning, Walk, Sprint, 10.4f, -20f, 18f, 1, 0f));
+        Assert.AreEqual(last, MovementRules.SampleJump(burst, Tuning, Walk, Sprint, 10.4f, -20f, 28f, 1, 0f));
         Assert.AreEqual(Sprint * Dt, run[2].x - run[1].x, .0001f);
         Assert.AreEqual(run[1], burst[1]);
-        Assert.AreEqual(18f * Dt, burst[2].x - burst[1].x, .0001f);
-        Assert.Less(burst[3].x - burst[2].x, 18f * Dt);
-        Assert.Greater(burst[last].x, run[last].x);
+        // Full speed while it burns, then a hard fade to sprinting speed, then ordinary drag
+        float Speed(int tick) => (burst[tick + 1].x - burst[tick].x) / Dt;
+        for (int tick = 1; tick <= 1 + MovementRules.DashHoldTicks; tick++) Assert.AreEqual(28f, Speed(tick), .001f);
+        Assert.Less(Speed(2 + MovementRules.DashHoldTicks), 28f);
+        Assert.AreEqual(Tuning.airSoftCap, Speed(1 + MovementRules.DashTicks), .001f);
+        // Well past the sprint jump, but not so far that it clears the maps' walls
+        Assert.That(burst[last].x - run[last].x, Is.InRange(1.8f, 3f));
         for (int i = 0; i <= last; i++) Assert.AreEqual(run[i].y, burst[i].y);
         Assert.AreEqual(Vector2.up * 18f, MovementRules.DashVelocity(Vector2.right * 21f, Vector2.up, 18f));
         Assert.AreEqual(Vector2.right * 21f, MovementRules.DashVelocity(Vector2.right * 21f, Vector2.right, 18f));

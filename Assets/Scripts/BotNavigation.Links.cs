@@ -34,8 +34,8 @@ public static partial class BotNavigation
     private const float MaxDrop = 8f;
     private const float MinDrop = 0.6f;
     private const float MaxGap = 4f;
-    // A sprint jump (15 m/s for about a second) carries ~15 m and an air dash a little more; walking
-    // speed with a dash about 14 m. Orbit's transfer decks are 12.2 m apart.
+    // A sprint jump (15 m/s for about a second) carries ~15 m and an air dash about 2 m more; walking
+    // speed with a dash about 15 m. Orbit's transfer decks are 12.2 m apart.
     private const float MaxLongGap = 13f;
     private const float RunUp = 4f;
     private const float EdgeSpacing = 1f;

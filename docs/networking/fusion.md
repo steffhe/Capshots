@@ -46,7 +46,7 @@ Read this before changing anything in `Player`, `Weapon`, `Manager*`, `NetworkSe
    - **Missing input (host):** when a real player's input for a tick hasn't arrived, `Player.ReadMovementInput` repeats their last input for up to `MissingInputTicks` (4 ticks, 100 ms): movement, yaw, pitch, Sprint and Aim only, no presses, and `PreviousButtons` is left alone. `Weapon` reads `Player.ReadInput`, which doesn't bridge, so a missing tick never fires or changes form. After that the body brakes. The last input is a plain host-side field (bots don't need it; host migration respawns everyone).
 5. `Look` applies yaw/pitch locally every frame, so turning never waits for a tick.
 
-Air Dash uses appended button 10. The collector latches a fresh press, including Jump when shared. The host and predicting owner resolve the same edge and record its tick in `DashTick` until grounded. Missing-input bridging excludes this action. A new body after migration starts recharged. Bots request the same action near the apex of a clear approach.
+Air Dash uses appended button 10. The collector latches a fresh press, including Jump when shared. The host and predicting owner resolve the same edge and record its tick in `DashTick` until grounded. The burst's hold and fade (`MovementRules.DashDrag`) follow from the ticks since then, so prediction, resimulation and `SampleJump` agree. Missing-input bridging excludes this action. A new body after migration starts recharged. Bots request the same action near the apex of a clear approach.
 
 Adding a control means: a `GameInput` action → latch in `InputCollector` → field/bit in `PlayerInputData`/`InputButton` → read in `FixedUpdateNetwork`. Bots must then produce it too (`BotBrain`).
 

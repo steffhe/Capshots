@@ -164,6 +164,12 @@ public partial class Player
 
     internal float FlightRoll { get; private set; }
 
+    // The local pilot's own air dash firing: a short jolt and a quick widening of the view
+    internal void DashKick()
+    {
+        if (look != null && !weapon.isAiming && !GameSettings.ReducedMotion) look.FireKick(.7f, 4f);
+    }
+
     // Field of view and camera height: wider at sprinting speed and while sliding, lower while crouching
     private void UpdateCamera(Vector2 travel, float pace)
     {
@@ -200,6 +206,8 @@ public partial class Player
             float slide = RenderedSlideAmount * Mathf.InverseLerp(WalkSpeed * crouchModifier, SprintSpeed, speedNow);
             float carry = Grounded ? 0f : Mathf.InverseLerp(SprintSpeed, SprintSpeed * 1.25f, speedNow);
             targetFov += Mathf.Max(SlideFovBoost * slide, SprintFovBoost * pace + (SlideFovBoost - SprintFovBoost) * carry);
+            // An air dash's burst widens it further while it lasts
+            if (AirDashTick != 0) targetFov += DashFovBoost * Mathf.InverseLerp(SprintSpeed * 1.2f, SprintSpeed * 1.7f, speedNow);
         }
         if (flightEffects && hoverVisuals != null) targetFov -= 1.6f * hoverVisuals.LandingPulse;
         targetFov = Mathf.Min(targetFov, MaxCameraFov);

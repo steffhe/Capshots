@@ -11,6 +11,19 @@ public static class MovementRules
     public const float LegacyStep = .02f;
     public const int SimulationHz = 40;
 
+    // An air dash is a rocket burst: full speed for DashHoldTicks after the one it fires on, then a hard
+    // fade to 'softCap' (sprinting speed) that's over by DashTicks. Ordinary air drag before and after.
+    public const int DashHoldTicks = 4, DashTicks = 10;
+    private const float DashFade = 160f;
+
+    // The air drag of the tick 'age' ticks after a dash
+    public static float DashDrag(float speed, float softCap, int age, float airDrag, float dt)
+    {
+        if (age <= 0 || age > DashTicks) return airDrag;
+        if (age <= DashHoldTicks) return 0f;
+        return speed > softCap ? Mathf.Max(airDrag, Mathf.Min(DashFade, (speed - softCap) / dt)) : airDrag;
+    }
+
     public static Vector2 DashVelocity(Vector2 velocity, Vector2 direction, float speed)
         => direction * Mathf.Max(speed, Vector2.Dot(velocity, direction));
 
@@ -26,7 +39,9 @@ public static class MovementRules
         samples[0] = Vector2.zero;
         for (int tick = 0; tick < samples.Length - 1; tick++)
         {
-            velocity = AirStep(velocity, Vector2.right, walk, tuning, dt);
+            Tuning step = tuning;
+            if (dashTick > 0) step.airDrag = DashDrag(velocity.magnitude, tuning.airSoftCap, tick - dashTick, tuning.airDrag, dt);
+            velocity = AirStep(velocity, Vector2.right, walk, step, dt);
             if (tick > 0 && tick == dashTick)
                 velocity = DashVelocity(velocity, Vector2.right, dashSpeed);
             vertical += gravity * dt;

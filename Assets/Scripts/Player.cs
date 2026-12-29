@@ -73,6 +73,9 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     public float airAcceleration = 25f;
     // In the air, speed above sprinting speed (a slide jump) bleeds off this fast
     public float airDrag = 8f;
+    // An air dash fires at dashModifier x walking speed (with the gun's multiplier), then fades to
+    // sprinting speed (MovementRules.DashDrag)
+    public float dashModifier = 2.8f;
     // Running down stairs and ramps keeps the body on the ground if the ground is at most this far below
     public float groundSnapDistance = 0.5f;
     // Seconds after running off an edge that jump still works, and before landing that a jump press is kept
@@ -108,6 +111,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     // setting). Added rather than multiplied, so a wide field of view setting doesn't balloon.
     private const float SprintFovBoost = 5f;
     private const float SlideFovBoost = 8f;
+    private const float DashFovBoost = 7f;
     // The widest the view ever gets: the widest setting plus a little for speed
     private const float MaxCameraFov = GameSettings.MaxFov + 10f;
     // Field of view while aiming a gun without a scope, as a share of the normal one (Look slows
@@ -995,8 +999,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         ghostedGun = null;
     }
 
-    // A hat on both heads (standing and crouching), drawn like the head: hidden from your own camera,
-    // visible to everyone else
+    // A hat on the head, drawn like the head: hidden from your own camera, visible to everyone else.
+    // Only the standing head: the crouching one is never shown (see Spawned)
     private void PutOnHat(int hat)
     {
         wornHat = hat;
@@ -1005,7 +1009,6 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         caps = new PlayerCap[]
         {
             PlayerCap.Attach(standingColliderHead != null ? standingColliderHead.transform : null, color, false, hat),
-            PlayerCap.Attach(crouchingColliderHead != null ? crouchingColliderHead.transform : null, color, false, hat),
         };
         // See-through while spawn protected: look again for parts to ghost, so the new hat is too
         ghostedGun = null;

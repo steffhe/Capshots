@@ -166,6 +166,7 @@ public partial class Player
         {
             float wishSpeed = adjustedSpeed * LegacyStep * push;
             MovementRules.Tuning tuning = MoveTuning(gunMultiplier);
+            if (DashTick != 0) tuning.airDrag = MovementRules.DashDrag(horizontal.magnitude, tuning.airSoftCap, tick - DashTick, tuning.airDrag, dt);
             Vector2 beforeThrust = horizontal;
             bool carryTakeoff = manager != null && !manager.IsCoop;
             bool groundStep = MovementRules.UseGroundStep(isgrounded, isJumping, carryTakeoff);
@@ -191,9 +192,9 @@ public partial class Player
                     DashTick == 0 && push >= .35f && !reviving && DashEnabled &&
                     !(jumpWanted && LandingWithinBuffer(horizontal, velocity.y, dt)))
                 {
-                    // A dash along a faster slide jump keeps its forward component after drag.
-                    // A sideways or reverse dash still redirects at the normal burst speed.
-                    float dashSpeed = speed * slideModifier * LegacyStep * gunMultiplier;
+                    // Along even faster travel it keeps the forward component. A sideways or reverse
+                    // dash redirects at the burst's speed.
+                    float dashSpeed = speed * dashModifier * LegacyStep * gunMultiplier;
                     horizontal = MovementRules.DashVelocity(horizontal, wish, dashSpeed);
                     DashTick = tick;
                     if (HasStateAuthority && Runner.IsForward)

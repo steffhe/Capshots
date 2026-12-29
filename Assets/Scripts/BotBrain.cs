@@ -452,8 +452,8 @@ public partial class BotBrain : MonoBehaviour
             {
                 Vector3 origin = player.transform.position + Vector3.up * player.bodyBottom;
                 if (BotNavigation.Snap(origin, 3f, out Vector3 floor) &&
-                    BotNavigation.ClearFromSnapped(floor, floor + moveDirection.normalized * 10f) &&
-                    BotNavigation.ClearBodyTravel(origin, origin + moveDirection.normalized * 10f))
+                    BotNavigation.ClearFromSnapped(floor, floor + moveDirection.normalized * 12f) &&
+                    BotNavigation.ClearBodyTravel(origin, origin + moveDirection.normalized * 12f))
                     data.Buttons.Set(InputButton.AirDash, true);
             }
             return;

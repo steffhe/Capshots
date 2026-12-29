@@ -272,9 +272,7 @@ public class PlasmaGrenade : MonoBehaviour
 
     private static Transform Part(string name, PrimitiveType type, Material material, Vector3 localPosition, Vector3 scale, Transform parent)
     {
-        GameObject part = GameObject.CreatePrimitive(type);
-        DestroyImmediate(part.GetComponent<Collider>());
-        part.name = name;
+        GameObject part = SetDressing.Primitive(name, type);
         if (parent != null) part.transform.SetParent(parent, false);
         part.transform.localPosition = localPosition;
         part.transform.localScale = scale;
@@ -523,6 +521,7 @@ public class PlasmaBlast : MonoBehaviour
     private MaterialPropertyBlock block;
 
     private Transform[] sparks;
+    private Renderer[] sparkRenderers;
     private Vector3[] sparkVelocities, sparkScales;
     private float[] sparkLifetimes;
     // Where the floor is under the blast, for the sparks to skip off (-infinity: no floor nearby)
@@ -544,7 +543,7 @@ public class PlasmaBlast : MonoBehaviour
     internal static System.Collections.IEnumerator PrewarmPool()
     {
         while (idle.Count > 0 && idle.Peek() == null) idle.Pop();
-        int target = Application.isMobilePlatform ? 1 : 2;
+        int target = Application.isMobilePlatform ? 1 : 4;
         for (int i = 0; i < target && idle.Count < target; i++)
         {
             idle.Push(Create());
@@ -636,6 +635,7 @@ public class PlasmaBlast : MonoBehaviour
         flash.shadows = LightShadows.None;
         flash.enabled = false;
         sparks = new Transform[SparkCount];
+        sparkRenderers = new Renderer[SparkCount];
         sparkVelocities = new Vector3[SparkCount];
         sparkScales = new Vector3[SparkCount];
         sparkLifetimes = new float[SparkCount];
@@ -645,6 +645,7 @@ public class PlasmaBlast : MonoBehaviour
             r.sharedMaterial = DroneBody.GlowMaterial;
             r.transform.SetParent(transform, false);
             sparks[i] = r.transform;
+            sparkRenderers[i] = r;
             r.gameObject.SetActive(false);
         }
     }
@@ -665,13 +666,13 @@ public class PlasmaBlast : MonoBehaviour
             spark.SetActive(true);
             spark.transform.localPosition = Random.insideUnitSphere * 0.2f;
 
-            Renderer r = spark.GetComponent<Renderer>();
+            Renderer r = sparkRenderers[i];
             r.sharedMaterial = DroneBody.GlowMaterial;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             Color c = i < ringCount || i % 3 == 0 ? bright : hot;
-            block.SetColor("_BaseColor", c);
-            block.SetColor("_Color", c);
-            block.SetColor("_EmissionColor", c * (reduced ? SparkGlow * .4f : SparkGlow));
+            block.SetColor(DroneBody.BaseColorId, c);
+            block.SetColor(DroneBody.ColorId, c);
+            block.SetColor(DroneBody.EmissionColorId, c * (reduced ? SparkGlow * .4f : SparkGlow));
             r.SetPropertyBlock(block);
 
             if (i < ringCount)
@@ -695,7 +696,6 @@ public class PlasmaBlast : MonoBehaviour
             sparkLifetimes[i] = ember ? Random.Range(1f, 1.6f) : Random.Range(0.35f, 0.9f);
             spark.transform.localScale = sparkScales[i];
             spark.transform.rotation = Quaternion.LookRotation(direction);
-            sparks[i] = spark.transform;
         }
     }
 

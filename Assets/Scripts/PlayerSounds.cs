@@ -19,6 +19,8 @@ public class PlayerSounds : MonoBehaviour
     public float landingVolume = 0.06f;
     // A jump's thrust, measured like the levels above: -15 dB, just under the landing
     public float thrustVolume = 0.033f;
+    // An air dash's rocket: -9 dB, over the jump and under every gun
+    public float dashVolume = 0.052f;
     // Grabs (Weapon.Snatch): the swing's whoosh at -16 dB; what it finds louder, a shove's thump -12 and a
     // snatch's pop -10 (ShoveLevel, SnatchLevel times this)
     public float grabVolume = 0.02f;
@@ -177,8 +179,8 @@ public class PlayerSounds : MonoBehaviour
             if (recent && player.IsLocal) MobileHaptics.Dash();
             if (movementAudible && recent)
             {
-                quietUntil = Time.time + .2f;
-                dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f * movementGain);
+                quietUntil = Time.time + .35f;
+                dashSource.PlayOneShot(dashClip, dashVolume * movementGain);
             }
         }
 
@@ -467,7 +469,7 @@ public class PlayerSounds : MonoBehaviour
             dashSource.spatialBlend = shotSource.spatialBlend;
             dashSource.priority = dashSource.spatialBlend == 0f ? 58 : 78;
         }
-        dashSource.PlayOneShot(dashClip, thrustVolume * 1.55f);
+        dashSource.PlayOneShot(dashClip, dashVolume);
     }
 
     // Called on every client for each shot this player fires
@@ -663,9 +665,25 @@ public class PlayerSounds : MonoBehaviour
 
         yield return null;
 
-        // Fast descending ion sweep, distinct from the rising jump.
-        dashClip = MakeSweep("Air Dash", .21f, 1080f, 155f, .72f, .54f, 32f, 10f,
-            (t, x) => Mathf.Min(1f, t / .005f) * (1f - x) * (1f - .45f * x));
+        // An air dash: a rocket. A hissing crack as it lights, a turbulent roar over a falling rumble for
+        // as long as it pushes, then the burn dying away
+        {
+            System.Random rng = new System.Random(23);
+            float hiss = 0f, roar = 0f, roar2 = 0f, churn = 0f, phase = 0f;
+            dashClip = MakeClip("Air Dash", .62f, t =>
+            {
+                float noise = (float)rng.NextDouble() * 2f - 1f;
+                hiss += (noise - hiss) * .45f;
+                roar += (noise - roar) * .11f;
+                roar2 += (roar - roar2) * .11f;
+                churn += (noise - churn) * .004f;
+                float burn = Mathf.Min(1f, t / .014f) * (t < .22f ? 1f : Decay(t - .22f, 8f));
+                phase += 2f * Mathf.PI * (52f + 70f * Decay(t, 7f)) / 44100f;
+                float rumble = (float)System.Math.Tanh(2.2f * Mathf.Sin(phase)) * .42f;
+                float body = roar2 * 5.5f * (1f + 9f * churn) + (hiss - roar) * .3f;
+                return (float)System.Math.Tanh(1.5f * ((body + rumble) * burn + (noise - hiss) * .9f * Decay(t, 38f)));
+            });
+        }
         yield return null;
 
         // A change of form, its own character per form so the new gun is heard before it's seen

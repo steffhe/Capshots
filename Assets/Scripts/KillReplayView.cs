@@ -252,7 +252,6 @@ internal sealed class KillReplayView : MonoBehaviour
         view.BuildCamera(template);
         view.BuildVictim(victimColor, teamMode, hat, face);
         view.BuildGun(playerPrefab, killerColor);
-        view.BuildExtras();
         view.BuildPickups();
         view.BuildFx();
         view.BuildOverlay(canvas, killerName, killerColor, highlightLabel);
@@ -293,7 +292,7 @@ internal sealed class KillReplayView : MonoBehaviour
         RenderPipelineManager.beginCameraRendering += view.BeginCamera;
         RenderPipelineManager.endCameraRendering += view.EndCamera;
         view.previousDrawTime = context.StartTime;
-        view.BuildExtras();
+        while (view.BuildNextExtra()) { }
         view.BuildPickups();
         view.BuildFx();
         return view;
@@ -542,6 +541,31 @@ internal sealed class KillReplayView : MonoBehaviour
         return droneShelf;
     }
 
+    // The first replay's drones (the victim and the bystanders), one a frame while the map warms up.
+    // Without them that replay builds every one in its opening frame.
+    internal static System.Collections.IEnumerator PrewarmShelf()
+    {
+        int target = Application.isMobilePlatform ? 3 : 1 + KillReplayClip.MaxExtras;
+        if (droneShelf != null && shelvedDrones.Count >= target) yield break;
+        var root = new GameObject("Replay drone warmup");
+        root.SetActive(false);
+        var built = new List<Transform>(target);
+        try
+        {
+            for (int i = 0; i < target && root != null; i++)
+            {
+                DressedDrone(root.transform, "Body", Color.white, false, Hats.Cap, 0, out Transform drone, out _);
+                built.Add(drone);
+                yield return null;
+            }
+        }
+        finally
+        {
+            foreach (Transform drone in built) if (drone != null) ShelveDrone(drone);
+            if (root != null) Destroy(root);
+        }
+    }
+
     // A drone dressed outside a replay (GamePrewarmer's stage warmup), kept for the first one
     internal static void ShelveSpareDrone(Transform body) => ShelveDrone(body);
 
@@ -649,44 +673,46 @@ internal sealed class KillReplayView : MonoBehaviour
     }
     private readonly List<ExtraDrone> extras = new List<ExtraDrone>();
 
-    private void BuildExtras()
+    // The next bystander in the clip's order (extras[e] is always the clip's extra e). A kill replay
+    // adds one a frame behind its opening fade (Update), so they don't all land in its first frame.
+    private bool BuildNextExtra()
     {
+        int e = extras.Count;
+        if (e >= clip.ExtraCount) return false;
         Manager manager = Manager.Instance;
-        for (int e = 0; e < clip.ExtraCount; e++)
-        {
-            int actor = clip.ExtraActor(e);
-            Color color = PlayerCap.ColorFor(actor);
-            bool teams = false;
-            int hat = Hats.Cap, face = 0;
-            if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
-            if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
-            else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
-            var extra = new ExtraDrone { CapColor = PlayerCap.ColorFor(actor), Teams = teams, Hat = hat,
-                Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
-            extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
-            extra.Shell = extra.Body.GetComponent<DroneBody>();
-            if (extra.Shell != null) extra.Shell.SetSkin(SkinOf(actor));
-            extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
-            // A plasma thrower that died before the blast stays the attacker rig until its death tick
-            extra.PrimaryAttacker = !contextOnly && actor == clip.Killer &&
-                (clip.ExtraDeathTick(e) < 0 || clip.Grenade && clip.ExtraDeathTick(e) >= clip.KillerStart);
-            if (extra.PrimaryAttacker) worldAttacker = extra;
-            extra.Trails = new[] { HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, -1), HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, 1) };
-            var emitter = new GameObject("Replay Bystander Audio");
-            emitter.transform.SetParent(transform, false);
-            extra.Sounds = emitter.AddComponent<PlayerSounds>();
-            extra.Sounds.SpatializeReplayShots();
-            while (extra.NextShot < clip.ExtraShotCount(e) &&
-                KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
-            extra.Gun = CreateMount(extra.Root, 0, color);
-            extra.Gun.Finish = clip.ExtraFinish(e, 0);
-            extra.Gun.Mount.localPosition = victimMountPosition;
-            extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
-            if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
-            Equip(extra.Gun, clip.ExtraGunForm(e));
-            extra.Root.gameObject.SetActive(false);
-            extras.Add(extra);
-        }
+        int actor = clip.ExtraActor(e);
+        Color color = PlayerCap.ColorFor(actor);
+        bool teams = false;
+        int hat = Hats.Cap, face = 0;
+        if (manager != null) manager.ReplayLook(actor, out color, out teams, out hat, out face);
+        if (clip.ExtraGoldenCap(e)) hat = Hats.GoldenCap;
+        else if (manager != null && manager.IsGoldenCap && hat == Hats.GoldenCap) hat = Hats.Cap;
+        var extra = new ExtraDrone { CapColor = PlayerCap.ColorFor(actor), Teams = teams, Hat = hat,
+            Gone = clip.ExtraDeathTick(e) >= 0 && clip.ExtraDeathTick(e) < clip.KillerStart };
+        extra.Root = BuildDrone("Replay Drone", color, teams, hat, face, out extra.Body, out extra.Head);
+        extra.Shell = extra.Body.GetComponent<DroneBody>();
+        if (extra.Shell != null) extra.Shell.SetSkin(SkinOf(actor));
+        extra.WornHat = extra.Head.GetComponentInChildren<PlayerCap>(true);
+        // A plasma thrower that died before the blast stays the attacker rig until its death tick
+        extra.PrimaryAttacker = !contextOnly && actor == clip.Killer &&
+            (clip.ExtraDeathTick(e) < 0 || clip.Grenade && clip.ExtraDeathTick(e) >= clip.KillerStart);
+        if (extra.PrimaryAttacker) worldAttacker = extra;
+        extra.Trails = new[] { HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, -1), HoverVisuals.ReplayMovementTrail(extra.Root, extra.CapColor, 1) };
+        var emitter = new GameObject("Replay Bystander Audio");
+        emitter.transform.SetParent(transform, false);
+        extra.Sounds = emitter.AddComponent<PlayerSounds>();
+        extra.Sounds.SpatializeReplayShots();
+        while (extra.NextShot < clip.ExtraShotCount(e) &&
+            KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
+        extra.Gun = CreateMount(extra.Root, 0, color);
+        extra.Gun.Finish = clip.ExtraFinish(e, 0);
+        extra.Gun.Mount.localPosition = victimMountPosition;
+        extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
+        if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
+        Equip(extra.Gun, clip.ExtraGunForm(e));
+        extra.Root.gameObject.SetActive(false);
+        extras.Add(extra);
+        return true;
     }
 
     private readonly Dictionary<int, (float Start, Vector3 Direction)> replayDashes = new();
@@ -848,16 +874,16 @@ internal sealed class KillReplayView : MonoBehaviour
         // No ground flag in a recorded segment. Ignore flat travel and small steps.
         float lift = DroneBody.LiftThrust(motion.y, Mathf.Abs(motion.y) <= 1.5f);
         motion.y = 0f;
-        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f);
+        float push = DroneBody.RearThrust(motion.magnitude, walk, sprint, sliding ? 1f : 0f), boost = 0f;
         if (!reset && !sliding && motion.sqrMagnitude > 1f && replayDashes.TryGetValue(actor, out var dash))
         {
-            float boost = HoverVisuals.DashBoost(clock - dash.Start);
+            boost = HoverVisuals.DashBoost(clock - dash.Start);
             push = Mathf.Max(push, boost);
             motion = Vector3.Lerp(motion, dash.Direction * sprint, boost);
         }
         Vector3 local = root.InverseTransformDirection(motion);
         return shell != null ? shell.SampleReplayThrust(lift, push,
-            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset) : push;
+            Vector2.ClampMagnitude(new Vector2(local.x, local.z) / Mathf.Max(1f, sprint), 1f), clock, sliding, reset, boost) : push;
     }
 
     private void PlayExtraShots(ExtraDrone extra, int e, int tick, float elapsed)
@@ -1058,6 +1084,9 @@ internal sealed class KillReplayView : MonoBehaviour
             if (kind == KillReplayClip.FxDash)
             {
                 if (age >= .18f || (initial && age > .05f)) continue;
+                bool ownView = !contextOnly && actor == clip.Killer;
+                EnsureReplayImpacts();
+                replayImpacts.EmitRocket(p, data, PlayerCap.ColorFor(actor), ownView);
                 if (!contextOnly && actor == clip.Killer && h.y >= clip.KillerStart) gunSounds.PlayReplayDash();
                 else if (!contextOnly && actor == clip.Victim && h.y >= clip.VictimStart) returnFire.PlayReplayDash();
                 else
@@ -1850,6 +1879,7 @@ internal sealed class KillReplayView : MonoBehaviour
     {
         if (capshotStar != null) FeedbackUI.AnimateDeathStar(capshotStar, Time.unscaledTime - starStart);
         if (contextOnly) return;
+        BuildNextExtra();
         LayoutReplay();
         float elapsed = Time.unscaledTime - startedAt;
         float left = clip.ClipDuration - startOffset - elapsed;

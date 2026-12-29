@@ -43,7 +43,7 @@ streets.
 
 ## Survey routes
 
-- The four 1.75 m survey stands flank the courtyard. Approach from either street, take the six steps, sprint past the double arrows, jump at the yellow line and dash toward the opposite stand. The open gap is 12.5 m. Ground bypasses remain on either side. Two waist-high returns extend the blast walls near B.
+- The four 1.75 m survey stands flank the courtyard. Approach from either street, take the six steps, sprint past the double arrows, jump at the yellow line and dash toward the opposite stand. The open gap is 12.5 m, and each stand is 6.25 m long to catch a dash straight after take-off. Ground bypasses remain on either side. Two waist-high returns extend the blast walls near B.
 - The two outer trailers have a locker step with white climb chevrons. On the service alley side, jump from the trailer roof toward the marked gap in the radio balcony rail. Both original stairs remain. White marks identify the yard gates and courtyard approaches.
 - `TestSiteRoutes.Install` uses the map kit materials. The scene builder and build processor include the route group. The manager installs it on scene load if missing, before navigation. Validation and preview use the same geometry. Rebuild the map from the kit to replace a previously saved route group.
 

@@ -224,8 +224,8 @@ public class ShotEffects : MonoBehaviour
             if (surface == Surface.Metal) c = Color.Lerp(c, Color.white, 0.55f);
             if (surface == Surface.Glass) c = Color.Lerp(new Color(0.55f, 0.85f, 1f), Color.white, Random.value);
             if (dust) c = (surface == Surface.Dirt ? new Color(0.62f, 0.46f, 0.30f) : new Color(0.84f, 0.79f, 0.69f)) * Random.Range(0.9f, 1f);
-            fx.sparkBlock.SetColor("_BaseColor", c);
-            fx.sparkBlock.SetColor("_Color", c);
+            fx.sparkBlock.SetColor(DroneBody.BaseColorId, c);
+            fx.sparkBlock.SetColor(DroneBody.ColorId, c);
             fx.sparkRenderers[i].SetPropertyBlock(fx.sparkBlock);
 
             // Spend one slot on the point of contact. The rest carry the surface response.
@@ -297,6 +297,74 @@ public class ShotEffects : MonoBehaviour
                 0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), smoke, 0.32f);
     }
 
+    // An air dash's ignition, once, at the body's middle: a flash at the nozzles, light on a floor close
+    // below, and a trail of smoke carried after the drone. ownView: the camera is that drone, so instead
+    // of the flash behind it, a few wisps of exhaust whip past the edges of the view.
+    public static void Rocket(Vector3 position, Vector3 direction, Color color, bool ownView) => Instance.EmitRocket(position, direction, color, ownView);
+
+    internal void EmitRocket(Vector3 position, Vector3 direction, Color color, bool ownView)
+    {
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.01f) return;
+        direction.Normalize();
+        bool reduced = GameSettings.ReducedMotion;
+        float bright = reduced ? 0.35f : 1f;
+        Vector3 nozzle = position - direction * 0.45f + Vector3.down * 0.45f;
+        if (!ownView)
+        {
+            Soft.Add(SoftSprites.Kind.Glow, nozzle, Vector3.zero, direction * 3f, 0.3f, 0.75f, 0.12f, HotWhite, 1.3f * bright);
+            Soft.Add(SoftSprites.Kind.Glow, nozzle, Vector3.zero, direction * 5f, 0.5f, 1.2f, 0.26f, color, 0.5f * bright);
+        }
+        else if (!reduced)
+        {
+            Vector3 across = Vector3.Cross(Vector3.up, direction);
+            int wisps = GameSettings.CosmeticCount(10);
+            for (int i = 0; i < wisps; i++)
+            {
+                Vector3 at = position + direction * Random.Range(1.5f, 4.5f) + across * ((i & 1) == 0 ? 1f : -1f) * Random.Range(1.2f, 1.9f)
+                    + Vector3.up * Random.Range(-0.5f, 0.7f);
+                Soft.Add(SoftSprites.Kind.Glow, at, Vector3.zero, direction * 9f, 0.12f, Random.Range(0.35f, 0.6f), Random.Range(0.28f, 0.4f),
+                    Color.Lerp(HotWhite, color, 0.6f), 1.1f);
+            }
+        }
+        if (Physics.Raycast(nozzle, Vector3.down, out RaycastHit floor, 3f, PlasmaGrenade.WorldMask, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.7f)
+            Soft.Add(SoftSprites.Kind.Glow, floor.point + floor.normal * 0.04f, floor.normal, Vector3.zero, 0.8f,
+                FloorReach(floor.point + floor.normal * 0.04f, floor.normal, 1.9f), 0.35f, color, 0.6f * bright * (1f - floor.distance / 3.5f));
+        int puffs = GameSettings.CosmeticCount(reduced ? 3 : TouchControls.UsingTouch ? 5 : 10);
+        // Lit a little by the flame, so it also shows in the dark
+        Color smoke = Color.Lerp(new Color(0.62f, 0.64f, 0.68f), color, 0.15f) * RoomLight + Color.Lerp(HotWhite, color, 0.5f) * 0.13f;
+        for (int i = 0; i < puffs; i++)
+        {
+            float along = (i + Random.value) / puffs;
+            Soft.Add(SoftSprites.Kind.Puff, nozzle - direction * (0.2f + 0.3f * Random.value), Vector3.zero,
+                direction * Mathf.Lerp(-3f, 14f, along) + Random.insideUnitSphere * 0.7f, 0.12f, Random.Range(0.32f, 0.5f),
+                Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), smoke, 0.34f);
+        }
+    }
+
+    // Thruster wash along the ground, at the feet: a ring blown outwards by a landing or a jump
+    // (strength 0 to 1), or with a direction a single wisp left behind by a slide
+    public static void Wash(Vector3 ground, Vector3 direction, float strength)
+    {
+        if (TouchControls.UsingTouch || GameSettings.CosmeticDensity < 0.75f) return;
+        Color dust = new Color(0.74f, 0.73f, 0.71f) * RoomLight;
+        SoftSprites soft = Instance.Soft;
+        if (direction != Vector3.zero)
+        {
+            soft.Add(SoftSprites.Kind.Puff, ground + Vector3.up * 0.1f + Random.insideUnitSphere * 0.12f, Vector3.zero,
+                -direction * 1.5f + Vector3.up * 0.6f, 0.08f, Random.Range(0.22f, 0.34f), Random.Range(0.35f, 0.5f), dust, 0.2f * strength);
+            return;
+        }
+        int puffs = GameSettings.ReducedMotion ? 3 : 4 + Mathf.RoundToInt(4f * strength);
+        for (int i = 0; i < puffs; i++)
+        {
+            Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
+            soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.3f + Vector3.up * 0.08f, Vector3.zero,
+                outward * Mathf.Lerp(1.6f, 3.6f, strength) * Random.Range(0.8f, 1.2f) + Vector3.up * 0.3f,
+                0.1f, Mathf.Lerp(0.2f, 0.36f, strength), Random.Range(0.35f, 0.55f), dust, Mathf.Lerp(0.14f, 0.28f, strength));
+        }
+    }
+
     // What a plasma grenade adds to its PlasmaBlast: a white-hot core, light on the floor, smoke low
     // along the ground and a scorch mark. In the air only the core.
     public static void Blast(Vector3 position, Color color) => Instance.EmitBlast(position, color);
@@ -346,9 +414,7 @@ public class ShotEffects : MonoBehaviour
         Transform spark = sparks[i];
         if (spark == null)
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            DestroyImmediate(go.GetComponent<Collider>());
-            go.name = "Impact Spark";
+            GameObject go = SetDressing.Primitive("Impact Spark", PrimitiveType.Cube);
             go.transform.SetParent(transform, false);
             Renderer renderer = go.GetComponent<Renderer>();
             renderer.sharedMaterial = PlayerCap.SharedMaterial(renderer.sharedMaterial);

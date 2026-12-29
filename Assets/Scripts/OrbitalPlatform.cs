@@ -58,7 +58,7 @@ public partial class OrbitalPlatform : SetDressing
     }
 
     private const float PortTransfer = -26.8f, StarboardTransfer = 43.1f;
-    private const float TransferMid = 24.5f, TransferGap = 6.1f, TransferLength = 5.4f, TransferTread = .42f;
+    private const float TransferMid = 24.5f, TransferGap = 6.1f, TransferLength = 6.4f, TransferTread = .42f;
     private const int TransferRises = 15;
 
     private void BuildMaintenance()
