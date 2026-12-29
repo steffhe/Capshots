@@ -1,11 +1,9 @@
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 // Light round Office's ceiling lamps (runs on every peer at load, cosmetic, no colliders and no real
 // lights): the lamp panels glow but light nothing, so each gets a soft pool on the floor under it, a
 // halo on the ceiling round it and a wash on the walls close by. They stop at solid walls and shine
-// through glass ones. All of them are one additive mesh (Resources/LightPool.shader), one draw call.
+// through glass ones. All of them are one additive mesh (LampPools), one draw call.
 public sealed partial class MapArtPass
 {
     private const float LampReach = 2.1f, LampHalo = .8f, LampWallReach = 1.9f, LampStep = .1f;
@@ -13,32 +11,13 @@ public sealed partial class MapArtPass
     // Above the floor's shading and markings (OfShadeLift, OfMarkLift), and over the walls' trim but behind their pictures
     private const float LampFloorLift = .036f, LampWallLift = .013f;
 
-    private Mesh lampMesh;
-    private Material lampMaterial;
+    private LampPools lampPools;
 
     private void OfficeLampLight(OfficeMapData data)
     {
         Shader shader = Resources.Load<Shader>("LightPool");
         if (shader == null) return;
-        var vertices = new List<Vector3>();
-        var colors = new List<Color>();
-        var uvs = new List<Vector2>();
-        var triangles = new List<int>();
-
-        // A rectangle facing up x right, its light centred on middle and fading over radius
-        void Pool(Vector3 middle, Vector3 right, Vector3 up, float left, float rightSide, float down, float top, Vector2 radius, Color light)
-        {
-            int first = vertices.Count;
-            for (int i = 0; i < 4; i++)
-            {
-                float x = i == 0 || i == 3 ? -left : rightSide, y = i < 2 ? -down : top;
-                vertices.Add(middle + right * x + up * y);
-                uvs.Add(new Vector2(x / radius.x, y / radius.y));
-                colors.Add(light);
-            }
-            triangles.AddRange(new[] { first, first + 2, first + 1, first, first + 3, first + 2 });
-        }
-
+        lampPools = new LampPools();
         foreach (var b in data.boxes)
         {
             if (b.material < 0 || b.far || b.pitch != 0f || b.yaw != 0f || data.materials[b.material].name != "light") continue;
@@ -55,11 +34,11 @@ public sealed partial class MapArtPass
             float north = LampClear(lamp.center, Vector3.forward, half.z + LampReach, out bool northWall);
             float south = LampClear(lamp.center, Vector3.back, half.z + LampReach, out bool southWall);
             var radius = new Vector2(half.x + LampReach, half.z + LampReach);
-            Pool(new Vector3(lamp.center.x, ground + LampFloorLift, lamp.center.z), Vector3.right, Vector3.forward,
+            lampPools.Add(new Vector3(lamp.center.x, ground + LampFloorLift, lamp.center.z), Vector3.right, Vector3.forward,
                 west, east, south, north, radius, ofFloors[floor].color.linear * glow * LampFloorLight);
 
             var halo = new Vector2(half.x + LampHalo, half.z + LampHalo);
-            Pool(new Vector3(lamp.center.x, lamp.min.y - .004f, lamp.center.z), Vector3.left, Vector3.forward,
+            lampPools.Add(new Vector3(lamp.center.x, lamp.min.y - .004f, lamp.center.z), Vector3.left, Vector3.forward,
                 Mathf.Min(east, halo.x), Mathf.Min(west, halo.x), Mathf.Min(south, halo.y), Mathf.Min(north, halo.y), halo, glow * LampCeilingLight);
 
             if (eastWall) Wash(Vector3.right, east, half.x, half.z);
@@ -78,27 +57,10 @@ public sealed partial class MapArtPass
                 float middle = 2.1f, bottom = ground + .1f, top = lamp.min.y - .02f;
                 face -= toward * LampWallLift;
                 face.y = middle;
-                Pool(face, along, Vector3.up, left, right, middle - bottom, top - middle, new Vector2(reach, 2f), glow * (LampWallLight * Mathf.Clamp01(near)));
+                lampPools.Add(face, along, Vector3.up, left, right, middle - bottom, top - middle, new Vector2(reach, 2f), glow * (LampWallLight * Mathf.Clamp01(near)));
             }
         }
-        if (vertices.Count == 0) return;
-
-        lampMesh = new Mesh { name = "Office lamp light" };
-        lampMesh.SetVertices(vertices);
-        lampMesh.SetColors(colors);
-        lampMesh.SetUVs(0, uvs);
-        lampMesh.SetTriangles(triangles, 0);
-        lampMesh.UploadMeshData(true);
-        lampMaterial = new Material(shader) { name = "Office lamp light" };
-        var go = new GameObject("Office lamp light");
-        go.transform.SetParent(transform, false);
-        go.AddComponent<MeshFilter>().sharedMesh = lampMesh;
-        MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-        renderer.sharedMaterial = lampMaterial;
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.lightProbeUsage = LightProbeUsage.Off;
-        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        lampPools.Build(transform, "Office lamp light", shader);
     }
 
     // How far from a lamp, over the furniture, before a solid wall or the end of the floor
@@ -134,9 +96,5 @@ public sealed partial class MapArtPass
         return reach;
     }
 
-    private void ReleaseOfficeLight()
-    {
-        if (lampMesh != null) Destroy(lampMesh);
-        if (lampMaterial != null) Destroy(lampMaterial);
-    }
+    private void ReleaseOfficeLight() => lampPools?.Release();
 }

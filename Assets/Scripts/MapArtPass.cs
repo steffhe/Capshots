@@ -355,11 +355,13 @@ public sealed partial class MapArtPass : SetDressing
         }
     }
 
-    public static void BuildGenerated(Scene scene, OfficeMapData data)
+    // Returns the light round Containment 09's lamps, by area, for ContainmentAtmosphere to bring up with
+    // the power (null on other maps)
+    public static List<(MeshRenderer light, string area)> BuildGenerated(Scene scene, OfficeMapData data)
     {
         bool downtown = scene.name == "Downtown", office = scene.name == "Office", infected = scene.name == "Containment 09";
-        if (!downtown && !office && !infected) return;
-        MapArtPass art = Create(scene); if (art == null) return;
+        if (!downtown && !office && !infected) return null;
+        MapArtPass art = Create(scene); if (art == null) return null;
         art.containment = infected; art.Index(data);
         foreach (var b in data.boxes)
         {
@@ -381,8 +383,9 @@ public sealed partial class MapArtPass : SetDressing
             art.BuildDowntownPolish(data);
         }
         if (office) art.BuildOfficeDetail(data);
-        if (infected) art.BuildContainmentDetail(data);
+        List<(MeshRenderer light, string area)> lampLight = infected ? art.BuildContainmentDetail(data) : null;
         art.Finish();
+        return lampLight;
     }
 
     public static void BuildAuthored(Scene scene)

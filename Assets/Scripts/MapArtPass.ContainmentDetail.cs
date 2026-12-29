@@ -31,7 +31,7 @@ public sealed partial class MapArtPass
     private OfficeMapData cdData;
     private System.Random cdRandom;
 
-    private void BuildContainmentDetail(OfficeMapData data)
+    private List<(MeshRenderer light, string area)> BuildContainmentDetail(OfficeMapData data)
     {
         cdData = data;
         cdRandom = new System.Random(909);
@@ -48,13 +48,16 @@ public sealed partial class MapArtPass
         {
             area.Value.Flush(this, "Containment detail " + area.Key);
         }
+        List<(MeshRenderer light, string area)> lampLight = ContainmentLampLight();
         cdSlabs.Clear(); cdSlabCells.Clear(); cdPatches.Clear(); cdData = null;
+        return lampLight;
     }
 
     private void ReleaseContainmentDetail()
     {
         foreach (var batch in cdAreas.Values) batch.Release();
         cdAreas.Clear();
+        ReleaseContainmentLight();
     }
 
     private void CullContainmentDetail(Vector3 eye, float range)
