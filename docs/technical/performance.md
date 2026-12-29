@@ -10,7 +10,7 @@ The local performance report keeps the latest active encounter and the encounter
 
 - **Resimulation cost:** `ClientsOnlyRollbackUpdatedObjects`; shot raycasts/damage/effects skipped when `!Runner.IsForward`; clients add input delay rather than exceeding `ClientMaxResimsPerFrame` 8 (`NetworkProjectConfig.fusion`).
 - **One message per shot:** `Weapon.RPC_Shot` (unreliable) sends a seed; clients re-trace pellets locally instead of receiving 8 pellet results.
-- **Pooling:** `ShotEffects` reuses beams, scorch marks and sparks.
+- **Pooling:** `ShotEffects` reuses beams, scorch marks and sparks; its soft sprites share one mesh with 128 fixed slots (`SoftSprites`).
 - **Shared meshes/materials:** `GunParts` builds unit meshes once for every gun; `MaterialPropertyBlock` for per-player tints and ghosting.
 - **No per-shot allocations:** static reusable lists in `Weapon` (`pelletHits`, `botHits`).
 - **Runtime NavMesh** is built in the background over several frames (`BotNavigation`), host only.

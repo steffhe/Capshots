@@ -329,6 +329,7 @@ public class PlasmaGrenade : MonoBehaviour
     public void Explode(Vector3 at)
     {
         PlasmaBlast.Spawn(at, color);
+        ShotEffects.Blast(at, color);
         Release();
     }
 

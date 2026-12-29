@@ -4,6 +4,8 @@ using UnityEngine;
 // Reuses scorch marks, laser beams and impact sparks instead of making and destroying them for every shot. A
 // shotgun blast is 8 of each and the machine gun fires over 13 times a second, so in a full room that
 // churn of objects (and the garbage it leaves) cost frames, most of all in the browser.
+// Each impact also lights the surface round it for a moment and lifts a little dust, and a plasma grenade
+// leaves light, low smoke and a fading scorch on the floor (SoftSprites).
 // It's made on the first shot and belongs to the map's scene, so it goes with the map and the next
 // map starts with a fresh one.
 public class ShotEffects : MonoBehaviour
@@ -35,6 +37,8 @@ public class ShotEffects : MonoBehaviour
     private readonly float[] sparkAge = new float[MaxSparks];
     private int nextSpark;
     private MaterialPropertyBlock sparkBlock;
+    private SoftSprites soft;
+    private SoftSprites Soft => soft ??= new SoftSprites(transform);
 
     private static ShotEffects Instance
     {
@@ -255,6 +259,68 @@ public class ShotEffects : MonoBehaviour
             spark.localScale = fx.sparkScale[i];
             spark.gameObject.SetActive(true);
         }
+        EmitSoft(point, away, tint, surface, scenery, reduced, mobile);
+    }
+
+    // How bright dust and smoke are where they aren't lit by the sprite itself
+    private static float RoomLight => Mathf.Clamp(RenderSettings.ambientSkyColor.grayscale * 1.25f, 0.04f, 1f);
+
+    private void EmitSoft(Vector3 point, Vector3 away, Color tint, Surface surface, bool scenery, bool reduced, bool mobile)
+    {
+        float bright = reduced ? 0.4f : 1f;
+        // The hit itself: a small hot point
+        Soft.Add(SoftSprites.Kind.Glow, point + away * 0.04f, Vector3.zero, Vector3.zero, 0.07f, 0.15f, 0.08f, Color.Lerp(tint, HotWhite, 0.5f), 1.3f * bright);
+        if (!scenery) return;
+        // Its light on the surface
+        Soft.Add(SoftSprites.Kind.Glow, point + away * 0.012f, away, Vector3.zero, 0.16f, Random.Range(0.24f, 0.34f), 0.14f, tint, (surface == Surface.Metal ? 0.8f : 0.55f) * bright);
+        if (mobile || surface == Surface.Metal || surface == Surface.Glass || GameSettings.CosmeticDensity < 0.75f) return;
+        bool dust = surface == Surface.Plaster || surface == Surface.Dirt;
+        Color puff = surface == Surface.Dirt ? new Color(0.62f, 0.5f, 0.36f) : new Color(0.8f, 0.77f, 0.72f);
+        Soft.Add(SoftSprites.Kind.Puff, point + away * 0.08f, Vector3.zero, away * Random.Range(0.6f, 1.1f) + Random.insideUnitSphere * 0.3f, 0.05f, (dust ? 0.28f : 0.18f) * Random.Range(0.75f, 1.2f),
+            dust ? 0.6f : 0.4f, puff * RoomLight, dust ? 0.3f : 0.16f);
+    }
+
+    // What a plasma grenade adds to its PlasmaBlast: a white-hot core, light on the floor, smoke low
+    // along the ground and a scorch mark. In the air only the core.
+    public static void Blast(Vector3 position, Color color) => Instance.EmitBlast(position, color);
+
+    internal void EmitBlast(Vector3 position, Color color)
+    {
+        bool reduced = GameSettings.ReducedMotion;
+        float bright = reduced ? 0.35f : 1f;
+        Soft.Add(SoftSprites.Kind.Glow, position + Vector3.up * 0.2f, Vector3.zero, Vector3.zero, 0.5f, 1.3f, 0.12f, HotWhite, 1.4f * bright);
+        Soft.Add(SoftSprites.Kind.Glow, position + Vector3.up * 0.2f, Vector3.zero, Vector3.zero, 0.8f, 1.8f, 0.25f, color, 0.25f * bright);
+        if (!Physics.Raycast(position + Vector3.up * 0.2f, Vector3.down, out RaycastHit floor, 2f, PlasmaGrenade.WorldMask, QueryTriggerInteraction.Ignore)
+            || floor.normal.y < 0.7f) return;
+
+        Vector3 ground = floor.point + floor.normal * 0.04f;
+        Soft.Add(SoftSprites.Kind.Glow, ground, floor.normal, Vector3.zero, 1.5f, FloorReach(ground, floor.normal, 3.6f), 0.5f, color, 0.9f * bright);
+        float scorch = FloorReach(ground, floor.normal, 1.1f);
+        if (scorch >= 0.5f) Soft.Add(SoftSprites.Kind.Burn, ground, floor.normal, Vector3.zero, scorch * 0.8f, scorch, MarkLife, Color.black, 0.6f);
+        int puffs = GameSettings.CosmeticCount(reduced ? 4 : 9);
+        Color smoke = Color.Lerp(new Color(0.5f, 0.52f, 0.56f), color, 0.2f) * RoomLight;
+        for (int i = 0; i < puffs; i++)
+        {
+            Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
+            Soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.4f + Vector3.up * 0.2f, Vector3.zero, outward * Random.Range(2.5f, 4.5f) + Vector3.up * 0.5f,
+                0.3f, Random.Range(0.6f, 0.9f), Random.Range(0.7f, 1.1f), smoke, 0.24f);
+        }
+    }
+
+    // How far a flat mark can reach before it would hang over an edge
+    private static float FloorReach(Vector3 ground, Vector3 normal, float wanted)
+    {
+        for (float reach = wanted; reach > 0.3f; reach *= 0.7f)
+        {
+            bool held = true;
+            for (int i = 0; i < 4 && held; i++)
+            {
+                Vector3 side = Vector3.ProjectOnPlane(Quaternion.Euler(0f, i * 90f + 45f, 0f) * Vector3.forward, normal).normalized;
+                held = Physics.Raycast(ground + side * reach + normal * 0.3f, -normal, 0.5f, PlasmaGrenade.WorldMask, QueryTriggerInteraction.Ignore);
+            }
+            if (held) return reach;
+        }
+        return 0.3f;
     }
 
     // Allocate only missing inactive slots. Never reset a live effect or consume the ring indices.
@@ -282,6 +348,7 @@ public class ShotEffects : MonoBehaviour
     internal static System.Collections.IEnumerator Prewarm(GameObject markPrefab)
     {
         ShotEffects fx = Instance;
+        _ = fx.Soft;
         int sparkTarget = Application.isMobilePlatform ? 64 : 120;
         int markTarget = Application.isMobilePlatform ? 24 : 48;
         int beamTarget = Application.isMobilePlatform ? 16 : 32;
@@ -396,11 +463,13 @@ public class ShotEffects : MonoBehaviour
             // Shrink as they burn out
             spark.localScale = sparkScale[i] * Mathf.Clamp01(left / 0.1f);
         }
+        soft?.Step(dt);
     }
 
     void OnDestroy()
     {
         ReplayEffectRegistry.Unregister(this);
+        soft?.Release();
         if (instance == this) instance = null;
     }
 }

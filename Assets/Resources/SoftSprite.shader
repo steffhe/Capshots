@@ -1,0 +1,44 @@
+// The soft round sprites of shots and blasts (SoftSprites): glows, dust, smoke and scorch in one mesh and
+// one draw call. Colours are premultiplied: alpha 0 adds light, alpha above 0 covers what's behind.
+// uv: the corner (-1 to 1) and the sprite's size, for a sprite that faces the camera; size 0 for one
+// lying on a surface, whose corners are already in place.
+Shader "Capshots/Soft Sprite"
+{
+    SubShader
+    {
+        Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-40" "RenderType"="Transparent" }
+        Pass
+        {
+            Name "SoftSprite"
+            Tags { "LightMode"="SRPDefaultUnlit" }
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest LEqual
+            Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            struct Attributes { float4 positionOS : POSITION; float4 color : COLOR; float3 uv : TEXCOORD0; };
+            struct Varyings { float4 positionCS : SV_POSITION; half4 color : COLOR; float2 uv : TEXCOORD0; };
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                float3 view = TransformWorldToView(TransformObjectToWorld(input.positionOS.xyz));
+                // Never a veil right in front of the eyes
+                half near = input.uv.z > 0.0 ? saturate((-view.z - 0.4) / 1.2) : 1.0h;
+                view.xy += input.uv.xy * input.uv.z;
+                output.positionCS = TransformWViewToHClip(view);
+                output.color = input.color * near;
+                output.uv = input.uv.xy;
+                return output;
+            }
+            half4 Frag(Varyings input) : SV_Target
+            {
+                half fade = saturate(1.0 - dot(input.uv, input.uv));
+                return input.color * (fade * fade);
+            }
+            ENDHLSL
+        }
+    }
+}

@@ -1001,6 +1001,8 @@ internal sealed class KillReplayView : MonoBehaviour
                 {
                     track.Blast = PlasmaBlast.SpawnReplay(track.EndPosition, Color.Lerp(PlayerCap.ColorFor(track.Actor), Color.white, .25f));
                     track.Blast.transform.SetParent(WorldRoot, true);
+                    EnsureReplayImpacts();
+                    replayImpacts.EmitBlast(track.EndPosition, Color.Lerp(PlayerCap.ColorFor(track.Actor), Color.white, .25f));
                     if (!initial) GameSfx.PlayAt(PlasmaSounds.Boom, track.EndPosition, .5f, 110f);
                     track.Blast.StepVisual(Mathf.Min(age, .15f));
                 }
@@ -2184,6 +2186,8 @@ internal sealed class KillReplayView : MonoBehaviour
             {
                 if (projectile != null) Destroy(projectile.gameObject);
                 blast = PlasmaBlast.SpawnReplay(clip.Impact, Color.Lerp(attacker.Color, Color.white, 0.25f));
+                EnsureReplayImpacts();
+                replayImpacts.EmitBlast(clip.Impact, Color.Lerp(attacker.Color, Color.white, 0.25f));
                 blastSound.PlayOneShot(PlasmaSounds.Boom, 0.5f);
                 blastSound.PlayOneShot(KillSpark.ZapClip(), 0.25f);
             }

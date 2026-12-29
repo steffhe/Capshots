@@ -408,7 +408,11 @@ public partial class Manager
         if (grenade != null) grenade.Explode(position);
         // Never thrown (it went off in the hand), or never seen flying (joined just now, or a lost
         // message): still see and hear the blast
-        else PlasmaBlast.Spawn(position, PlasmaGrenade.GlowColor(ownerActor));
+        else
+        {
+            PlasmaBlast.Spawn(position, PlasmaGrenade.GlowColor(ownerActor));
+            ShotEffects.Blast(position, PlasmaGrenade.GlowColor(ownerActor));
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
