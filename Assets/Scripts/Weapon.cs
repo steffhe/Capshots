@@ -2088,7 +2088,8 @@ public class Weapon : NetworkBehaviour
         flashFrame = Time.frameCount;
         // Your own flash always lights the scene; everyone else's share a budget (GunFlash)
         flash.Budgeted = !HasInputAuthority;
-        flash.Fire(transform, gun, ShotColor(), currentWeapon.layer, HasInputAuthority && isAiming && gun.scopeViewmodelFov > 0f, flashAt);
+        flash.Fire(transform, gun, ShotColor(), currentWeapon.layer, HasInputAuthority && isAiming && gun.scopeViewmodelFov > 0f, flashAt,
+            sight: HasInputAuthority && player != null ? player.SightBlend : 0f);
         UpdateMuzzleFlash();
     }
 
@@ -2160,7 +2161,7 @@ public class Weapon : NetworkBehaviour
     #endregion
 }
 
-// The muzzle flash: a short point light and a glowing core at the muzzle (Weapon, and the kill replay's
+// The muzzle flash: a short point light, a glowing core and a soft flare at the muzzle (Weapon, and the kill replay's
 // guns). Budgeted flashes (everyone's but your own) share MaxLitFlashes lights, given once a frame to the
 // ones nearest the camera; the rest show only their glowing core. A light on every gun in a big firefight
 // went past URP's per-object light limit, so far ones were dropped anyway, while every pixel near one paid.
@@ -2182,6 +2183,10 @@ internal sealed class GunFlash
     Transform flashCore;
     Renderer flashCoreRenderer;
     LineRenderer flashRing;
+    MeshRenderer flashFlare;
+    float flareRoll, flareScale;
+    static Mesh flareMesh;
+    static readonly int TintId = Shader.PropertyToID("_Tint");
     GunSatelliteLayout.Form flashForm;
     MaterialPropertyBlock flashBlock;
     float flashStart = -1f, flashDuration, flashPeak, flashCoreSize;
@@ -2221,9 +2226,49 @@ internal sealed class GunFlash
         }
     }
 
-    public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now, bool visualOnly = false)
+    // One unit long, +Z out of the barrel: a tongue of two crossed soft quads, a star of petals leaning
+    // forward and a faint round glow. Additive (alpha 0), coloured by the renderer's _Tint.
+    private static Mesh FlareMesh()
     {
+        if (flareMesh != null) return flareMesh;
+        const int petals = 5;
+        var vertices = new List<Vector3>();
+        var uvs = new List<Vector3>();
+        var colors = new List<Color>();
+        var triangles = new List<int>();
+        void Quad(Vector3 centre, Vector3 along, Vector3 across, float light)
+        {
+            int first = vertices.Count;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i == 0 || i == 3 ? -1f : 1f, y = i < 2 ? -1f : 1f;
+                vertices.Add(centre + along * x + across * y);
+                uvs.Add(new Vector3(x, y, 0f));
+                colors.Add(new Color(light, light, light, 0f));
+            }
+            triangles.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+        }
+        Quad(Vector3.forward * 0.42f, Vector3.forward * 0.58f, Vector3.right * 0.17f, 1f);
+        Quad(Vector3.forward * 0.42f, Vector3.forward * 0.58f, Vector3.up * 0.17f, 1f);
+        Quad(Vector3.forward * 0.04f, Vector3.right * 0.5f, Vector3.up * 0.5f, 0.45f);
+        for (int i = 0; i < petals; i++)
+        {
+            Quaternion turn = Quaternion.AngleAxis(i * 360f / petals, Vector3.forward);
+            Vector3 along = turn * new Vector3(1f, 0f, 0.35f).normalized;
+            Quad(along * 0.3f, along * (i % 2 == 0 ? 0.34f : 0.24f), turn * Vector3.up * 0.07f, 0.9f);
+        }
+        flareMesh = new Mesh { name = "Muzzle flare" };
+        flareMesh.SetVertices(vertices);
+        flareMesh.SetUVs(0, uvs);
+        flareMesh.SetColors(colors);
+        flareMesh.SetTriangles(triangles, 0);
+        flareMesh.UploadMeshData(true);
+        return flareMesh;
+    }
 
+    // sight: how far your own sights are up (0 to 1); the flare shrinks so it never covers the target
+    public void Fire(Transform owner, Gun gun, Color color, int layer, bool scoped, float now, bool visualOnly = false, float sight = 0f)
+    {
         if (flashLight == null)
         {
             // Under this body, so it goes with it
@@ -2244,6 +2289,17 @@ internal sealed class GunFlash
             flashCoreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             flashCoreRenderer.receiveShadows = false;
             flashCore = core.transform;
+            Material soft = SoftSprites.SharedMaterial();
+            if (soft != null)
+            {
+                var flare = new GameObject("Muzzle flare");
+                flare.transform.SetParent(owner, false);
+                flare.AddComponent<MeshFilter>().sharedMesh = FlareMesh();
+                flashFlare = flare.AddComponent<MeshRenderer>();
+                flashFlare.sharedMaterial = soft;
+                flashFlare.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                flashFlare.receiveShadows = false;
+            }
             flashBlock = new MaterialPropertyBlock();
         }
 
@@ -2272,6 +2328,13 @@ internal sealed class GunFlash
         flashCore.gameObject.SetActive(showCore);
         // Drawn with the gun: the viewmodel camera's layer for your own, so walls never cut it off
         if (showCore) flashCore.gameObject.layer = layer;
+        flareRoll = Random.Range(0f, 360f);
+        flareScale = Random.Range(0.85f, 1.15f) * (GameSettings.ReducedMotion ? 0.5f : 1f) * Mathf.Lerp(1f, 0.4f, sight);
+        if (flashFlare != null)
+        {
+            flashFlare.gameObject.layer = layer;
+            flashFlare.enabled = showCore;
+        }
         bool ring = showCore && !GameSettings.ReducedMotion &&
             (flashForm == GunSatelliteLayout.Form.Fan || flashForm == GunSatelliteLayout.Form.Rail);
         if (ring && flashRing == null)
@@ -2310,6 +2373,7 @@ internal sealed class GunFlash
             if (Budgeted) budgeted.Remove(this);
             flashLight.enabled = false;
             flashCore.gameObject.SetActive(false);
+            if (flashFlare != null) flashFlare.enabled = false;
             if (flashRing != null) flashRing.enabled = false;
             return;
         }
@@ -2324,7 +2388,7 @@ internal sealed class GunFlash
         {
             // A bolt of plasma along the barrel, swelling a little as it burns out
             Vector3 forward = model.forward;
-            float size = flashCoreSize * (1f + 0.5f * (1f - left));
+            float size = flashCoreSize * (1f + 0.5f * (1f - left)) * (flashFlare != null ? 0.45f : 1f);
             flashCore.SetPositionAndRotation(muzzle + forward * size * 0.4f, Quaternion.LookRotation(forward));
             float radial = flashForm == GunSatelliteLayout.Form.Fan ? 1.65f : flashForm == GunSatelliteLayout.Form.Rail ? 0.72f : 1f;
             float length = flashForm == GunSatelliteLayout.Form.Fan ? 0.78f : flashForm == GunSatelliteLayout.Form.Rail ? 3.1f :
@@ -2347,6 +2411,19 @@ internal sealed class GunFlash
                 flashBlock.SetColor(ColorId, ringColor);
                 flashBlock.SetColor(EmissionColorId, flashColor * (2f * left));
                 flashRing.SetPropertyBlock(flashBlock);
+            }
+            if (flashFlare != null)
+            {
+                // The small guns' flares need a floor to be seen at all
+                float across = (0.18f + flashCoreSize * 1.6f) * flareScale * (flashForm == GunSatelliteLayout.Form.Fan ? 1.3f : 1f);
+                float reach = (0.2f + flashCoreSize * 2.4f) * flareScale * (flashForm == GunSatelliteLayout.Form.Rail ? 1.5f : 1f) * (0.75f + 0.25f * left);
+                Transform flare = flashFlare.transform;
+                flare.SetPositionAndRotation(muzzle, Quaternion.LookRotation(forward) * Quaternion.Euler(0f, 0f, flareRoll));
+                flare.localScale = new Vector3(across, across, reach) / Mathf.Max(0.0001f, flare.parent.lossyScale.x);
+                Color tint = Color.Lerp(flashColor, Color.white, 0.25f).linear * (1.6f * left);
+                flashBlock.Clear();
+                flashBlock.SetVector(TintId, new Vector4(tint.r, tint.g, tint.b, 1f));
+                flashFlare.SetPropertyBlock(flashBlock);
             }
             Color glow = flashColor * (3f + flashPeak * 0.4f) * left;
             flashCoreRenderer.GetPropertyBlock(flashBlock);

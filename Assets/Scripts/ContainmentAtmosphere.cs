@@ -3,9 +3,10 @@ using UnityEngine;
 
 // Containment 09's visual identity at runtime, local and cosmetic on every client; OfficeMap adds it
 // for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
-// ambient light and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
+// ambient light (and with it how strongly things mirror their surroundings) and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
 // until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
-// directional light and the area lamps) at an emergency level until then, with the infected glowing
+// directional light and the area lamps) at an emergency level until then (the painted light round the
+// lamps, MapArtPass.ContainmentLight, is off), with the infected glowing
 // brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
 // (HoverVisuals.DarkLightBoost), and brings them back area by area as a power wave spreads out
 // from the Reactor when power returns (each area with a relay clunk and lamp hum, GameSfx.AreaPowerOn);
@@ -32,7 +33,7 @@ public class ContainmentAtmosphere : MonoBehaviour
     private readonly List<AudioClip> zoneSounds = new List<AudioClip>();
     private readonly List<KineticGroup> groups = new List<KineticGroup>();
     private Color baseSky, baseEquator, baseGround, baseFog;
-    private float baseDensity;
+    private float baseDensity, baseReflection;
     private readonly AudioSource[] ambience = new AudioSource[2];
     private int activeSource;
     private bool? lastPowered;
@@ -44,6 +45,8 @@ public class ContainmentAtmosphere : MonoBehaviour
     // When the power wave reaches each lamp, and each zone
     private readonly List<float> lampDelay = new List<float>();
     private readonly List<float> zoneDelay = new List<float>();
+    // The painted light round each area's lamps
+    private readonly List<(MeshRenderer light, float delay)> lampLights = new List<(MeshRenderer, float)>();
     // Each area once, where and when the power wave reaches it (for its power-on sound)
     private readonly List<(Vector3 centre, float delay)> areas = new List<(Vector3, float)>();
     private readonly List<Light> suns = new List<Light>();
@@ -52,10 +55,10 @@ public class ContainmentAtmosphere : MonoBehaviour
     // 0 until first applied
     private float waveSeconds = -1f;
     private bool started;
-    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor"), StrengthId = Shader.PropertyToID("_Strength");
 
     public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups,
-        List<(Material material, string area)> lampMaterials)
+        List<(Material material, string area)> lampMaterials, List<(MeshRenderer light, string area)> lampLight)
     {
         fallbackManager = manager;
         // The power wave starts at the Reactor (no Reactor area: everything comes on at once). Generic
@@ -75,6 +78,15 @@ public class ContainmentAtmosphere : MonoBehaviour
             lamps.Add(lamp);
             lampEmission.Add(lamp.GetColor(EmissionColorId));
             lampDelay.Add(Delay(area));
+        }
+        if (lampLight != null)
+        {
+            foreach ((MeshRenderer light, string area) in lampLight)
+            {
+                // Dark until the power state is known
+                light.enabled = false;
+                lampLights.Add((light, Delay(area)));
+            }
         }
         foreach (OfficeMapData.Zone zone in mapZones)
         {
@@ -109,6 +121,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         baseGround = RenderSettings.ambientGroundColor;
         baseFog = RenderSettings.fogColor;
         baseDensity = RenderSettings.fogDensity;
+        baseReflection = RenderSettings.reflectionIntensity;
         foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (light.type != LightType.Directional || light.gameObject.scene != gameObject.scene) continue;
@@ -126,6 +139,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = baseGround;
         RenderSettings.fogColor = baseFog;
         RenderSettings.fogDensity = baseDensity;
+        RenderSettings.reflectionIntensity = baseReflection;
         ApplyMainLights(AtmosphereRules.LightsWaveSeconds);
     }
 
@@ -233,6 +247,9 @@ public class ContainmentAtmosphere : MonoBehaviour
         RenderSettings.ambientGroundColor = Color.Lerp(RenderSettings.ambientGroundColor, ground, k);
         RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, fog, k);
         RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, density, k);
+        // Metal must not shine in a dark room
+        float light = Mathf.Clamp01(RenderSettings.ambientSkyColor.grayscale / Mathf.Max(0.01f, baseSky.grayscale));
+        RenderSettings.reflectionIntensity = baseReflection * light * light;
     }
 
     // The power wave runs forward when power returns and all the way back (every light down together,
@@ -267,6 +284,13 @@ public class ContainmentAtmosphere : MonoBehaviour
         {
             float lamp = AtmosphereRules.MainLight(AtmosphereRules.EmergencyLampLevel, AtmosphereRules.AreaLightLevel(seconds, lampDelay[i]));
             if (lamps[i] != null) lamps[i].SetColor(EmissionColorId, lampEmission[i] * lamp);
+        }
+        foreach ((MeshRenderer light, float delay) in lampLights)
+        {
+            if (light == null) continue;
+            float level = AtmosphereRules.MainLight(0f, AtmosphereRules.AreaLightLevel(seconds, delay));
+            light.enabled = level > 0f;
+            light.sharedMaterial.SetFloat(StrengthId, level);
         }
         float dark = 1f - Mathf.SmoothStep(0f, 1f, overall);
         InfectedLook.DarkGlowBoost = Mathf.Lerp(1f, AtmosphereRules.EmergencyInfectedGlow, dark);

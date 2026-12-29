@@ -111,14 +111,14 @@ public class OfficeMap : MonoBehaviour
         }
 
         SetDressing.BuildPropKit(gameObject.scene, data);
-        MapArtPass.BuildGenerated(gameObject.scene, data);
+        List<(MeshRenderer light, string area)> lampLight = MapArtPass.BuildGenerated(gameObject.scene, data);
         RegisterImpactSurfaces(data, baked != null ? baked.transform : transform);
         BuildGlass(data, glass, frost);
         BuildSpawns(data);
         // Materials made later (door detail, kinetic parts) are shared, so a pulsing one still pulses
         Material[] shared = built ?? new Material[data.materials.Count];
         BuildCoopMap(data, shared);
-        BuildAtmosphere(data, shared);
+        BuildAtmosphere(data, shared, lampLight);
         if (built != null)
         {
             for (int i = 0; i < data.materials.Count; i++)
@@ -1198,7 +1198,7 @@ public class OfficeMap : MonoBehaviour
     // Containment 09's visual identity: the kinetic groups (merged per material under a pivot each, no
     // colliders or shadows) and the ContainmentAtmosphere that moves them and sets each area's light,
     // fog and ambience
-    private void BuildAtmosphere(OfficeMapData data, Material[] materials)
+    private void BuildAtmosphere(OfficeMapData data, Material[] materials, List<(MeshRenderer light, string area)> lampLight)
     {
         if (data.zones.Count == 0 && data.kinetics.Count == 0) return;
         var root = new GameObject("Atmosphere") { layer = gameObject.layer };
@@ -1251,7 +1251,7 @@ public class OfficeMap : MonoBehaviour
                 if (data.zones.Exists(z => z.name == area)) lamps.Add((materials[i], area));
             }
         }
-        root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups, lamps);
+        root.AddComponent<ContainmentAtmosphere>().Init(manager, data.zones, groups, lamps, lampLight);
     }
 
     private GameObject CreateTrapVisual(Transform parent, string name, Material material)

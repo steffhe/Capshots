@@ -2,9 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // What an ordinary kill (not a cap shot) leaves behind: the drone shorting out. A quick flash in the
-// dead player's colour, a handful of tiny bright sparks spitting out and falling, and a short electric
-// zap. Deliberately small and with no stars or confetti, so the cap shot burst (CapshotBurst) stays
-// the big one. Purely cosmetic and local: every client spawns its own with the ragdoll.
+// dead player's colour, a handful of tiny bright sparks spitting out and falling, a soft glow with a
+// wisp of smoke (ShotEffects.Kill) and a short electric zap. Deliberately
+// small and with no stars or confetti, so the cap shot burst (CapshotBurst) stays the big one. Purely cosmetic and local: every client spawns its own with the ragdoll.
 public class KillSpark : MonoBehaviour
 {
     private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
@@ -35,7 +35,10 @@ public class KillSpark : MonoBehaviour
 
     // Upgrades and broken armour share the full pool. Only a destroyed drone gets the discharge.
     public static void SpawnDestruction(Vector3 position, Vector3 push, Color color, Transform parent = null)
-        => SpawnFull(position, push, color, parent, true);
+    {
+        SpawnFull(position, push, color, parent, true);
+        ShotEffects.Kill(position, color, CapshotBurst.CombatEffectScale(position));
+    }
 
     internal static KillSpark ReplayDestruction(Vector3 position, Vector3 push, Color color, Transform parent)
     {
@@ -224,10 +227,14 @@ public class KillSpark : MonoBehaviour
             // Spend part of the full burst on a short, coloured discharge around the chassis.
             // The other sparks retain their longer ballistic tails. Small hits keep the original effect.
             bool arc = arcBurst && i % 2 == 0;
-            Color c = arc ? Color.Lerp(color, Color.white, .2f) : i % 3 == 0 ? bright : new Color(1f, 0.95f, 0.8f);
+            Color c = arc ? Color.Lerp(color, Color.white, .1f) : i % 3 == 0 ? bright : new Color(1f, 0.95f, 0.8f);
             block.SetColor(BaseColorId, c);
             block.SetColor(ColorId, c);
-            spark.GetComponent<Renderer>().SetPropertyBlock(block);
+            block.SetColor(EmissionColorId, c * (reduced ? 1f : arc ? 1.4f : 3f));
+            // A destroyed drone's sparks glow; small hits keep the plain material
+            Renderer drawn = spark.GetComponent<Renderer>();
+            drawn.sharedMaterial = destruction ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(cubeSource);
+            drawn.SetPropertyBlock(block);
 
             // Short thin streaks, spat out all round, a little more the way the bullet went
             float size = Random.Range(0.015f, 0.03f);
@@ -240,10 +247,9 @@ public class KillSpark : MonoBehaviour
                 float angle = Mathf.PI * (i / 2) * 2f / ((visibleCount + 1) / 2);
                 direction = plane * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), -.18f).normalized;
                 spark.localPosition = direction * .09f;
-                // The discharge opens into coloured segments, leaving the centre clear for debris.
+                // The discharge opens into coloured rays, leaving the centre clear for debris.
                 velocities[i] = direction;
-                direction = Vector3.Cross(away, direction).normalized;
-                scales[i] = new Vector3(size, size * 1.25f, size * 10f);
+                scales[i] = new Vector3(size * .45f, size * .45f, size * 8f);
                 lifetimes[i] = .22f;
             }
             spark.rotation = Quaternion.LookRotation(direction);
@@ -254,6 +260,7 @@ public class KillSpark : MonoBehaviour
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
     private void Update() => Advance(Time.deltaTime);
 

@@ -23,7 +23,7 @@ When adding UI, follow this pattern and `UITheme` helpers instead of adding new 
 | HUD and feedback | `UITheme.Hud` (layout and tokens), `HudFeedback` (health, weapon cluster, crosshair, kill confirmation), `FeedbackUI` (damage flash, kill feed, death card, elimination line, objective card, callouts, start countdown), `UITheme.Announce` (announcement tokens, sparkle and shield sprites, cards, cinematic bands), `Manager.ScoreStrip`, `Manager.CapArrows`, `Manager.Minimap`, `Manager.Lobby` (lobby card), `Core/HudRules` |
 | Controller / touch / browser | `MenuNavigation` (controller menus), `TouchControls`, `BrowserGamepad`, `Browser` + `Assets/Plugins/WebGL/Browser.jslib`, `BrowserGraphics` |
 | Cameras | `Look` (player view), `DeathCam`, `MapCamera` (directed spectator/results camera) |
-| Effects | `ShotEffects` (pooled), `BeamFade`, `KillSpark`, `CapshotBurst`, `NeckSparks`, `HoverVisuals` |
+| Effects | `ShotEffects` (pooled), `SoftSprites`, `BeamFade`, `KillSpark`, `CapshotBurst`, `NeckSparks`, `HoverVisuals` |
 | Settings and saves | `GameSettings` (PlayerPrefs), `Data` (profile JSON; PlayerPrefs on WebGL), `GameInput` (rebinds in PlayerPrefs `input.bindings`), `CloudProfile` (cross-device sync, Settings → ACCOUNT) |
 
 ## Menu design system
@@ -100,7 +100,7 @@ Four category cards down the left under the title, with a scrollable settings pa
 | Tab | Contents |
 | --- | --- |
 | GAME | Mouse sensitivity (one value for both axes; the readout box takes a typed number), stick sensitivity, aim sensitivity, field of view; sprint (hold / toggle), invert Y, camera effects, controller vibration |
-| AUDIO & VIDEO | Master, effects and music volume; graphics quality, frame rate (30 / 60 / 120, phone builds only), vsync (desktop builds only), colours (standard / colour blind), FPS counter |
+| AUDIO & VIDEO | Master, effects and music volume; graphics quality (Ultra on desktop builds only), frame rate (30 / 60 / 120, phone builds only), vsync (desktop builds only), colours (standard / colour blind), FPS counter |
 | HUD | Crosshair size (75-150%), colour (white, green, yellow, cyan, magenta), centre dot, spread ticks, dynamic spread (off pins the ticks at the minimum gap), extra gap (0-12 px), thickness (1-4), outline, with a preview on a mid-grey plate. Saved in `GameSettings.Crosshair*`; `HudFeedback` applies them live (`CrosshairChanged`). HUD size (75-125%, scales the health, weapon and form panels; never the crosshair), panel opacity (40-100%), HUD animations (off stops the readout pops/pulses and the cap shot stamp's motion, like reduced motion) and kill feed visibility, and a minimap (on by default). Saved in `GameSettings.Hud*`/`ShowKillFeed`/`ShowMinimap`; applied live (`HudChanged`) |
 | CONTROLS | Every keyboard / mouse binding in two columns (`GameInput.Rebindable`, including the form keys and chat), the controller's buttons in a third (`GameInput.GamepadRebindable`: the actions with a gamepad binding plus next / previous form), and RESET CONTROLS |
 
