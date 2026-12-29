@@ -7,7 +7,7 @@ using UnityEngine;
 public sealed partial class MapArtPass
 {
     private const float LampReach = 2.1f, LampHalo = .8f, LampWallReach = 1.9f, LampStep = .1f;
-    private const float LampFloorLight = .32f, LampCeilingLight = .20f, LampWallLight = .20f;
+    private const float LampFloorLight = .32f, LampCeilingLight = .20f, LampWallLight = .26f;
     // Above the floor's shading and markings (OfShadeLift, OfMarkLift), and over the walls' trim but behind their pictures
     private const float LampFloorLift = .036f, LampWallLift = .013f;
 
@@ -54,13 +54,23 @@ public sealed partial class MapArtPass
                 Vector3 face = lamp.center + toward * distance;
                 float reach = width + 1.1f, right = WallRun(face, toward, along, reach), left = WallRun(face, toward, -along, reach);
                 if (left + right < .3f) return;
+                Color wall = LampWallColor(data, face + toward * .04f);
                 float middle = 2.1f, bottom = ground + .1f, top = lamp.min.y - .02f;
                 face -= toward * LampWallLift;
                 face.y = middle;
-                lampPools.Add(face, along, Vector3.up, left, right, middle - bottom, top - middle, new Vector2(reach, 2f), glow * (LampWallLight * Mathf.Clamp01(near)));
+                lampPools.Add(face, along, Vector3.up, left, right, middle - bottom, top - middle, new Vector2(reach, 2f), wall * glow * (LampWallLight * Mathf.Clamp01(near)));
             }
         }
         lampPools.Build(transform, "Office lamp light", shader);
+    }
+
+    // The colour of the wall at a point inside it, so a dark one stays dark in the light
+    private Color LampWallColor(OfficeMapData data, Vector3 p)
+    {
+        if (occupied.TryGetValue(Key(p), out var boxes))
+            foreach (var b in boxes)
+                if (b.material >= 0 && b.yaw == 0f && b.Bounds.Contains(p)) return data.materials[b.material].color.linear;
+        return Color.gray.linear;
     }
 
     // How far from a lamp, over the furniture, before a solid wall or the end of the floor
