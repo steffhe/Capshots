@@ -608,8 +608,8 @@ public sealed partial class MapArtPass
             for (int i = 0; i < n; i++)
             {
                 float a = -along + seg * (i + .5f);
-                ShadeBand(center + r * new Vector3(a, 0f, depth + inner * .5f), r, seg, inner, .74f);
-                if (outer > 0f) ShadeBand(center + r * new Vector3(a, 0f, depth + inner + outer * .5f), r, seg, outer, .87f);
+                ShadeBand(center + r * new Vector3(a, 0f, depth + inner * .5f), r, seg, inner, .68f);
+                if (outer > 0f) ShadeBand(center + r * new Vector3(a, 0f, depth + inner + outer * .5f), r, seg, outer, .83f);
             }
         }
     }

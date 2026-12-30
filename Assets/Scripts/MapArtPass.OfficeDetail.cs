@@ -474,7 +474,7 @@ public sealed partial class MapArtPass
             else if (floor.name == "gravel")
             {
                 // Lighter raked patches, then loose pebbles
-                Color tone = OfDark(floor.color, 1.12f);
+                Color tone = OfDark(floor.color, 1.06f);
                 for (int i = 0; i < 70; i++)
                 {
                     Vector3 c = new Vector3(R(g.min.x, g.max.x), 0f, R(g.min.z, g.max.z));

@@ -37,7 +37,7 @@ public class DroneBody : MonoBehaviour
 
     private Renderer[] shell;   // body shell and head
     private Renderer[] enemyRim;
-    private bool enemyRimVisible, foe, outlined = true;
+    private bool enemyRimVisible, foe, outlined = true, rimFriendly;
     private static readonly int LineId = Shader.PropertyToID("_Line");
     private Renderer[] accents; // belt and ear pods: lit, in the accent colour
     private Renderer[] lights;  // chest light, thruster, neck ring and ear dots: glowing accent colour
@@ -58,7 +58,8 @@ public class DroneBody : MonoBehaviour
 
     private static Material shellMaterial, visorMaterial, glowMaterial, trimMaterial;
     // One per outline colour, so the rims of every drone batch (a property block each would stop that)
-    private static readonly Dictionary<Color, Material> rimMaterials = new Dictionary<Color, Material>();
+    private static readonly Dictionary<(Color, bool), Material> rimMaterials = new Dictionary<(Color, bool), Material>();
+    private static readonly int FriendId = Shader.PropertyToID("_Friend");
 
     // Hit feedback and damage, set by Player from its health on every machine: the shell flashes
     // white for a moment when hit, and below LowHealth the lights and eyes flicker and the collar
@@ -159,10 +160,18 @@ public class DroneBody : MonoBehaviour
     private void RefreshRim()
     {
         bool visible = foe || (outlined && ToonLook.Outlined);
-        if (dead || shell == null || visible == enemyRimVisible) return;
+        if (dead || shell == null) return;
+        // A friend's band is its own colour at any strength; only an opponent's starts in the enemy orange
+        if (enemyRim != null && rimFriendly == foe)
+        {
+            rimFriendly = !foe;
+            PaintRim();
+        }
+        if (visible == enemyRimVisible) return;
         if (enemyRim == null)
         {
-            Material material = RimMaterial(accent);
+            rimFriendly = !foe;
+            Material material = RimMaterial(accent, rimFriendly);
             if (material == null) return;
 
             enemyRim = new Renderer[shell.Length];
@@ -191,20 +200,21 @@ public class DroneBody : MonoBehaviour
     private void PaintRim()
     {
         if (enemyRim == null) return;
-        Material material = RimMaterial(accent);
+        Material material = RimMaterial(accent, rimFriendly);
         foreach (Renderer rim in enemyRim) if (rim != null) rim.sharedMaterial = material;
     }
 
-    private static Material RimMaterial(Color color)
+    private static Material RimMaterial(Color color, bool friendly)
     {
         color.a = 1f;
-        if (rimMaterials.TryGetValue(color, out Material material) && material != null) return material;
+        if (rimMaterials.TryGetValue((color, friendly), out Material material) && material != null) return material;
         Shader shader = Resources.Load<Shader>("EnemyRim");
         if (shader == null) return null;
         material = new Material(shader) { name = "Enemy Rim" };
         material.SetColor(LineId, color);
+        material.SetFloat(FriendId, friendly ? 1f : 0f);
         ToonLook.FollowInk(material);
-        return rimMaterials[color] = material;
+        return rimMaterials[(color, friendly)] = material;
     }
 
     public void SetColor(Color color, bool teamMode, bool corrupted = false)

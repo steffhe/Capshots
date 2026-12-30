@@ -152,7 +152,7 @@ Shader "Capshots/Toon Surface"
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings o;
                 o.positionFog.xyz = TransformObjectToWorld(input.positionOS.xyz);
-                o.positionCS = ToonOutline(o.positionFog.xyz, TransformObjectToWorldNormal(input.normalOS), 2.2, 0.022);
+                o.positionCS = ToonOutline(o.positionFog.xyz, TransformObjectToWorldNormal(input.normalOS), 2.0, 0.022);
                 o.positionFog.w = ComputeFogFactor(o.positionCS.z);
                 return o;
             }

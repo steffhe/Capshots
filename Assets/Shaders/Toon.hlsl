@@ -132,7 +132,7 @@ float4 ToonOutline(float3 positionWS, float3 normalWS, float pixels, float wides
     return TransformWorldToHClip(positionWS + normalWS * (min(pixel * ToonPixels(pixels), widest) * hard));
 }
 
-// How much ink is on this point of a map or scenery face: a line about two pixels wide where two faces meet
+// How much ink is on this point of a map or scenery face: a line about 1.6 pixels wide where two faces meet
 // (one from each). edges (uv3): how far up to four edges are, in the mesh's units plus 1; 0 for a mesh
 // without lines (SetDressing.SceneryMesh, OfficeMap.InkEdges, Editor/MapInkProcessor). All four are 1 or more
 // where there are lines: a mesh with no uv3 at all (a drone) can get its ordinary uv here, with 0 in z, and
@@ -141,7 +141,7 @@ half ToonEdgeInk(float4 edges, float3 positionWS)
 {
     float4 to = edges - 1.0;
     float4 pixel = max(fwidth(to), 0.00001);
-    float4 width = min(pixel * (ToonPixels(1.1) * 0.8), 0.035);
+    float4 width = min(pixel * (ToonPixels(1.1) * 0.68), 0.035);
     float4 lines = saturate((width - to) / pixel + 0.5) * saturate(width / pixel);
     float drawn = max(max(lines.x, lines.y), max(lines.z, lines.w));
     return (half)(step(0.5, min(min(edges.x, edges.y), min(edges.z, edges.w))) * drawn * saturate(1.4 - distance(positionWS, GetCameraPositionWS()) / 50.0) * ToonHard() * 0.85);

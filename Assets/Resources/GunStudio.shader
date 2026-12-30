@@ -225,7 +225,7 @@ Shader "Capshots/GunStudio"
             float4 Vert(Input v) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(v);
-                return ToonOutline(TransformObjectToWorld(v.positionOS), TransformObjectToWorldNormal(v.normalOS), 1.8, 0.022);
+                return ToonOutline(TransformObjectToWorld(v.positionOS), TransformObjectToWorldNormal(v.normalOS), 1.5, 0.022);
             }
             half4 Frag() : SV_Target { return half4(ToonInk, 1); }
             ENDHLSL
