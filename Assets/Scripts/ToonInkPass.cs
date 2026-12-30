@@ -12,6 +12,10 @@ public class ToonInkPass : ScriptableRenderPass
     // The LightMode of every outline pass. URP doesn't know it, so nothing else draws them.
     public const string LightMode = "CapshotsInk";
 
+    // Rendering layers: the dark ink is drawn only for renderers with NearInk (the default layer). Player takes
+    // it off distant drones on phones (FarInk keeps their mask non-empty); the coloured lines ignore it.
+    public const uint NearInk = 1u, FarInk = 1u << 8;
+
     private static readonly ShaderTagId tag = new ShaderTagId(LightMode);
     private static ToonInkPass pass;
 
@@ -55,7 +59,7 @@ public class ToonInkPass : ScriptableRenderPass
         using (var builder = renderGraph.AddRasterRenderPass<PassData>("Capshots Ink", out PassData data))
         {
             data.ink = renderGraph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing,
-                new FilteringSettings(RenderQueueRange.opaque)));
+                new FilteringSettings(RenderQueueRange.opaque, -1, NearInk)));
             data.lines = renderGraph.CreateRendererList(new RendererListParams(rendering.cullResults, drawing,
                 new FilteringSettings(RenderQueueRange.transparent)));
             builder.UseRendererList(data.ink);
