@@ -27,6 +27,7 @@ public partial class Player
             RefreshMultiplayerState();
             UpdateProtectionGhost();
             UpdateDistantShadows();
+            UpdateDistantInk();
             RefreshTeamVisuals();
             bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
                 && manager.AreEnemies(Local.ActorId, ActorId);
@@ -121,6 +122,48 @@ public partial class Player
             shadowParts.Clear();
         }
         distantShadowsOff = off;
+    }
+
+    // On phones and tablets below High quality, other drones beyond InkDropRange of the view lose the cel
+    // shading's dark ink outline (ToonInkPass draws ink only for ToonInkPass.NearInk), an extra draw for every
+    // part of a drone, its gun and cap, a pixel or two wide that far out. Their coloured enemy lines stay.
+    // Back within InkKeepRange the ink returns. Rendering layers light nothing here (light layers are off).
+    private const float InkDropRange = 20f, InkKeepRange = 18f;
+    private readonly List<(Renderer Part, uint Mask)> inkParts = new List<(Renderer, uint)>();
+    private bool distantInkOff;
+    private float inkPartsCheckedAt;
+
+    private void UpdateDistantInk()
+    {
+        bool budget = ToonLook.Inked && GameSettings.HasMobileVideo && QualitySettings.GetQualityLevel() < 2;
+        Camera view = budget ? Manager.ViewCamera : null;
+        bool off = false;
+        if (view != null)
+        {
+            float range = distantInkOff ? InkKeepRange : InkDropRange;
+            off = (transform.position - view.transform.position).sqrMagnitude > range * range;
+        }
+        if (off == distantInkOff && (!off || Time.unscaledTime - inkPartsCheckedAt < ShadowPartsRecheck)) return;
+        if (off)
+        {
+            // Also catches parts made since the last look (a gun form shown for the first time, a new cap)
+            inkPartsCheckedAt = Time.unscaledTime;
+            GetComponentsInChildren(true, shadowScan);
+            foreach (Renderer r in shadowScan)
+            {
+                if ((r.renderingLayerMask & ToonInkPass.NearInk) == 0) continue;
+                inkParts.Add((r, r.renderingLayerMask));
+                r.renderingLayerMask = (r.renderingLayerMask & ~ToonInkPass.NearInk) | ToonInkPass.FarInk;
+            }
+            shadowScan.Clear();
+        }
+        else
+        {
+            foreach ((Renderer part, uint mask) in inkParts)
+                if (part != null) part.renderingLayerMask = mask;
+            inkParts.Clear();
+        }
+        distantInkOff = off;
     }
 
     // Deployed from the sky: a star blink where the drone appears (the one it vanished in at the lobby
