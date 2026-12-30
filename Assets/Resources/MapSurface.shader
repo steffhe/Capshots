@@ -4,6 +4,8 @@
 // _SpecColor.a = smoothness; _SpecColor.r above 0.5: the albedo is darkened by the vertex colour (corner
 // shading baked into the mesh, MapSurface.Shaded). _SpecColor.g above 0.5: flat pieces lying on a surface
 // (MapSurface.Flat): the vertex colour is their colour, its alpha how many layers up they lie.
+// _SpecColor.b above 0.5: leaves and grass, bent by the map's wind (_MapWind, MapSurface.SetWind), more the
+// higher above the ground (y 0). Lit and shadowed where they rest, so shadows don't crawl over them.
 // _Cutoff above 0.5: the pattern follows world position (metres) instead of the mesh's UVs.
 // Below LOD 300 (Low quality, MapSurface.ApplyQuality) only the tone is drawn.
 Shader "Capshots/Map Surface"
@@ -44,6 +46,20 @@ Shader "Capshots/Map Surface"
         UNITY_VERTEX_OUTPUT_STEREO
     };
 
+    // Metres the top of a tree leans; 0 for no wind
+    float4 _MapWind;
+
+    float3 Sway(float3 p)
+    {
+        float t = _Time.y, along = dot(p.xz, float2(0.11, 0.07)), up = max(p.y, 0.0);
+        float gust = 0.6 + 0.4 * sin(t * 0.5 - along * 0.6);
+        float bend = 0.35 + 0.65 * sin(t * 1.3 - along * 2.0);
+        float flutter = sin(t * 3.1 + dot(p, float3(1.9, 2.3, 1.3)));
+        float strength = gust * up / (up + 1.2);
+        return float3(_MapWind.x, 0, _MapWind.z) * (strength * (bend + 0.22 * flutter))
+            + float3(0, length(_MapWind.xz) * 0.14 * strength * flutter, 0);
+    }
+
     Varyings Vert(Attributes input)
     {
         Varyings o = (Varyings)0;
@@ -52,6 +68,7 @@ Shader "Capshots/Map Surface"
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
         o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
         float3 drawn = o.positionWS;
+        if (_SpecColor.b > 0.5) drawn += Sway(drawn);
         o.tint = _SpecColor.r > 0.5 ? input.color.rrr : half3(1, 1, 1);
         if (_SpecColor.g > 0.5)
         {
@@ -132,6 +149,38 @@ Shader "Capshots/Map Surface"
 
     half4 FragDetailed(Varyings input) : SV_Target { return Shade(input, true); }
     half4 FragPlain(Varyings input) : SV_Target { return Shade(input, false); }
+
+    // Depth passes of its own, so what sways lines up with them (corner shading reads them)
+    struct DepthVaryings
+    {
+        float4 positionCS : SV_POSITION;
+        half3 normalWS : TEXCOORD0;
+        UNITY_VERTEX_OUTPUT_STEREO
+    };
+
+    DepthVaryings VertDepth(Attributes input)
+    {
+        DepthVaryings o = (DepthVaryings)0;
+        UNITY_SETUP_INSTANCE_ID(input);
+        UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+        float3 p = TransformObjectToWorld(input.positionOS.xyz);
+        if (_SpecColor.b > 0.5) p += Sway(p);
+        o.positionCS = TransformWorldToHClip(p);
+        o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+        return o;
+    }
+
+    half4 FragDepth(DepthVaryings input) : SV_Target { return input.positionCS.z; }
+
+    half4 FragNormals(DepthVaryings input) : SV_Target
+    {
+        float3 normal = normalize(input.normalWS);
+        #if defined(_GBUFFER_NORMALS_OCT)
+        return half4(PackFloat2To888(saturate(PackNormalOctQuadEncode(normal) * 0.5 + 0.5)), 0);
+        #else
+        return half4(normal, 0);
+        #endif
+    }
     ENDHLSL
 
     SubShader
@@ -159,8 +208,30 @@ Shader "Capshots/Map Surface"
             ENDHLSL
         }
         UsePass "Universal Render Pipeline/Simple Lit/SHADOWCASTER"
-        UsePass "Universal Render Pipeline/Simple Lit/DEPTHONLY"
-        UsePass "Universal Render Pipeline/Simple Lit/DEPTHNORMALS"
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ColorMask R
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex VertDepth
+            #pragma fragment FragDepth
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            HLSLPROGRAM
+            #pragma target 2.0
+            #pragma vertex VertDepth
+            #pragma fragment FragNormals
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
     }
 
     SubShader

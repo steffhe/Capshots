@@ -96,6 +96,8 @@ public sealed partial class MapArtPass
         foreach (Mesh mesh in ofTreeMeshes)
             if (mesh != null) Destroy(mesh);
         ofTreeMeshes.Clear();
+        foreach (Material material in ofTreeMaterials) Destroy(material);
+        ofTreeMaterials.Clear();
     }
 
     // ---------------------------------------------------------------- floors
@@ -615,6 +617,7 @@ public sealed partial class MapArtPass
 
     private const float OfTreeCell = 160f;
     private readonly List<Mesh> ofTreeMeshes = new();
+    private readonly List<Material> ofTreeMaterials = new();
     private static Vector3[] ofCrownPoints;
     private static int[] ofCrownTriangles;
 
@@ -648,6 +651,8 @@ public sealed partial class MapArtPass
         foreach (var entry in crowns)
         {
             if (!looks.TryGetValue(entry.Key, out MeshRenderer look)) continue;
+            Material leaves = look.sharedMaterial;
+            if (MapSurface.IsSurface(leaves)) ofTreeMaterials.Add(leaves = MapSurface.Swaying(new Material(leaves)));
             var cells = new Dictionary<Vector2Int, (List<Vector3> points, List<Vector2> uvs, List<int> triangles)>();
             foreach (Bounds crown in entry.Value)
             {
@@ -673,7 +678,7 @@ public sealed partial class MapArtPass
                 go.transform.SetParent(transform, true);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = look.sharedMaterial;
+                renderer.sharedMaterial = leaves;
                 renderer.shadowCastingMode = look.shadowCastingMode;
                 renderer.receiveShadows = look.receiveShadows;
             }

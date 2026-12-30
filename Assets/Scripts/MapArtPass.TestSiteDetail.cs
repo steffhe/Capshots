@@ -112,9 +112,10 @@ public sealed partial class MapArtPass
         foreach (Transform t in SiteProps("Test Tower")) TowerDetail(t);
         Outskirts();
 
-        siteGround.Flush(this, "Test Site ground detail", true);
-        siteBuild.Flush(this, "Test Site building detail", true);
-        siteFar.Flush(this, "Test Site outskirts");
+        var leaves = MapSurface.Foliage(TsFoliage);
+        siteGround.Flush(this, "Test Site ground detail", true, leaves);
+        siteBuild.Flush(this, "Test Site building detail", true, leaves);
+        siteFar.Flush(this, "Test Site outskirts", false, leaves);
         FlushGlow("Test Site lamps", PrimitiveType.Sphere, warmBulbs, TsWarmLamp);
         FlushGlow("Test Site warning lamps", PrimitiveType.Sphere, warnBulbs, TsWarnLamp);
         FlushGlow("Test Site strip lights", PrimitiveType.Cube, stripTubes, TsTube);

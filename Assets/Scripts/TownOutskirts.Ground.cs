@@ -19,7 +19,8 @@ public partial class TownOutskirts
         {
             Material pane = MapSurface.Window(Pane);
             if (pane != null) ownMaterials.Add(pane);
-            tintMaterials = new Dictionary<Color, Material> { { Pane, pane } };
+            tintMaterials = MapSurface.Foliage(Leaf, LeafDark, Pine);
+            tintMaterials[Pane] = pane;
         }
         geometry.Flush(this, zone, false, tintMaterials);
     }

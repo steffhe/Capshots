@@ -282,8 +282,13 @@ public static class MapLook
         ApplySky(p, sun);
         ReflectSurroundings(p);
         CreateVolume(scene, p);
+        MapSurface.SetWind(Vector3.zero);
         if (buildSurface) MoonSurface.Build(scene, Vector3.zero, p.surfaceHole);
-        if (buildSurface && scene.name == "Prototype") LunarOutpost.Build(scene);
+        if (buildSurface && scene.name == "Prototype")
+        {
+            LunarOutpost.Build(scene);
+            MeteorShower.Build(scene);
+        }
         if (p.orbit) OrbitalPlatform.Build(scene);
         // Test Site 07: on its own flats, as it is. Downtown: out of town to the east, turned so the
         // gantry stands beside the rocket rather than in front of it
@@ -295,6 +300,12 @@ public static class MapLook
         {
             SetDressing.BuildPropKit(scene);
             MapArtPass.BuildAuthored(scene);
+        }
+        switch (scene.name)
+        {
+            case "Downtown": MapLife.Build(scene, 0.13f, dust: true, wisps: false, traffic: true); break;
+            case "Test Site 07": MapLife.Build(scene, 0.17f, dust: true, wisps: true, traffic: false); break;
+            case "Office": MapLife.Build(scene, 0.10f, dust: false, wisps: false, traffic: false); break;
         }
     }
 

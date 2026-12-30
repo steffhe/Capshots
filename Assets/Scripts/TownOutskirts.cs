@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 public partial class TownOutskirts : SetDressing
 {
     // The play area's middle, and the town's footprint (its outer streets) with a margin
-    private static readonly Vector2 Centre = new Vector2(-1f, 25f);
+    internal static readonly Vector2 Centre = new Vector2(-1f, 25f);
     private static readonly Rect TownFootprint = new Rect(-61f, -44f, 120f, 146f);
     private const float RingRoadOffset = 6f, RoadWidth = 9f, GroundRadius = 480f;
 
@@ -26,6 +26,9 @@ public partial class TownOutskirts : SetDressing
     private readonly StaticGeometry geometry = new();
     private System.Random random;
     private Rect ring;
+    // The middle of the ring road (MapLife's cars drive on it)
+    internal static Rect RingRoad => new Rect(TownFootprint.xMin - RingRoadOffset, TownFootprint.yMin - RingRoadOffset,
+        TownFootprint.width + RingRoadOffset * 2f, TownFootprint.height + RingRoadOffset * 2f);
 
     public static void Build(Scene scene)
     {
@@ -39,8 +42,7 @@ public partial class TownOutskirts : SetDressing
     private void Lay()
     {
         random = new System.Random(20261202);
-        ring = new Rect(TownFootprint.xMin - RingRoadOffset, TownFootprint.yMin - RingRoadOffset,
-            TownFootprint.width + RingRoadOffset * 2f, TownFootprint.height + RingRoadOffset * 2f);
+        ring = RingRoad;
 
         BuildGround();
         BuildRoads();

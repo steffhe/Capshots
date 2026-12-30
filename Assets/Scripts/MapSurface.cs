@@ -116,6 +116,35 @@ public static class MapSurface
         return material;
     }
 
+    // Leaves and grass that bend in the map's wind (MapLife): one shared material per colour, for
+    // SetDressing's tints. Empty if they can't be drawn
+    private static readonly Dictionary<Color, Material> foliage = new Dictionary<Color, Material>();
+
+    public static Dictionary<Color, Material> Foliage(params Color[] colors)
+    {
+        var made = new Dictionary<Color, Material>();
+        if (!Supported) return made;
+        foreach (Color color in colors)
+        {
+            if (!foliage.TryGetValue(color, out Material material) || material == null)
+                foliage[color] = material = Swaying(Create("grass", color, 0.1f, 0f, false));
+            made[color] = material;
+        }
+        return made;
+    }
+
+    // The same surface, bending in the wind
+    public static Material Swaying(Material surface)
+    {
+        Color spec = surface.GetColor("_SpecColor");
+        spec.b = 1f;
+        surface.SetColor("_SpecColor", spec);
+        return surface;
+    }
+
+    // How far, and which way, the top of a tree leans in metres
+    public static void SetWind(Vector3 lean) => Shader.SetGlobalVector("_MapWind", lean);
+
     // Dark window glass that mirrors the day sky and a hint of skyline (Resources/MapWindow.shader).
     // null if it can't be drawn
     public static Material Window(Color color)
@@ -149,17 +178,27 @@ public static class MapSurface
         foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
         {
             Material[] shared = renderer.sharedMaterials;
+            // A pine's lower tiers share the lamp posts' green
+            bool pine = renderer.name.StartsWith("Tree Pine");
             bool changed = false;
             for (int i = 0; i < shared.Length; i++)
             {
                 Material old = shared[i];
                 if (old == null) continue;
+                if (pine && old.name == "DarkGreen")
+                {
+                    Color green = old.GetColor("_BaseColor");
+                    shared[i] = Foliage(green)[green];
+                    changed = true;
+                    continue;
+                }
                 if (!swapped.TryGetValue(old, out Material made))
                 {
                     if (siteKinds.TryGetValue(old.name, out string kind) && old.shader.name == "Universal Render Pipeline/Lit")
                     {
                         made = Create(kind, old.GetColor("_BaseColor"), old.GetFloat("_Smoothness"), 0f, false);
                         made.name = old.name;
+                        if (old.name.StartsWith("Foliage")) Swaying(made);
                     }
                     else if (old.name == "WindowDark")
                     {
