@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // bots' navmesh are unchanged. Every other renderer entirely outside the walls (the grass and props
 // that stood round the old field) is switched off. Round the deck: the platform's hull underneath with
 // a segmented service bus, rim lights, articulated truss arms with photovoltaic blankets, radiator panels, a docking arm with a parked
-// service vehicle, antenna masts with blinking beacons and a big parabolic antenna on a boom, the underside
+// service vehicle, antenna masts with blinking beacons and slowly turning telemetry dishes, a big parabolic antenna on a boom that slowly sweeps the sky, the underside
 // wrapped in gold foil. Inside, the arena itself is restyled as a satellite (RestyleArena): its
 // renderers use scene-local material copies, replacing the placeholder grid on cargo and command
 // panels; the deck, walls and cargo then go on the maps' surface shader
@@ -436,6 +436,7 @@ public partial class OrbitalPlatform : SetDressing
         Vector3 hub = root + new Vector3(-4f, 10f, -17f);
         Beam("Dish Boom", root, hub, 1.1f, HullDark);
         Part("Dish Gimbal", PrimitiveType.Sphere, hub, Quaternion.identity, Vector3.one * 2.4f, Frame);
+        int head = transform.childCount;
         Quaternion facing = Quaternion.LookRotation(new Vector3(-0.3f, 0.65f, -0.7f).normalized);
         const float radius = 8f, depth = 2.4f;
         BuildReflector("High Gain Reflector", hub, facing, radius, depth);
@@ -448,6 +449,18 @@ public partial class OrbitalPlatform : SetDressing
             Beam("Feed Strut", foot, feed, 0.16f, HullDark);
         }
         Blink(Part("Feed Light", PrimitiveType.Sphere, feed + facing * new Vector3(0f, 0f, 0.8f), Quaternion.identity, Vector3.one * 0.35f, Red, lit: true), Red, 2f, 0.7f);
+        // The dish slowly sweeps the sky on its gimbal
+        Gather("High Gain Antenna Head", hub, head).gameObject.AddComponent<Sweep>();
+    }
+
+    // Moves the parts built since child 'from' under a new pivot at 'pivot', so they can turn together
+    private Transform Gather(string name, Vector3 pivot, int from)
+    {
+        Transform head = new GameObject(name).transform;
+        head.SetParent(transform, false);
+        head.position = pivot;
+        while (transform.childCount > from + 1 && transform.GetChild(from) != head) transform.GetChild(from).SetParent(head, true);
+        return head;
     }
 
     // A genuine open parabolic bowl, with separate front/back vertices and normals so it reads
@@ -895,9 +908,12 @@ public partial class OrbitalPlatform : SetDressing
             Box("Mast Foot", At(corner.x, 0.6f, corner.y), new Vector3(1.5f, 1.2f, 1.5f), Hull);
             Box("Telemetry Equipment", At(corner.x, 2f, corner.y), new Vector3(0.9f, 1.4f, 0.9f), Frame);
             Quaternion facing = Quaternion.Euler(-35f, corner.x > deck.center.x ? 45f : -135f, 0f);
+            int head = transform.childCount;
             BuildReflector("Telemetry Reflector", At(corner.x, 18f, corner.y), facing, 1.8f, 0.55f);
             Vector3 hub = At(corner.x, 18f, corner.y);
             Beam("Telemetry Feed", hub, hub + facing * Vector3.forward * 1.5f, 0.12f, Frame);
+            // The telemetry dishes turn slowly round their masts, the two in opposite directions
+            Gather("Telemetry Head", hub, head).gameObject.AddComponent<Spin>().speed = corner.x > deck.center.x ? 5f : -5f;
             Blink(Part("Mast Beacon", PrimitiveType.Sphere, At(corner.x, 22.4f, corner.y), Quaternion.identity, Vector3.one * 0.6f, Red, lit: true), Red, 1.6f, corner.x > deck.center.x ? 0.5f : 0f);
         }
     }

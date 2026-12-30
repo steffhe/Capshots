@@ -84,6 +84,26 @@ public partial class OrbitalPlatform
         station.gameObject.AddComponent<Spin>();
     }
 
+    // Swings slowly from side to side about the world's up, as a dish tracking across the sky (still with reduced motion)
+    private sealed class Sweep : MonoBehaviour
+    {
+        public float degrees = 24f, period = 70f;
+        private Quaternion rest;
+        private float phase;
+
+        private void Start()
+        {
+            rest = transform.rotation;
+            phase = 0f;
+        }
+
+        private void LateUpdate()
+        {
+            if (GameSettings.ReducedMotion) return;
+            transform.rotation = Quaternion.AngleAxis(Mathf.Sin(Time.time * 6.283f / period + phase) * degrees, Vector3.up) * rest;
+        }
+    }
+
     // Turns the distant station and the command hologram about their own axis (still with reduced motion)
     private sealed class Spin : MonoBehaviour
     {
