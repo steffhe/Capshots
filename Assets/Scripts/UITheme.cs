@@ -71,12 +71,12 @@ public static partial class UITheme
     #region Palette
 
     // Primary cyan (#70CBFF) for main actions and selected controls, with lighter / darker shades for
-    // hover and press. Text on a cyan fill is AccentInk, the background navy.
+    // hover and press. Text on a cyan fill is AccentInk, a navy darker than the background.
     public static readonly Color Accent = new Color(0.439f, 0.796f, 1f);
     public static readonly Color AccentHover = new Color(0.58f, 0.85f, 1f);
     public static readonly Color AccentPressed = new Color(0.30f, 0.64f, 0.85f);
     public static readonly Color AccentText = new Color(0.439f, 0.796f, 1f);
-    public static readonly Color AccentInk = new Color(0.063f, 0.098f, 0.145f);
+    public static readonly Color AccentInk = new Color(0.02f, 0.035f, 0.06f);
     // Cyan at low opacity: a selected card's or tab's tint
     public static readonly Color AccentTint = new Color(0.439f, 0.796f, 1f, 0.14f);
 
@@ -542,6 +542,15 @@ public static partial class UITheme
         }
     }
 
+    // Dark letters on a light fill look thinner than light ones on a dark fill: they get a heavier font and InkWeight
+    public static void SetInkWeight(Text label, bool on)
+    {
+        InkWeight weight = label.GetComponent<InkWeight>();
+        if (on) SetFont(label, FontRole.Data);
+        if (on && weight == null) weight = label.gameObject.AddComponent<InkWeight>();
+        if (weight != null) weight.enabled = on;
+    }
+
     // Background plus a centred, upper-case label (muted for Ghost, red for Danger)
     public static void StyleButton(Button button, ButtonStyle style, int fontSize = 22)
     {
@@ -551,6 +560,7 @@ public static partial class UITheme
         if (label == null) return;
         Color color = ButtonTextColor(style);
         StyleText(label, fontSize, color, TextAnchor.MiddleCenter);
+        SetInkWeight(label, style == ButtonStyle.Primary);
         // Leave rich text alone: upper-casing would break its tags
         if (!label.text.Contains("<")) label.text = label.text.ToUpperInvariant();
     }

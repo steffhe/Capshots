@@ -198,16 +198,16 @@ GARDEN_PATHS = [
     (870, 438, 1098, 462),  # east-west, between the north doors
     (870, 718, 1098, 742),  # east-west, between the south doors
 ]
-# (rect, what's planted): conifer, shrubs, tree (a bare young tree), grass
+# (rect, what's planted): conifer, shrubs, grass
 GARDEN_BEDS = [
-    ((882, 356, 958, 430), "conifer tree shrubs"),
+    ((882, 356, 958, 430), "conifer shrubs"),
     ((1010, 356, 1086, 430), "shrubs grass"),
     ((882, 470, 944, 530), "shrubs"),
     ((1024, 470, 1086, 530), "conifer shrubs"),
     ((882, 648, 944, 708), "conifer shrubs"),
     ((1024, 648, 1086, 708), "shrubs"),
     ((882, 750, 958, 824), "shrubs grass"),
-    ((1010, 750, 1086, 824), "conifer tree shrubs"),
+    ((1010, 750, 1086, 824), "conifer shrubs"),
 ]
 GARDEN_HOUSE = (959, 539, 1009, 639)  # open at the north and south ends
 GARDEN_BENCHES = [(905, 580, 935, 586), (1033, 592, 1063, 598)]

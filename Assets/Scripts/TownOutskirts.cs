@@ -342,8 +342,10 @@ public partial class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Bark, at + Vector3.up * (trunk * 0.5f), Quaternion.identity, new Vector3(0.45f * size, trunk * 0.5f, 0.45f * size));
         Color leaves = Pick(Leaf, LeafDark, Pine, Moss);
         float c = Range(3.2f, 4.4f) * size;
-        Add(PrimitiveType.Cube, leaves, at + Vector3.up * (trunk + c * 0.4f), Quaternion.Euler(Range(-12f, 12f), Range(0f, 90f), 35f), Vector3.one * c);
-        Add(PrimitiveType.Cube, leaves, at + Vector3.up * (trunk + c * 0.95f), Quaternion.Euler(30f, Range(0f, 90f), Range(-12f, 12f)), Vector3.one * (c * 0.65f));
+        geometry.Add(FoliageMesh.Puff(0, true), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.4f),
+            Quaternion.Euler(Range(-12f, 12f), Range(0f, 90f) * 4f, 0f), new Vector3(1.25f, 1.05f, 1.25f) * c));
+        geometry.Add(FoliageMesh.Puff(1, true), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.95f),
+            Quaternion.Euler(0f, Range(0f, 90f) * 4f, Range(-12f, 12f)), Vector3.one * (c * 0.82f)));
     }
 
     private void Grove(Vector3 at, int count)

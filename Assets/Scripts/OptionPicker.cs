@@ -86,6 +86,7 @@ public class OptionPicker : MonoBehaviour
             UITheme.Inset(label.rectTransform, 14f, 14f);
             label.text = options[i];
             label.color = i == selected ? UITheme.AccentInk : UITheme.TextColor;
+            if (i == selected) UITheme.SetInkWeight(label, true);
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 12;
             label.resizeTextMaxSize = 18;
@@ -95,6 +96,7 @@ public class OptionPicker : MonoBehaviour
                 Text summary = UITheme.NewText("Summary", row.transform, 15, label.color, TextAnchor.MiddleLeft);
                 UITheme.Inset(summary.rectTransform, 14f, 14f);
                 summary.rectTransform.anchorMax = new Vector2(1f, .62f);
+                if (i == selected) UITheme.SetInkWeight(summary, true);
                 summary.supportRichText = false;
                 summary.resizeTextForBestFit = true;
                 summary.resizeTextMinSize = 11;

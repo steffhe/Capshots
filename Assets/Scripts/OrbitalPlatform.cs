@@ -518,7 +518,7 @@ public partial class OrbitalPlatform : SetDressing
             foil.SetColor("_BaseColor", FoilGold);
             foil.SetFloat("_Metallic", 0.85f);
             foil.SetFloat("_Smoothness", 0.62f);
-            return foil;
+            return ToonLook.Follow(foil, false);
         }
     }
 

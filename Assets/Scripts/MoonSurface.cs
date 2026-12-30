@@ -194,6 +194,6 @@ public static class MoonSurface
         grain.SetPixels32(pixels);
         grain.Apply(true, true);
         material.SetTexture("_BaseMap", grain);
-        return material;
+        return ToonLook.Follow(material, false);
     }
 }

@@ -16,6 +16,7 @@ Shader "Capshots/World Ribbon"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
             CBUFFER_END
@@ -36,6 +37,9 @@ Shader "Capshots/World Ribbon"
                 half d = abs(input.across);
                 half edge = 1.0h - smoothstep(0.48h, 1.0h, d);
                 half core = 1.0h - smoothstep(0.06h, 0.46h, d);
+                // Cel shading: a flat core in a flat band
+                edge = lerp(edge, 1.0h - ToonEdge(0.8, d), ToonHard());
+                core = lerp(core, 1.0h - ToonEdge(0.32, d), ToonHard());
                 half alpha = input.color.a * edge * lerp(0.64h, 1.0h, core);
                 half3 rgb = lerp(input.color.rgb, max(input.color.rgb, half3(0.94h, 0.94h, 0.94h)), core * 0.28h);
                 return half4(rgb * alpha, alpha);

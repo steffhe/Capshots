@@ -229,6 +229,7 @@ public static class MapLook
     {
         if (!TryGetPreset(scene.name, out Preset p)) return;
         Apply(scene, p, p.moon);
+        ToonLook.FollowScene(scene);
     }
 
     // The Moon's sky, light and tone for the main menu (MenuStation), with the sun shining along
@@ -355,6 +356,7 @@ public static class MapLook
         material.SetFloat("_SunSize", p.sunSize);
         material.SetFloat("_SunGlow", p.sunGlow);
         material.SetFloat("_Stars", p.stars);
+        material.SetFloat("_Clouds", p.fog ? 1f : 0f); // where there is weather
         material.SetFloat("_PlanetSize", p.planetSize);
         material.SetVector("_PlanetDirection", p.planetDirection.normalized);
     }

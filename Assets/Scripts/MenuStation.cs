@@ -201,7 +201,7 @@ public class MenuStation : SetDressing
             deckMaterial.SetTextureScale("_BaseMap", new Vector2(23f, 22f));
         }
         if (deckMaterial.HasProperty("_Smoothness")) deckMaterial.SetFloat("_Smoothness", 0.15f);
-        return deckMaterial;
+        return ToonLook.Follow(deckMaterial, false);
     }
 
     // The landing pad the model and the bots stand on: a tiled slab with a trim rim, panel joints, a

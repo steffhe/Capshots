@@ -33,6 +33,7 @@ public class SetDressing : MonoBehaviour
         part.transform.SetParent(transform, false);
         part.transform.SetPositionAndRotation(position, rotation);
         part.transform.localScale = scale;
+        if (!lit && Outlined(type, Matrix4x4.Scale(scale))) part.GetComponent<MeshFilter>().sharedMesh = SceneryMesh(type, true);
         Renderer renderer = part.GetComponent<Renderer>();
         renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
         if (lit) renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -66,13 +67,53 @@ public class SetDressing : MonoBehaviour
         return mesh;
     }
 
+    private static readonly Dictionary<(PrimitiveType, bool), Mesh> sceneryMeshes = new Dictionary<(PrimitiveType, bool), Mesh>();
+
+    // A primitive for scenery, with the cel shading's lines along its edges in uv3 (Toon.hlsl, ToonEdgeInk):
+    // a cube's twelve edges and a cylinder's rims. inked false: the same mesh with no lines, so it can be
+    // merged with the others. Drones, caps and guns keep Unity's own meshes and get an outline instead.
+    internal static Mesh SceneryMesh(PrimitiveType type, bool inked)
+    {
+        if (sceneryMeshes.TryGetValue((type, inked), out Mesh mesh) && mesh != null) return mesh;
+        mesh = Object.Instantiate(PrimitiveMesh(type));
+        mesh.name = type + (inked ? " (inked)" : " (scenery)");
+        Vector3[] points = mesh.vertices, normals = mesh.normals;
+        var edges = new Vector4[points.Length];
+        for (int i = 0; inked && i < edges.Length; i++)
+        {
+            if (type == PrimitiveType.Cube) edges[i] = BoxEdges(points[i], normals[i]);
+            else if (type == PrimitiveType.Cylinder && Mathf.Abs(normals[i].y) < 0.5f)
+                edges[i] = new Vector4(2f + points[i].y, 2f - points[i].y, NoEdge, NoEdge);
+        }
+        mesh.SetUVs(3, edges);
+        sceneryMeshes[(type, inked)] = mesh;
+        return mesh;
+    }
+
+    private const float NoEdge = 1000f;
+
+    // How far a point on a unit box is from its face's four edges, plus 1
+    private static Vector4 BoxEdges(Vector3 p, Vector3 normal)
+    {
+        float x = Mathf.Abs(normal.x), y = Mathf.Abs(normal.y);
+        float u = x > 0.7f ? p.z : p.x, v = y > 0.7f ? p.z : p.y;
+        return new Vector4(1.5f + u, 1.5f - u, 1.5f + v, 1.5f - v);
+    }
+
+    // Lines only on real volumes: paint, contact shading and thin panels laid on a surface have none
+    internal static bool Outlined(PrimitiveType type, Matrix4x4 placement)
+    {
+        if (type != PrimitiveType.Cube && type != PrimitiveType.Cylinder) return false;
+        float height = placement.GetColumn(1).magnitude * (type == PrimitiveType.Cylinder ? 2f : 1f);
+        return Mathf.Min(height, Mathf.Min(placement.GetColumn(0).magnitude, placement.GetColumn(2).magnitude)) >= 0.045f;
+    }
+
     // Many copies of a primitive, placed by world matrices, as one mesh: one draw call for the lot
     public Renderer Merged(string name, PrimitiveType type, List<Matrix4x4> placements, Color color, bool lit)
     {
-        Mesh mesh = PrimitiveMesh(type);
         var combine = new CombineInstance[placements.Count];
         Matrix4x4 toLocal = transform.worldToLocalMatrix;
-        for (int i = 0; i < placements.Count; i++) combine[i] = new CombineInstance { mesh = mesh, transform = toLocal * placements[i] };
+        for (int i = 0; i < placements.Count; i++) combine[i] = new CombineInstance { mesh = SceneryMesh(type, !lit && Outlined(type, placements[i])), transform = toLocal * placements[i] };
         return CombinedRenderer(name, combine, color, lit, UnityEngine.Rendering.IndexFormat.UInt32);
     }
 
@@ -101,7 +142,7 @@ public class SetDressing : MonoBehaviour
         private readonly List<Renderer> renderers = new();
 
         public void Add(PrimitiveType type, Color tint, Matrix4x4 local)
-            => Add(PrimitiveMesh(type), tint, local);
+            => Add(SceneryMesh(type, Outlined(type, local)), tint, local);
 
         public void Add(Mesh mesh, Color tint, Matrix4x4 local)
         {
@@ -190,6 +231,12 @@ public class SetDressing : MonoBehaviour
         var uv = new List<Vector2>(verts.Count);
         foreach (Vector3 v in verts) uv.Add(new Vector2(v.x+0.5f,v.y+0.5f));
         chamferPlate.SetUVs(0,uv); chamferPlate.RecalculateNormals(); chamferPlate.RecalculateBounds();
+        // The cel shading's lines: the front and back faces' four long sides, and the rim between them
+        Vector3[] normals = chamferPlate.normals;
+        var edges = new Vector4[verts.Count];
+        for (int i = 0; i < edges.Length; i++)
+            edges[i] = i < 16 ? BoxEdges(verts[i], normals[i]) : new Vector4(1.5f + verts[i].z, 1.5f - verts[i].z, NoEdge, NoEdge);
+        chamferPlate.SetUVs(3, edges);
         return chamferPlate;
     }
 

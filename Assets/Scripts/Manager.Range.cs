@@ -216,6 +216,7 @@ public partial class Manager
         block.transform.SetParent(lane, false);
         block.transform.localPosition = position;
         block.transform.localScale = scale;
+        if (!lit) block.GetComponent<MeshFilter>().sharedMesh = SetDressing.SceneryMesh(PrimitiveType.Cube, SetDressing.Outlined(PrimitiveType.Cube, Matrix4x4.Scale(scale)));
         Renderer renderer = block.GetComponent<Renderer>();
         if (!solid)
         {

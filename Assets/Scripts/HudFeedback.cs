@@ -126,7 +126,7 @@ public class HudFeedback : MonoBehaviour
     // change of form (or while one is under way), then dimmed so it doesn't compete with the fight
     private CanvasGroup stripGroup;
     private float stripActiveUntil;
-    private const float StripActiveTime = 2.5f, StripIdleAlpha = 0.45f;
+    private const float StripActiveTime = 2.5f, StripIdleAlpha = 0.8f;
     private Gun[] shownLoadout;
     private string rawFormName;
     private float morphShown = -2f;
@@ -1147,7 +1147,7 @@ public class HudFeedback : MonoBehaviour
             bool active = i == activeSlot;
             bool available = canSwitchForms || active;
             SetColor(slot.plate, active ? SlotSelected : UITheme.HudPlate);
-            SetColor(slot.icon, new Color(1f, 1f, 1f, active ? 0.95f : available ? 0.45f : 0.15f));
+            SetColor(slot.icon, new Color(1f, 1f, 1f, active ? 0.95f : available ? 0.6f : 0.15f));
             if (slot.key.enabled != available) slot.key.enabled = available;
             SetColor(slot.key, active ? UITheme.HudText : UITheme.HudMuted);
             bool underline = active && !morphing;

@@ -20,6 +20,7 @@ Shader "Capshots/Spawn Shield"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float _Strength;
@@ -55,6 +56,9 @@ Shader "Capshots/Spawn Shield"
                 half facing = saturate(dot(normalize(input.normalWS), GetWorldSpaceNormalizeViewDir(input.positionWS)));
                 half rim = (1.0h - facing) * (1.0h - facing);
                 half band = 1.0h - smoothstep(0.0h, 0.09h, abs(input.height - _Sweep));
+                // Cel shading: the same rim and band in flat tones
+                rim = lerp(rim, 0.3h * ToonEdge(0.22, rim) + 0.5h * ToonEdge(0.55, rim), ToonHard());
+                band = lerp(band, ToonEdge(0.5, band), ToonHard());
                 half3 tint = lerp(half3(0.12h, 0.58h, 0.90h), half3(0.73h, 0.95h, 1.0h), rim);
                 return half4(tint, _Strength * (0.028h + 0.74h * rim + band * (0.065h + 0.11h * rim)));
             }

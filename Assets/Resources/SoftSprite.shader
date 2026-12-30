@@ -20,6 +20,7 @@ Shader "Capshots/Soft Sprite"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Tint;
             CBUFFER_END
@@ -43,7 +44,9 @@ Shader "Capshots/Soft Sprite"
             half4 Frag(Varyings input) : SV_Target
             {
                 half fade = saturate(1.0 - dot(input.uv, input.uv));
-                return input.color * (fade * fade);
+                // Cel shading: a flat core in a flat halo
+                half drawn = 0.3h * ToonEdge(0.15, fade) + 0.45h * ToonEdge(0.6, fade);
+                return input.color * lerp(fade * fade, drawn, ToonHard());
             }
             ENDHLSL
         }

@@ -339,16 +339,21 @@ public static partial class UITheme
             Place(thumb.rectTransform, new Vector2(0f, 0.5f), new Vector2(Space2, 0f), new Vector2(h * 1.6f, h));
             left = Space2 * 2f + h * 1.6f;
         }
-        Color ink = style == ButtonStyle.Primary ? AccentInk : TextColor;
-        Color muted = style == ButtonStyle.Primary ? new Color(AccentInk.r, AccentInk.g, AccentInk.b, 0.72f) : MutedText;
+        bool primary = style == ButtonStyle.Primary;
+        Color ink = primary ? AccentInk : TextColor;
+        Color muted = primary ? AccentInk : MutedText;
         float right = chevron ? 48f : Space4;
         bool twoLines = !string.IsNullOrEmpty(description);
         float titleHeight = titleSize + 8f;
         // On a phone a description is a size up (it's read at arm's length on a small screen), if the card has room
         int descriptionSize = IsPhone && height - titleHeight - MenuBodySize - 6f >= Space2 * 2f ? MenuBodySize - 1 : MenuLabelSize;
         float top = twoLines ? (height - titleHeight - descriptionSize - 6f) * 0.5f : (height - titleHeight) * 0.5f;
-        TextBand(go.transform, "Title", title.ToUpperInvariant(), titleSize, ink, left, right, top, titleHeight);
-        if (twoLines) SetFont(TextBand(go.transform, "Description", description, descriptionSize, muted, left, right, top + titleHeight, descriptionSize + 6f), FontRole.Body);
+        SetInkWeight(TextBand(go.transform, "Title", title.ToUpperInvariant(), titleSize, ink, left, right, top, titleHeight), primary);
+        if (twoLines)
+        {
+            Text line = SetFont(TextBand(go.transform, "Description", description, descriptionSize, muted, left, right, top + titleHeight, descriptionSize + 6f), FontRole.Body);
+            SetInkWeight(line, primary);
+        }
         if (chevron)
         {
             Text mark = NewText("Chevron", go.transform, 34, style == ButtonStyle.Primary ? AccentInk : MutedText, TextAnchor.MiddleCenter);

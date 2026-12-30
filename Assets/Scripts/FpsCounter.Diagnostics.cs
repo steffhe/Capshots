@@ -1,6 +1,9 @@
 // Bounded, local-only match and Outbreak combat history. Detailed counters run only during Performance Lab.
+using System.Collections.Generic;
 using Unity.Profiling;
+using Unity.Profiling.LowLevel.Unsafe;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public partial class FpsCounter
 {
@@ -81,6 +84,44 @@ public partial class FpsCounter
         if (TouchControls.GamepadInUse()) controllerFrames.Add(ms);
     }
     private Counter draws, passes, mainThread, gcBytes, materials;
+    private Counter textureBytes, meshBytes, graphicsBytes, audioBytes, profilerBytes, physicsBytes, objects;
+
+    // Unity's own timers. Some contain others (the player loop holds all but the editor's), so they don't add up.
+    private static readonly (string Label, string Marker)[] systemNames =
+    {
+        ("editor", "EditorLoop"), ("player loop", "PlayerLoop"), ("update", "BehaviourUpdate"),
+        ("late update", "LateBehaviourUpdate"), ("physics", "Physics.Simulate"),
+        ("canvases", "PostLateUpdate.PlayerUpdateCanvases"), ("audio", "AudioManager.Update"),
+        ("waiting for graphics", "Gfx.WaitForPresentOnGfxThread"),
+    };
+    private const int PlayerLoop = 1; // in systemNames
+    private readonly Counter[] systems = new Counter[systemNames.Length];
+
+    // The sample in steps of 10 seconds, to tell a cost that builds up from one that comes and goes
+    private struct Step
+    {
+        public int frames, replay, timed;
+        public double ms, game, cameras, renderThread, gpu;
+        public long allocated;
+    }
+    private readonly Step[] steps = new Step[12];
+    private readonly FrameTiming[] timing = new FrameTiming[1];
+
+    // Every memory counter this Unity has, to name the ones that grew
+    private readonly List<string> memoryNames = new List<string>();
+    private Counter[] memory = new Counter[0];
+
+    // The cel shading's cost test (F7 in the editor and development builds): a 60-second sample that leaves
+    // out one part of the look at a time, to tell which one a cost or a leak comes from
+    private static readonly (string Label, ToonLook.Part Off)[] partSteps =
+    {
+        ("all on", ToonLook.Part.None), ("no coloured outlines", ToonLook.Part.Outlines), ("no ink", ToonLook.Part.Ink),
+        ("normal materials", ToonLook.Part.Materials), ("normal shading", ToonLook.Part.Shading), ("all off", ToonLook.Part.All),
+    };
+    private bool partTest;
+
+    private double renderStarted, renderMs;
+    private int renderFrames;
     private bool workloadChanged;
     private string role;
     private int botCount;
@@ -187,7 +228,7 @@ public partial class FpsCounter
     {
         private ProfilerRecorder recorder;
         private double sum;
-        private long peak;
+        private long peak, first, last;
         private int count;
 
         public void Begin(ProfilerCategory category, string name)
@@ -197,17 +238,32 @@ public partial class FpsCounter
             catch (System.ArgumentException) { /* Counter unavailable on this player. */ }
         }
 
+        // One of Unity's timers, whichever category it's in
+        public void Begin(string marker)
+        {
+            this = default;
+            recorder = new ProfilerRecorder(marker, 1, ProfilerRecorderOptions.Default | ProfilerRecorderOptions.StartImmediately);
+        }
+
         public void Read()
         {
             if (!recorder.Valid || recorder.Count == 0) return;
             long value = recorder.LastValue;
             sum += value;
+            if (count == 0) first = value;
+            last = value;
             peak = System.Math.Max(peak, value);
             count++;
         }
 
+        public long Last => last;
+        public long Grown => last - first;
+
         public string Result(double divisor = 1d) => count == 0 || peak == 0 ? "n/a" :
             $"{sum / count / divisor:0.00}/{peak / divisor:0.00}";
+
+        // From the first sampled frame to the last, in MiB unless another divisor is given
+        public string Growth(double divisor = 1048576d) => count == 0 || peak == 0 ? "n/a" : $"{first / divisor:0}>{last / divisor:0}";
 
         public void Stop()
         {
@@ -226,6 +282,29 @@ public partial class FpsCounter
         mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
         materials.Begin(ProfilerCategory.Memory, "Material Count");
         gcBytes.Begin(ProfilerCategory.Memory, "GC Allocated In Frame");
+        textureBytes.Begin(ProfilerCategory.Memory, "Texture Memory");
+        meshBytes.Begin(ProfilerCategory.Memory, "Mesh Memory");
+        graphicsBytes.Begin(ProfilerCategory.Memory, "Gfx Used Memory");
+        audioBytes.Begin(ProfilerCategory.Memory, "Audio Used Memory");
+        profilerBytes.Begin(ProfilerCategory.Memory, "Profiler Used Memory");
+        physicsBytes.Begin(ProfilerCategory.Memory, "Physics Used Memory");
+        objects.Begin(ProfilerCategory.Memory, "Object Count");
+        for (int i = 0; i < systems.Length; i++) systems[i].Begin(systemNames[i].Marker);
+        System.Array.Clear(steps, 0, steps.Length);
+        var available = new List<ProfilerRecorderHandle>();
+        ProfilerRecorderHandle.GetAvailable(available);
+        memoryNames.Clear();
+        foreach (ProfilerRecorderHandle handle in available)
+        {
+            ProfilerRecorderDescription counter = ProfilerRecorderHandle.GetDescription(handle);
+            if (counter.UnitType == ProfilerMarkerDataUnit.Bytes && !memoryNames.Contains(counter.Name)) memoryNames.Add(counter.Name);
+        }
+        memory = new Counter[memoryNames.Count];
+        for (int i = 0; i < memory.Length; i++) memory[i].Begin(memoryNames[i]);
+        renderStarted = renderMs = 0d;
+        renderFrames = 0;
+        RenderPipelineManager.beginContextRendering += RenderBegan;
+        RenderPipelineManager.endContextRendering += RenderEnded;
     }
 
     private void StopCounters()
@@ -235,10 +314,100 @@ public partial class FpsCounter
         mainThread.Stop();
         materials.Stop();
         gcBytes.Stop();
+        textureBytes.Stop();
+        meshBytes.Stop();
+        graphicsBytes.Stop();
+        audioBytes.Stop();
+        profilerBytes.Stop();
+        physicsBytes.Stop();
+        objects.Stop();
+        for (int i = 0; i < systems.Length; i++) systems[i].Stop();
+        for (int i = 0; i < memory.Length; i++) memory[i].Stop();
+        RenderPipelineManager.beginContextRendering -= RenderBegan;
+        RenderPipelineManager.endContextRendering -= RenderEnded;
+        if (partTest) ToonLook.Off = ToonLook.Part.None;
+        partTest = false;
+    }
+
+    // Main-thread time spent drawing the cameras
+    private void RenderBegan(ScriptableRenderContext context, List<Camera> cameras) => renderStarted = Time.realtimeSinceStartupAsDouble;
+
+    private void RenderEnded(ScriptableRenderContext context, List<Camera> cameras)
+    {
+        if (renderStarted <= 0d) return;
+        double ms = (Time.realtimeSinceStartupAsDouble - renderStarted) * 1000d;
+        renderMs += ms;
+        steps[StepAt(Time.realtimeSinceStartupAsDouble - benchmarkStart)].cameras += ms;
+        renderStarted = 0d;
+    }
+
+    private int StepAt(double age) => Mathf.Clamp((int)(age / 10d), 0, steps.Length - 1);
+
+    private void ReadSystems(float ms, double age)
+    {
+        for (int i = 0; i < systems.Length; i++) systems[i].Read();
+        for (int i = 0; i < memory.Length; i++) memory[i].Read();
+        renderFrames++;
+        int index = StepAt(age);
+        if (partTest) ToonLook.Off = partSteps[Mathf.Min(index, partSteps.Length - 1)].Off;
+        ref Step step = ref steps[index];
+        step.frames++;
+        step.ms += ms;
+        step.game += systems[PlayerLoop].Last / 1e6;
+        FrameTimingManager.CaptureFrameTimings();
+        if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0d)
+        {
+            step.timed++;
+            step.renderThread += timing[0].cpuRenderThreadFrameTime;
+            step.gpu += timing[0].gpuFrameTime;
+        }
+        step.allocated = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+        if (benchmarkManager != null && benchmarkManager.IsReplaying) step.replay++;
+    }
+
+    private string SystemReport()
+    {
+        var report = new System.Text.StringBuilder("\nMain thread ms mean/peak where available (some contain others)");
+        for (int i = 0; i < systems.Length; i++)
+            report.Append(" | ").Append(systemNames[i].Label).Append(' ').Append(systems[i].Result(1e6));
+        report.Append($" | drawing cameras {(renderFrames > 0 ? renderMs / renderFrames : 0d):0.00}");
+        var grown = new List<int>();
+        for (int i = 0; i < memory.Length; i++)
+            if (memory[i].Grown >= 1048576L) grown.Add(i);
+        grown.Sort((a, b) => memory[b].Grown.CompareTo(memory[a].Grown));
+        report.Append("\nMemory counters that grew, MiB start>end (some contain others)");
+        for (int i = 0; i < Mathf.Min(grown.Count, 10); i++)
+            report.Append(" | ").Append(memoryNames[grown[i]]).Append(' ').Append(memory[grown[i]].Growth());
+        if (grown.Count == 0) report.Append(" | none");
+        report.Append("\nEvery 10 s: ms per frame (player loop, drawing cameras, render thread, GPU), growth of Unity's allocated memory, share of frames in a replay");
+        long before = allocatedStart;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            Step step = steps[i];
+            if (step.frames == 0) continue;
+            report.Append(partTest ? "\n  " + partSteps[Mathf.Min(i, partSteps.Length - 1)].Label + ": " : " | ");
+            string graphics = step.timed == 0 ? "n/a, n/a" : $"{step.renderThread / step.timed:0.0}, {step.gpu / step.timed:0.0}";
+            report.Append($"{step.ms / step.frames:0.0} ms ({step.game / step.frames:0.0}, {step.cameras / step.frames:0.0}, {graphics}), {(step.allocated - before) / 1048576d:+0;-0;0} MiB, {100f * step.replay / step.frames:0}%");
+            before = step.allocated;
+        }
+        return report.ToString();
+    }
+
+    private void ReadMemory()
+    {
+        textureBytes.Read();
+        meshBytes.Read();
+        graphicsBytes.Read();
+        audioBytes.Read();
+        profilerBytes.Read();
+        physicsBytes.Read();
+        objects.Read();
     }
 
     private string CounterReport() =>
         $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
+        $"\nMemory MiB start>end where available | textures {textureBytes.Growth()} | meshes {meshBytes.Growth()} | graphics {graphicsBytes.Growth()} | audio {audioBytes.Growth()} | physics {physicsBytes.Growth()} | profiler {profilerBytes.Growth()} | objects {objects.Growth(1d)}" +
+        SystemReport() +
         $"\nTouch mode: {touchFrames.frames} frames, {touchSwitches} switches | controller activity: {controllerFrames.frames} frames" +
         $"\nTouch settings at report time: {GameSettings.TouchAssistNames[GameSettings.TouchAssist]} assist, auto-fire {GameSettings.TouchAutoFire}, gyro {GameSettings.TouchGyro}" +
             $"\nTouch mode frame timing: {touchFrames}\nController-active frame timing: {controllerFrames}" +

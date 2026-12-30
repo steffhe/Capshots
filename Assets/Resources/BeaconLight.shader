@@ -27,6 +27,7 @@ Shader "Capshots/Beacon Light"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -76,7 +77,10 @@ Shader "Capshots/Beacon Light"
                 float t = _Time.y;
                 half bands = 0.5h + 0.5h * sin((y * _Bands - t * _Rise) * 6.2831853);
                 half streaks = 0.5h + 0.5h * sin(input.uv.x * 6.2831853 * 6.0 + y * 4.0 - t * 0.8);
-                half shimmer = lerp(1.0h, bands, 0.35h) * lerp(1.0h, streaks, 0.2h);
+                // Cel shading: a flat core in a flat column, with clean bands
+                core = lerp(core, 0.3h * ToonEdge(0.2, core) + 0.5h * ToonEdge(0.6, core), ToonHard());
+                bands = lerp(bands, ToonEdge(0.5, bands), ToonHard());
+                half shimmer = lerp(1.0h, bands, 0.35h) * lerp(1.0h, streaks, 0.2h * (1.0h - ToonHard()));
 
                 half alpha = saturate(_Color.a * core * height * foot * shimmer);
                 return half4(_Color.rgb, alpha);

@@ -37,6 +37,7 @@ Shader "Capshots/Force Field"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -100,6 +101,10 @@ Shader "Capshots/Force Field"
 
                 float heightFade = 1.0 - saturate(height / _FadeHeight);
                 float ground = exp(-height / max(_GroundGlow, 0.01));
+                // Cel shading: the glow at the ground, the light bands and the ripples in flat shapes
+                float hard = ToonHard();
+                shimmer = lerp(shimmer, 0.3 * ToonEdge(0.2, shimmer), hard);
+                ground = lerp(ground, 0.3 * ToonEdge(0.25, ground) + 0.4 * ToonEdge(0.6, ground), hard);
 
                 float dist = distance(input.positionWS, _CapshotsPlayerPos.xyz);
                 float reveal = 1.0 - smoothstep(_RevealRadius * 0.25, _RevealRadius, dist);
@@ -117,6 +122,8 @@ Shader "Capshots/Force Field"
                     float ringOffset = (d - age * _RippleSpeed) / 0.35;
                     float ring = exp(-ringOffset * ringOffset);
                     float flash = exp(-d * d * 4.0) * saturate(1.0 - age * 6.0);
+                    ring = lerp(ring, 0.8 * smoothstep(0.4, 0.55, ring), hard);
+                    flash = lerp(flash, 0.8 * smoothstep(0.25, 0.4, flash), hard);
                     float life = 1.0 - age / _RippleLife;
                     ripple += (ring * (0.25 + 0.75 * grid) + flash) * life * life;
                 }

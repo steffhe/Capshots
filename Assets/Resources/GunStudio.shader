@@ -11,6 +11,8 @@ Shader "Capshots/GunStudio"
         _Coating("Decorative coating", Float) = 0
         _Brush("Brushed finish", Float) = 0
         _Grip("Grip texture", Float) = 0
+        // 0 on drones: their meshes have no recess data in uv3, and could get their ordinary uv instead
+        _Recess("Recesses in uv3", Float) = 1
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
         [HDR] _EmissionColor("Emission", Color) = (0,0,0,0)
     }
@@ -31,11 +33,12 @@ Shader "Capshots/GunStudio"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half4 _EmissionColor;
-                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip;
+                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess;
                 float _CapshotsPreviewSweep;
             CBUFFER_END
             TEXTURECUBE(_Studio);
@@ -64,12 +67,16 @@ Shader "Capshots/GunStudio"
                 o.positionWS = TransformObjectToWorld(v.positionOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.local = float4(v.positionOS, saturate(v.cavity.x));
+                o.local = float4(v.positionOS, saturate(v.cavity.x) * _Recess);
                 o.fill = max(0.0h, SampleSH(o.normalWS));
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     o.fill += VertexLighting(o.positionWS, o.normalWS);
                 #endif
-                o.shadowCoord = GetShadowCoord(GetVertexPositionInputs(v.positionOS));
+                #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
+                    o.shadowCoord = GetShadowCoord(GetVertexPositionInputs(v.positionOS));
+                #else
+                    o.shadowCoord = TransformWorldToShadowCoord(o.positionWS + _MainLightPosition.xyz * (TOON_FIGURE_CLEAR * ToonAmount()));
+                #endif
                 return o;
             }
             half4 Frag(Output i) : SV_Target
@@ -93,13 +100,19 @@ Shader "Capshots/GunStudio"
                 if (_WorldGun > 0.5h)
                 {
                     #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
-                        Light key = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                        Light key = GetMainLight(TransformWorldToShadowCoord(i.positionWS + _MainLightPosition.xyz * (TOON_FIGURE_CLEAR * ToonAmount())));
                     #else
                         Light key = GetMainLight(i.shadowCoord);
                     #endif
                     keyDirection = key.direction;
                     keyColor = key.color * (key.distanceAttenuation * key.shadowAttenuation);
                     illumination = i.fill + keyColor * saturate(dot(n, keyDirection));
+                    UNITY_BRANCH
+                    if (_CapshotsToon > 0.0)
+                    {
+                        half ramp = ToonFigureRamp(dot(n, keyDirection), key.distanceAttenuation * key.shadowAttenuation);
+                        illumination = ToonFigureFill(i.fill, SampleSH(half3(0, 0, 0)), n.y) + key.color * ramp;
+                    }
                     #if defined(_ADDITIONAL_LIGHTS)
                         InputData inputData = (InputData)0;
                         inputData.positionWS = i.positionWS;
@@ -107,14 +120,14 @@ Shader "Capshots/GunStudio"
                         uint count = GetAdditionalLightsCount();
                         LIGHT_LOOP_BEGIN(count)
                             Light lamp = GetAdditionalLight(lightIndex, i.positionWS);
-                            illumination += lamp.color * (lamp.distanceAttenuation * saturate(dot(n, lamp.direction)));
+                            illumination += lamp.color * (lamp.distanceAttenuation * ToonLampRamp(saturate(dot(n, lamp.direction))));
                         LIGHT_LOOP_END
                     #endif
                     illumination = min(illumination, 1.65h);
                 }
                 else
                 {
-                    illumination = .46h + .18h * n.y + .42h * saturate(dot(n, keyDirection));
+                    illumination = .46h + .18h * n.y * (1.0h - .7h * ToonAmount()) + .42h * ToonRamp(saturate(dot(n, keyDirection)));
                 }
 
                 half facing = saturate(dot(n, v));
@@ -147,12 +160,13 @@ Shader "Capshots/GunStudio"
                 half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
                 half3 reflectionLight = lerp(half3(1,1,1), max(0.35h, saturate(illumination * 1.5h)), _WorldGun);
-                half3 reflection = studio * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
+                half3 reflection = ToonReflection(studio) * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
                 // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
                 // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
                 float3 h = normalize((float3)keyDirection + (float3)v);
                 float power = exp2(10.0 * _Smoothness + 1.0);
                 half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
+                highlight = lerp(highlight, 1.2h * ToonHighlight(n, (half3)h, _Smoothness) * step(0.001h, dot(n, keyDirection)), ToonAmount());
                 half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
 
                 if (_CapshotsPreviewSweep != 0)
@@ -179,6 +193,41 @@ Shader "Capshots/GunStudio"
                 }
                 return half4(surface + _EmissionColor.rgb, 1);
             }
+            ENDHLSL
+        }
+        // The cel shading's outline, switched on by ToonLook above half strength
+        Pass
+        {
+            Name "Ink"
+            Tags { "LightMode"="CapshotsInk" }
+            Cull Front
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                half4 _BaseColor;
+                half4 _EmissionColor;
+                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess;
+                float _CapshotsPreviewSweep;
+            CBUFFER_END
+
+            struct Input
+            {
+                float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            float4 Vert(Input v) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                return ToonOutline(TransformObjectToWorld(v.positionOS), TransformObjectToWorldNormal(v.normalOS), 1.8, 0.022);
+            }
+            half4 Frag() : SV_Target { return half4(ToonInk, 1); }
             ENDHLSL
         }
         UsePass "Universal Render Pipeline/Lit/ShadowCaster"

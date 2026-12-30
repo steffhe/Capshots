@@ -271,6 +271,27 @@ public partial class Launcher : MonoBehaviour
             StartCoroutine(QuickPlayFallback());
             return;
         }
+        if (GamePrewarmer.Ready) Open();
+        else
+        {
+            LoadingScreen.Cover("PREPARING");
+            StartCoroutine(OpenWhenWarm());
+        }
+    }
+
+    // The first time the menu opens: behind the loading screen until the shared assets are ready, as making
+    // them stutters. A slow device gets the menu after LongestWarmup and does the rest there.
+    private const float LongestWarmup = 20f;
+
+    private IEnumerator OpenWhenWarm()
+    {
+        yield return GamePrewarmer.BeforeMenu(LongestWarmup);
+        LoadingScreen.Hide();
+        Open();
+    }
+
+    private void Open()
+    {
         string inviteCode = !inviteUsed && Browser.IsBrowser ? RoomCodes.FromUrl(Application.absoluteURL) : null;
         bool needsName = string.Equals(myProfile.username, ProfileData.DefaultUsername, System.StringComparison.OrdinalIgnoreCase);
         bool offerRange = inviteCode == null && !myProfile.completedRangeDrill &&

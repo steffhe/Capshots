@@ -5,8 +5,8 @@ using System.Threading.Tasks;
 using Unity.Profiling;
 using UnityEngine;
 
-// Local presentation only. The shared queue starts in the menu and finishes before joining a
-// session. Scene-local effects are prepared separately; no Fusion objects are spawned here.
+// Local presentation only. The shared queue starts with the game, behind the loading screen before the menu
+// first opens (BeforeMenu), and finishes before joining a session. Scene-local effects are prepared separately; no Fusion objects are spawned here.
 public sealed class GamePrewarmer : MonoBehaviour
 {
     private static GamePrewarmer instance;
@@ -15,6 +15,10 @@ public sealed class GamePrewarmer : MonoBehaviour
     private static readonly ProfilerMarker StepMarker = new ProfilerMarker("Capshots.Warmup.Step");
     private string stage = "SHARED ASSETS";
     private bool waiting;
+    // The next steps need a rendered frame between them
+    private bool paced;
+    // Work per frame behind the loading screen, where only its spinner has to keep moving
+    private const double CoveredBudget = 0.03;
     private readonly List<(Mesh mesh, Material material)> samples = new List<(Mesh, Material)>();
 
     public static bool Ready => instance != null && instance.completed.Task.IsCompleted;
@@ -45,6 +49,18 @@ public sealed class GamePrewarmer : MonoBehaviour
         warmup.waiting = false;
     }
 
+    // Until the queue is done, or for 'longest' seconds
+    public static IEnumerator BeforeMenu(float longest)
+    {
+        Begin();
+        GamePrewarmer warmup = instance;
+        warmup.waiting = true;
+        warmup.Stage(warmup.stage);
+        float giveUp = Time.realtimeSinceStartup + longest;
+        while (!Ready && Time.realtimeSinceStartup < giveUp) yield return null;
+        warmup.waiting = false;
+    }
+
     private void Stage(string name)
     {
         stage = name;
@@ -64,7 +80,16 @@ public sealed class GamePrewarmer : MonoBehaviour
     private IEnumerator RunSafely()
     {
         IEnumerator routine = Run();
-        try { while (Advance(routine)) yield return null; }
+        double frameStarted = Time.realtimeSinceStartupAsDouble;
+        try
+        {
+            while (Advance(routine))
+            {
+                if (waiting && !paced && LoadingScreen.Visible && Time.realtimeSinceStartupAsDouble - frameStarted < CoveredBudget) continue;
+                yield return null;
+                frameStarted = Time.realtimeSinceStartupAsDouble;
+            }
+        }
         finally { (routine as IDisposable)?.Dispose(); completed.TrySetResult(true); }
     }
 
@@ -127,8 +152,10 @@ public sealed class GamePrewarmer : MonoBehaviour
             while (Advance(standing)) yield return null;
         }
         Stage("WORLD EFFECTS");
+        paced = true;
         IEnumerator effects = WarmWorldEffects();
         while (Advance(effects)) yield return null;
+        paced = false;
         Stage("MAP SCENERY");
         // The menu uses the standard lunar surface; Containment's large opening is a
         // second deterministic mesh. In built players both normally load baked assets.
@@ -144,6 +171,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         Step(() => GunFlash.FlareMesh());
         yield return null;
         Stage("GRAPHICS");
+        paced = true;
         IEnumerator graphics = GraphicsWarmup.WarmCaptured();
         while (Advance(graphics)) yield return null;
         // Captured variants can be shipped in Resources/CapshotsWarmup. Only warm the curated
@@ -164,6 +192,7 @@ public sealed class GamePrewarmer : MonoBehaviour
         IEnumerator render = RenderSamples();
         while (Advance(render)) yield return null;
         samples.Clear();
+        paced = false;
         Stage("AWARD ICONS");
         for (int i = 0; i < 6; i++)
         {
@@ -172,6 +201,8 @@ public sealed class GamePrewarmer : MonoBehaviour
             yield return null;
         }
         Stage("MUSIC");
+        IEnumerator menuMusic = MenuAudio.BuildMusic();
+        while (Advance(menuMusic)) yield return null;
         IEnumerator music = MatchMusic.PrewarmShared();
         while (Advance(music)) yield return null;
         SharedWarmupSeconds = Time.realtimeSinceStartup - started;

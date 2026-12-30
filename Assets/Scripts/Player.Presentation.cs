@@ -30,7 +30,7 @@ public partial class Player
             RefreshTeamVisuals();
             bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
                 && manager.AreEnemies(Local.ActorId, ActorId);
-            foreach (DroneBody drone in drones) if (drone != null) drone.ShowEnemyRim(showEnemyRim);
+            foreach (DroneBody drone in drones) if (drone != null) drone.ShowEnemyRim(showEnemyRim, !Dead && !IsProtected);
             return;
         }
 

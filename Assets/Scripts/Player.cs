@@ -494,7 +494,13 @@ public partial class Player : NetworkBehaviour, IDamageTarget
             DroneBody.Dress(standingCollider != null ? standingCollider.transform : null, standingColliderHead != null ? standingColliderHead.transform : null, capColor, teamMode, false, WornFace()),
         };
         // You don't see your own body, so its damage sparks would only show in front of your eyes
-        foreach (DroneBody drone in drones) if (drone != null) drone.showSparks = !IsLocal;
+        foreach (DroneBody drone in drones)
+        {
+            if (drone == null) continue;
+            drone.showSparks = !IsLocal;
+            // Nor an outline round your own eyes; other drones get theirs with their first Render
+            drone.ShowEnemyRim(false, false);
+        }
         // Its cap was grabbed while it was down: it comes back crestfallen
         if (manager != null && manager.TakeCapLost(ActorId)) LoseCap();
         // Floating hand-orbs that hold the gun
@@ -1237,7 +1243,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         foreach (Material m in materials)
         {
             // Lit parts, and drone skins' polished metal on the studio shader (DroneBody.SkinShellMaterial)
-            if (m == null || (m.shader != ghostMaterial.shader && m.shader.name != GunParts.StudioShaderName) || m.renderQueue >= 3000) return false;
+            if (m == null || (m.shader != ghostMaterial.shader && m.shader.name != GunParts.StudioShaderName && !ToonLook.IsToon(m.shader)) || m.renderQueue >= 3000) return false;
         }
         return true;
     }
