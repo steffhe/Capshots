@@ -267,7 +267,7 @@ public sealed partial class LobbyShowcase
                     slot.capBaseScale = slot.cap.transform.localScale;
                     slot.capBasePosition = slot.cap.transform.localPosition;
                     slot.capEquipAt = Time.unscaledTime;
-                    slot.shell?.Celebrate(.6f);
+                    if (slot.shell != null) slot.shell.Celebrate(.6f);
                 }
                 slot.hat = hat;
                 slot.hatLocked = lockedHat;
