@@ -17,7 +17,8 @@ using UnityEngine.EventSystems;
 // column of light behind each winner, lit by a spotlight each, with cyan, white and gold confetti
 // drifting down, built far above the map and filmed by a camera of its own (which eases in as the
 // screen opens) drawn over the map view, so nothing in the map gets in the way. Purely local
-// presentation: Manager builds it from the awards the host sent (Manager.Awards.cs).
+// presentation: Manager builds it from the awards the host sent (Manager.Awards.cs). The match winner swoops;
+// other winners celebrate in their award's own way (a nod, a full spin or a double hop, AwardStyle).
 public class AwardStage : MonoBehaviour
 {
     // One player and every award they won (a player who won several is shown once, with all of them
@@ -60,6 +61,14 @@ public class AwardStage : MonoBehaviour
     private const float EntranceTime = 0.85f;
     private static readonly Vector3 EntranceOffset = new Vector3(0f, 0.35f, -1.6f);
     private const float PopTime = 0.4f;
+
+    // 0 nod, 1 spin, 2 double hop, the same for an award every time
+    private static int AwardStyle(string award)
+    {
+        int sum = 0;
+        if (award != null) foreach (char c in award) sum += c;
+        return sum % 3;
+    }
 
     private class Drone
     {
@@ -1327,6 +1336,14 @@ public class AwardStage : MonoBehaviour
                 float side = Mathf.Sin(drone.phase + 0.7f) >= 0f ? 1f : -1f;
                 turn += side * 22f * flourish;
                 bank -= side * 7f * flourish;
+            }
+            else if (drone != myDrone && !GameSettings.ReducedMotion)
+            {
+                // Each award has its own little celebration: a proud nod (below), a full spin or a double hop
+                float celebration = Mathf.Clamp01((age - PopTime) / 1.1f);
+                int style = AwardStyle(drone.award);
+                if (style == 1) turn += 360f * Mathf.SmoothStep(0f, 1f, celebration);
+                else if (style == 2) drone.root.position += Vector3.up * (0.16f * Mathf.Abs(Mathf.Sin(celebration * Mathf.PI * 2f)));
             }
             if (GameSettings.ReducedMotion) { bob = drop = turn = bank = 0f; drone.root.position = drone.home + Vector3.up * jump; }
             float awardFlourish = GameSettings.ReducedMotion ? 0f : Mathf.Sin(Mathf.Clamp01((age-PopTime)/1.15f)*Mathf.PI);

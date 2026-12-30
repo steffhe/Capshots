@@ -462,7 +462,7 @@ public class HoverVisuals : MonoBehaviour
         return poolMaterial;
     }
 
-    private static Material ShadowMaterial()
+    internal static Material ShadowMaterial()
     {
         if (shadowMaterial != null) return shadowMaterial;
         Shader shader = Resources.Load<Shader>("ContactShadow");

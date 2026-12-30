@@ -259,7 +259,16 @@ public sealed partial class LobbyShowcase
                     slot.cap.gameObject.SetActive(false);
                     Destroy(slot.cap.gameObject);
                 }
+                bool swapped = !newArrival && slot.hat != hat;
                 slot.cap = PlayerCap.Attach(slot.head, slot.color, false, hat);
+                slot.capEquipAt = -100f;
+                if (swapped && slot.cap != null && !GameSettings.ReducedMotion)
+                {
+                    slot.capBaseScale = slot.cap.transform.localScale;
+                    slot.capBasePosition = slot.cap.transform.localPosition;
+                    slot.capEquipAt = Time.unscaledTime;
+                    slot.shell?.Celebrate(.6f);
+                }
                 slot.hat = hat;
                 slot.hatLocked = lockedHat;
                 if (slot.cap != null)
