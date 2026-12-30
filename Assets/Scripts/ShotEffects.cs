@@ -299,7 +299,9 @@ public class ShotEffects : MonoBehaviour
 
     // An air dash's ignition, once, at the body's middle: a flash at the nozzles, light on a floor close
     // below, and a trail of smoke carried after the drone. ownView: the camera is that drone, so instead
-    // of the flash behind it, a few wisps of exhaust whip past the edges of the view.
+    // of the flash behind it, a few wisps of exhaust whip past the edges of the view (placed wide enough
+    // that they never cross the middle of the screen), and the smoke starts further back and drifts
+    // too slowly to catch up with the camera even if the drone stops dead.
     public static void Rocket(Vector3 position, Vector3 direction, Color color, bool ownView) => Instance.EmitRocket(position, direction, color, ownView);
 
     internal void EmitRocket(Vector3 position, Vector3 direction, Color color, bool ownView)
@@ -321,7 +323,8 @@ public class ShotEffects : MonoBehaviour
             int wisps = GameSettings.CosmeticCount(10);
             for (int i = 0; i < wisps; i++)
             {
-                Vector3 at = position + direction * Random.Range(1.5f, 4.5f) + across * ((i & 1) == 0 ? 1f : -1f) * Random.Range(1.2f, 1.9f)
+                float ahead = Random.Range(1.5f, 4.5f);
+                Vector3 at = position + direction * ahead + across * ((i & 1) == 0 ? 1f : -1f) * (ahead * Random.Range(1.05f, 1.35f) + 0.4f)
                     + Vector3.up * Random.Range(-0.5f, 0.7f);
                 Soft.Add(SoftSprites.Kind.Glow, at, Vector3.zero, direction * 9f, 0.12f, Random.Range(0.35f, 0.6f), Random.Range(0.28f, 0.4f),
                     Color.Lerp(HotWhite, color, 0.6f), 1.1f);
@@ -336,8 +339,9 @@ public class ShotEffects : MonoBehaviour
         for (int i = 0; i < puffs; i++)
         {
             float along = (i + Random.value) / puffs;
-            Soft.Add(SoftSprites.Kind.Puff, nozzle - direction * (0.2f + 0.3f * Random.value), Vector3.zero,
-                direction * Mathf.Lerp(-3f, 14f, along) + Random.insideUnitSphere * 0.7f, 0.12f, Random.Range(0.32f, 0.5f),
+            // Seen from inside, at most 4 m/s for SoftSprites' drag of 3/s: under 1.4 m of travel from 1.6 m back
+            Soft.Add(SoftSprites.Kind.Puff, nozzle - direction * ((ownView ? 1.1f : 0.2f) + 0.3f * Random.value), Vector3.zero,
+                direction * Mathf.Lerp(-3f, ownView ? 3.5f : 14f, along) + Random.insideUnitSphere * (ownView ? 0.4f : 0.7f), 0.12f, Random.Range(0.32f, 0.5f),
                 Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), smoke, 0.34f);
         }
     }
