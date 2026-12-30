@@ -5,13 +5,14 @@ using UnityEngine;
 // gloss, all in one) made once (in the menu's warmup, or when a map first needs one) and drawn by
 // Resources/MapSurface.shader, so there is nothing to download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
 // ApplyTestSite swaps the Test Site 07 kit's plain colours at load (Orbit's restyled arena: OrbitalPlatform.SurfaceArena).
+// Window makes the dark window glass that mirrors the day sky (Resources/MapWindow.shader).
 // Shaded copies also darken by the mesh's vertex colours (OfficeMap's corner shading). Local and cosmetic:
 // colliders, bullet impact surfaces (material names) and the saved scenes don't change.
 public static class MapSurface
 {
     private const int Size = 256;
     private static readonly Dictionary<string, Texture2D> details = new Dictionary<string, Texture2D>();
-    private static Shader shader;
+    private static Shader shader, windowShader;
     // Everything Detail can draw, for GamePrewarmer
     internal static readonly string[] Kinds = { "tile", "plaster", "concrete", "panels", "metal", "wood", "boards", "carpet",
         "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand" };
@@ -94,6 +95,17 @@ public static class MapSurface
         { "Sand", "sand" }, { "SandDark", "sand" }, { "Sidewalk", "pavement" }, { "Turquoise", "plaster" }, { "Wood", "wood" }, { "Yellow", "plaster" },
     };
 
+    // Dark window glass that mirrors the day sky and a hint of skyline (Resources/MapWindow.shader).
+    // null if it can't be drawn
+    public static Material Window(Color color)
+    {
+        if (windowShader == null) windowShader = Resources.Load<Shader>("MapWindow");
+        if (windowShader == null || !windowShader.isSupported) return null;
+        var material = new Material(windowShader);
+        material.SetColor("_BaseColor", color);
+        return material;
+    }
+
     public static bool IsSurface(Material material) => material != null && shader != null && material.shader == shader;
 
     // A copy that also darkens by the mesh's vertex colours (OfficeMap's corner shading): only for
@@ -127,6 +139,11 @@ public static class MapSurface
                     {
                         made = Create(kind, old.GetColor("_BaseColor"), old.GetFloat("_Smoothness"), 0f, false);
                         made.name = old.name;
+                    }
+                    else if (old.name == "WindowDark")
+                    {
+                        made = Window(old.GetColor("_BaseColor"));
+                        if (made != null) made.name = old.name;
                     }
                     swapped[old] = made;
                 }
@@ -167,7 +184,7 @@ public static class MapSurface
 
     // Smooth noise from 0 to 1 that repeats at the edges: octaves of random lattices, starting with
     // 'cells' across
-    private static float[] Noise(int seed, int cells, int octaves)
+    internal static float[] Noise(int seed, int cells, int octaves)
     {
         var random = new System.Random(seed);
         float[] sum = new float[Size * Size];

@@ -30,6 +30,8 @@ public static class MapLook
         public float fogDensity;
         public Color skyTop, skyHorizon, skyGround;
         public float sunSize, sunGlow, stars, planetSize;
+        // Drifting daytime clouds (DayClouds), 0 for none
+        public float clouds;
         public Vector3 planetDirection;
         public float exposure;
         // The map's colour mood, kept slight so team colours stay true: contrast and saturation (percent),
@@ -62,6 +64,7 @@ public static class MapLook
         skyGround = new Color(0.29f, 0.345f, 0.41f),
         sunSize = 0.03f,
         sunGlow = 0.35f,
+        clouds = 1f,
         exposure = exposure,
         contrast = 12f,
         saturation = 14f,
@@ -343,6 +346,8 @@ public static class MapLook
         }
         ConfigureSky(sky, p, sun != null ? -sun.transform.forward : new Vector3(.3f,.6f,.4f));
         RenderSettings.skybox = sky;
+        // What the windows mirror (MapWindow.shader)
+        if (p.clouds > 0f) DayClouds.Apply(p.skyTop, p.skyHorizon, sun != null ? -sun.transform.forward : Vector3.up);
     }
 
     private static void ConfigureSky(Material material, Preset p, Vector3 towardSun)
@@ -355,6 +360,7 @@ public static class MapLook
         material.SetFloat("_SunSize", p.sunSize);
         material.SetFloat("_SunGlow", p.sunGlow);
         material.SetFloat("_Stars", p.stars);
+        material.SetFloat("_Clouds", p.clouds);
         material.SetFloat("_PlanetSize", p.planetSize);
         material.SetVector("_PlanetDirection", p.planetDirection.normalized);
     }

@@ -178,6 +178,11 @@ public class OfficeMap : MonoBehaviour
         Material material;
         if (def.kind == OfficeMapData.MaterialKind.Opaque && !forAssets && MapSurface.Supported)
         {
+            if (def.name == "window" && (material = MapSurface.Window(def.color)) != null)
+            {
+                material.name = "Office window";
+                return material;
+            }
             string surface = MapSurface.KindOf(def.name, def.texture, def.smoothness);
             if (surface != null)
             {
