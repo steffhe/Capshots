@@ -22,7 +22,8 @@ using UnityEngine;
 //    (chosen once a frame, SelectLitDrones): a light on every drone made each mesh near one pay for
 //    extra per-pixel lights, a cost that grew with every bot on every machine.
 //  - A contact shadow under the glow (Resources/ContactShadow.shader): a soft dark pool, one extra draw per
-//    drone, that grows larger and fainter as the drone rises and is gone at glowFadeHeight.
+//    drone, that grows larger and fainter as the drone rises and is gone at glowFadeHeight (beyond 30 m
+//    when particles are below High).
 //  - Turning: the body lags the head a little (the head and cap keep facing the look), and each shot
 //    (Weapon.LastShotTime) kicks the body back.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
@@ -782,7 +783,10 @@ public class HoverVisuals : MonoBehaviour
 
         if (shadowRenderer != null)
         {
-            shadowRenderer.enabled = shade > 0.02f;
+            // Below full particle settings, far drones skip the extra draw (the shadow is a few pixels there)
+            Camera view = GameSettings.CosmeticDensity < 1f ? Manager.ViewCamera : null;
+            bool far = view != null && (view.transform.position - transform.position).sqrMagnitude > 30f * 30f;
+            shadowRenderer.enabled = shade > 0.02f && !far;
             shadowRenderer.transform.localScale = new Vector3(GlowSize * 1.35f, GlowSize * 1.35f * (1f + 0.35f * stretch), 1f) * (1f + 0.9f * rise);
             shadowRenderer.GetPropertyBlock(block);
             block.SetColor(BaseColorId, new Color(0.05f, 0.06f, 0.13f, 0.42f * shade));

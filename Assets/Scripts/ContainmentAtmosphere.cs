@@ -310,13 +310,14 @@ public class ContainmentAtmosphere : MonoBehaviour
     private void Spark(Vector3 eye)
     {
         if (Time.time < nextSpark || SparkPoints.Count == 0) return;
-        nextSpark = Time.time + Random.Range(1.2f, 3.5f);
+        // Rarer and thinner with lower particle settings
+        nextSpark = Time.time + Random.Range(1.2f, 3.5f) / GameSettings.CosmeticDensity;
         int start = Random.Range(0, SparkPoints.Count);
         for (int i = 0; i < SparkPoints.Count; i++)
         {
             var box = SparkPoints[(start + i) % SparkPoints.Count];
             if ((box.point - eye).sqrMagnitude > 18f * 18f) continue;
-            ShotEffects.Sparks(box.point, Vector3.Slerp(box.normal, Vector3.down, 0.35f), SparkColor, Random.Range(4, 9), scenery: true);
+            ShotEffects.Sparks(box.point, Vector3.Slerp(box.normal, Vector3.down, 0.35f), SparkColor, Mathf.Max(3, Mathf.RoundToInt(Random.Range(4, 9) * GameSettings.CosmeticDensity)), scenery: true);
             return;
         }
     }

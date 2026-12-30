@@ -133,6 +133,8 @@ public class CapshotBurst : MonoBehaviour
             delays[i] = 0f;
             // Keep every star, flash, pop and the flying cap; only thin out background confetti.
             if (!star && i >= confetti) { piece.gameObject.SetActive(false); continue; }
+            // The late sparkles thin out with the particle setting (all six on High, three on Low)
+            if (late && i - ConfettiCount - StarCount >= Mathf.CeilToInt(LateStarCount * GameSettings.CosmeticDensity)) { piece.gameObject.SetActive(false); continue; }
             piece.gameObject.SetActive(true);
             piece.localPosition = Random.insideUnitSphere * 0.1f;
             Renderer renderer = renderers[i];
