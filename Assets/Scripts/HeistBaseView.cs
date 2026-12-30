@@ -128,7 +128,7 @@ public sealed class HeistBaseView : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!replay) SampleVisual(Time.unscaledTime, Camera.main);
+        if (!replay) SampleVisual(Time.unscaledTime, Manager.ViewCamera);
     }
 
     private void SampleVisual(float time, Camera camera)

@@ -263,7 +263,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
     // where it vanishes and where it lands, with a crackle (only near the camera)
     private void RenderMoveAndVoice(Color accent)
     {
-        Camera view = Camera.main;
+        Camera view = Manager.ViewCamera;
         bool near = view != null && (view.transform.position - transform.position).sqrMagnitude < 40f * 40f;
         float pitch = Kind == InfectedKind.Brute ? 0.7f : Kind == InfectedKind.Rusher ? 1.3f : Kind == InfectedKind.Sentinel ? 1.15f
             : IsBoss ? 0.55f : Kind == InfectedKind.Overloader ? 1.45f : 1f;

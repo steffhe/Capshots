@@ -85,18 +85,30 @@ public partial class Manager
         if (arrivalDirector != null) arrivalDirector.EndArrival();
     }
 
-    // The camera drawing the world on this machine now: the local drone's own, or the map camera
-    // (waiting to spawn, the intro, the arrival shot)
-    internal Camera ViewCamera
+    #endregion
+
+    // The camera this machine's player sees the world through now: a kill replay, the awards stage or
+    // the winner shot while one covers the screen, else the local drone's own, the death camera, or the
+    // map camera (waiting to spawn, the intro, the arrival shot). In the menus, the scene's main camera.
+    // Local effects use this, not Camera.main: only the map and menu cameras carry the MainCamera tag,
+    // so that is null for most of a match.
+    internal static Camera ViewCamera
     {
         get
         {
+            Manager match = Instance;
+            if (match == null) return Camera.main;
+            Camera cover = match.replayView != null ? match.replayView.View
+                : match.activeAwardsStage != null ? match.activeAwardsStage.View : match.winnerCamera;
+            if (Drawing(cover)) return cover;
             Player local = Player.Local;
-            if (local != null && local.normalCam != null && local.normalCam.isActiveAndEnabled) return local.normalCam;
-            if (mapCamera == null && mapcam != null) mapCamera = mapcam.GetComponentInChildren<Camera>(true);
-            return mapCamera != null && mapCamera.isActiveAndEnabled ? mapCamera : Camera.main;
+            if (local != null && Drawing(local.normalCam)) return local.normalCam;
+            Camera death = DeathCam.ViewCamera;
+            if (Drawing(death)) return death;
+            if (match.mapCamera == null && match.mapcam != null) match.mapCamera = match.mapcam.GetComponentInChildren<Camera>(true);
+            return Drawing(match.mapCamera) ? match.mapCamera : Camera.main;
         }
     }
 
-    #endregion
+    private static bool Drawing(Camera view) => view != null && view.isActiveAndEnabled;
 }

@@ -138,6 +138,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private float deathSimulated;
     private static int nextDeathScene;
     private Camera replayCamera;
+    internal Camera View => replayCamera;
     private Gun[] forms;
     private PlayerSounds gunSounds, returnFire;
     private AudioListener liveListener, ownListener;

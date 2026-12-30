@@ -91,6 +91,7 @@ public class AwardStage : MonoBehaviour
     private readonly List<CanvasGroup> cards = new List<CanvasGroup>();
     private readonly List<RectTransform> cardRects = new List<RectTransform>();
     private Camera cam;
+    internal Camera View => cam;
     private Vector3 camHome;
     private Quaternion camHomeRotation;
     private float entranceStart = -1f;

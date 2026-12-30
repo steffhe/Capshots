@@ -131,7 +131,7 @@ public class NeckSparks : MonoBehaviour
         // Keep the sound and flash cadence; existing sparks still age normally.
         if (Browser.IsBrowser && BrowserGraphics.EffectiveParticles < 2)
         {
-            Camera camera = Camera.main;
+            Camera camera = Manager.ViewCamera;
             if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 40f * 40f)
             {
                 Vector3 viewport = camera.WorldToViewportPoint(transform.position);
