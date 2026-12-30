@@ -284,6 +284,10 @@ public class ShotEffects : MonoBehaviour
     // wisp of smoke. Well under the cap shot burst; scale shrinks it close to the camera.
     public static void Kill(Vector3 position, Color color, float scale) => Instance.EmitKill(position, color, scale);
 
+    // Two-tone smoke: every other puff a cooler, darker shade, so a cloud reads as drawn light and shade
+    private static Color SmokeTone(Color smoke, int i) =>
+        i % 2 == 0 ? smoke : new Color(smoke.r * 0.68f, smoke.g * 0.7f, smoke.b * 0.8f, smoke.a);
+
     internal void EmitKill(Vector3 position, Color color, float scale)
     {
         bool reduced = GameSettings.ReducedMotion;
@@ -294,7 +298,7 @@ public class ShotEffects : MonoBehaviour
         Color smoke = new Color(0.34f, 0.35f, 0.38f) * RoomLight;
         for (int i = 0; i < puffs; i++)
             Soft.Add(SoftSprites.Kind.Puff, position + Random.insideUnitSphere * (0.12f * scale), Vector3.zero, Random.insideUnitSphere * 0.7f + Vector3.up * 1.1f,
-                0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), smoke, 0.32f);
+                0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), SmokeTone(smoke, i), 0.32f);
     }
 
     // An air dash's ignition, once, at the body's middle: a flash at the nozzles, light on a floor close
@@ -342,7 +346,7 @@ public class ShotEffects : MonoBehaviour
             // Seen from inside, at most 4 m/s for SoftSprites' drag of 3/s: under 1.4 m of travel from 1.6 m back
             Soft.Add(SoftSprites.Kind.Puff, nozzle - direction * ((ownView ? 1.1f : 0.2f) + 0.3f * Random.value), Vector3.zero,
                 direction * Mathf.Lerp(-3f, ownView ? 3.5f : 14f, along) + Random.insideUnitSphere * (ownView ? 0.4f : 0.7f), 0.12f, Random.Range(0.32f, 0.5f),
-                Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), smoke, 0.34f);
+                Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), SmokeTone(smoke, i), 0.34f);
         }
     }
 
@@ -392,7 +396,7 @@ public class ShotEffects : MonoBehaviour
         {
             Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
             Soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.4f + Vector3.up * 0.2f, Vector3.zero, outward * Random.Range(2.5f, 4.5f) + Vector3.up * 0.5f,
-                0.3f, Random.Range(0.6f, 0.9f), Random.Range(0.7f, 1.1f), smoke, 0.24f);
+                0.3f, Random.Range(0.6f, 0.9f), Random.Range(0.7f, 1.1f), SmokeTone(smoke, i), 0.24f);
         }
     }
 
