@@ -248,7 +248,6 @@ Shader "Capshots/Sky"
                 float facingSun = dot(d, sun);
                 float disc = smoothstep(cos(_SunSize), cos(_SunSize * 0.7), facingSun);
                 float glow = pow(saturate(facingSun), 64.0);
-                glow = lerp(glow, ToonSteps(glow * 3.0) / 3.0, ToonHard());
                 colour += (_SunColor.rgb * disc * 4.0 + _SunColor.rgb * glow * _SunGlow) * (1.0 - hidden);
                 colour = colour * (1.0 - clouds.a) + clouds.rgb; // premultiplied by their cover
 
