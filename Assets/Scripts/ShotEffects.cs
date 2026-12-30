@@ -352,10 +352,14 @@ public class ShotEffects : MonoBehaviour
 
     // Thruster wash along the ground, at the feet: a ring blown outwards by a landing or a jump
     // (strength 0 to 1), or with a direction a single wisp left behind by a slide
+    // On the Moon maps (MapLook): grey regolith that sprays out flat and far, with no air to lift it
+    internal static bool LunarDust;
+
     public static void Wash(Vector3 ground, Vector3 direction, float strength)
     {
         if (TouchControls.UsingTouch || GameSettings.CosmeticDensity < 0.75f) return;
-        Color dust = new Color(0.74f, 0.73f, 0.71f) * RoomLight;
+        bool moon = LunarDust;
+        Color dust = (moon ? new Color(0.60f, 0.61f, 0.63f) : new Color(0.74f, 0.73f, 0.71f)) * RoomLight;
         SoftSprites soft = Instance.Soft;
         if (direction != Vector3.zero)
         {
@@ -363,12 +367,12 @@ public class ShotEffects : MonoBehaviour
                 -direction * 1.5f + Vector3.up * 0.6f, 0.08f, Random.Range(0.22f, 0.34f), Random.Range(0.35f, 0.5f), dust, 0.2f * strength);
             return;
         }
-        int puffs = GameSettings.ReducedMotion ? 3 : 4 + Mathf.RoundToInt(4f * strength);
+        int puffs = GameSettings.ReducedMotion ? 3 : 4 + Mathf.RoundToInt((moon ? 6f : 4f) * strength);
         for (int i = 0; i < puffs; i++)
         {
             Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
             soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.3f + Vector3.up * 0.08f, Vector3.zero,
-                outward * Mathf.Lerp(1.6f, 3.6f, strength) * Random.Range(0.8f, 1.2f) + Vector3.up * 0.3f,
+                outward * Mathf.Lerp(1.6f, 3.6f, strength) * (moon ? 1.45f : 1f) * Random.Range(0.8f, 1.2f) + Vector3.up * (moon ? 0.1f : 0.3f),
                 0.1f, Mathf.Lerp(0.2f, 0.36f, strength), Random.Range(0.35f, 0.55f), dust, Mathf.Lerp(0.14f, 0.28f, strength));
         }
     }

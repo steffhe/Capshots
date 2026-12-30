@@ -245,7 +245,9 @@ public static class MapLook
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!TryGetPreset(scene.name, out Preset p)) return;
+        bool known = TryGetPreset(scene.name, out Preset p);
+        if (known || mode == LoadSceneMode.Single) ShotEffects.LunarDust = known && p.moon;
+        if (!known) return;
         Apply(scene, p, p.moon);
         ToonLook.FollowScene(scene);
     }

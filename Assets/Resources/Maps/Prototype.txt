@@ -2,7 +2,7 @@
 m floor 0.424 0.478 0.545 1 tile 2 0.15 opaque
 m edge 0.184 0.235 0.298 1 tile 2 0.1 opaque
 m wall 0.765 0.8 0.839 1 tile 1 0.1 opaque
-m centre 0.89 0.91 0.933 1 tile 1 0.15 opaque
+m centre 0.827 0.855 0.886 1 tile 1 0.15 opaque
 m crate 0.596 0.647 0.706 1 tile 0.5 0.1 opaque
 m trim 0.118 0.157 0.208 1 none 1 0.4 opaque
 m red 0.659 0.337 0.314 1 tile 1 0.15 opaque
