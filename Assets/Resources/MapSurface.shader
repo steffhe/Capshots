@@ -1,7 +1,8 @@
 // The maps' walls, floors and props (MapSurface.cs): Simple Lit's lighting with one detail texture that
 // carries relief, tone and gloss, so concrete, planks and tiles catch the light. No extra draw calls,
 // tangents or keywords. _BaseMap: rg = slope, b = tone (0.8 = unchanged), a = gloss.
-// _SpecColor.a = smoothness.
+// _SpecColor.a = smoothness; _SpecColor.r above 0.5: the albedo is darkened by the vertex colour (corner
+// shading baked into the mesh, MapSurface.Shaded).
 // _Cutoff above 0.5: the pattern follows world position (metres) instead of the mesh's UVs.
 // Below LOD 300 (Low quality, MapSurface.ApplyQuality) only the tone is drawn.
 Shader "Capshots/Map Surface"
@@ -27,6 +28,7 @@ Shader "Capshots/Map Surface"
         float4 positionOS : POSITION;
         float3 normalOS : NORMAL;
         float2 uv : TEXCOORD0;
+        half4 color : COLOR;
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
 
@@ -36,6 +38,7 @@ Shader "Capshots/Map Surface"
         float3 positionWS : TEXCOORD0;
         half3 normalWS : TEXCOORD1;
         float3 uvFog : TEXCOORD2;
+        half shade : TEXCOORD3;
         UNITY_VERTEX_INPUT_INSTANCE_ID
         UNITY_VERTEX_OUTPUT_STEREO
     };
@@ -50,6 +53,7 @@ Shader "Capshots/Map Surface"
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(input.normalOS);
         o.uvFog = float3(input.uv, ComputeFogFactor(o.positionCS.z));
+        o.shade = _SpecColor.r > 0.5 ? input.color.r : 1.0;
         return o;
     }
 
@@ -79,7 +83,7 @@ Shader "Capshots/Map Surface"
 
         half4 detail = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
         half smoothness = _SpecColor.a;
-        half3 albedo = _BaseColor.rgb * (detail.b * 1.25);
+        half3 albedo = _BaseColor.rgb * (detail.b * 1.25 * input.shade);
         if (detailed)
         {
             smoothness *= detail.a;

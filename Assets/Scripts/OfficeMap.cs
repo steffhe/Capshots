@@ -18,7 +18,8 @@ using UnityEngine.Rendering;
 // dims the main lights (sun and room lamps) until Outbreak power is restored.
 //
 // Boxes with the same material are merged into one mesh per 32 m square (or the layout's own size, "g"), with UVs from world
-// position so floor and wall patterns line up and keep their scale. Colliders are plain box
+// position so floor and wall patterns line up and keep their scale. Boxes on a floor or against a ceiling get corner
+// shading in their vertex colours (AddShadedBox) on map surface materials. Colliders are plain box
 // colliders: on the Ground layer, or on the Glass layer for glass, which blocks players but lets
 // shots through (Weapon.canBeShot leaves it out). Every player builds the same map from the same
 // file, so nothing here is networked. The spawn points and the map camera are set on the Manager;
@@ -403,10 +404,18 @@ public class OfficeMap : MonoBehaviour
         public readonly List<Vector3> normals = new List<Vector3>();
         public readonly List<Vector2> uvs = new List<Vector2>();
         public readonly List<int> triangles = new List<int>();
+        // Corner shading (AddShadedBox), empty when nothing in the mesh has any
+        public readonly List<Color32> colors = new List<Color32>();
 
         public void Clear()
         {
-            vertices.Clear(); normals.Clear(); uvs.Clear(); triangles.Clear();
+            vertices.Clear(); normals.Clear(); uvs.Clear(); triangles.Clear(); colors.Clear();
+        }
+
+        // Unshaded (white) up to the vertices added so far
+        public void PadColors()
+        {
+            while (colors.Count < vertices.Count) colors.Add(new Color32(255, 255, 255, 255));
         }
 
         // Puts the geometry into a mesh, replacing what it had
@@ -462,6 +471,10 @@ public class OfficeMap : MonoBehaviour
     {
         // Merge boxes by material, shadow casting and square
         var groups = new Dictionary<(int material, bool shadows, bool far, int cx, int cz), MeshBuilder>();
+        // Map surface materials get corner shading in their meshes' vertex colours
+        var shaded = new Material[materials.Length];
+        for (int i = 0; i < materials.Length; i++)
+            if (MapSurface.IsSurface(materials[i])) shaded[i] = MapSurface.Shaded(materials[i]);
         int cargoTrim = data.materials.FindIndex(m => m.name == "trim");
         int cargoFrame = data.materials.FindIndex(m => m.name == "frame");
         if (cargoFrame < 0) cargoFrame = data.materials.FindIndex(m => m.name == "edge");
@@ -485,6 +498,8 @@ public class OfficeMap : MonoBehaviour
                 AddCargoHull(builder, Section(trim), Section(frame), box, data.materials[box.material].tile,
                     data.materials[trim].tile, data.materials[frame].tile, bevel);
             }
+            else if (shaded[box.material] != null && !box.far && box.pitch == 0f && (!box.drawBottom || !box.drawTop))
+                AddShadedBox(builder, box, data.materials[box.material].tile);
             else AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
         }
 
@@ -498,6 +513,12 @@ public class OfficeMap : MonoBehaviour
             mesh.SetVertices(b.vertices);
             mesh.SetNormals(b.normals);
             mesh.SetUVs(0, b.uvs);
+            bool shade = b.colors.Count > 0;
+            if (shade)
+            {
+                b.PadColors();
+                mesh.SetColors(b.colors);
+            }
             mesh.SetTriangles(b.triangles, 0);
             mesh.RecalculateBounds();
             if (upload) mesh.UploadMeshData(true);
@@ -508,7 +529,7 @@ public class OfficeMap : MonoBehaviour
             go.isStatic = true;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = materials[entry.Key.material];
+            renderer.sharedMaterial = shade ? shaded[entry.Key.material] : materials[entry.Key.material];
             renderer.shadowCastingMode = entry.Key.shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             renderer.receiveShadows = data.materials[entry.Key.material].kind != OfficeMapData.MaterialKind.Glow;
         }
@@ -541,6 +562,61 @@ public class OfficeMap : MonoBehaviour
         AddBox(b, c, s, tile, bottom, top);
         if (yaw == 0f) return;
         Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+        for (int i = start; i < b.vertices.Count; i++)
+        {
+            b.vertices[i] = c + turn * (b.vertices[i] - c);
+            b.normals[i] = turn * b.normals[i];
+            if (tile > 0f && Mathf.Abs(b.normals[i].y) > 0.5f) b.uvs[i] = new Vector2(b.vertices[i].x, b.vertices[i].z) / tile;
+        }
+    }
+
+    // Baked corner shading, for a box standing on a floor (drawBottom off) or pressed against a ceiling
+    // (drawTop off): its sides darken towards that edge, in a band split off the face (the whole side on
+    // a low box), so walls, cover and props sit into the floor and ceiling without real ambient
+    // occlusion. Undrawn faces stay out, as in AddBox; the shade is in the vertex colours.
+    private const float FootBand = .45f, CrownBand = .35f;
+    private static readonly byte FootWall = 204, FootLow = 184, Crown = 219;
+
+    private static void AddShadedBox(MeshBuilder b, OfficeMapData.Box box, float tile)
+    {
+        b.PadColors();
+        int start = b.vertices.Count;
+        Vector3 c = box.center, s = box.size, h = s * 0.5f;
+        Vector3 min = c - h, max = c + h;
+        if (box.drawTop) AddFace(b, Vector3.up, new Vector3(min.x, max.y, min.z), Vector3.right * s.x, Vector3.forward * s.z, tile);
+        if (box.drawBottom) AddFace(b, Vector3.down, new Vector3(min.x, min.y, max.z), Vector3.right * s.x, Vector3.back * s.z, tile);
+        b.PadColors();
+
+        // Heights up the side (from its foot) where the shade changes, and the shade at each
+        float foot = box.drawBottom ? 0f : Mathf.Min(FootBand, s.y * (box.drawTop ? 1f : 0.5f));
+        float crown = box.drawTop ? 0f : Mathf.Min(CrownBand, s.y - foot);
+        byte footShade = box.drawBottom ? (byte)255 : s.y > 2.2f ? FootWall : FootLow;
+        byte crownShade = box.drawTop ? (byte)255 : Crown;
+        var heights = new List<float> { 0f };
+        var shades = new List<byte> { footShade };
+        if (foot > 0f && foot < s.y) { heights.Add(foot); shades.Add(255); }
+        if (crown > 0f && s.y - crown > heights[heights.Count - 1] + 0.01f) { heights.Add(s.y - crown); shades.Add(255); }
+        heights.Add(s.y);
+        shades.Add(crownShade);
+
+        void Side(Vector3 normal, Vector3 origin, Vector3 u)
+        {
+            for (int k = 0; k + 1 < heights.Count; k++)
+            {
+                int at = b.vertices.Count;
+                AddFace(b, normal, origin + Vector3.up * heights[k], u, Vector3.up * (heights[k + 1] - heights[k]), tile);
+                byte low = shades[k], high = shades[k + 1];
+                b.colors.Add(new Color32(low, low, low, 255)); b.colors.Add(new Color32(low, low, low, 255));
+                b.colors.Add(new Color32(high, high, high, 255)); b.colors.Add(new Color32(high, high, high, 255));
+            }
+        }
+        Side(Vector3.forward, new Vector3(max.x, min.y, max.z), Vector3.left * s.x);
+        Side(Vector3.back, new Vector3(min.x, min.y, min.z), Vector3.right * s.x);
+        Side(Vector3.right, new Vector3(max.x, min.y, min.z), Vector3.forward * s.z);
+        Side(Vector3.left, new Vector3(min.x, min.y, max.z), Vector3.back * s.z);
+
+        if (box.yaw == 0f) return;
+        Quaternion turn = Quaternion.Euler(0f, box.yaw, 0f);
         for (int i = start; i < b.vertices.Count; i++)
         {
             b.vertices[i] = c + turn * (b.vertices[i] - c);
