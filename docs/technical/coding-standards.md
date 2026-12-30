@@ -24,6 +24,7 @@ Conventions observed in `Assets/Scripts/`. Match the surrounding code; don't ref
 - `Resources.Load` uses asset **names** (`"Player"`, `"Dead Player"`, `"Maps/Office"`, `"Hats/Hat…"`, `"UI/…"`), and `Manager`, `Player` and `Weapon` find HUD objects by hierarchy path (all listed in `HudPaths`). Renaming or moving these breaks things at runtime, not compile time.
 - Prefer building UI/visuals in code with `UITheme` helpers over editing scenes (see [ui-audio-visuals](../gameplay/ui-audio-visuals.md)).
 - Don't hand-edit `.unity`, `.prefab`, `.asset` or `.meta` YAML unless the change is trivial and certain; never change GUIDs.
+- Local effects that need the player's view (distance, facing, culling, field of view) use `Manager.ViewCamera`: the local drone's own camera, or the death camera, kill replay, winner shot, awards stage or map camera while that is what shows, and the scene's main camera in the menus. Don't use `Camera.main` in a match: only the map and menu cameras carry the MainCamera tag, so it is null for most of one.
 - Physics layers are in `Layers` (`MatchTypes.cs`) and must match Project Settings → Tags and Layers.
 
 ## Networking rules

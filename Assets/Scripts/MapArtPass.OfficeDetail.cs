@@ -682,9 +682,9 @@ public sealed partial class MapArtPass
                 if (!cells.TryGetValue(cell, out var mesh)) cells[cell] = mesh = new FoliageMesh();
                 AddPlant(mesh, entry.Key, box, crowns);
             }
-            // The leaves' creases are in the vertex colours, which only a corner-shaded copy reads
+            // The leaves' creases are in the vertex colours, which only a corner-shaded copy reads. They bend in the wind
             Material material = look.sharedMaterial;
-            if (MapSurface.IsSurface(material)) ofPlantAssets.Add(material = MapSurface.Shaded(material));
+            if (MapSurface.IsSurface(material)) ofPlantAssets.Add(material = MapSurface.Swaying(MapSurface.Shaded(material)));
             foreach (FoliageMesh cell in cells.Values)
             {
                 Mesh mesh = cell.Build(entry.Key + " plants");

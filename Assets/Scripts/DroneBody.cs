@@ -804,7 +804,7 @@ public class DroneBody : MonoBehaviour
         jetQuality = GameSettings.Quality;
         jetReduced = GameSettings.ReducedMotion;
         jetMotes = jetQuality >= 2 && GameSettings.CosmeticDensity >= .75f && !jetReduced;
-        jetCamera = Camera.main;
+        jetCamera = Manager.ViewCamera;
     }
 
     internal static float RearThrust(float speed, float walk, float sprint, float sliding)
@@ -1688,7 +1688,7 @@ public class DroneBody : MonoBehaviour
                 best = t;
             }
         }
-        Camera main = Camera.main;
+        Camera main = Manager.ViewCamera;
         if (main != null) Consider(main.transform);
         foreach (DroneBody other in living)
         {

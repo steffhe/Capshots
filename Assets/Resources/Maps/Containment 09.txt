@@ -41,6 +41,7 @@ m glow_teal 0.435 0.651 0.643 1 none 1 0 glow
 m glow_red 1 0.349 0.302 1 none 1 0 glow
 m pulse_warm 1 0.902 0.722 1 none 1 0 pulse
 m pulse_mint 0.459 0.875 0.792 1 none 1 0 pulse
+m reactor_core 1 0.902 0.722 1 none 1 0 glow
 m moss 0.455 0.525 0.416 1 tile 1 0.05 opaque
 m leaf 0.42 0.498 0.345 1 none 1 0.1 opaque
 m leaf_dark 0.31 0.388 0.278 1 none 1 0.1 opaque
@@ -4055,10 +4056,10 @@ b frame 44 -3.7 -2 2.817 0.6 6.8 -
 b frame 44 -3.7 -2 2.817 0.6 6.8 - 45
 b frame 44 -3.7 -2 6.8 0.6 2.817 -
 b frame 44 -3.7 -2 2.817 0.6 6.8 - 135
-b pulse_warm 44 2.8 -2 2.154 12.4 5.2 - 22.5
-b pulse_warm 44 2.8 -2 2.154 12.4 5.2 - 67.5
-b pulse_warm 44 2.8 -2 2.154 12.4 5.2 - 112.5
-b pulse_warm 44 2.8 -2 2.154 12.4 5.2 - 157.5
+b reactor_core 44 2.8 -2 2.154 12.4 5.2 - 22.5
+b reactor_core 44 2.8 -2 2.154 12.4 5.2 - 67.5
+b reactor_core 44 2.8 -2 2.154 12.4 5.2 - 112.5
+b reactor_core 44 2.8 -2 2.154 12.4 5.2 - 157.5
 b frame 46.772 9.2 -0.852 0.6 0.4 2.734 ns 337.5
 b frame 45.148 9.2 0.772 0.6 0.4 2.734 ns 292.5
 b frame 42.852 9.2 0.772 0.6 0.4 2.734 ns 247.5

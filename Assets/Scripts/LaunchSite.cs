@@ -7,10 +7,11 @@ using UnityEngine.SceneManagement;
 //    the backdrop's mesas, so both teams see it side-on; with propellant spheres, a blockhouse and a
 //    radar dish turned towards the rocket on the arena side. The rest of the backdrop (desert,
 //    highways, mesas) is the kit's (Editor/TestSite07/Layout.cs).
-//  - Downtown: a static, batched pad and tank farm at the end of the east road, with
+//  - Downtown: a batched pad and tank farm at the end of the east road, with
 //    the service tower and boosters presented side-on to the town.
 // The complex is laid out in its own frame (x: from the rocket towards the flame trench, z: across),
-// turned by heading. Scenery only (no colliders, no shadows), in the map palette; local on every peer.
+// turned by heading. The rocket and the swing arms move when it launches near a match's end
+// (RocketLaunch). Scenery only (no colliders, no shadows), in the map palette; local on every peer.
 public class LaunchSite : SetDressing
 {
     public static readonly Vector3 TestSitePad = new Vector3(190f, 0f, 66f);
@@ -29,6 +30,10 @@ public class LaunchSite : SetDressing
 
     private StaticGeometry downtownGeometry;
     private readonly StaticGeometry serviceAssets = new();
+    // The rocket and the gantry's swing arms, which move at a launch (RocketLaunch)
+    private readonly StaticGeometry rocketGeometry = new(), armGeometry = new();
+    private StaticGeometry into;
+    private const float ArmHinge = -8f, EngineHeight = 4f;
     private Vector3 centre;
     private Quaternion turn;
 
@@ -45,12 +50,15 @@ public class LaunchSite : SetDressing
         SceneManager.MoveGameObjectToScene(site.gameObject, scene);
         site.centre = padCentre;
         site.turn = Quaternion.Euler(0f, heading, 0f);
-        if (downtown) site.downtownGeometry = new StaticGeometry();
+        if (downtown) site.into = site.downtownGeometry = new StaticGeometry();
         if (ground) site.Cylinder("Ground", new Vector3(0f, -0.2f, 0f), 80f, 0.2f, Sand);
         site.BuildPad();
         // Offset the boosters from the gantry axis in Downtown's west-facing profile.
         if (downtown) site.turn = Quaternion.Euler(0f, heading - 55f, 0f);
+        site.into = site.rocketGeometry;
         site.BuildRocket();
+        site.into = site.downtownGeometry;
+        Transform rocket = site.Moving("Rocket", site.rocketGeometry, padCentre);
         site.turn = Quaternion.Euler(0f, heading, 0f);
         site.BuildGantry();
         site.BuildMasts();
@@ -65,11 +73,24 @@ public class LaunchSite : SetDressing
             site.BuildDowntownServices();
             site.downtownGeometry.Flush(site, "Downtown launch complex");
             site.enabled = false;
-            return;
         }
+        Transform arms = site.Moving("Swing Arms", site.armGeometry, site.At(ArmHinge, 0f, 0f));
+        RocketLaunch.Create(site.transform, rocket, arms, padCentre, site.turn * Vector3.right, EngineHeight);
         // Too far for the sun's shadows to reach, so none are drawn
         foreach (Renderer r in site.GetComponentsInChildren<Renderer>())
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
+
+    // A group's pieces under one transform that turns and moves about 'pivot'
+    private Transform Moving(string name, StaticGeometry pieces, Vector3 pivot)
+    {
+        Transform group = new GameObject(name).transform;
+        group.SetParent(transform, false);
+        group.position = pivot;
+        int first = transform.childCount;
+        pieces.Flush(this, name);
+        while (transform.childCount > first) transform.GetChild(first).SetParent(group, true);
+        return group;
     }
 
     // A point in the complex's frame, in world space
@@ -80,12 +101,14 @@ public class LaunchSite : SetDressing
     {
         downtownGeometry?.Release();
         serviceAssets.Release();
+        rocketGeometry.Release();
+        armGeometry.Release();
     }
 
     private void Piece(string name, PrimitiveType type, Vector3 local, Quaternion rotation, Vector3 scale, Color color)
     {
-        if (downtownGeometry == null) Part(name, type, At(local), turn * rotation, scale, color);
-        else downtownGeometry.Add(type, color, Matrix4x4.TRS(At(local), turn * rotation, scale));
+        if (into == null) Part(name, type, At(local), turn * rotation, scale, color);
+        else into.Add(type, color, Matrix4x4.TRS(At(local), turn * rotation, scale));
     }
 
     private void Cylinder(string name, Vector3 local, float radius, float height, Color color)
@@ -147,7 +170,7 @@ public class LaunchSite : SetDressing
     // A two-stage rocket with a payload fairing and two strap-on boosters, about 65 m tall
     private void BuildRocket()
     {
-        const float r = 3f, baseY = 4f, first = 36f, second = 18f;
+        const float r = 3f, baseY = EngineHeight, first = 36f, second = 18f;
         Cylinder("First Stage", new Vector3(0f, baseY + first * 0.5f, 0f), r, first, Light);
         Cylinder("Interstage", new Vector3(0f, baseY + first + 1f, 0f), r + 0.05f, 2f, Ink);
         Cylinder("Second Stage", new Vector3(0f, baseY + first + 2f + second * 0.5f, 0f), r, second, Light);
@@ -184,9 +207,11 @@ public class LaunchSite : SetDressing
             foreach (int side in new[] { -1, 1 })
                 Box("Gantry Brace", new Vector3(x, y - 3f, side * half), new Vector3(0.25f, 8.3f, 0.25f), Rose, 0f, side * 45f);
         }
-        // From the gantry's face (x + half) to the rocket's skin (radius 3)
+        // From the gantry's face (x + half, where they hinge) to the rocket's skin (radius 3)
+        into = armGeometry;
         foreach (float y in new[] { 26f, 44f, 58f })
             Box("Swing Arm", new Vector3((x + half - 3f) * 0.5f, y, 0f), new Vector3(-(x + half) - 3f, 0.8f, 1.6f), Rose);
+        into = downtownGeometry;
         Box("Crane Jib", new Vector3(x + 4f, height + 1f, 0f), new Vector3(16f, 1f, 1f), Rose);
         BeaconAt("Gantry Beacon", new Vector3(x, height + 2.2f, 0f), 1.1f, 0f);
     }

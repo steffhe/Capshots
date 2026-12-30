@@ -94,7 +94,9 @@ public static class DowntownDistrict
             ColorBatch(blue).Cylinder(at + axis * .36f, axis, .09f, .5f, 10);
             ColorBatch(dark).Ellipsoid(at + axis * .65f, Vector3.one * .12f, 17);
         }
-        foreach (var entry in palette) entry.Value.Build(root.transform, entry.Key);
+        var leaves = MapSurface.Foliage(foliage, leaf, bright);
+        foreach (var entry in palette)
+            entry.Value.Build(root.transform, entry.Key, leaves.TryGetValue(entry.Key, out Material swaying) ? swaying : null);
         // Domination markers come from the y lines in Downtown.txt (OfficeMap)
     }
 
@@ -165,7 +167,8 @@ public static class DowntownDistrict
                 Face(centre - axis * .06f, outerB - axis * .06f, outerA - axis * .06f, -axis);
             }
         }
-        public void Build(Transform parent, Color color)
+        // shared: a material from elsewhere, or null for one of its own
+        public void Build(Transform parent, Color color, Material shared)
         {
             var obj = new GameObject("Batched district details", typeof(MeshFilter), typeof(MeshRenderer));
             obj.transform.SetParent(parent, false);
@@ -173,11 +176,15 @@ public static class DowntownDistrict
             mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetTriangles(triangles, 0); mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var mat = new Material(shader){name ="District detail"};
-            mat.SetColor("_BaseColor", color); mat.SetColor("_Color", color); mat.SetFloat("_Smoothness", .13f);
-            ToonLook.Follow(mat, false); // loose faces: an outline would tear
-            var renderer = obj.GetComponent<MeshRenderer>(); renderer.sharedMaterial = mat;
+            Material mat = null;
+            if (shared == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                mat = new Material(shader){name ="District detail"};
+                mat.SetColor("_BaseColor", color); mat.SetColor("_Color", color); mat.SetFloat("_Smoothness", .13f);
+                ToonLook.Follow(mat, false); // loose faces: an outline would tear
+            }
+            var renderer = obj.GetComponent<MeshRenderer>(); renderer.sharedMaterial = shared != null ? shared : mat;
             renderer.shadowCastingMode = ShadowCastingMode.On;
             obj.AddComponent<DistrictDetailLifetime>().Init(mesh, mat);
         }

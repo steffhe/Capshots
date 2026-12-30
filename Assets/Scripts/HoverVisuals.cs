@@ -109,7 +109,7 @@ public class HoverVisuals : MonoBehaviour
         litFrame = Time.frameCount;
         for (int i = 0; i < MaxLitDrones; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
         int budget = GameSettings.CosmeticCount(MaxLitDrones);
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
         foreach (HoverVisuals visuals in all)
         {
@@ -547,7 +547,7 @@ public class HoverVisuals : MonoBehaviour
         }
         bool slide = sliding && grounded && Time.time >= nextSlideWash && motion.sqrMagnitude > 49f;
         if (!lifted && !landed && !slide) return;
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         Vector3 ground = transform.position + Vector3.up * feet;
         if (cam == null || (cam.transform.position - ground).sqrMagnitude > WashRange * WashRange) return;
         if (slide)

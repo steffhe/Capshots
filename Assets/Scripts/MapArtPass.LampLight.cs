@@ -2,12 +2,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// The painted light round lamps, shared by Office (MapArtPass.OfficeLight.cs) and Containment 09
-// (MapArtPass.ContainmentLight.cs). Runs on every peer at load; cosmetic, no colliders, no real lights.
+// The painted light round lamps, shared by Office (MapArtPass.OfficeLight.cs), Containment 09
+// (MapArtPass.ContainmentLight.cs) and the Shooting Range (Manager.Range.cs). Runs on every peer at load; cosmetic, no colliders, no real lights.
 public sealed partial class MapArtPass
 {
     // Soft rectangles of light merged into one additive mesh (Resources/LightPool.shader), one draw call
-    private sealed class LampPools
+    internal sealed class LampPools
     {
         private readonly List<Vector3> vertices = new();
         private readonly List<Color> colors = new();

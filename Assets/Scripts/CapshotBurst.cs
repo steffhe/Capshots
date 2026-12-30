@@ -115,7 +115,7 @@ public class CapshotBurst : MonoBehaviour
         // Only thin secondary confetti at distance, never the ten stars or the flash/pop.
         if (Browser.IsBrowser && BrowserGraphics.EffectiveParticles < 2 && reusable)
         {
-            Camera camera = Camera.main;
+            Camera camera = Manager.ViewCamera;
             if (camera != null && (camera.transform.position - transform.position).sqrMagnitude > 35f * 35f)
                 confetti = Mathf.Max(8, confetti / 2);
         }

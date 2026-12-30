@@ -122,7 +122,7 @@ public class BoundaryField : MonoBehaviour
 
     private void LateUpdate()
     {
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         Vector3 pos = cam != null ? cam.transform.position : new Vector3(0f, -100000f, 0f);
         Shader.SetGlobalVector(PlayerPosId, pos);
 

@@ -3,8 +3,8 @@ using UnityEngine;
 
 // Containment 09's visual identity at runtime, local and cosmetic on every client; OfficeMap adds it
 // for a map with atmosphere zones or kinetic groups ("z" and "k" lines). Each frame it blends the
-// ambient light (and with it how strongly things mirror their surroundings) and fog toward the area the camera is in (dim and emergency-red everywhere in Outbreak
-// until power is restored, more corrupted with each infection stage), runs the main lights (the scene's
+// ambient light (and with it how strongly things mirror their surroundings) and fog toward the area the camera is in (in Outbreak one dim, emergency-red look everywhere
+// until power is restored, and more corrupted with each infection stage), runs the main lights (the scene's
 // directional light and the area lamps) at an emergency level until then (the painted light round the
 // lamps, MapArtPass.ContainmentLight, is off), with the infected glowing
 // brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
@@ -171,7 +171,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         }
         int stage = coop ? AtmosphereRules.InfectionStage(manager.ScalingWave) : 0;
 
-        Camera view = Camera.main;
+        Camera view = Manager.ViewCamera;
         int zone = view != null ? AtmosphereRules.ZoneAt(zoneBounds, view.transform.position) : -1;
         bool blackout = coop && manager.OutbreakEncounter == WaveEncounter.Blackout;
         Blend(zone, powered, coop, stage, blackout, coop && manager.FacilityEvacuating, coop && manager.FacilityReactorRunning);
@@ -185,22 +185,22 @@ public class ContainmentAtmosphere : MonoBehaviour
     private void Blend(int zone, bool powered, bool coop, int stage, bool blackout, bool evacuating, bool reactor)
     {
         Color sky, equator, ground, fog;
-        float density, delay = 0f;
-        bool emergency;
+        float density;
+        // In Outbreak every area is on emergency lighting until the power wave reaches it (and again once
+        // a Blackout has run the wave all the way back, the Reactor's own area included)
+        float delay = coop && zone >= 0 ? zoneDelay[zone] : 0f;
+        bool emergency = coop && !(powered && (waveSeconds < 0f || waveSeconds > (zone >= 0 ? delay : AtmosphereRules.LightsWaveSeconds - 0.01f)));
+        // On emergency power the whole facility shares one look: areas have their own only once lit
+        if (emergency) zone = -1;
         if (zone >= 0)
         {
             OfficeMapData.Zone z = zones[zone];
-            // In Outbreak every area is on emergency lighting until the power wave reaches it
-            delay = coop ? zoneDelay[zone] : 0f;
-            emergency = coop && !(powered && (waveSeconds < 0f || waveSeconds >= delay));
-            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark, !emergency, stage, out sky, out fog, out density);
-            if (emergency) sky = AtmosphereRules.EmergencyAmbient(sky);
+            AtmosphereRules.ZoneLook(z.ambient, z.fog, z.density, z.dark, true, stage, out sky, out fog, out density);
             equator = sky * 0.75f;
             ground = sky * 0.45f;
         }
         else
         {
-            emergency = coop && !(powered && (waveSeconds < 0f || waveSeconds >= AtmosphereRules.LightsWaveSeconds));
             AtmosphereRules.ZoneLook(baseSky, baseFog, baseDensity, false, true, stage, out sky, out fog, out density);
             equator = baseEquator;
             ground = baseGround;

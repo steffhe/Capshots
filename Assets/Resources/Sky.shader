@@ -1,5 +1,5 @@
 // The sky of every match map, set by MapLook from the map's preset: a gradient from the map palette
-// with a sun disc, and for the moon (Prototype) black space with stars, a faint galaxy band and the
+// with a sun disc and drifting clouds (soft, or drawn in the cel shading), and for the moon (Prototype) black space with stars, a faint galaxy band and the
 // Earth lit by the sun. Procedural, so there is no cubemap to download.
 Shader "Capshots/Sky"
 {
@@ -12,8 +12,8 @@ Shader "Capshots/Sky"
         _SunDirection ("Toward the sun", Vector) = (0.3, 0.6, 0.4, 0)
         _SunSize ("Sun radius (radians)", Float) = 0.03
         _SunGlow ("Sun glow", Float) = 0.35
+        _Clouds ("Clouds", Range(0, 1)) = 0
         _Stars ("Stars", Range(0, 1)) = 0
-        _Clouds ("Drawn clouds (cel shading)", Range(0, 1)) = 0
         _LobbyLite ("Low cost preview planet", Float) = 0
         _PlanetDirection ("Toward the planet", Vector) = (0.4, 0.35, 0.85, 0)
         _PlanetSize ("Planet radius (radians, 0 for none)", Float) = 0
@@ -34,6 +34,7 @@ Shader "Capshots/Sky"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Shaders/Toon.hlsl"
+            #include "DaySky.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
             half4 _TopColor, _HorizonColor, _GroundColor, _SunColor;
@@ -160,9 +161,15 @@ Shader "Capshots/Sky"
                     ? lerp(_HorizonColor.rgb, _TopColor.rgb, climb)
                     : lerp(_HorizonColor.rgb, _GroundColor.rgb, saturate(-y * 5.0));
 
+                // Soft clouds in the plain look, drawn ones in the cel shading
                 float pixel = length(fwidth(d));
                 float4 clouds = 0.0;
-                if (_Clouds > 0.0 && _CapshotsToon > 0.5 && y > 0.03 && y < 0.75) clouds = DrawnClouds(d, pixel) * ToonHard();
+                if (_Clouds > 0.0 && _CapshotsToon < 1.0)
+                {
+                    half4 soft = DayClouds(d, sun);
+                    colour = lerp(colour, soft.rgb, soft.a * _Clouds * (1.0 - ToonHard()));
+                }
+                if (_Clouds > 0.0 && _CapshotsToon > 0.5 && y > 0.03 && y < 0.75) clouds = DrawnClouds(d, pixel) * (_Clouds * ToonHard());
 
                 // Space: stars and a faint galaxy band
                 float hidden = 0.0;

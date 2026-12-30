@@ -277,7 +277,7 @@ public class DominationPoint : MonoBehaviour
 
     private void LateUpdate()
     {
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         if (cam == null || letter == null) return;
         Vector3 away = letter.transform.position - cam.transform.position;
         away.y = 0f;

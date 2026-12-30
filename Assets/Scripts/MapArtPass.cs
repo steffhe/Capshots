@@ -28,7 +28,7 @@ public sealed partial class MapArtPass : SetDressing
     private readonly Dictionary<Vector2Int, StaticGeometry>[] infection = { new(), new(), new() };
     private readonly StaticGeometry orbital = new();
     private Transform orbitGroup;
-    private float nextCull;
+    private CullTimer cull;
     private int shownStage = -1;
     private bool containment;
 
@@ -493,11 +493,11 @@ public sealed partial class MapArtPass : SetDressing
             float t = GameSettings.ReducedMotion ? 0 : Time.time;
             orbitGroup.localPosition = new Vector3(Mathf.Sin(t * .025f) * 42f, Mathf.Sin(t * .017f) * 9f, Mathf.Cos(t * .025f) * 14f - 14f);
         }
-        if (Time.unscaledTime < nextCull) return; nextCull = Time.unscaledTime + .4f;
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
+        if (!cull.Due(cam, .4f)) return;
         if (cam != null)
         {
-            float range = Application.isMobilePlatform ? 45f : 70f;
+            float range = (Application.isMobilePlatform ? 45f : 70f) * cull.Zoom;
             foreach (var item in sectors)
             {
                 Vector3 p = cam.transform.position;
@@ -512,7 +512,7 @@ public sealed partial class MapArtPass : SetDressing
             int stage = manager != null && manager.Object != null && manager.Object.IsValid && manager.IsCoop ? AtmosphereRules.InfectionStage(manager.ScalingWave) : 0;
             shownStage = stage;
             Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
-            float range = Application.isMobilePlatform ? 42f : 65f;
+            float range = (Application.isMobilePlatform ? 42f : 65f) * cull.Zoom;
             if (cam != null) CullContainmentDetail(eye, range);
             for (int i = 0; i < infection.Length; i++)
             foreach (var entry in infection[i])

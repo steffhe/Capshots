@@ -430,7 +430,7 @@ public sealed class StationMachine : MonoBehaviour
     {
         float now = Time.time;
         if (now < nextAnimate) return; nextAnimate = now + 1f / 24f;
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         if (cam != null && (cam.transform.position - transform.position).sqrMagnitude > 45f * 45f) return;
         bool motion = !GameSettings.ReducedMotion && HudFeedback.DecorativeMotion;
         foreach (Module m in modules)

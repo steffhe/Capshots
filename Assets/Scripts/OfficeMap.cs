@@ -12,7 +12,7 @@ using UnityEngine.Rendering;
 // handed to the Manager (Manager.CoopMap.cs opens the doors), while its deterministic traversal pads
 // are built locally (as are Downtown's two tower jump pads, from the same "j" lines). Door detail includes status lights, restored power and moving door leaves. Boxes can
 // be turned about y; a turned box with a collider gets its own turned BoxCollider. Pulsing glow
-// materials (the reactor core, restored power) breathe slowly in Update, the only per-frame work
+// materials (warnings, restored power) breathe slowly in Update, the only per-frame work
 // here, and only on maps that have them. Containment 09's atmosphere zones and kinetic prop groups go
 // to a ContainmentAtmosphere (local, cosmetic) that animates them, each area's light and sound, and
 // dims the main lights (sun and room lamps) until Outbreak power is restored.
@@ -142,7 +142,7 @@ public class OfficeMap : MonoBehaviour
     {
         if (forAssets) textures.Clear();
         Material[] materials = new Material[data.materials.Count];
-        for (int i = 0; i < materials.Length; i++) materials[i] = CreateMaterial(data.materials[i], forAssets);
+        for (int i = 0; i < materials.Length; i++) materials[i] = CreateMaterial(data.materials[i], forAssets, data);
 
         BuildMeshes(data, materials, root, !forAssets);
         BuildColliders(data, root);
@@ -171,13 +171,36 @@ public class OfficeMap : MonoBehaviour
     #region Materials
 
     private static Material mapGlow;
+    private const string ReactorCoreName = "reactor_core";
+
+    // Containment 09's plasma column (Resources/ReactorCore.shader), round the middle of the boxes that
+    // make it up. null if it can't be drawn: it then glows like any lamp
+    private Material ReactorCore(OfficeMapData data)
+    {
+        Shader shader = Resources.Load<Shader>("ReactorCore");
+        if (shader == null || !shader.isSupported) return null;
+        int index = data.materials.FindIndex(m => m.name == ReactorCoreName);
+        int box = data.boxes.FindIndex(b => b.material == index);
+        if (box < 0) return null;
+        Vector3 middle = data.boxes[box].center, size = data.boxes[box].size;
+        var material = new Material(shader) { name = "Office " + ReactorCoreName };
+        material.SetVector("_BaseColor", new Vector4(middle.x, middle.z, Mathf.Max(size.x, size.z) * 0.5f, 1f));
+        material.SetColor(EmissionColorId, Color.white);
+        return material;
+    }
 
     // forAssets: a bake needs a shader that reads lightmaps
-    private Material CreateMaterial(OfficeMapData.MaterialDef def, bool forAssets = false)
+    private Material CreateMaterial(OfficeMapData.MaterialDef def, bool forAssets = false, OfficeMapData data = null)
     {
         Material material;
+        if (def.name == ReactorCoreName && !forAssets && data != null && (material = ReactorCore(data)) != null) return material;
         if (def.kind == OfficeMapData.MaterialKind.Opaque && !forAssets && MapSurface.Supported)
         {
+            if (def.name == "window" && (material = MapSurface.Window(def.color)) != null)
+            {
+                material.name = "Office window";
+                return material;
+            }
             string surface = MapSurface.KindOf(def.name, def.texture, def.smoothness);
             if (surface != null)
             {
@@ -1103,7 +1126,7 @@ public class OfficeMap : MonoBehaviour
         Transform parent = new GameObject("Outbreak").transform;
         parent.SetParent(transform, false);
         if (materials == null) materials = new Material[data.materials.Count];
-        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index]);
+        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index], false, data);
 
         if (data.questPoints.Count > 0 && data.hasPowerConsole) BuildRouteLights(parent, data);
         var doors = new List<CoopMapDoor>();
@@ -1429,7 +1452,7 @@ public class OfficeMap : MonoBehaviour
         if (data.zones.Count == 0 && data.kinetics.Count == 0) return;
         var root = new GameObject("Atmosphere") { layer = gameObject.layer };
         root.transform.SetParent(transform, false);
-        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index]);
+        Material Get(int index) => materials[index] != null ? materials[index] : materials[index] = CreateMaterial(data.materials[index], false, data);
 
         var groups = new List<ContainmentAtmosphere.KineticGroup>();
         var pivots = new Dictionary<int, Transform>();
@@ -1464,13 +1487,14 @@ public class OfficeMap : MonoBehaviour
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
         // The main lamps go dim on emergency power: each area's own lamp ("{zone}_glow") and the generic
-        // white and warm ones (status lights, signals, stations and equipment glows stay lit)
+        // white and warm ones, and the reactor's core (status lights, signals, stations and equipment glows stay lit)
         var lamps = new List<(Material material, string area)>();
         for (int i = 0; i < data.materials.Count; i++)
         {
             OfficeMapData.MaterialDef def = data.materials[i];
             if (def.kind != OfficeMapData.MaterialKind.Glow || def.pulse || materials[i] == null) continue;
             if (def.name == "glow_white" || def.name == "glow_warm") lamps.Add((materials[i], ""));
+            else if (def.name == ReactorCoreName) lamps.Add((materials[i], "reactor"));
             else if (def.name.EndsWith("_glow"))
             {
                 string area = def.name.Substring(0, def.name.Length - "_glow".Length);

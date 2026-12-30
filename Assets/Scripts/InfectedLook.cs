@@ -237,7 +237,7 @@ public class InfectedLook : MonoBehaviour
         bool calm = GameSettings.ReducedMotion;
         float hurt = 1f - health;
         float amount = calm ? 0.35f : 1f;
-        Camera view = Camera.main;
+        Camera view = Manager.ViewCamera;
         Vector3 eye = view != null ? view.transform.position : transform.position + transform.forward * 50f;
         float viewDistance = (eye - transform.position).magnitude;
         bool tell = move == InfectedMove.Tell, dashing = move == InfectedMove.Dash;

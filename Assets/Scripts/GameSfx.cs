@@ -205,7 +205,7 @@ public static class GameSfx
             () => SpitterVoice, () => BloaterVoice, () => LatcherVoice,
             () => InfectedChatter, () => InfectedScreech, () => InfectedBlink,
             () => SquadmateDown, () => ReviveLoop, () => Revived, () => Ping, () => PingEnemy, () => EliteRegenerate, () => EpicOffer,
-            () => LobbyBlastOff, () => ShuttleEngine, () => ShuttleIgnition,
+            () => RocketRumble, () => LobbyBlastOff, () => ShuttleEngine, () => ShuttleIgnition,
             () => DoorOpen, () => PowerRestored, () => AreaPowerOn, () => PaChime, () => BossAlarm, () => ReactorStartup, () => LoadingLoop,
         };
         foreach (System.Func<AudioClip> make in all)
@@ -443,6 +443,11 @@ public static class GameSfx
     // crack and boom with a falling sub, then a deep rocket roar (four-pole low-passed, darkening as the
     // drones climb away) under a rising whoosh. No bare noise, so no hiss.
     private static AudioClip lobbyBlastOff;
+    // A distant launch (RocketLaunch): a deep rumble with a slow crackle over it, looped
+    private static AudioClip rocketRumble;
+    internal static AudioClip RocketRumble => rocketRumble ??= MakeLoop("Rocket Rumble", 5f, 311, (t, n, f) =>
+        f.Low4(0, n, .012f) * 9f + f.Low4(1, n, .05f) * 2.6f * (.55f + .45f * Tone(t, 7f) * Tone(t, 11f)));
+
     internal static AudioClip LobbyBlastOff => lobbyBlastOff ??= MakeNoisy("Lobby blast off", 1.05f, 307, (t, n, f) =>
     {
         float rise = Mathf.SmoothStep(0f, 1f, t / .18f);

@@ -92,7 +92,7 @@ public partial class Player
     {
         if (ghosted != null) return;
         bool budget = GameSettings.HasMobileVideo && BrowserGraphics.EffectiveShadows < 2;
-        Camera view = budget && manager != null ? manager.ViewCamera : null;
+        Camera view = budget ? Manager.ViewCamera : null;
         bool off = distantShadowsOff;
         if (view == null) off = false;
         else
