@@ -59,6 +59,14 @@ half ToonFigureRamp(half angle, half shadow)
     return shadow * lerp(saturate(angle), stepped, ToonAmount());
 }
 
+// The same with the edge widened by 'soft' (0 to 1): fabric turns into the shade gently, paint and metal crisply
+half ToonFigureRamp(half angle, half shadow, half soft)
+{
+    half w = max(max(lerp(0.16h, 0.004h, ToonHard()), 0.2h * soft), (half)fwidth(angle) * 0.75h);
+    half stepped = lerp(0.42h, 0.92h, smoothstep(0.1h - w, 0.1h + w, angle));
+    return shadow * lerp(saturate(angle), stepped, ToonAmount());
+}
+
 // Ambient light on them: even all round, a step darker and cooler underneath, so they have a shape out of
 // the sun too. The underside keeps more of the light coming up from the ground, so it takes the ground's colour.
 half3 ToonFigureFill(half3 fill, half3 even, half up)
@@ -92,13 +100,16 @@ float ToonSteps(float x)
     return floor(x) + smoothstep(0.5 - w, 0.5 + w, frac(x));
 }
 
-// A reflection in a few flat tones, like drawn metal
-half3 ToonReflection(half3 colour)
+// A reflection in a few flat tones, like drawn metal. contrast (0 to 1, the metal): deeper gaps between the
+// bands, so polished metal reads as bands of light rather than a soft sheen.
+half3 ToonReflection(half3 colour, half contrast)
 {
     float peak = max(max(colour.r, colour.g), colour.b);
-    float stepped = max(ToonSteps(peak * 3.0) / 3.0, peak * 0.55);
+    float stepped = max(ToonSteps(peak * 3.0) / 3.0, peak * lerp(0.55, 0.3, (float)contrast));
     return colour * (half)lerp(1.0, stepped / max(peak, 0.001), ToonAmount());
 }
+
+half3 ToonReflection(half3 colour) { return ToonReflection(colour, 0.0h); }
 
 // One crisp highlight, smaller the smoother the surface
 half ToonHighlight(half3 normal, half3 halfway, half smoothness)

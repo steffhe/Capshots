@@ -86,9 +86,11 @@ Shader "Capshots/Toon Surface"
                 half shadow = key.shadowAttenuation * key.distanceAttenuation;
                 half angle = dot(n, key.direction);
                 half3 fill = SampleSH(n), even = SampleSH(half3(0, 0, 0));
+                // Figures: matte fabric (low smoothness, not metal) shades softly; glossy paint gets a broad highlight
+                half matte = saturate(1.0h - _Smoothness / 0.3h) * (1.0h - _Metallic);
                 half ramp = ToonSunRamp(angle, shadow);
                 half3 light = ToonFill(fill, even, ramp, 0.6h) + key.color * ramp;
-                light = lerp(light, ToonFigureFill(fill, even, n.y) + key.color * ToonFigureWarmth() * ToonFigureRamp(angle, shadow), _ClearCoatMask);
+                light = lerp(light, ToonFigureFill(fill, even, n.y) + key.color * ToonFigureWarmth() * ToonFigureRamp(angle, shadow, matte), _ClearCoatMask);
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
                     inputData.positionWS = input.positionWS;
@@ -105,10 +107,10 @@ Shader "Capshots/Toon Surface"
                 // The surroundings in a few flat tones: the whole look of metal, a rim on anything glossy
                 half edge = 1.0h - saturate(dot(n, v));
                 half fresnel = edge * edge * edge * edge;
-                half3 mirrored = ToonReflection(GlossyEnvironmentReflection(reflect(-v, n), 1.0h - _Smoothness, 1.0h));
+                half3 mirrored = ToonReflection(GlossyEnvironmentReflection(reflect(-v, n), 1.0h - _Smoothness, 1.0h), _Metallic * _ClearCoatMask);
                 colour += mirrored * lerp(half3(1, 1, 1) * (fresnel * lerp(0.3h, 0.12h, _ClearCoatMask) * _Smoothness), paint + fresnel * 0.4h, _Metallic);
 
-                half highlight = ToonHighlight(n, SafeNormalize(key.direction + v), _Smoothness) * step(0.001h, dot(n, key.direction));
+                half highlight = ToonHighlight(n, SafeNormalize(key.direction + v), _Smoothness * lerp(1.0h, 0.72h, _ClearCoatMask * (1.0h - _Metallic))) * step(0.001h, dot(n, key.direction));
                 colour += key.color * (highlight * shadow * _Smoothness) * lerp(half3(0.4h, 0.4h, 0.4h), paint, _Metallic);
 
                 colour *= 1.0h - ToonEdgeInk(input.edges, input.positionWS) * (1.0h - _ClearCoatMask);

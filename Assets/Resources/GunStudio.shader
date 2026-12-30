@@ -160,7 +160,7 @@ Shader "Capshots/GunStudio"
                 half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
                 half3 reflectionLight = lerp(half3(1,1,1), max(0.35h, saturate(illumination * 1.5h)), _WorldGun);
-                half3 reflection = ToonReflection(studio) * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
+                half3 reflection = ToonReflection(studio, _Metallic) * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
                 // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
                 // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
                 float3 h = normalize((float3)keyDirection + (float3)v);
