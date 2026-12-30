@@ -9,7 +9,8 @@ using UnityEngine;
 //    offices, fire extinguishers and notice boards in the corridors). Wall items only go where nothing
 //    stands in front of them
 //  - floors: contact shading (a darker band of the floor's own colour) along the walls, round sofas,
-//    counters, printers and pots, and under desks and tables
+//    counters, printers and pots, and under desks and tables; outside a step darker, with soft round
+//    shade under the courtyard's low plants
 //  - desks and tables: keyboards and mice at every monitor, with mugs, papers, notebooks and small
 //    plants seeded by position; a conference phone and notepads on meeting tables
 //  - ceilings: air diffusers, sprinkler heads and smoke detectors on a grid, clear of lamps and walls
@@ -81,6 +82,7 @@ public sealed partial class MapArtPass
             else if (name == "sofa" || name == "sofa_red" || name == "counter" || name == "printer" || name == "pot")
                 UnderShade(b, .07f, .3f);
             else if (name == "corten") BedEdgeShade(b);
+            else if (name == "shrub" || name == "shrub2" || name == "conifer" || name == "reed") PlantShade(b);
         }
         CeilingFixtures();
         OfficeLampLight(data);
@@ -136,7 +138,8 @@ public sealed partial class MapArtPass
 
     private static bool OfIndoor(string floor) => floor != "gravel" && floor != "paver" && floor != "soil";
 
-    private Color FloorShade(int floor) => OfDark(ofFloors[floor].color, .8f);
+    // Outside (gravel, paving, soil) a step darker, so benches, beds and pots sit on the courtyard under the sun
+    private Color FloorShade(int floor) => OfDark(ofFloors[floor].color, OfIndoor(ofFloors[floor].name) ? .8f : .7f);
 
     // A darker rectangle round (grow > 0) or under (grow < 0) a piece of furniture
     private void UnderShade(OfficeMapData.Box b, float grow, float maxBottom)
@@ -149,6 +152,19 @@ public sealed partial class MapArtPass
         int floor = FlatFloor(c, Quaternion.identity, hx, hz);
         if (floor < 0 || ofFloors[floor].name == "soil" || ofFloors[floor].bounds.max.y > f.min.y + .02f && grow > 0f) return;
         FloorDecal(Batch(c), floor, c, Quaternion.identity, hx * 2f, hz * 2f, FloorShade(floor), OfShadeLift);
+    }
+
+    // A soft round shade on the ground under a low plant in the courtyard (soil or gravel), a little wider
+    // than its foot
+    private void PlantShade(OfficeMapData.Box b)
+    {
+        Bounds f = b.Bounds;
+        if (f.min.y > .6f || f.size.x > 3f || f.size.z > 3f) return;
+        float d = Mathf.Max(f.size.x, f.size.z) * 1.1f + .2f;
+        Vector3 c = new Vector3(f.center.x, 0f, f.center.z);
+        int floor = FlatFloor(c, Quaternion.identity, d * .5f, d * .5f);
+        if (floor < 0 || OfIndoor(ofFloors[floor].name) || ofFloors[floor].bounds.max.y > f.min.y + .05f) return;
+        FloorDecal(Batch(c), floor, c, Quaternion.identity, d, d, FloorShade(floor), OfShadeLift, true);
     }
 
     // ---------------------------------------------------------------- walls
