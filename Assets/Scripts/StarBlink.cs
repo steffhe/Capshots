@@ -62,7 +62,7 @@ public class StarBlink : MonoBehaviour
             Destroy(gameObject);
             return;
         }
-        Camera view = Manager.Instance != null ? Manager.Instance.ViewCamera : Camera.main;
+        Camera view = Manager.ViewCamera;
         Pose(star, age / Duration, size, transform.position, view != null ? view.transform.rotation : Quaternion.identity);
     }
 }

@@ -204,7 +204,7 @@ public class ShotEffects : MonoBehaviour
         if (mobile && count > 1) count = (count + 1) / 2;
         if (mobile && count > 1)
         {
-            Camera camera = Camera.main;
+            Camera camera = Manager.ViewCamera;
             if (camera != null && (camera.transform.position - point).sqrMagnitude > 40f * 40f)
                 count = (count + 1) / 2;
         }

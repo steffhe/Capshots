@@ -74,7 +74,7 @@ public class BeamFade : MonoBehaviour
         if (cameraFrame != Time.frameCount)
         {
             cameraFrame = Time.frameCount;
-            mainCamera = Camera.main;
+            mainCamera = Manager.ViewCamera;
         }
         Camera cam = mainCamera;
         // How close the beam passes the camera, for beams that cross in front of or beside it; one that

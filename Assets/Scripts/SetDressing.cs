@@ -218,7 +218,7 @@ public class SetDressing : MonoBehaviour
     private readonly List<Bounds> propOccluders = new();
     private readonly Dictionary<Vector2Int, List<Bounds>> occluderCells = new();
     private const float PropSectorSize = 24f;
-    private float nextPropCull;
+    private CullTimer propCull;
     private static Mesh chamferPlate;
 
     // A thin bevel around a status plate, shared by all detail batches.
@@ -401,13 +401,35 @@ public class SetDressing : MonoBehaviour
         return blocked>=2;
     }
 
+    // When distant detail is next hidden or shown: every so often, and at once when the view cuts or
+    // teleports elsewhere or a scope opens, so nothing is missing from the new view.
+    protected struct CullTimer
+    {
+        private const float Jump = 10f;
+        private float next;
+        private Vector3 eye;
+        // How much further detail has to show in a narrow (scoped) view, where it is drawn larger
+        public float Zoom { get; private set; }
+
+        public bool Due(Camera view, float interval)
+        {
+            Vector3 at = view != null ? view.transform.position : eye;
+            float zoom = view == null ? Mathf.Max(1f, Zoom) : Mathf.Max(1f,
+                Mathf.Tan(GameSettings.DefaultFov * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            if (Time.unscaledTime < next && (at - eye).sqrMagnitude < Jump * Jump && zoom < Zoom * 1.2f) return false;
+            next = Time.unscaledTime + interval;
+            eye = at;
+            Zoom = zoom;
+            return true;
+        }
+    }
+
     private void CullPropDetails()
     {
-        if (propBatches.Count==0 || Time.unscaledTime<nextPropCull) return;
-        nextPropCull=Time.unscaledTime+0.35f;
-        Camera cam=Camera.main;
-        if(cam==null) return;
-        float distance=Application.isMobilePlatform ? 58f : 90f;
+        if (propBatches.Count==0) return;
+        Camera cam=Manager.ViewCamera;
+        if(!propCull.Due(cam,0.35f) || cam==null) return;
+        float distance=(Application.isMobilePlatform ? 58f : 90f)*propCull.Zoom;
         foreach(var pair in propBatches)
         {
             Vector3 p=cam.transform.position;

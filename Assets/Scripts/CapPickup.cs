@@ -186,7 +186,7 @@ public class CapPickup : MonoBehaviour
 
     private static Camera VisualCamera()
     {
-        if (cameraFrame != Time.frameCount) { cameraFrame = Time.frameCount; frameCamera = Camera.main; }
+        if (cameraFrame != Time.frameCount) { cameraFrame = Time.frameCount; frameCamera = Manager.ViewCamera; }
         return frameCamera;
     }
 

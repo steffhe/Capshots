@@ -1250,7 +1250,7 @@ public class HudFeedback : MonoBehaviour
     // to 'bloom' sideways (Weapon.Fire), so tan(angle) = bloom / 1000.
     private float SpreadToPixels(float bloom)
     {
-        Camera cam = Camera.main;
+        Camera cam = Manager.ViewCamera;
         float fov = cam != null ? cam.fieldOfView : 70f;
         float halfHeight = canvasRect != null ? canvasRect.rect.height * 0.5f : 540f;
         float pixels = bloom / 1000f / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * halfHeight;
