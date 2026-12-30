@@ -2,7 +2,9 @@ using UnityEngine;
 
 // The burst on a headshot kill: a quick flash, a "pop" with the Capshot bell motif ringing after it, a spray of confetti in
 // the cap's colours and a few yellow four-pointed stars like the sparkle in the logo, flung up and along
-// the bullet's path. Each piece is a small mesh moved by this script rather than a ParticleSystem, so it
+// the bullet's path. Timed in beats: the flash first, then a big four-point star in the cap's colour that
+// bursts open and is gone by about 0.2 s (the impact shape), the stars and confetti, and from 0.3 s a few
+// small sparkles that twinkle out by 0.7 s. Each piece is a small mesh moved by this script rather than a ParticleSystem, so it
 // can use the same lit material as the caps (a particle shader might be left out of builds).
 // Purely cosmetic and local: every client spawns its own burst together with the ragdoll.
 public class CapshotBurst : MonoBehaviour
@@ -11,6 +13,9 @@ public class CapshotBurst : MonoBehaviour
     private void Awake() => ReplayEffectRegistry.Register(this);
     private const int ConfettiCount = 40;
     private const int StarCount = 10;
+    // The late small sparkles, then one impact star (the last piece)
+    private const int LateStarCount = 6;
+    private const int PieceCount = ConfettiCount + StarCount + LateStarCount + 1;
     private const float Gravity = 9.81f;
     private const float FlashTime = 0.12f;
     private const float FlashIntensity = 6f;
@@ -47,6 +52,7 @@ public class CapshotBurst : MonoBehaviour
     private float[] drags;
     private float[] gravityScales;
     private bool[] isStar;
+    private float[] delays;
     private Light flash;
     private float age;
     // Height of the floor under the burst: pieces settle on it instead of sinking through
@@ -122,19 +128,46 @@ public class CapshotBurst : MonoBehaviour
         for (int i = 0; i < pieces.Length; i++)
         {
             bool star = isStar[i];
+            bool late = i >= ConfettiCount + StarCount && i < PieceCount - 1, impact = i == PieceCount - 1;
             Transform piece = pieces[i];
+            delays[i] = 0f;
             // Keep every star, flash, pop and the flying cap; only thin out background confetti.
             if (!star && i >= confetti) { piece.gameObject.SetActive(false); continue; }
             piece.gameObject.SetActive(true);
             piece.localPosition = Random.insideUnitSphere * 0.1f;
             Renderer renderer = renderers[i];
-            Color color = star ? StarColor : (i % 3 == 0 ? capColor : i % 3 == 1 ? dark : Color.white);
+            Color color = impact ? Color.Lerp(capColor, Color.white, 0.3f) : star ? StarColor : (i % 3 == 0 ? capColor : i % 3 == 1 ? dark : Color.white);
             block.SetColor("_BaseColor", color);
             block.SetColor("_Color", color);
-            block.SetColor("_EmissionColor", star ? StarColor * 1.8f : Color.black);
+            block.SetColor("_EmissionColor", star ? color * (impact ? 2.2f : 1.8f) : Color.black);
             renderer.SetPropertyBlock(block);
 
-            if (star)
+            if (impact)
+            {
+                // Faces the camera in Step; grows open and is gone fast
+                float size = 1.5f;
+                scales[i] = new Vector3(size, size, size);
+                piece.localPosition = Vector3.zero;
+                velocities[i] = Vector3.zero;
+                spins[i] = Vector3.zero;
+                delays[i] = 0.03f;
+                lifetimes[i] = 0.2f;
+            }
+            else if (late)
+            {
+                // Small sparkles that pop in round the hit after the main burst and twinkle out
+                float size = Random.Range(0.13f, 0.21f);
+                scales[i] = new Vector3(size, size, size);
+                piece.localPosition = Random.insideUnitSphere * 0.7f + Vector3.up * 0.25f;
+                piece.localRotation = Quaternion.Euler(Random.Range(-30f, 30f), Random.Range(0f, 360f), 0f);
+                velocities[i] = Random.insideUnitSphere * 1.2f + Vector3.up * 0.8f + push * 0.3f;
+                spins[i] = new Vector3(0f, 0f, Random.Range(120f, 240f) * (Random.value < 0.5f ? -1f : 1f));
+                delays[i] = Random.Range(0.28f, 0.38f);
+                lifetimes[i] = Random.Range(0.6f, 0.72f);
+                drags[i] = 3f;
+                gravityScales[i] = 0.1f;
+            }
+            else if (star)
             {
                 // Stars fan out around the hit, leaving the middle clear for the flying cap.
                 float size = Random.Range(0.36f, 0.52f);
@@ -172,8 +205,8 @@ public class CapshotBurst : MonoBehaviour
         if (flash == null) flash = gameObject.AddComponent<Light>();
         if (source == null) source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
-        int count = ConfettiCount + StarCount;
-        if (pieces == null)
+        int count = PieceCount;
+        if (pieces == null || pieces.Length != count)
         {
             pieces = new Transform[count];
             velocities = new Vector3[count];
@@ -183,6 +216,7 @@ public class CapshotBurst : MonoBehaviour
             drags = new float[count];
             gravityScales = new float[count];
             isStar = new bool[count];
+            delays = new float[count];
             renderers = new Renderer[count];
             block = new MaterialPropertyBlock();
         }
@@ -196,7 +230,7 @@ public class CapshotBurst : MonoBehaviour
             {
                 GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 DestroyImmediate(obj.GetComponent<Collider>());
-                obj.name = star ? "Sparkle" : "Confetti";
+                obj.name = i == count - 1 ? "Impact Star" : star ? "Sparkle" : "Confetti";
                 obj.transform.SetParent(transform, false);
                 if (star) obj.GetComponent<MeshFilter>().sharedMesh = StarMesh();
                 pieces[i] = obj.transform;
@@ -260,6 +294,17 @@ public class CapshotBurst : MonoBehaviour
             float left = lifetimes[i] - age;
             if (left <= 0f) { piece.gameObject.SetActive(false); continue; }
             anyLeft = true;
+            // Not out yet
+            if (age < delays[i]) { piece.localScale = Vector3.zero; continue; }
+            if (i == pieces.Length - 1)
+            {
+                // The impact star: bursts open, turned a little, facing the camera, then shrinks away
+                float t = (age - delays[i]) / Mathf.Max(0.01f, lifetimes[i] - delays[i]);
+                Camera view = Manager.ViewCamera != null ? Manager.ViewCamera : Camera.main;
+                if (view != null) piece.rotation = Quaternion.LookRotation(piece.position - view.transform.position) * Quaternion.Euler(0f, 0f, 20f * t);
+                piece.localScale = scales[i] * (Mathf.Sqrt(Mathf.Clamp01(t * 2.5f)) * (1f - t * t * t));
+                continue;
+            }
 
             if (velocities[i] != Vector3.zero)
             {
