@@ -1291,7 +1291,7 @@ public sealed partial class MapArtPass
     // ---------------------------------------------------------------- shapes
 
     // A lumpy low-poly ball (radius about 0.5), flat shaded like the kit's rocks
-    private static Mesh SiteBlob(int variant)
+    internal static Mesh SiteBlob(int variant)
     {
         blobMeshes ??= new Mesh[3];
         if (blobMeshes[variant] != null) return blobMeshes[variant];

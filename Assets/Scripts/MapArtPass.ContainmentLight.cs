@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Light round Containment 09's room lamps (runs on every peer when the generated map is built, cosmetic,
 // no colliders and no real lights): a pool on the floor under each area's ceiling strips, a glow on the
-// ceiling round them and a halo on the wall behind each pillar lamp, with a hint of the area's lamp colour. One mesh
+// ceiling round them, a halo on the wall behind each pillar lamp and the reactor core's light in its pit, with a hint of the area's lamp colour. One mesh
 // per area, which ContainmentAtmosphere brings up with that area's lamps: off on emergency power and in
 // a Blackout, so the dark start stays as dark as without it.
 public sealed partial class MapArtPass
@@ -38,12 +38,32 @@ public sealed partial class MapArtPass
             if (strip) StripLight(pools, b.Bounds, glow);
             else PillarLight(pools, b.Bounds, glow);
         }
+        CoreLight();
         foreach (var entry in clAreas)
         {
             MeshRenderer light = entry.Value.Build(transform, "Containment lamp light " + entry.Key, shader);
             if (light != null) lights.Add((light, entry.Key));
         }
         return lights;
+    }
+
+    // The reactor core's warm light on the pit floor round it
+    private void CoreLight()
+    {
+        int index = cdData.materials.FindIndex(m => m.name == "reactor_core"), box = cdData.boxes.FindIndex(b => b.material == index);
+        if (index < 0 || box < 0 || !clAreas.TryGetValue("reactor", out LampPools pools)) return;
+        Vector3 middle = cdData.boxes[box].center;
+        middle.y -= cdData.boxes[box].size.y * .5f;
+        int slab = ClFloorBelow(middle + Vector3.up);
+        if (slab < 0) return;
+        float ground = cdSlabs[slab].bounds.max.y;
+        const float reach = 8f;
+        Color light = Color.Lerp(cdData.materials[cdSlabs[slab].material].color.linear, Color.gray.linear, .3f) * new Color(1f, .46f, .16f) * 1.9f;
+        middle.y = ground + ClFloorLift;
+        // Measured from outside the core
+        float edge = Mathf.Max(cdData.boxes[box].size.x, cdData.boxes[box].size.z) * .5f + .5f;
+        float Room(Vector3 toward) => edge + ClClear(middle + toward * edge, toward, reach - edge, ground);
+        pools.Add(middle, Vector3.right, Vector3.forward, Room(Vector3.left), Room(Vector3.right), Room(Vector3.back), Room(Vector3.forward), Vector2.one * reach, light);
     }
 
     private void ReleaseContainmentLight()

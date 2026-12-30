@@ -167,7 +167,8 @@ public class SetDressing : MonoBehaviour
         }
 
         // Lit by the sun's shadows only when asked (ground and wall detail that sits in building shadow)
-        public void Flush(SetDressing owner, string zone, bool receiveShadows = false)
+        // materials: for tints that aren't drawn in the palette's own material
+        public void Flush(SetDressing owner, string zone, bool receiveShadows = false, Dictionary<Color, Material> materials = null)
         {
             foreach (var batch in pending)
             {
@@ -177,6 +178,11 @@ public class SetDressing : MonoBehaviour
                 Renderer renderer = owner.CombinedRenderer(zone, batch.Value.ToArray(), batch.Key, false, format);
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.receiveShadows = receiveShadows;
+                if (materials != null && materials.TryGetValue(batch.Key, out Material material) && material != null)
+                {
+                    renderer.sharedMaterial = material;
+                    renderer.SetPropertyBlock(null);
+                }
                 renderers.Add(renderer);
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
                 owned.Add(mesh);

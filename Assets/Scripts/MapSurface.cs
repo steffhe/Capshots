@@ -103,10 +103,17 @@ public static class MapSurface
     public static Material Flat()
     {
         if (flat != null || !Supported) return flat;
-        flat = Create("plaster", Color.white, 0.1f, 0f, false);
+        flat = Tinted("plaster", 0.1f);
         flat.name = "Flat floor pieces";
-        flat.SetColor("_SpecColor", new Color(0f, 1f, 0f, 0.1f));
         return flat;
+    }
+
+    // A surface whose colour is the mesh's vertex colour (alpha 0, or AddFlat's layer)
+    public static Material Tinted(string kind, float smoothness)
+    {
+        Material material = Create(kind, Color.white, smoothness, 0f, false);
+        material.SetColor("_SpecColor", new Color(0f, 1f, 0f, smoothness));
+        return material;
     }
 
     // Dark window glass that mirrors the day sky and a hint of skyline (Resources/MapWindow.shader).

@@ -38,9 +38,9 @@ public partial class TownOutskirts
         {
             float y = 1.5f + row * 3.8f;
             for (int bay = -2; bay <= 2; bay++)
-                Box(Navy, at, q, new Vector3(bay * 5.2f, y, 8.5f), new Vector3(4.6f, 2.6f, 0.2f));
+                Box(Pane, at, q, new Vector3(bay * 5.2f, y, 8.5f), new Vector3(4.6f, 2.6f, 0.2f));
             for (int side = -1; side <= 1; side += 2)
-                Box(Navy, at, q, new Vector3(side * 13.5f, y, 0f), new Vector3(0.2f, 2.6f, 15f));
+                Box(Pane, at, q, new Vector3(side * 13.5f, y, 0f), new Vector3(0.2f, 2.6f, 15f));
         }
         FacadeSign(at, q, new Vector3(0f, 15.7f, 6.5f), 16f, 2.7f, "MOONLINK", Teal);
         Vector3 deck = at + Vector3.up * 17.7f;
@@ -52,7 +52,7 @@ public partial class TownOutskirts
         Dish(hub, q * Quaternion.Euler(-32f, -18f, 0f), 3.8f);
         EquipmentCabinet(deck + q * Vector3.right * 3f, q);
         TelemetryMast(deck + q * new Vector3(7f, 0f, -3f), q, 5f);
-        geometry.Flush(this, "Moonlink communications centre");
+        Flush("Moonlink communications centre");
     }
 
     private void EquipmentCabinet(Vector3 basePoint, Quaternion q)
