@@ -56,10 +56,15 @@ public class MapCamera : MonoBehaviour
     // Containment 09 drives its own fog per area (ContainmentAtmosphere).
     private void ThinOpeningFog()
     {
-        if (fogThinned > 0f || !RenderSettings.fog || RenderSettings.fogDensity <= 0f || gameObject.scene.name == "Containment 09") return;
+        if (fogThinned > 0f || !RenderSettings.fog || RenderSettings.fogDensity <= 0f) return;
+        float thin = OverviewFog;
+        if (Mathf.Approximately(thin, RenderSettings.fogDensity)) return;
         fogBefore = RenderSettings.fogDensity;
-        fogThinned = RenderSettings.fogDensity = fogBefore * OpeningFogShare;
+        fogThinned = RenderSettings.fogDensity = thin;
     }
+
+    // The fog the map is seen through from above: thinner than at ground level
+    public float OverviewFog => gameObject.scene.name == "Containment 09" ? RenderSettings.fogDensity : RenderSettings.fogDensity * OpeningFogShare;
 
     private void EndOpeningView()
     {
@@ -559,9 +564,9 @@ public class MapCamera : MonoBehaviour
 
     public bool TryGetOverview(out Vector3 position, out Quaternion rotation)
     {
-        // These layouts supply their own overview: the lunar arena, office courtyard and facility.
+        // The facility's layout supplies its own overview.
         string scene = gameObject.scene.name;
-        bool useLayout = scene == "Prototype" || scene == "Office" || scene == "Containment 09";
+        bool useLayout = scene == "Containment 09";
         if (!BestOverview(out position, out rotation, useLayout)) return false;
 
         Vector3 target;
@@ -578,6 +583,14 @@ public class MapCamera : MonoBehaviour
             case "Test Site 07": // Across the diner and courtyard tower towards the utility yards.
                 position = new Vector3(-30f, 56f, 15f);
                 target = new Vector3(60f, 2f, 45f);
+                break;
+            case "Prototype": // From behind the red base, over the near wall, towards the habitat.
+                position = new Vector3(0f, 46f, -61f);
+                target = new Vector3(0f, 0f, 6f);
+                break;
+            case "Office": // Down the length of the courtyard from above its south doors.
+                position = new Vector3(23.5f, 8.5f, -20f);
+                target = new Vector3(20.5f, 0.5f, 0f);
                 break;
             default:
                 return true;

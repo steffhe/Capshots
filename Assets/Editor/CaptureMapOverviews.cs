@@ -17,6 +17,8 @@ internal static class CaptureMapOverviews
 {
     private const string MenuPath = "Capshots/Capture all map overviews";
     private const string QueueKey = "Capshots.MapOverviews.Queue";
+    // Only kept in the build for its index: the lobby is in the menu scene
+    private const string OldLobbyScenePath = "Assets/Scenes/Match Lobby.unity";
     private const string ReturnKey = "Capshots.MapOverviews.Return";
     // Time for the menu or the map to settle (runtime-built geometry, lighting, scouting), and the most to wait
     private const double MenuSettleSeconds = 2.0, SettleSeconds = 4.0, GiveUpSeconds = 40.0;
@@ -54,7 +56,7 @@ internal static class CaptureMapOverviews
         for (int i = 1; i < SceneManager.sceneCountInBuildSettings; i++)
         {
             string path = SceneUtility.GetScenePathByBuildIndex(i);
-            if (path == Manager.RangeScenePath || path == LobbyRoom.ScenePath) continue;
+            if (path == Manager.RangeScenePath || path == LobbyRoom.ScenePath || path == OldLobbyScenePath) continue;
             maps.Add(i);
         }
         if (maps.Count == 0) return;
@@ -124,7 +126,7 @@ internal static class CaptureMapOverviews
                 if (director != null && source != null &&
                     director.TryGetOverview(out Vector3 position, out Quaternion rotation))
                 {
-                    if (!CaptureMapThumbnail.Render(source, position, rotation, index, MapCamera.OverviewFov))
+                    if (!CaptureMapThumbnail.Render(source, position, rotation, index, MapCamera.OverviewFov, director.OverviewFog))
                         Debug.LogWarning($"Map overview {index}: the render pipeline couldn't render it");
                 }
                 else if (waited < GiveUpSeconds) return;
