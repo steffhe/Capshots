@@ -4,7 +4,8 @@ using UnityEngine;
 // What an ordinary kill (not a cap shot) leaves behind: the drone shorting out. A quick flash in the
 // dead player's colour, a handful of tiny bright sparks spitting out and falling, a soft glow with a
 // wisp of smoke (ShotEffects.Kill) and a short electric zap. Deliberately
-// small and with no stars or confetti, so the cap shot burst (CapshotBurst) stays the big one. Purely cosmetic and local: every client spawns its own with the ragdoll.
+// small and with no stars or confetti; a destroyed drone also bares its energy core for a moment (a white-hot
+// ball inside a shell of its colour that swells and collapses in about a quarter second), so the cap shot burst (CapshotBurst) stays the big one. Purely cosmetic and local: every client spawns its own with the ragdoll.
 public class KillSpark : MonoBehaviour
 {
     private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
@@ -138,6 +139,10 @@ public class KillSpark : MonoBehaviour
 
     private bool[] alive;
     private bool flashOn, arcBurst, reduced;
+    // The bared core: an outer ball in the drone's colour and a white-hot one inside it
+    private Transform coreOuter, coreInner;
+    private float coreSize;
+    private const float CoreTime = 0.26f;
     private float flashPeak;
     private static MaterialPropertyBlock block;
 
@@ -200,6 +205,22 @@ public class KillSpark : MonoBehaviour
             source.PlayOneShot(ZapClip(), ZapVolume);
         }
 
+        coreSize = 0f;
+        if (destruction && !reduced)
+        {
+            if (coreOuter == null) coreOuter = CoreBall("Core", transform);
+            if (coreInner == null) coreInner = CoreBall("Core Heart", coreOuter);
+            Color shell = Color.Lerp(color, Color.white, .15f);
+            Paint(coreOuter, shell, shell * 2.4f);
+            Paint(coreInner, Color.white, new Color(1f, .97f, .9f) * 3f);
+            coreInner.localScale = Vector3.one * .55f;
+            coreOuter.localPosition = Vector3.zero;
+            coreOuter.localScale = Vector3.zero;
+            coreOuter.gameObject.SetActive(true);
+            coreSize = .3f * readability;
+        }
+        else if (coreOuter != null) coreOuter.gameObject.SetActive(false);
+
         Vector3 away = push.sqrMagnitude > 0.001f ? push.normalized : Vector3.forward;
         // Spread across the incoming direction so the burst reads from the shooter's view.
         Quaternion plane = arcBurst ? Quaternion.FromToRotation(Vector3.forward, away) : Quaternion.identity;
@@ -258,6 +279,27 @@ public class KillSpark : MonoBehaviour
         }
     }
 
+    private static Transform CoreBall(string name, Transform parent)
+    {
+        GameObject ball = SetDressing.Primitive(name, PrimitiveType.Sphere);
+        ball.transform.SetParent(parent, false);
+        Renderer renderer = ball.GetComponent<Renderer>();
+        renderer.sharedMaterial = DroneBody.GlowMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return ball.transform;
+    }
+
+    private static void Paint(Transform part, Color color, Color emission)
+    {
+        Renderer renderer = part.GetComponent<Renderer>();
+        renderer.GetPropertyBlock(block);
+        block.SetColor(BaseColorId, color);
+        block.SetColor(ColorId, color);
+        block.SetColor(EmissionColorId, emission);
+        renderer.SetPropertyBlock(block);
+    }
+
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorId = Shader.PropertyToID("_Color");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -283,6 +325,18 @@ public class KillSpark : MonoBehaviour
         }
 
         bool anyLeft = false;
+        if (coreSize > 0f && coreOuter != null)
+        {
+            // Swells fast, holds a beat, collapses to a point
+            float t = age / CoreTime;
+            if (t >= 1f) { coreOuter.gameObject.SetActive(false); coreSize = 0f; }
+            else
+            {
+                anyLeft = true;
+                float swell = Mathf.Sqrt(Mathf.Clamp01(t * 4f)) * (1f - Mathf.Pow(t, 4f));
+                coreOuter.localScale = Vector3.one * (coreSize * swell);
+            }
+        }
         for (int i = 0; i < sparks.Length; i++)
         {
             if (!alive[i]) continue;
