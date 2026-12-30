@@ -74,6 +74,9 @@ public class HoverVisuals : MonoBehaviour
     private Transform glow;
     private TrailRenderer[] movementTrails;
     private bool trailSliding;
+    // How much of an air dash's rocket burn is on (0 to 1), for the ribbons; and whether they were stretched for it
+    private float dashStreak;
+    private bool trailDashing;
     private Renderer glowRenderer, shadowRenderer;
     private Light glowLight;
     private Color droneTint;
@@ -177,7 +180,8 @@ public class HoverVisuals : MonoBehaviour
         if (!player.HasInputAuthority) BuildMovementTrails(layer);
     }
 
-    // Two short ribbons behind the remote drone, reused for all sprint and slide bursts.
+    // Two short ribbons behind the remote drone, reused for all sprint and slide bursts, and stretched into
+    // long streaks during an air dash. Not on your own drone, so nothing crosses your view.
     private void BuildMovementTrails(int layer)
     {
         movementTrails = new TrailRenderer[2];
@@ -245,7 +249,12 @@ public class HoverVisuals : MonoBehaviour
         bool styleChanged = sliding != trailSliding;
         trailSliding = sliding;
         // Hysteresis prevents the ribbons from flickering at the shared smoothed threshold.
-        bool emit = !clear && thrust > (movementTrails[0].emitting ? .25f : .30f);
+        float dash = clear ? 0f : dashStreak;
+        bool emit = !clear && (thrust > (movementTrails[0].emitting ? .25f : .30f) || dash > .05f);
+        // An air dash stretches them into long tapered streaks while its rocket burns
+        bool dashing = dash > .01f;
+        styleChanged |= dashing || trailDashing;
+        trailDashing = dashing;
         DroneBody visible = null;
         if (drones != null)
             foreach (DroneBody drone in drones)
@@ -256,8 +265,8 @@ public class HoverVisuals : MonoBehaviour
             if (visible != null) trail.transform.position = visible.RearNozzle(i == 0 ? -1 : 1);
             if (styleChanged)
             {
-                trail.widthMultiplier = sliding ? 0.15f : 0.12f;
-                trail.time = sliding ? 0.18f : 0.15f;
+                trail.widthMultiplier = Mathf.Lerp(sliding ? 0.19f : 0.12f, 0.24f, dash);
+                trail.time = Mathf.Lerp(sliding ? 0.26f : 0.15f, 0.4f, dash);
             }
             trail.emitting = emit && visible != null;
             if ((clear || visible == null) && trail.positionCount > 0) trail.Clear();
@@ -489,6 +498,7 @@ public class HoverVisuals : MonoBehaviour
 
     private float DriveJets(Vector3 acceleration, bool snapped, float dt, Vector3 motion, bool grounded, bool sliding)
     {
+        dashStreak = 0f;
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return 0f;
         // The first-person camera excludes the local shell; skip its jet rendering work.
@@ -532,6 +542,7 @@ public class HoverVisuals : MonoBehaviour
                 push = Mathf.Max(push, rocket);
             }
         }
+        dashStreak = rocket;
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
