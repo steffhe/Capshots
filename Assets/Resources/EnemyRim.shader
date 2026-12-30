@@ -92,7 +92,8 @@ Shader "Capshots/Enemy Rim"
 
             float4 Vert(float4 positionOS : POSITION, float3 normalOS : NORMAL) : SV_POSITION
             {
-                return ToonOutline(TransformObjectToWorld(positionOS.xyz), TransformObjectToWorldNormal(normalOS), 4.3, 0.05);
+                // A friend's line a little narrower than an opponent's, so opponents stand out most
+                return ToonOutline(TransformObjectToWorld(positionOS.xyz), TransformObjectToWorldNormal(normalOS), lerp(4.3, 3.7, _Friend), 0.05);
             }
 
             half4 Frag() : SV_Target { return half4(lerp(half3(0.96h, 0.40h, 0.16h), _Line.rgb, _Line.a), 1.0h); }

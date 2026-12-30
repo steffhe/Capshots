@@ -59,12 +59,20 @@ half ToonFigureRamp(half angle, half shadow)
     return shadow * lerp(saturate(angle), stepped, ToonAmount());
 }
 
-// Ambient light on them: even all round, a step darker underneath, so they have a shape out of the sun too
+// Ambient light on them: even all round, a step darker and cooler underneath, so they have a shape out of
+// the sun too. The underside keeps more of the light coming up from the ground, so it takes the ground's colour.
 half3 ToonFigureFill(half3 fill, half3 even, half up)
 {
     half amount = ToonAmount();
-    fill = lerp(fill, even, 0.85h * amount);
-    return fill * lerp(half3(1.0h, 1.0h, 1.0h), lerp(half3(0.72h, 0.77h, 0.88h), half3(0.97h, 0.98h, 1.0h), ToonEdge(-0.3, up)), amount);
+    half top = ToonEdge(-0.3, up);
+    fill = lerp(fill, even, lerp(0.55h, 0.85h, top) * amount);
+    return fill * lerp(half3(1.0h, 1.0h, 1.0h), lerp(half3(0.74h, 0.74h, 0.92h), half3(0.97h, 0.98h, 1.0h), top), amount);
+}
+
+// Sunlight on them a touch warmer, against the cool shade
+half3 ToonFigureWarmth()
+{
+    return lerp(half3(1.0h, 1.0h, 1.0h), half3(1.035h, 1.0h, 0.95h), ToonAmount());
 }
 
 // Ambient light: more even over the surface, and cooler where the sun doesn't reach. Never brighter
@@ -147,6 +155,7 @@ half ToonEdgeInk(float4 edges, float3 positionWS)
     return (half)(step(0.5, min(min(edges.x, edges.y), min(edges.z, edges.w))) * drawn * saturate(1.4 - distance(positionWS, GetCameraPositionWS()) / 50.0) * ToonHard() * 0.85);
 }
 
-static const half3 ToonInk = half3(0.006h, 0.009h, 0.018h);
+// Deep navy rather than black, so the lines sit in the palette
+static const half3 ToonInk = half3(0.018h, 0.024h, 0.052h);
 
 #endif

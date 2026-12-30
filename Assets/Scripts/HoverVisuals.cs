@@ -21,6 +21,8 @@ using UnityEngine;
 //    real-time light tints the ground too, but only on the MaxLitDrones drones nearest the camera
 //    (chosen once a frame, SelectLitDrones): a light on every drone made each mesh near one pay for
 //    extra per-pixel lights, a cost that grew with every bot on every machine.
+//  - A contact shadow under the glow (Resources/ContactShadow.shader): a soft dark pool, one extra draw per
+//    drone, that grows larger and fainter as the drone rises and is gone at glowFadeHeight.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
 public class HoverVisuals : MonoBehaviour
 {
@@ -64,7 +66,7 @@ public class HoverVisuals : MonoBehaviour
     private Transform glow;
     private TrailRenderer[] movementTrails;
     private bool trailSliding;
-    private Renderer glowRenderer;
+    private Renderer glowRenderer, shadowRenderer;
     private Light glowLight;
     private Color droneTint;
     // Set by ContainmentAtmosphere, 0 to 1: on emergency power the glow light reaches further, brighter
@@ -131,6 +133,7 @@ public class HoverVisuals : MonoBehaviour
 
     private static Material glowMaterial;
     private static bool glowMaterialLooked;
+    private static Material shadowMaterial;
 
     // How far into the downed slump it is (0 up, 1 lying on its side), how far it drops, how far it
     // tips over (degrees), and which way (by player, so not every downed drone falls the same way)
@@ -253,8 +256,10 @@ public class HoverVisuals : MonoBehaviour
         }
     }
 
-    // True for the glow's renderer, which keeps its own colour instead of the body's team tint
-    public bool IsGlow(Renderer r) => glowRenderer != null && r == glowRenderer;
+    // True for the glow's renderer and the contact shadow, which keep their own colour instead of the body's team tint
+    public bool IsGlow(Renderer r) => r != null && (r == glowRenderer || r == shadowRenderer);
+
+    public const string ContactShadowName = "Contact Shadow";
 
     private void CreateGlow(float feetHeight, int layer)
     {
@@ -282,6 +287,19 @@ public class HoverVisuals : MonoBehaviour
             block.SetTexture("_BaseMap", GlowTexture()); // URP
             block.SetTexture("_MainTex", GlowTexture()); // built-in shaders
             glowRenderer.SetPropertyBlock(block);
+        }
+
+        if (ShadowMaterial() != null)
+        {
+            // The contact shadow: a soft dark pool under the glow, larger and fainter the higher the drone is
+            GameObject pool = SetDressing.Primitive(ContactShadowName, PrimitiveType.Quad);
+            pool.layer = layer;
+            pool.transform.SetParent(glow, false);
+            pool.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowRenderer = pool.GetComponent<Renderer>();
+            shadowRenderer.sharedMaterial = shadowMaterial;
+            shadowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shadowRenderer.receiveShadows = false;
         }
 
         GameObject lightObject = new GameObject("Light");
@@ -425,6 +443,14 @@ public class HoverVisuals : MonoBehaviour
         poolMaterial.DisableKeyword("_EMISSION");
         poolMaterial.SetColor("_EmissionColor", Color.black);
         return poolMaterial;
+    }
+
+    private static Material ShadowMaterial()
+    {
+        if (shadowMaterial != null) return shadowMaterial;
+        Shader shader = Resources.Load<Shader>("ContactShadow");
+        if (shader == null || !shader.isSupported) return null;
+        return shadowMaterial = new Material(shader) { name = "Contact Shadow" };
     }
 
     internal static Material GlowMaterial()
@@ -674,7 +700,7 @@ public class HoverVisuals : MonoBehaviour
         float strength = Mathf.Lerp(0.55f, 1f, moving) * (1f - 0.15f * bob);
         // A downed drone's glow sputters
         if (slump > 0f) strength *= Mathf.Lerp(1f, 0.35f + 0.25f * Mathf.PerlinNoise(Time.time * 7f, phase), slump);
-        float spread = 1f;
+        float spread = 1f, shade = 0f, rise = 0f;
         bool animate = !GameSettings.ReducedMotion && !reset;
         float stretch = player.RenderedSlideAmount * moving;
         float touchdown = animate ? LandingPulse : 0f;
@@ -697,12 +723,23 @@ public class HoverVisuals : MonoBehaviour
                 }
                 else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
+                rise = Mathf.Clamp01(height / glowFadeHeight);
+                shade = (1f - rise) * (1f - rise) * (1f - 0.7f * slump);
                 spread = 1f + .36f * touchdown + .2f * launch + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
             else
             {
                 strength = 0f;
             }
+        }
+
+        if (shadowRenderer != null)
+        {
+            shadowRenderer.enabled = shade > 0.02f;
+            shadowRenderer.transform.localScale = new Vector3(GlowSize * 1.35f, GlowSize * 1.35f * (1f + 0.35f * stretch), 1f) * (1f + 0.9f * rise);
+            shadowRenderer.GetPropertyBlock(block);
+            block.SetColor(BaseColorId, new Color(0.05f, 0.06f, 0.13f, 0.42f * shade));
+            shadowRenderer.SetPropertyBlock(block);
         }
 
         Color lightTint = Color.Lerp(color, droneTint, DarkLightBoost);

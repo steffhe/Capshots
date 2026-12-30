@@ -88,7 +88,7 @@ Shader "Capshots/Toon Surface"
                 half3 fill = SampleSH(n), even = SampleSH(half3(0, 0, 0));
                 half ramp = ToonSunRamp(angle, shadow);
                 half3 light = ToonFill(fill, even, ramp, 0.6h) + key.color * ramp;
-                light = lerp(light, ToonFigureFill(fill, even, n.y) + key.color * ToonFigureRamp(angle, shadow), _ClearCoatMask);
+                light = lerp(light, ToonFigureFill(fill, even, n.y) + key.color * ToonFigureWarmth() * ToonFigureRamp(angle, shadow), _ClearCoatMask);
                 #if defined(_ADDITIONAL_LIGHTS)
                     InputData inputData = (InputData)0;
                     inputData.positionWS = input.positionWS;

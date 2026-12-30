@@ -111,7 +111,7 @@ Shader "Capshots/GunStudio"
                     if (_CapshotsToon > 0.0)
                     {
                         half ramp = ToonFigureRamp(dot(n, keyDirection), key.distanceAttenuation * key.shadowAttenuation);
-                        illumination = ToonFigureFill(i.fill, SampleSH(half3(0, 0, 0)), n.y) + key.color * ramp;
+                        illumination = ToonFigureFill(i.fill, SampleSH(half3(0, 0, 0)), n.y) + key.color * ToonFigureWarmth() * ramp;
                     }
                     #if defined(_ADDITIONAL_LIGHTS)
                         InputData inputData = (InputData)0;
