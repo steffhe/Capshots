@@ -971,10 +971,15 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         if (hands != null) hands.RefreshShells();
     }
 
-    // A happy face for a moment, after a kill (seen by everyone)
-    public void Celebrate()
+    // A happy face for a moment, after a kill (seen by everyone); wide-eyed first after a capshot
+    public void Celebrate(bool capshot = false)
     {
-        foreach (DroneBody drone in drones) if (drone != null) drone.Celebrate();
+        foreach (DroneBody drone in drones)
+        {
+            if (drone == null) continue;
+            if (capshot) drone.CapshotCheer();
+            else drone.Celebrate();
+        }
     }
 
     public void CapAcquired(bool major)

@@ -18,7 +18,7 @@ public partial class Manager
         {
             foreach (Player player in Player.All)
             {
-                if (player != null && player.ActorId == killer) player.Celebrate();
+                if (player != null && player.ActorId == killer) player.Celebrate(headshot);
             }
         }
         // A death nobody else caused (a fall, your own grenade) has no killer in the feed. Names are

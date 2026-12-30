@@ -23,6 +23,8 @@ using UnityEngine;
 //    extra per-pixel lights, a cost that grew with every bot on every machine.
 //  - A contact shadow under the glow (Resources/ContactShadow.shader): a soft dark pool, one extra draw per
 //    drone, that grows larger and fainter as the drone rises and is gone at glowFadeHeight.
+//  - Turning: the body lags the head a little (the head and cap keep facing the look), and each shot
+//    (Weapon.LastShotTime) kicks the body back.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
 public class HoverVisuals : MonoBehaviour
 {
@@ -60,6 +62,12 @@ public class HoverVisuals : MonoBehaviour
     private float moving;
     // Spring states: lean in degrees (pitch, roll) and the cushion in metres, each with its speed
     private Vector2 lean, leanSpeed;
+    // Turning: the body lags the head by twist degrees (the head keeps facing where the player looks)
+    private float twist, twistSpeed, lastYaw = float.NaN;
+    private Transform head;
+    private Quaternion headRest;
+    // The last shot this drone's body kicked back from
+    private float keptShot = -1f;
     private float cushion, cushionSpeed;
     private float feet;
 
@@ -671,6 +679,25 @@ public class HoverVisuals : MonoBehaviour
             Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed + localAcceleration.z * inertia + slidePitch + catchPitch, -maxLean, maxLean),
                 Mathf.Clamp(-local.x * bank - localAcceleration.x * inertia, -maxLean, maxLean));
             if (reduced) target *= .55f;
+
+            // A shot kicks the body back, less for each shot of a fast stream
+            Weapon gun = player.OwnWeapon;
+            float shotAt = gun != null ? gun.LastShotTime : -1f;
+            if (shotAt > keptShot)
+            {
+                float gap = keptShot >= 0f ? shotAt - keptShot : 1f;
+                keptShot = shotAt;
+                if (!reset) leanSpeed.x -= Mathf.Lerp(22f, 80f, Mathf.InverseLerp(0.08f, 0.8f, gap)) * (reduced ? 0.5f : 1f);
+            }
+
+            // Looking round: the head turns first and the body follows
+            float yaw = transform.eulerAngles.y;
+            float yawRate = float.IsNaN(lastYaw) || reset ? 0f : Mathf.DeltaAngle(lastYaw, yaw) / dt;
+            lastYaw = yaw;
+            if (Mathf.Abs(yawRate) > 3000f) yawRate = 0f; // a snap, not a turn
+            Spring(ref twist, ref twistSpeed, Mathf.Clamp(-yawRate * 0.03f, -14f, 14f) * (reduced ? 0.5f : 1f), leanFrequency * 0.8f, 0.7f, dt);
+            if (reset) twist = twistSpeed = 0f;
+
             Spring(ref lean.x, ref leanSpeed.x, target.x, leanFrequency, leanDamping, dt);
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);
@@ -689,8 +716,17 @@ public class HoverVisuals : MonoBehaviour
                 upright = Quaternion.Slerp(upright, lying, slump);
                 hover = Vector3.Lerp(hover, Vector3.up * (sputter - DownedDrop), slump);
             }
-            body.localRotation = bodyRotation * upright;
+            body.localRotation = bodyRotation * Quaternion.Euler(0f, twist, 0f) * upright;
             body.localPosition = bodyPosition + hover;
+
+            // The head (and its cap) keeps facing the look direction
+            if (head == null && drones != null && drones.Length > 0 && drones[0] != null && drones[0].Head != null)
+            {
+                head = drones[0].Head;
+                headRest = head.localRotation;
+            }
+            if (head != null && head.parent != null)
+                head.localRotation = Quaternion.AngleAxis(-twist * (1f - slump), head.parent.InverseTransformDirection(transform.up)) * headRest;
         }
 
         // Anchor ribbons to the actual nozzles after the body pose has been applied.

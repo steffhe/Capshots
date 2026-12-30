@@ -1424,6 +1424,8 @@ public class DroneBody : MonoBehaviour
     // A reaction to something (Hurt, Surprised, Happy, Win or CapLost) and when it ends
     private FaceMood reaction = FaceMood.Normal;
     private float reactionUntil;
+    // A capshot's wide-eyed moment is followed by a happy one
+    private bool happyAfter;
     // This blink is switching moods
     private bool switchingMood;
 
@@ -1471,6 +1473,14 @@ public class DroneBody : MonoBehaviour
 
     // A happy face for a moment (after a kill), or for as long as seconds
     public void Celebrate(float seconds = HappyTime) => React(FaceMood.Happy, seconds);
+
+    // After landing a capshot: wide-eyed for a beat, then happy
+    public void CapshotCheer()
+    {
+        if (dead || (reaction == FaceMood.Win && float.IsPositiveInfinity(reactionUntil))) return;
+        React(FaceMood.Surprised, 0.4f);
+        happyAfter = true;
+    }
     internal void ResetDisplayReaction() => PreviewReaction(FaceMood.Normal);
 
     public void CapAcquired(bool major)
@@ -1496,6 +1506,7 @@ public class DroneBody : MonoBehaviour
     private void React(FaceMood mood, float seconds)
     {
         if (dead) return;
+        happyAfter = false;
         float until = Time.time + seconds;
         reactionUntil = reaction == mood ? Mathf.Max(reactionUntil, until) : until;
         reaction = mood;
@@ -1505,6 +1516,12 @@ public class DroneBody : MonoBehaviour
     private FaceMood WantedMood(float time)
     {
         if (dead) return FaceMood.Normal;
+        if (happyAfter && time >= reactionUntil)
+        {
+            happyAfter = false;
+            reaction = FaceMood.Happy;
+            reactionUntil = time + HappyTime;
+        }
         if (time < reactionUntil) return reaction;
         if (health > 0f && health < LowHealth) return FaceMood.Tired;
         return pushNow > 0.58f || (shownMood == FaceMood.Focused && pushNow > 0.32f) ? FaceMood.Focused : FaceMood.Normal;
