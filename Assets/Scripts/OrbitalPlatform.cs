@@ -424,6 +424,16 @@ public partial class OrbitalPlatform : SetDressing
             Color signal = side < 0 ? Cyan : Amber;
             Blink(Box("Dock approach lamp", At(x - side * .52f, 2.14f, z), new Vector3(.18f, .22f, .82f),
                 signal, lit: true), signal, 2.8f, end < 0 ? 0f : .5f);
+
+            // Lit maintenance chevrons on the deck in front of the station, pointing at it
+            var chevrons = new List<Matrix4x4>();
+            for (int k = 0; k < 3; k++)
+            {
+                float u = -side * (1.5f + k * .45f);
+                foreach (int arm in new[] { -1, 1 })
+                    AddBox(chevrons, At(x + u, .035f, z + arm * .24f), Quaternion.Euler(0f, arm * side * 35f, 0f), new Vector3(.12f, .02f, .62f));
+            }
+            Blink(Merged("Dock maintenance chevrons", PrimitiveType.Cube, chevrons, signal, true).transform, signal, 2.8f, end < 0 ? .25f : .75f);
         }
     }
 
