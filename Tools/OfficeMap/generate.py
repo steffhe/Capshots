@@ -691,7 +691,8 @@ def garden_house(r):
             y = eave + (ridge - eave) * i / steps
             inset = (x1 - x0) / 2 * i / steps
             box("weathered", x0 + inset, x1 - inset, y, y + (ridge - eave) / steps, ez, ez + t, "n")
-    # The glass roof in strips stepping up to the ridge from both eaves, on rafters
+    # The glass roof stepping up to the ridge from both eaves, on rafters: the collision steps up in ten
+    # strips, the glass in five wider panes (two steps each), so the roof shows half as many edges
     steps = 10
     half = (x1 - x0) / 2 + 0.15
     xm = (x0 + x1) / 2
@@ -700,7 +701,9 @@ def garden_house(r):
         for sgn in (-1, 1):
             a = xm + sgn * half * (1 - i / steps)
             b = xm + sgn * half * (1 - (i + 1) / steps)
-            box("window", a, b + sgn * 0.01, y + 0.04, y + 0.07, z0 - 0.1, z1 + 0.1, "s")
+            if i % 2 == 0:
+                c = xm + sgn * half * (1 - (i + 2) / steps)
+                box("window", a, c + sgn * 0.01, y + 0.04, y + 0.07, z0 - 0.1, z1 + 0.1, "sn")
             box("-", a, b, y, y + (ridge - eave) / steps, z0 - 0.1, z1 + 0.1, "o")
     # Tie beams across, under the glass
     for rz in frange(z0 + 1.0, z1 - 0.5, 2.0):
