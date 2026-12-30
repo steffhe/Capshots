@@ -3,7 +3,7 @@ using UnityEngine;
 
 // Two little floating hand-orbs that hold the player's gun: one on the grip, the other under the barrel
 // (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, bobbing
-// gently and trailing the gun a touch.
+// gently and trailing the gun a touch. They wear the drone's skin and team tint (RefreshShells).
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
@@ -44,6 +44,12 @@ public class DroneHands : MonoBehaviour
     private float phase;
     private Color color = Color.white;
     private MaterialPropertyBlock block;
+    // The orbs' look: the skin and colour they wear now (-1: none yet), and where it comes from: the
+    // player, the drone of a display model, or a skin given for a model with neither (Wear)
+    private int shownSkin = -1, givenSkin = -1;
+    private Color shownShell;
+    private bool teamTinted;
+    private DroneBody drone;
     // The gun whose sights were last tinted, and the teams version they were tinted for
     private GameObject tintedGun;
     private int tintedTeamsVersion = -1;
@@ -98,7 +104,7 @@ public class DroneHands : MonoBehaviour
         return reach+largest*(Size*1.04f*.5f+.008f);
     }
 
-    public static DroneHands Attach(Player owner, Color color)
+    public static DroneHands Attach(Player owner, Color color, bool teamMode)
     {
         GameObject holder = new GameObject("Drone Hands");
         holder.transform.SetParent(owner.transform, false);
@@ -107,21 +113,67 @@ public class DroneHands : MonoBehaviour
         hands.weapon = owner.GetComponent<Weapon>();
         hands.phase = Random.value * 10f;
         hands.Build();
-        hands.SetColor(color);
+        hands.SetColor(color, teamMode);
         return hands;
     }
 
-    public void SetColor(Color accent)
+    // teamMode: tint the orbs like a team's drones (a display model's follow its drone instead)
+    public void SetColor(Color accent, bool teamMode = false)
     {
         color = accent;
+        teamTinted = teamMode;
         if (block == null) block = new MaterialPropertyBlock();
-        Color shell = new Color(0.93f, 0.94f, 0.96f);
-        for (int i = 0; i < 2; i++)
-        {
-            Paint(shells[i], shell, Color.black);
-            Paint(rings[i], accent, accent * RingGlow);
-        }
+        foreach (Renderer ring in rings) Paint(ring, accent, accent * RingGlow);
         Paint(cellRenderer, accent, accent * CellGlow);
+        RefreshShells();
+    }
+
+    // For hands whose drone isn't theirs to find (a kill replay's guns)
+    internal void Wear(int skin, bool teamMode)
+    {
+        givenSkin = skin;
+        teamTinted = teamMode;
+        RefreshShells();
+    }
+
+    // Gives the orbs the shell material and colour of the drone they belong to, whenever those change
+    internal void RefreshShells()
+    {
+        int skin;
+        Color shell;
+        if (player == null && givenSkin < 0)
+        {
+            if (drone == null && owner != null) drone = owner.GetComponentInChildren<DroneBody>(true);
+            skin = drone != null ? drone.Skin : 0;
+            shell = drone != null ? drone.ShellColor : DroneBody.ShellPaint(0, color, false);
+        }
+        else
+        {
+            skin = player != null ? player.WornSkin() : givenSkin;
+            shell = DroneBody.ShellPaint(skin, color, teamTinted);
+        }
+        if (skin == shownSkin && shell == shownShell) return;
+
+        bool seeThrough = false;
+        foreach (Renderer orb in shells)
+        {
+            // See-through for spawn protection, which puts the old material back when it ends: only
+            // the colour for now, and the rest then
+            if (orb.sharedMaterial != null && orb.sharedMaterial.renderQueue >= 3000)
+            {
+                seeThrough = true;
+                Color faded = shell;
+                orb.GetPropertyBlock(block);
+                if (block.HasColor(DroneBody.BaseColorId)) faded.a = block.GetColor(DroneBody.BaseColorId).a;
+                Paint(orb, faded, Color.black);
+                continue;
+            }
+            orb.sharedMaterial = DroneBody.Steady(DroneBody.SkinShellMaterial(skin), shell);
+            orb.SetPropertyBlock(null);
+        }
+        if (seeThrough) return;
+        shownSkin = skin;
+        shownShell = shell;
     }
 
     // The colour the sights glow in: the player's colour, which in team modes is their team's. A
@@ -323,6 +375,8 @@ public class DroneHands : MonoBehaviour
             Transform hand = new GameObject(i == 0 ? "Grip Hand" : "Support Hand").transform;
             hand.SetParent(transform, false);
             shells[i] = Part(hand, "Orb", PrimitiveType.Sphere, DroneBody.ShellMaterial, Vector3.one * Size, true);
+            // The head's mesh, so a skin's pattern sits on them the same way
+            shells[i].GetComponent<MeshFilter>().sharedMesh = DroneBody.OrbMesh;
             // A glowing band round the middle, like a knuckle light
             rings[i] = Part(hand, "Band", PrimitiveType.Cylinder, DroneBody.GlowMaterial, new Vector3(Size * 1.04f, 0.008f, Size * 1.04f), false);
             hands[i] = hand;
@@ -466,6 +520,7 @@ public class DroneHands : MonoBehaviour
     private void LateUpdate()
     {
         if ((player == null || weapon == null) && displayGun == null) return;
+        RefreshShells();
         GameObject gun = weapon != null ? weapon.GunModel : displayGun;
         if (gun != shownGun) FitTo(gun);
         // Again whenever the colour changes too: right after spawning the player's colour may not be

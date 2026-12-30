@@ -48,7 +48,7 @@ public class DroneBody : MonoBehaviour
     private Color accent;
     private bool teamTinted, corruptedLook;
     private int skin;
-    private Color shellColor = SkinColor(DroneSkins.LookOf(0).ShellRgb), trimColor = SkinColor(DroneSkins.LookOf(0).TrimRgb);
+    private Color trimColor = SkinColor(DroneSkins.LookOf(0).TrimRgb);
     private readonly List<Renderer> trimParts = new List<Renderer>();
     private MaterialPropertyBlock block;
 
@@ -113,7 +113,6 @@ public class DroneBody : MonoBehaviour
         if (id == skin || shell == null) return;
         skin = id;
         DroneSkins.Look look = DroneSkins.LookOf(id);
-        shellColor = SkinColor(look.ShellRgb);
         trimColor = SkinColor(look.TrimRgb);
         Material shellSource = SkinShellMaterial(id), trimSource = SkinTrimMaterial(id);
         foreach (Renderer r in shell) Swap(r, shellSource);
@@ -218,7 +217,7 @@ public class DroneBody : MonoBehaviour
 
         Color shellPaint = corrupted
             ? Color.Lerp(new Color(0.10f, 0.11f, 0.14f), color, 0.3f)
-            : teamMode ? Color.Lerp(shellColor, color, TeamShellTint) : shellColor;
+            : ShellPaint(skin, color, teamMode);
         shellColorNow = shellPaint;
         PaintSteady(shell, shellPaint);
         PaintSteady(accents, Color.Lerp(color, Color.black, 0.1f));
@@ -232,6 +231,18 @@ public class DroneBody : MonoBehaviour
         eyeColor = eye;
         // A ragdoll's X-eyes glow just like living eyes
         PaintFaceInk();
+    }
+
+    // What the hand-orbs (DroneHands) need to look like part of this drone
+    internal int Skin => skin;
+    internal Color ShellColor => shellColorNow;
+    internal static Mesh OrbMesh => CapsuleMesh(.5f, 1f, HeadPatternStart);
+
+    // A skin's shell colour, in the team's colour a little in team modes
+    internal static Color ShellPaint(int skin, Color color, bool teamMode)
+    {
+        Color shell = SkinColor(DroneSkins.LookOf(DroneSkins.Valid(skin)).ShellRgb);
+        return teamMode ? Color.Lerp(shell, color, TeamShellTint) : shell;
     }
 
     internal static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -268,7 +279,15 @@ public class DroneBody : MonoBehaviour
             Paint(r, color, Color.black);
             return;
         }
-        if (!steadySources.TryGetValue(current, out Material source)) source = current;
+        Material steady = Steady(current, color);
+        if (current != steady) r.sharedMaterial = steady;
+        if (r.HasPropertyBlock()) r.SetPropertyBlock(null);
+    }
+
+    // The shared copy of this material in this colour, without glow
+    internal static Material Steady(Material material, Color color)
+    {
+        if (!steadySources.TryGetValue(material, out Material source)) source = material;
         if (!steadyMaterials.TryGetValue((source, color), out Material steady) || steady == null)
         {
             steady = new Material(source) { name = source.name + " (steady)" };
@@ -279,8 +298,7 @@ public class DroneBody : MonoBehaviour
             steadySources[steady] = source;
             ToonLook.FollowLike(steady, source);
         }
-        if (current != steady) r.sharedMaterial = steady;
-        if (r.HasPropertyBlock()) r.SetPropertyBlock(null);
+        return steady;
     }
 
     private void Paint(Renderer[] renderers, Color color, Color emission)
@@ -1301,7 +1319,7 @@ public class DroneBody : MonoBehaviour
         {
             headRenderer.sharedMaterial = ShellMaterial;
             // The same sphere, with the skin patterns laid out as on the body
-            if (head.TryGetComponent(out MeshFilter headMesh)) headMesh.sharedMesh = CapsuleMesh(.5f, 1f, HeadPatternStart);
+            if (head.TryGetComponent(out MeshFilter headMesh)) headMesh.sharedMesh = OrbMesh;
             shellList.Add(headRenderer);
         }
 

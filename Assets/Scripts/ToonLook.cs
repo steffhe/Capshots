@@ -24,6 +24,8 @@ public static class ToonLook
     // Not cleared between plays: the materials are cached in statics of their own
     private static readonly List<Entry> entries = new List<Entry>();
     private static Shader lit, simple, toon, toonGlass;
+    // The first glass that came, as Lit draws it
+    private static Material plainGlass;
     // The scenes' own materials and the copies drawn instead, so no asset changes its shader
     private static readonly Dictionary<Material, Material> sceneCopies = new Dictionary<Material, Material>();
 
@@ -87,7 +89,23 @@ public static class ToonLook
     {
         if (material == null) return;
         bool drawn = toonGlass != null && material.shader == toonGlass;
+        if (plainGlass == null && Plain(material.shader))
+            plainGlass = new Material(material) { name = "Plain glass", hideFlags = HideFlags.HideAndDontSave };
         if (drawn || Plain(material.shader)) Add(material, true, false, drawn ? Lit : material.shader, true);
+    }
+
+    // Lit draws glass see-through only with these, and a material can lose them while it wears the drawn
+    // shader, which has none of them: the glass was then gone
+    private static readonly string[] GlassStates = { "_Surface", "_Blend", "_SrcBlend", "_DstBlend", "_SrcBlendAlpha", "_DstBlendAlpha", "_ZWrite" };
+
+    private static void ClearGlass(Material material)
+    {
+        if (plainGlass == null) return;
+        foreach (string state in GlassStates)
+            if (material.HasProperty(state) && plainGlass.HasProperty(state)) material.SetFloat(state, plainGlass.GetFloat(state));
+        material.shaderKeywords = plainGlass.shaderKeywords;
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.renderQueue = plainGlass.renderQueue;
     }
 
     private static bool Plain(Shader shader) => shader != null && (shader == Lit || shader == Simple);
@@ -168,7 +186,11 @@ public static class ToonLook
         {
             Shader drawn = entry.glass ? ToonGlass : Toon;
             Shader wanted = strength > 0f && (off & Part.Materials) == 0 && drawn != null && drawn.isSupported ? drawn : entry.original;
-            if (wanted != null && entry.material.shader != wanted) entry.material.shader = wanted;
+            if (wanted != null && entry.material.shader != wanted)
+            {
+                entry.material.shader = wanted;
+                if (entry.glass && wanted == entry.original) ClearGlass(entry.material);
+            }
         }
         // Only the drones' coloured lines (FollowInk) have no shader to go back to
         Part part = entry.original == null ? Part.Outlines : Part.Ink;
