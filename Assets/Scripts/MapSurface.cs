@@ -5,16 +5,18 @@ using UnityEngine;
 // gloss, all in one) made once (in the menu's warmup, or when a map first needs one) and drawn by
 // Resources/MapSurface.shader, so there is nothing to download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
 // ApplyTestSite swaps the Test Site 07 kit's plain colours at load (Orbit's restyled arena: OrbitalPlatform.SurfaceArena).
+// Flat is the one material of every flat piece lying on a floor (SetDressing.StaticGeometry.AddFlat).
+// Window makes the dark window glass that mirrors the day sky (Resources/MapWindow.shader).
 // Shaded copies also darken by the mesh's vertex colours (OfficeMap's corner shading). Local and cosmetic:
 // colliders, bullet impact surfaces (material names) and the saved scenes don't change.
 public static class MapSurface
 {
     private const int Size = 256;
     private static readonly Dictionary<string, Texture2D> details = new Dictionary<string, Texture2D>();
-    private static Shader shader;
+    private static Shader shader, windowShader;
     // Everything Detail can draw, for GamePrewarmer
     internal static readonly string[] Kinds = { "tile", "plaster", "concrete", "panels", "metal", "wood", "boards", "carpet",
-        "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand" };
+        "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand", "regolith" };
 
     private static Shader Shader
     {
@@ -61,7 +63,7 @@ public static class MapSurface
     {
         switch (kind)
         {
-            case "asphalt": return 2.5f;
+            case "asphalt": case "regolith": return 2.5f;
             case "brick": return 1.92f;
             case "wood": return 2.4f;
             case "metal": return 1.5f;
@@ -94,6 +96,66 @@ public static class MapSurface
         { "Sand", "sand" }, { "SandDark", "sand" }, { "Sidewalk", "pavement" }, { "Turquoise", "plaster" }, { "Wood", "wood" }, { "Yellow", "plaster" },
     };
 
+    private static Material flat;
+
+    // Flat pieces lying on floors and streets (SetDressing.StaticGeometry.AddFlat): one material for every
+    // colour, which the mesh carries. null if it can't be drawn
+    public static Material Flat()
+    {
+        if (flat != null || !Supported) return flat;
+        flat = Tinted("plaster", 0.1f);
+        flat.name = "Flat floor pieces";
+        return flat;
+    }
+
+    // A surface whose colour is the mesh's vertex colour (alpha 0, or AddFlat's layer)
+    public static Material Tinted(string kind, float smoothness)
+    {
+        Material material = Create(kind, Color.white, smoothness, 0f, false);
+        material.SetColor("_SpecColor", new Color(0f, 1f, 0f, smoothness));
+        return material;
+    }
+
+    // Leaves and grass that bend in the map's wind (MapLife): one shared material per colour, for
+    // SetDressing's tints. Empty if they can't be drawn
+    private static readonly Dictionary<Color, Material> foliage = new Dictionary<Color, Material>();
+
+    public static Dictionary<Color, Material> Foliage(params Color[] colors)
+    {
+        var made = new Dictionary<Color, Material>();
+        if (!Supported) return made;
+        foreach (Color color in colors)
+        {
+            if (!foliage.TryGetValue(color, out Material material) || material == null)
+                foliage[color] = material = Swaying(Create("grass", color, 0.1f, 0f, false));
+            made[color] = material;
+        }
+        return made;
+    }
+
+    // The same surface, bending in the wind
+    public static Material Swaying(Material surface)
+    {
+        Color spec = surface.GetColor("_SpecColor");
+        spec.b = 1f;
+        surface.SetColor("_SpecColor", spec);
+        return surface;
+    }
+
+    // How far, and which way, the top of a tree leans in metres
+    public static void SetWind(Vector3 lean) => Shader.SetGlobalVector("_MapWind", lean);
+
+    // Dark window glass that mirrors the day sky and a hint of skyline (Resources/MapWindow.shader).
+    // null if it can't be drawn
+    public static Material Window(Color color)
+    {
+        if (windowShader == null) windowShader = Resources.Load<Shader>("MapWindow");
+        if (windowShader == null || !windowShader.isSupported) return null;
+        var material = new Material(windowShader);
+        material.SetColor("_BaseColor", color);
+        return material;
+    }
+
     public static bool IsSurface(Material material) => material != null && shader != null && material.shader == shader;
 
     // A copy that also darkens by the mesh's vertex colours (OfficeMap's corner shading): only for
@@ -116,17 +178,32 @@ public static class MapSurface
         foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
         {
             Material[] shared = renderer.sharedMaterials;
+            // A pine's lower tiers share the lamp posts' green
+            bool pine = renderer.name.StartsWith("Tree Pine");
             bool changed = false;
             for (int i = 0; i < shared.Length; i++)
             {
                 Material old = shared[i];
                 if (old == null) continue;
+                if (pine && old.name == "DarkGreen")
+                {
+                    Color green = old.GetColor("_BaseColor");
+                    shared[i] = Foliage(green)[green];
+                    changed = true;
+                    continue;
+                }
                 if (!swapped.TryGetValue(old, out Material made))
                 {
                     if (siteKinds.TryGetValue(old.name, out string kind) && old.shader.name == "Universal Render Pipeline/Lit")
                     {
                         made = Create(kind, old.GetColor("_BaseColor"), old.GetFloat("_Smoothness"), 0f, false);
                         made.name = old.name;
+                        if (old.name.StartsWith("Foliage")) Swaying(made);
+                    }
+                    else if (old.name == "WindowDark")
+                    {
+                        made = Window(old.GetColor("_BaseColor"));
+                        if (made != null) made.name = old.name;
                     }
                     swapped[old] = made;
                 }
@@ -167,7 +244,7 @@ public static class MapSurface
 
     // Smooth noise from 0 to 1 that repeats at the edges: octaves of random lattices, starting with
     // 'cells' across
-    private static float[] Noise(int seed, int cells, int octaves)
+    internal static float[] Noise(int seed, int cells, int octaves)
     {
         var random = new System.Random(seed);
         float[] sum = new float[Size * Size];
@@ -301,6 +378,14 @@ public static class MapSurface
                 height = c * 5f + s * 0.6f + g * 0.4f;
                 tone = 0.95f + 0.11f * (s - 0.5f) + 0.06f * (g - 0.5f) + 0.07f * (c - 0.5f);
                 break;
+            case "regolith":
+            {
+                // Moon dust: fine grain and small pits, and nothing broad enough to show the repeat
+                float pit = Mathf.Clamp01((0.2f - g) * 12f);
+                height = g * 1.7f + s * 0.7f - pit * 1.2f;
+                tone = 0.9f + 0.2f * (g - 0.5f) + 0.1f * (s - 0.5f) - 0.1f * pit;
+                break;
+            }
             case "metal":
                 // Painted steel: a fine even coat
                 height = c * 1.2f + s * 0.12f;

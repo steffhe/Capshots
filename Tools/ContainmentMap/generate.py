@@ -103,9 +103,11 @@ MATERIALS = {
     "glow_mint": m(P.NEON_MINT, kind="glow", smooth=0.0),
     "glow_teal": m(P.TEAL, kind="glow", smooth=0.0),
     "glow_red": m(P.GLOW_RED, kind="glow", smooth=0.0),
-    # Slowly breathing glows (OfficeMap pulses them): the reactor core and restored power
+    # Slowly breathing glows (OfficeMap pulses them): warnings and restored power
     "pulse_warm": m(P.LAMP_WARM, kind="pulse", smooth=0.0),
     "pulse_mint": m(P.NEON_MINT, kind="pulse", smooth=0.0),
+    # The reactor's column of plasma (OfficeMap draws it with Resources/ReactorCore.shader)
+    "reactor_core": m(P.LAMP_WARM, kind="glow", smooth=0.0),
     "moss": m(P.MOSS, "tile", 1.0, 0.05),
     "leaf": m(P.LEAF, "none", 1.0, 0.1),
     "leaf_dark": m(P.LEAF_DARK, "none", 1.0, 0.1),

@@ -112,9 +112,10 @@ public sealed partial class MapArtPass
         foreach (Transform t in SiteProps("Test Tower")) TowerDetail(t);
         Outskirts();
 
-        siteGround.Flush(this, "Test Site ground detail", true);
-        siteBuild.Flush(this, "Test Site building detail", true);
-        siteFar.Flush(this, "Test Site outskirts");
+        var leaves = MapSurface.Foliage(TsFoliage);
+        siteGround.Flush(this, "Test Site ground detail", true, leaves);
+        siteBuild.Flush(this, "Test Site building detail", true, leaves);
+        siteFar.Flush(this, "Test Site outskirts", false, leaves);
         FlushGlow("Test Site lamps", PrimitiveType.Sphere, warmBulbs, TsWarmLamp);
         FlushGlow("Test Site warning lamps", PrimitiveType.Sphere, warnBulbs, TsWarnLamp);
         FlushGlow("Test Site strip lights", PrimitiveType.Cube, stripTubes, TsTube);
@@ -291,12 +292,7 @@ public sealed partial class MapArtPass
 
     // A flat piece lying on any flat top at height 'top'
     private static void TopDecal(StaticGeometry batch, float top, Vector3 c, Quaternion q, float sx, float sz, Color color, float lift, bool disc = false)
-    {
-        float h = lift + .002f;
-        var p = new Vector3(c.x, top + lift - h * .5f, c.z);
-        if (disc) Part(batch, color, p, q, new Vector3(sx, h * .5f, sz), PrimitiveType.Cylinder);
-        else Part(batch, color, p, q, new Vector3(sx, h, sz));
-    }
+        => batch.AddFlat(top, c, q, sx, sz, color, lift, disc);
 
     // Keep decals off the sector paint (MapArtPass.TestSite.cs), both halves
     private void SiteAvoidSectorPaint()
@@ -488,14 +484,14 @@ public sealed partial class MapArtPass
     {
         float angle = Rand(0f, 360f);
         Vector3 p = start;
-        for (int seg = 0; seg < 3; seg++)
+        for (int seg = 0; seg < 8; seg++)
         {
-            angle += Rand(-40f, 40f);
+            angle += Rand(-38f, 38f);
             Quaternion q = Quaternion.Euler(0f, angle, 0f);
-            float len = Rand(.5f, 1.3f);
+            float len = Rand(.18f, .5f);
             Vector3 mid = p + q * new Vector3(0f, 0f, len * .5f);
             if (!SameSlab(mid, q, .03f, len * .5f, out int at) || at != slab) return;
-            GroundDecal(siteGround, slab, mid, q, .035f, len, TsCrack, L4);
+            GroundDecal(siteGround, slab, mid, q, .034f - seg * .003f, len + .02f, TsCrack, L4);
             p += q * new Vector3(0f, 0f, len);
         }
     }
@@ -519,8 +515,17 @@ public sealed partial class MapArtPass
                     float piece = Mathf.Min(1f, wTo - w);
                     Vector3 c = acrossX ? new Vector3(a, 0f, w + piece * .5f) : new Vector3(w + piece * .5f, 0f, a);
                     Quaternion q = acrossX ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f);
-                    if (!SameSlab(c, q, .015f, piece * .5f, out int at) || at != slab) continue;
-                    GroundDecal(siteGround, slab, c, q, .03f, piece, color, L3);
+                    if (SameSlab(c, q, .015f, piece * .5f, out int at))
+                    {
+                        if (at == slab) GroundDecal(siteGround, slab, c, q, .03f, piece, color, L3);
+                        continue;
+                    }
+                    // Up to the curb or paint that crosses it
+                    for (int k = 0; k < 5; k++)
+                    {
+                        Vector3 part = c + q * new Vector3(0f, 0f, (k - 2) * piece * .2f);
+                        if (SameSlab(part, q, .015f, piece * .1f, out at) && at == slab) GroundDecal(siteGround, slab, part, q, .03f, piece * .2f, color, L3);
+                    }
                 }
         }
     }
@@ -1287,7 +1292,7 @@ public sealed partial class MapArtPass
     // ---------------------------------------------------------------- shapes
 
     // A lumpy low-poly ball (radius about 0.5), flat shaded like the kit's rocks
-    private static Mesh SiteBlob(int variant)
+    internal static Mesh SiteBlob(int variant)
     {
         blobMeshes ??= new Mesh[3];
         if (blobMeshes[variant] != null) return blobMeshes[variant];

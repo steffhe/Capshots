@@ -2,12 +2,13 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // Downtown's local backdrop, built once per scene. The seeded ring blocks, suburbs and
-// distant skyline surround reserved aerospace lots and an open approach to the eastern pad.
+// distant skyline surround reserved aerospace lots and an open approach to the eastern pad, on
+// mottled lawns and far fields (TownOutskirts.Ground.cs). Their windows mirror the sky (MapSurface.Window).
 // Static scenery is batched by tint, with separate bounds for each aerospace landmark.
 public partial class TownOutskirts : SetDressing
 {
     // The play area's middle, and the town's footprint (its outer streets) with a margin
-    private static readonly Vector2 Centre = new Vector2(-1f, 25f);
+    internal static readonly Vector2 Centre = new Vector2(-1f, 25f);
     private static readonly Rect TownFootprint = new Rect(-61f, -44f, 120f, 146f);
     private const float RingRoadOffset = 6f, RoadWidth = 9f, GroundRadius = 480f;
 
@@ -18,12 +19,16 @@ public partial class TownOutskirts : SetDressing
     private static readonly Color Moss = Hex(0x74866A), Leaf = Hex(0x6B7F58), LeafDark = Hex(0x4F6347), Pine = Hex(0x3F5A4A);
     private static readonly Color Wood = Hex(0x8C7360), Bark = Hex(0x5F4E43), Teal = Hex(0x6FA6A4), Rose = Hex(0xB8726B);
     private static readonly Color Ochre = Hex(0xCDAE6E), Navy = Hex(0x3E5A80), Beacon = new Color(1f, 0.25f, 0.2f);
+    private static readonly Color Pane = Hex(0x2C4258);
 
     private static Color Hex(int rgb) => new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
 
     private readonly StaticGeometry geometry = new();
     private System.Random random;
     private Rect ring;
+    // The middle of the ring road (MapLife's cars drive on it)
+    internal static Rect RingRoad => new Rect(TownFootprint.xMin - RingRoadOffset, TownFootprint.yMin - RingRoadOffset,
+        TownFootprint.width + RingRoadOffset * 2f, TownFootprint.height + RingRoadOffset * 2f);
 
     public static void Build(Scene scene)
     {
@@ -37,11 +42,9 @@ public partial class TownOutskirts : SetDressing
     private void Lay()
     {
         random = new System.Random(20261202);
-        ring = new Rect(TownFootprint.xMin - RingRoadOffset, TownFootprint.yMin - RingRoadOffset,
-            TownFootprint.width + RingRoadOffset * 2f, TownFootprint.height + RingRoadOffset * 2f);
+        ring = RingRoad;
 
-        // Ground under it all, a hair below the town's own
-        Add(PrimitiveType.Cylinder, Moss, new Vector3(Centre.x, -0.15f, Centre.y), Quaternion.identity, new Vector3(GroundRadius * 2f, 0.05f, GroundRadius * 2f));
+        BuildGround();
         BuildRoads();
         BuildRingBlocks();
         BuildSuburb();
@@ -49,7 +52,7 @@ public partial class TownOutskirts : SetDressing
         BuildWaterTower(new Vector3(ring.xMin - 28f, 0f, ring.yMax + 28f));
         BuildSkyline();
         BuildHills();
-        geometry.Flush(this, "Town backdrop");
+        Flush("Town backdrop");
 
         BuildCivicLandmarks();
         BuildBillboard(NorthBoard, 180f, "CAPSHOTS", "SPACE PROGRAM", Navy, BoardArt.Launcher);
@@ -61,6 +64,8 @@ public partial class TownOutskirts : SetDressing
     private void OnDestroy()
     {
         geometry.Release();
+        if (lawn != null) Destroy(lawn);
+        foreach (Material material in ownMaterials) Destroy(material);
         if (ownsReflector) Destroy(reflector);
     }
 
@@ -174,12 +179,16 @@ public partial class TownOutskirts : SetDressing
         }
     }
 
+    // A window with its blind down
+    private static bool Blind(int bay, int floor, int side) => (bay * 7 + floor * 11 + side * 3 + 40) % 6 == 0;
+
     // A block of flats: a ribbon of windows round each floor, a parapet and rooftop units
     private void Apartments(Vector3 at, Quaternion turn, int floors)
     {
         float w = Range(12f, 17f), d = Range(10f, 13f), storey = 3.2f, h = floors * storey + 0.6f;
         Color body = Pick(Haze, Bone, Mist, Light, Sand);
         Box(body, at, turn, Vector3.zero, new Vector3(w, h, d));
+        Forecourt(at, turn, w, d);
         // Recessed-looking individual window bays and continuous slab lines instead of dark ribbons.
         int bays = Mathf.Max(3, Mathf.FloorToInt(w / 2.7f));
         int sideBays = Mathf.Max(2, Mathf.FloorToInt(d / 2.7f));
@@ -191,12 +200,12 @@ public partial class TownOutskirts : SetDressing
                 for (int i = 0; i < bays; i++)
                 {
                     float x = (i - (bays - 1) * 0.5f) * (w - 1.2f) / bays;
-                    Box((i + f) % 4 == 0 ? Navy : Ink, at, turn, new Vector3(x, y, side * (d * 0.5f + 0.025f)), new Vector3(1.45f, 1.65f, 0.08f));
+                    Box(Blind(i, f, side) ? Haze : Pane, at, turn, new Vector3(x, y, side * (d * 0.5f + 0.025f)), new Vector3(1.45f, 1.65f, 0.08f));
                 }
                 for (int i = 0; i < sideBays; i++)
                 {
                     float z = (i - (sideBays - 1) * 0.5f) * (d - 1.2f) / sideBays;
-                    Box((i + f) % 4 == 0 ? Navy : Ink, at, turn, new Vector3(side * (w * 0.5f + 0.025f), y, z), new Vector3(0.08f, 1.65f, 1.45f));
+                    Box(Blind(i + 5, f, side) ? Haze : Pane, at, turn, new Vector3(side * (w * 0.5f + 0.025f), y, z), new Vector3(0.08f, 1.65f, 1.45f));
                 }
             }
             Box(Mist, at, turn, Vector3.up * (f * storey - 0.15f), new Vector3(w + 0.18f, 0.16f, d + 0.18f));
@@ -206,7 +215,7 @@ public partial class TownOutskirts : SetDressing
         {
             float x = (i - (bays - 1) * 0.5f) * (w - 1.2f) / bays;
             if (Mathf.Abs(x) < 1.4f) continue;
-            Box(Navy, at, turn, new Vector3(x, 0.55f, d * 0.5f + 0.03f), new Vector3(1.9f, 2.0f, 0.12f));
+            Box(Pane, at, turn, new Vector3(x, 0.55f, d * 0.5f + 0.03f), new Vector3(1.9f, 2.0f, 0.12f));
         }
         Box(Deep, at, turn, new Vector3(0f, 2.85f, d * 0.5f + 0.65f), new Vector3(w - 0.7f, 0.32f, 1.6f));
         Box(Slate, at, turn, Vector3.up * h, new Vector3(w + 0.4f, 0.5f, d + 0.4f));
@@ -261,15 +270,15 @@ public partial class TownOutskirts : SetDressing
             float y = 10f + f * 3.5f;
             for (int i = -1; i <= 1; i++)
             {
-                Box(Navy, at, q, new Vector3(i * 3f, y, side * 6.04f), new Vector3(1.75f, 2.1f, 0.1f));
-                Box(Navy, at, q, new Vector3(side * 6.04f, y, i * 3f), new Vector3(0.1f, 2.1f, 1.75f));
+                Box(Pane, at, q, new Vector3(i * 3f, y, side * 6.04f), new Vector3(1.75f, 2.1f, 0.1f));
+                Box(Pane, at, q, new Vector3(side * 6.04f, y, i * 3f), new Vector3(0.1f, 2.1f, 1.75f));
             }
         }
         Vector3 roof = at + q * new Vector3(0f, 48.65f, 0f);
         TelemetryMast(roof, q, 7f);
         FacadeSign(at, q, new Vector3(0f, 45.95f, 4f), 7.8f, 2.3f, "CAPTECH", Teal);
         FacadeSign(at, q, new Vector3(0f, 6f, 10f), 19f, 2.4f, "CAPTECH AEROSPACE", Teal);
-        geometry.Flush(this, "Captech research tower");
+        Flush("Captech research tower");
         // Broad transit hall with a raised roof and repeated structural entrance bays.
         at = new Vector3(CivicLots[1].x, 0f, CivicLots[1].y);
         q = Quaternion.Euler(0f, 45f, 0f);
@@ -278,14 +287,14 @@ public partial class TownOutskirts : SetDressing
         Box(Haze, at, q, new Vector3(0f, 8.65f, 0f), new Vector3(26f, 4.5f, 11f));
         for (int i = -3; i <= 3; i++)
         {
-            Box(Ink, at, q, new Vector3(i * 4.4f, 1f, 9.04f), new Vector3(3.1f, 5.8f, 0.1f));
+            Box(Pane, at, q, new Vector3(i * 4.4f, 1f, 9.04f), new Vector3(3.1f, 5.8f, 0.1f));
             Box(Steel, at, q, new Vector3(i * 4.4f + 2.0f, 0f, 10.2f), new Vector3(0.5f, 6f, 0.5f));
         }
         Box(Deep, at, q, new Vector3(0f, 6f, 10.2f), new Vector3(35f, 0.42f, 3.2f));
         FacadeSign(at, q, new Vector3(0f, 10.95f, 5.5f), 22f, 2.7f, "ORBITAL TRANSIT", Teal);
         SolarRack(at + q * new Vector3(-6f, 13.15f, 0f), q);
         EquipmentCabinet(at + q * new Vector3(6f, 13.15f, 0f), q);
-        geometry.Flush(this, "Orbital Transit hall");
+        Flush("Orbital Transit hall");
         BuildCommunicationsCentre();
     }
 
@@ -324,7 +333,7 @@ public partial class TownOutskirts : SetDressing
             * Matrix4x4.Rotate(Quaternion.Euler(45f, 0f, 0f)) * Matrix4x4.Scale(new Vector3(w + 0.8f, s, s));
         Add(PrimitiveType.Cube, Pick(Clay, Brick, Slate, Deep), roof);
         for (int side = -1; side <= 1; side += 2)
-            Box(Ink, at, turn, new Vector3(side * w * 0.27f, h * 0.35f, d * 0.5f), new Vector3(1.6f, 1.3f, 0.15f));
+            Box(Pane, at, turn, new Vector3(side * w * 0.27f, h * 0.35f, d * 0.5f), new Vector3(1.6f, 1.3f, 0.15f));
         Box(Wood, at, turn, new Vector3(0f, 0f, d * 0.5f), new Vector3(1.2f, 2.2f, 0.15f));
         if (Chance(0.5f)) Box(Brick, at, turn, new Vector3(w * 0.3f, h, -d * 0.15f), new Vector3(0.8f, d * 0.3f + 1.6f, 0.8f));
         if (Chance(0.4f))
@@ -342,8 +351,11 @@ public partial class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Bark, at + Vector3.up * (trunk * 0.5f), Quaternion.identity, new Vector3(0.45f * size, trunk * 0.5f, 0.45f * size));
         Color leaves = Pick(Leaf, LeafDark, Pine, Moss);
         float c = Range(3.2f, 4.4f) * size;
-        Add(PrimitiveType.Cube, leaves, at + Vector3.up * (trunk + c * 0.4f), Quaternion.Euler(Range(-12f, 12f), Range(0f, 90f), 35f), Vector3.one * c);
-        Add(PrimitiveType.Cube, leaves, at + Vector3.up * (trunk + c * 0.95f), Quaternion.Euler(30f, Range(0f, 90f), Range(-12f, 12f)), Vector3.one * (c * 0.65f));
+        // Lumpy flat-shaded crowns: a broad one and a smaller one off to its side
+        int shape = shapes++;
+        Quaternion lean = Quaternion.Euler(Range(-12f, 12f), Range(0f, 360f), 0f), turn = Quaternion.Euler(0f, Range(0f, 360f), Range(-12f, 12f));
+        geometry.Add(MapArtPass.SiteBlob(shape % 3), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.45f), lean, new Vector3(1.35f, 1.15f, 1.35f) * c));
+        geometry.Add(MapArtPass.SiteBlob((shape + 1) % 3), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 1.02f) + turn * Vector3.right * (c * 0.18f), turn, Vector3.one * (c * 0.85f)));
     }
 
     private void Grove(Vector3 at, int count)

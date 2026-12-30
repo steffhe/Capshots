@@ -1,5 +1,5 @@
 // The sky of every match map, set by MapLook from the map's preset: a gradient from the map palette
-// with a sun disc, and for the moon (Prototype) black space with stars, a faint galaxy band and the
+// with a sun disc and soft drifting clouds, and for the moon (Prototype) black space with stars, a faint galaxy band and the
 // Earth lit by the sun. Procedural, so there is no cubemap to download.
 Shader "Capshots/Sky"
 {
@@ -12,6 +12,7 @@ Shader "Capshots/Sky"
         _SunDirection ("Toward the sun", Vector) = (0.3, 0.6, 0.4, 0)
         _SunSize ("Sun radius (radians)", Float) = 0.03
         _SunGlow ("Sun glow", Float) = 0.35
+        _Clouds ("Clouds", Range(0, 1)) = 0
         _Stars ("Stars", Range(0, 1)) = 0
         _LobbyLite ("Low cost preview planet", Float) = 0
         _PlanetDirection ("Toward the planet", Vector) = (0.4, 0.35, 0.85, 0)
@@ -32,12 +33,13 @@ Shader "Capshots/Sky"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "DaySky.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
             half4 _TopColor, _HorizonColor, _GroundColor, _SunColor;
             float4 _SunDirection, _PlanetDirection;
             float _SunSize, _SunGlow, _Stars, _PlanetSize;
-            float _LobbyLite;
+            float _LobbyLite, _Clouds;
             half4 _PlanetOcean, _PlanetLand, _PlanetAtmosphere;
             CBUFFER_END
 
@@ -109,6 +111,12 @@ Shader "Capshots/Sky"
                 float3 colour = y >= 0.0
                     ? lerp(_HorizonColor.rgb, _TopColor.rgb, pow(saturate(y), 0.45))
                     : lerp(_HorizonColor.rgb, _GroundColor.rgb, saturate(-y * 5.0));
+
+                if (_Clouds > 0.0)
+                {
+                    half4 clouds = DayClouds(d, sun);
+                    colour = lerp(colour, clouds.rgb, clouds.a * _Clouds);
+                }
 
                 // Space: stars and a faint galaxy band
                 float hidden = 0.0;

@@ -17,6 +17,11 @@ public partial class Manager
     private Transform lane, shooterSpawn, targetSpawn;
     private readonly Dictionary<(Color color, bool lit), List<MeshFilter>> rangeDetailGroups = new();
     private readonly List<Mesh> rangeDetailMeshes = new();
+    private static readonly Color RangeDeck = new Color(0.19f, 0.25f, 0.28f), RangeSteel = new Color(0.12f, 0.19f, 0.23f),
+        RangeEnamel = new Color(0.25f, 0.43f, 0.44f), RangeImpact = new Color(0.55f, 0.64f, 0.63f),
+        RangeCyan = new Color(0.12f, 0.91f, 1f), RangeViolet = new Color(0.64f, 0.46f, 1f);
+    private readonly Dictionary<Color, Material> rangeSurfaces = new();
+    private MapArtPass.LampPools rangeLight;
     private Text rangeTitle, rangeHint, backstopSign;
     // The coaching hint's dark plate, sized to the hint
     private Image rangeHintPlate;
@@ -91,9 +96,7 @@ public partial class Manager
     {
         lane = new GameObject("Shooting Range").transform;
         lane.SetParent(transform, false);
-        Color deck = new Color(0.19f, 0.25f, 0.28f);
-        Color steel = new Color(0.12f, 0.19f, 0.23f);
-        Color enamel = new Color(0.25f, 0.43f, 0.44f);
+        Color deck = RangeDeck, steel = RangeSteel, enamel = RangeEnamel;
         Color chalk = new Color(0.79f, 0.86f, 0.82f);
         Color amber = new Color(1f, 0.67f, 0.2f);
         LaneBlock("Deck", new Vector3(0, -0.5f, 9), new Vector3(12, 1, 26), deck, solid: true);
@@ -145,11 +148,12 @@ public partial class Manager
         }
 
         // A pale impact panel gives the hats a consistent background across map lighting setups.
-        LaneBlock("Impact panel", new Vector3(0, 1.95f, 21.45f), new Vector3(9.4f, 3.8f, 0.1f), new Color(0.55f, 0.64f, 0.63f));
+        LaneBlock("Impact panel", new Vector3(0, 1.95f, 21.45f), new Vector3(9.4f, 3.8f, 0.1f), RangeImpact);
         LaneBlock("Scoreboard trim", new Vector3(0, 4.02f, 21.44f), new Vector3(9.4f, 0.065f, 0.1f), amber, lit: true);
         backstopSign = LaneSign("Lane scoreboard", new Vector3(0, 4.85f, 21.4f), new Vector2(820, 130), 0.011f, 64);
 
         BatchRangeDetails();
+        LightRange();
         shooterSpawn = new GameObject("Firing line").transform;
         shooterSpawn.SetParent(lane, false);
         shooterSpawn.localPosition = Vector3.up;
@@ -168,8 +172,7 @@ public partial class Manager
     private void BuildStationCeiling(Color hull)
     {
         LaneBlock("Pressure hull", new Vector3(0, 6.18f, 9), new Vector3(12.5f, 0.36f, 27), hull, solid: true);
-        Color cyan = new Color(0.12f, 0.91f, 1f);
-        Color violet = new Color(0.64f, 0.46f, 1f);
+        Color cyan = RangeCyan, violet = RangeViolet;
         foreach (int side in new[] { -1, 1 })
         {
             Color neon = side < 0 ? cyan : violet;
@@ -187,7 +190,7 @@ public partial class Manager
         {
             var fixture = new GameObject("Overhead fill");
             fixture.transform.SetParent(lane, false);
-            fixture.transform.localPosition = new Vector3(0, 5.35f, 2 + bay * 13);
+            fixture.transform.localPosition = new Vector3(0, 4.6f, 2 + bay * 13);
             Light light = fixture.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = Color.Lerp(Color.white, bay == 0 ? cyan : violet, 0.28f);
@@ -224,7 +227,7 @@ public partial class Manager
             Destroy(collider);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : PlayerCap.SharedMaterial(renderer.sharedMaterial);
+        renderer.sharedMaterial = lit ? DroneBody.GlowMaterial : RangeSurface(color) ?? PlayerCap.SharedMaterial(renderer.sharedMaterial);
         var tint = new MaterialPropertyBlock();
         tint.SetColor("_BaseColor", color);
         if (lit) tint.SetColor("_EmissionColor", color * 1.4f);
@@ -236,6 +239,46 @@ public partial class Manager
             group.Add(block.GetComponent<MeshFilter>());
         }
         return block.transform;
+    }
+
+    // The maps' shared surfaces (MapSurface), one material per lane colour: a tiled deck, panelled walls
+    // and painted steel. Lane markings stay plain. null: Lit in a plain colour
+    private Material RangeSurface(Color color)
+    {
+        if (!MapSurface.Supported) return null;
+        if (rangeSurfaces.TryGetValue(color, out Material made)) return made;
+        string kind = color == RangeDeck ? "tile" : color == RangeEnamel ? "panels" : color == RangeSteel ? "metal" : color == RangeImpact ? "concrete" : null;
+        if (kind != null)
+        {
+            made = MapSurface.Create(kind, color, kind == "concrete" ? 0.1f : 0.3f, 0f, false);
+            made.name = "Range " + kind;
+        }
+        return rangeSurfaces[color] = made;
+    }
+
+    // Soft light painted round the ceiling strips and neon tubes: one additive mesh, no real lights
+    private void LightRange()
+    {
+        Shader shader = Resources.Load<Shader>("LightPool");
+        if (shader == null) return;
+        Color white = new Color(0.86f, 0.93f, 1f).linear, deck = RangeDeck.linear, wall = RangeEnamel.linear;
+        rangeLight = new MapArtPass.LampPools();
+        for (int z = 8; z <= 18; z += 5)
+        {
+            var under = new Vector3(0, 0.004f, z - 0.12f);
+            rangeLight.Add(under, Vector3.right, Vector3.forward, 5.7f, 5.7f, 2.6f, 2.6f, new Vector2(6.4f, 2.6f), deck * white * 1.1f);
+            under.y = 5.996f;
+            rangeLight.Add(under, Vector3.left, Vector3.forward, 3.9f, 3.9f, 1.9f, 1.9f, new Vector2(4.4f, 1.9f), white * 0.05f);
+        }
+        foreach (int side in new[] { -1, 1 })
+        {
+            Color neon = (side < 0 ? RangeCyan : RangeViolet).linear;
+            // Down the wall from the tubes, onto the ceiling beside them and along the deck's edge
+            rangeLight.Add(new Vector3(side * 5.744f, 5.6f, 9), side < 0 ? Vector3.forward : Vector3.back, Vector3.up, 12.4f, 12.4f, 4.4f, 0.4f, new Vector2(22f, 4.4f), wall * neon * 1.3f);
+            rangeLight.Add(new Vector3(side * 4.2f, 5.995f, 9), Vector3.left, Vector3.forward, 1.5f, 1.5f, 12.4f, 12.4f, new Vector2(1.9f, 22f), neon * 0.07f);
+            rangeLight.Add(new Vector3(side * 4.6f, 0.005f, 9), Vector3.right, Vector3.forward, side < 0 ? 1.1f : 2.4f, side < 0 ? 2.4f : 1.1f, 12.4f, 12.4f, new Vector2(2.4f, 22f), deck * neon * 0.9f);
+        }
+        rangeLight.Build(lane, "Range lamp light", shader);
     }
 
     // Merge non-solid lane decorations by tint and emission after their final rotations are set.
@@ -280,6 +323,10 @@ public partial class Manager
         foreach (Mesh mesh in rangeDetailMeshes) if (mesh != null) Destroy(mesh);
         rangeDetailMeshes.Clear();
         rangeDetailGroups.Clear();
+        foreach (Material material in rangeSurfaces.Values) if (material != null) Destroy(material);
+        rangeSurfaces.Clear();
+        rangeLight?.Release();
+        rangeLight = null;
     }
 
     private Transform RangeSpawn(bool bot)

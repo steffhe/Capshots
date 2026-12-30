@@ -908,7 +908,7 @@ def _reactor():
     # The core: a column of light rising from the pit, held by rings and pipes
     cx, cz = 44, -2
     ngon("frame", cx, cz, LOWER, LOWER + 0.6, 3.4, 8, 0, True, True)
-    ngon("pulse_warm", cx, cz, LOWER + 0.6, 9.0, 2.6, 8, 22.5, True, True)
+    ngon("reactor_core", cx, cz, LOWER + 0.6, 9.0, 2.6, 8, 22.5, True, True)
     # Its rings turn once power is restored, each against the next
     for i, y in enumerate((LOWER + 2.0, 1.5, 5.0, 8.4)):
         with kinetic("spin", "powered", (cx, y, cz), (0, 1 if i % 2 else -1, 0), 0.12 + 0.03 * i):

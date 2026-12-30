@@ -89,6 +89,23 @@ public partial class Manager
         else MatchMusic.Stop();
     }
 
+    // For the backdrop's closing moment (MatchMoment). Before the match is played, warmup included
+    internal bool BeforeMatch => state == GameState.Waiting || state == GameState.Starting || state == GameState.Deploying;
+
+    // Whether it's time: 'lead' seconds or less left, or a side at match point. into: how far in it is,
+    // by the clock
+    internal bool MomentDue(float lead, out float into)
+    {
+        into = 0f;
+        if (state != GameState.Playing || matchEnded || InRange || IsCoop) return false;
+        if (HasTimeLimit && currentMatchTime > 0 && currentMatchTime <= lead)
+        {
+            into = lead - currentMatchTime;
+            return true;
+        }
+        return finalStretch;
+    }
+
     // From RefreshTimerUI, with the clock's whole seconds
     private void TimerCues(int time)
     {

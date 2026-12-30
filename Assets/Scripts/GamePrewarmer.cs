@@ -141,6 +141,8 @@ public sealed class GamePrewarmer : MonoBehaviour
             Step(() => { if (MapSurface.Supported) MapSurface.Detail(surface); });
             yield return null;
         }
+        Step(() => DayClouds.Texture());
+        yield return null;
         Step(() => GunFlash.FlareMesh());
         yield return null;
         Stage("GRAPHICS");

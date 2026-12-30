@@ -40,7 +40,7 @@ public sealed partial class MapArtPass
         DowntownDoorLamps(data);
         DowntownRoofs(data);
 
-        siteGround.Flush(this, "Downtown ground detail", true);
+        siteGround.Flush(this, "Downtown ground detail", true, MapSurface.Foliage(TsFoliage));
         siteBuild.Flush(this, "Downtown building detail", true);
         FlushGlow("Downtown lamps", PrimitiveType.Sphere, warmBulbs, TsWarmLamp);
         siteSlabs.Clear(); slabCells.Clear(); siteAvoid.Clear(); sitePatches.Clear(); siteShades.Clear();

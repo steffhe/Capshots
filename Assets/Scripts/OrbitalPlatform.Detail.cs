@@ -218,12 +218,7 @@ public partial class OrbitalPlatform
 
     // A flat piece lying on the floor, its top 'lift' above the surface
     private void FloorPiece(StaticGeometry batch, float top, Vector3 c, Quaternion q, float sx, float sz, Color color, float lift, bool disc = false)
-    {
-        float h = lift + .002f;
-        var p = new Vector3(c.x, top + lift - h * .5f, c.z);
-        if (disc) batch.Add(PrimitiveType.Cylinder, color, Matrix4x4.TRS(p, q, new Vector3(sx, h * .5f, sz)));
-        else batch.Add(PrimitiveType.Cube, color, Matrix4x4.TRS(p, q, new Vector3(sx, h, sz)));
-    }
+        => batch.AddFlat(top, c, q, sx, sz, color, lift, disc);
 
     // Contact shading round a standing thing's foot: a dark mounting plate, then a darker band of deck,
     // in segments so each can be skipped where it would cross a lane light or an objective
