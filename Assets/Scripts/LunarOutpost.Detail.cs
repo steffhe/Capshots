@@ -71,6 +71,7 @@ public sealed partial class LunarOutpost
         HatchesAndGrates();
         MachineOutlines();
         Flush("Arena floor detail");
+        floorDetail.Flush(this, "Arena floor", true);
         CoverDetail();
         StairNosings();
         OuterWallSystems();
@@ -79,10 +80,11 @@ public sealed partial class LunarOutpost
 
     // ---------------------------------------------------------------- helpers
 
-    // A flat piece on the floor whose top is at the given layer (its bottom is hidden under the floor)
+    private readonly StaticGeometry floorDetail = new();
+
+    // A flat piece on the floor at the given layer
     private void Flat(float x, float z, float w, float d, float top, Color color, float yaw = 0f)
-        => Add(PrimitiveType.Cube, new Vector3(x, top * .5f - .005f, z), new Vector3(w, top + .01f, d), color,
-            Quaternion.Euler(0f, yaw, 0f));
+        => floorDetail.AddFlat(0f, new Vector3(x, 0f, z), Quaternion.Euler(0f, yaw, 0f), w, d, color, top);
 
     private bool Kept(float x, float z, float hx, float hz)
     {

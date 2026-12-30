@@ -109,6 +109,63 @@ public class SetDressing : MonoBehaviour
             pieces.Add(new CombineInstance { mesh = mesh, transform = local });
         }
 
+        // Flat pieces, all colours in one mesh
+        private readonly List<Vector3> flatVertices = new();
+        private readonly List<Color32> flatColors = new();
+        private readonly List<int> flatTriangles = new();
+        private const float FlatLayer = 0.012f;
+
+        // A flat rectangle or disc lying on a floor at height 'top'. 'lift' only orders pieces that overlap
+        // (12 mm per layer): it is drawn on the floor itself, with no sides, by MapSurface.Flat
+        public void AddFlat(float top, Vector3 center, Quaternion turn, float sizeX, float sizeZ, Color color, float lift, bool disc = false)
+        {
+            if (MapSurface.Flat() == null)
+            {
+                float h = lift + .002f;
+                Add(disc ? PrimitiveType.Cylinder : PrimitiveType.Cube, color,
+                    Matrix4x4.TRS(new Vector3(center.x, top + lift - h * .5f, center.z), turn, new Vector3(sizeX, disc ? h * .5f : h, sizeZ)));
+                return;
+            }
+            center.y = top + lift * 0.12f;
+            color.a = Mathf.Clamp01(lift / FlatLayer * 0.1f);
+            int first = flatVertices.Count, corners = disc ? 16 : 4;
+            for (int i = 0; i < corners; i++)
+            {
+                // Clockwise from above
+                float angle = disc ? -i * Mathf.PI * 2f / corners : 0f;
+                Vector3 p = disc ? new Vector3(Mathf.Cos(angle) * .5f, 0f, Mathf.Sin(angle) * .5f)
+                    : new Vector3(i < 2 ? -.5f : .5f, 0f, i == 0 || i == 3 ? -.5f : .5f);
+                flatVertices.Add(center + turn * new Vector3(p.x * sizeX, 0f, p.z * sizeZ));
+                flatColors.Add(color);
+                if (i < 2) continue;
+                flatTriangles.Add(first); flatTriangles.Add(first + i - 1); flatTriangles.Add(first + i);
+            }
+        }
+
+        private void FlushFlat(SetDressing owner, string zone, bool receiveShadows)
+        {
+            if (flatVertices.Count == 0) return;
+            var mesh = new Mesh { name = zone + " flat" };
+            if (flatVertices.Count >= 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(flatVertices);
+            mesh.SetColors(flatColors);
+            var up = new Vector3[flatVertices.Count];
+            for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;
+            mesh.SetNormals(up);
+            mesh.SetTriangles(flatTriangles, 0);
+            mesh.UploadMeshData(true);
+            owned.Add(mesh);
+            var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(owner.transform, false);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = MapSurface.Flat();
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = receiveShadows;
+            renderers.Add(renderer);
+            flatVertices.Clear(); flatColors.Clear(); flatTriangles.Clear();
+        }
+
         // Lit by the sun's shadows only when asked (ground and wall detail that sits in building shadow)
         public void Flush(SetDressing owner, string zone, bool receiveShadows = false)
         {
@@ -126,6 +183,7 @@ public class SetDressing : MonoBehaviour
                 mesh.UploadMeshData(true);
             }
             pending.Clear();
+            FlushFlat(owner, zone, receiveShadows);
         }
 
         public void SetVisible(bool visible)

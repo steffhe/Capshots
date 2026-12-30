@@ -2,7 +2,8 @@
 // carries relief, tone and gloss, so concrete, planks and tiles catch the light. No extra draw calls,
 // tangents or keywords. _BaseMap: rg = slope, b = tone (0.8 = unchanged), a = gloss.
 // _SpecColor.a = smoothness; _SpecColor.r above 0.5: the albedo is darkened by the vertex colour (corner
-// shading baked into the mesh, MapSurface.Shaded).
+// shading baked into the mesh, MapSurface.Shaded). _SpecColor.g above 0.5: flat pieces lying on a surface
+// (MapSurface.Flat): the vertex colour is their colour, its alpha how many layers up they lie.
 // _Cutoff above 0.5: the pattern follows world position (metres) instead of the mesh's UVs.
 // Below LOD 300 (Low quality, MapSurface.ApplyQuality) only the tone is drawn.
 Shader "Capshots/Map Surface"
@@ -38,7 +39,7 @@ Shader "Capshots/Map Surface"
         float3 positionWS : TEXCOORD0;
         half3 normalWS : TEXCOORD1;
         float3 uvFog : TEXCOORD2;
-        half shade : TEXCOORD3;
+        half3 tint : TEXCOORD3;
         UNITY_VERTEX_INPUT_INSTANCE_ID
         UNITY_VERTEX_OUTPUT_STEREO
     };
@@ -50,10 +51,17 @@ Shader "Capshots/Map Surface"
         UNITY_TRANSFER_INSTANCE_ID(input, o);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
         o.positionWS = TransformObjectToWorld(input.positionOS.xyz);
-        o.positionCS = TransformWorldToHClip(o.positionWS);
+        float3 drawn = o.positionWS;
+        o.tint = _SpecColor.r > 0.5 ? input.color.rrr : half3(1, 1, 1);
+        if (_SpecColor.g > 0.5)
+        {
+            // Nearer in depth only, not on screen: no flicker against the surface, however far away
+            o.tint = SRGBToLinear(input.color.rgb);
+            if (unity_OrthoParams.w < 0.5) drawn += (_WorldSpaceCameraPos - drawn) * (input.color.a * 0.008);
+        }
+        o.positionCS = TransformWorldToHClip(drawn);
         o.normalWS = TransformObjectToWorldNormal(input.normalOS);
         o.uvFog = float3(input.uv, ComputeFogFactor(o.positionCS.z));
-        o.shade = _SpecColor.r > 0.5 ? input.color.r : 1.0;
         return o;
     }
 
@@ -83,7 +91,7 @@ Shader "Capshots/Map Surface"
 
         half4 detail = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
         half smoothness = _SpecColor.a;
-        half3 albedo = _BaseColor.rgb * (detail.b * 1.25 * input.shade);
+        half3 albedo = _BaseColor.rgb * input.tint * (detail.b * 1.25);
         if (detailed)
         {
             smoothness *= detail.a;

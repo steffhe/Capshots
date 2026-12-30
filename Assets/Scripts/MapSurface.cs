@@ -5,6 +5,7 @@ using UnityEngine;
 // gloss, all in one) made once (in the menu's warmup, or when a map first needs one) and drawn by
 // Resources/MapSurface.shader, so there is nothing to download and no extra draw call. OfficeMap uses it for the generated maps' solid materials, and
 // ApplyTestSite swaps the Test Site 07 kit's plain colours at load (Orbit's restyled arena: OrbitalPlatform.SurfaceArena).
+// Flat is the one material of every flat piece lying on a floor (SetDressing.StaticGeometry.AddFlat).
 // Window makes the dark window glass that mirrors the day sky (Resources/MapWindow.shader).
 // Shaded copies also darken by the mesh's vertex colours (OfficeMap's corner shading). Local and cosmetic:
 // colliders, bullet impact surfaces (material names) and the saved scenes don't change.
@@ -15,7 +16,7 @@ public static class MapSurface
     private static Shader shader, windowShader;
     // Everything Detail can draw, for GamePrewarmer
     internal static readonly string[] Kinds = { "tile", "plaster", "concrete", "panels", "metal", "wood", "boards", "carpet",
-        "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand" };
+        "checker", "pavement", "brick", "asphalt", "grass", "gravel", "sand", "regolith" };
 
     private static Shader Shader
     {
@@ -62,7 +63,7 @@ public static class MapSurface
     {
         switch (kind)
         {
-            case "asphalt": return 2.5f;
+            case "asphalt": case "regolith": return 2.5f;
             case "brick": return 1.92f;
             case "wood": return 2.4f;
             case "metal": return 1.5f;
@@ -94,6 +95,19 @@ public static class MapSurface
         { "Paint", "plaster" }, { "Red", "plaster" }, { "RoofFlat", "concrete" }, { "RoofRed", "concrete" }, { "RoofSlate", "concrete" },
         { "Sand", "sand" }, { "SandDark", "sand" }, { "Sidewalk", "pavement" }, { "Turquoise", "plaster" }, { "Wood", "wood" }, { "Yellow", "plaster" },
     };
+
+    private static Material flat;
+
+    // Flat pieces lying on floors and streets (SetDressing.StaticGeometry.AddFlat): one material for every
+    // colour, which the mesh carries. null if it can't be drawn
+    public static Material Flat()
+    {
+        if (flat != null || !Supported) return flat;
+        flat = Create("plaster", Color.white, 0.1f, 0f, false);
+        flat.name = "Flat floor pieces";
+        flat.SetColor("_SpecColor", new Color(0f, 1f, 0f, 0.1f));
+        return flat;
+    }
 
     // Dark window glass that mirrors the day sky and a hint of skyline (Resources/MapWindow.shader).
     // null if it can't be drawn
@@ -318,6 +332,14 @@ public static class MapSurface
                 height = c * 5f + s * 0.6f + g * 0.4f;
                 tone = 0.95f + 0.11f * (s - 0.5f) + 0.06f * (g - 0.5f) + 0.07f * (c - 0.5f);
                 break;
+            case "regolith":
+            {
+                // Moon dust: fine grain and small pits, and nothing broad enough to show the repeat
+                float pit = Mathf.Clamp01((0.2f - g) * 12f);
+                height = g * 1.7f + s * 0.7f - pit * 1.2f;
+                tone = 0.9f + 0.2f * (g - 0.5f) + 0.1f * (s - 0.5f) - 0.1f * pit;
+                break;
+            }
             case "metal":
                 // Painted steel: a fine even coat
                 height = c * 1.2f + s * 0.12f;
