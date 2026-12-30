@@ -90,6 +90,9 @@ internal sealed class KillReplayView : MonoBehaviour
         public readonly GunFlash Flash = new GunFlash();
         public int Layer;
         public Color Color;
+        // The hands' look: the drone's skin, and whether it's in its team's colour
+        public int Skin;
+        public bool Teams;
         public readonly ReplayGunClock Clock = new ReplayGunClock();
         public DroneHands Hands;
         // Gun Game's unarmed step: only the hands show, like Weapon.ShowUnarmed
@@ -277,8 +280,8 @@ internal sealed class KillReplayView : MonoBehaviour
         view.contextOnly = true;
         view.clip = context;
         view.replayCamera = camera;
-        view.attacker = CreateMount(view.transform, 0, Color.white);
-        view.defender = CreateMount(view.transform, 0, Color.white);
+        view.attacker = CreateMount(view.transform, 0, Color.white, 0, false);
+        view.defender = CreateMount(view.transform, 0, Color.white, 0, false);
         GameObject prefab = Resources.Load<GameObject>(playerPrefab);
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         view.playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
@@ -414,8 +417,8 @@ internal sealed class KillReplayView : MonoBehaviour
         forms = weapon != null ? weapon.loadout : null;
         if (weapon != null) aimingSwayMultiplier = weapon.aimingSwayMultiplier;
         playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
-        attacker = CreateMount(transform, Layers.ReplayGun, killerColor);
-        defender = CreateMount(victim, 0, victimColor);
+        attacker = CreateMount(transform, Layers.ReplayGun, killerColor, SkinOf(clip.Killer), teamMode);
+        defender = CreateMount(victim, 0, victimColor, SkinOf(clip.Victim), teamMode);
         attacker.Finish = clip.FinishAt(0, false);
         defender.Finish = clip.FinishAt(0, true);
         attacker.Unarmed = clip.Unarmed;
@@ -705,7 +708,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Sounds.SpatializeReplayShots();
         while (extra.NextShot < clip.ExtraShotCount(e) &&
             KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
-        extra.Gun = CreateMount(extra.Root, 0, color);
+        extra.Gun = CreateMount(extra.Root, 0, color, SkinOf(actor), teams);
         extra.Gun.Finish = clip.ExtraFinish(e, 0);
         extra.Gun.Mount.localPosition = victimMountPosition;
         extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
@@ -1383,11 +1386,11 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
 
-    private static HeldGun CreateMount(Transform parent, int layer, Color color)
+    private static HeldGun CreateMount(Transform parent, int layer, Color color, int skin, bool teams)
     {
         Transform mount = new GameObject("Replay Weapon Mount").transform;
         mount.SetParent(parent, false);
-        return new HeldGun { Mount = mount, Layer = layer, Color = color };
+        return new HeldGun { Mount = mount, Layer = layer, Color = color, Skin = skin, Teams = teams };
     }
 
     private readonly List<Transform> modelTransforms = new List<Transform>();
@@ -1472,7 +1475,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (reused != null)
         {
             held.Hands = reused.Hands;
-            held.Hands.SetColor(held.Color);
+            held.Hands.SetColor(held.Color, held.Teams);
             parts = reused.Parts;
             parts.SetColor(held.Color);
             model.SetActive(true);
@@ -1482,6 +1485,7 @@ internal sealed class KillReplayView : MonoBehaviour
             held.Hands = DroneHands.AttachToDisplay(held.Model, model, held.Color);
             parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         }
+        held.Hands.Wear(held.Skin, held.Teams);
         held.Hands.ReplayClock = held.Clock;
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;

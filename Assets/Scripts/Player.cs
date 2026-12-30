@@ -504,7 +504,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // Its cap was grabbed while it was down: it comes back crestfallen
         if (manager != null && manager.TakeCapLost(ActorId)) LoseCap();
         // Floating hand-orbs that hold the gun
-        if (hands == null) hands = DroneHands.Attach(this, capColor);
+        if (hands == null) hands = DroneHands.Attach(this, capColor, teamMode);
         // Pieces floating round the gun, arranged for its form
         if (satellites == null) satellites = GunSatellites.Attach(this, capColor);
         // Outbreak: the run's upgrades and modifications, shown on the drone and its gun
@@ -925,7 +925,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
 
         foreach (PlayerCap cap in caps) if (cap != null) cap.SetColor(teamColor);
         foreach (DroneBody drone in drones) if (drone != null) drone.SetColor(teamColor, true);
-        if (hands != null) hands.SetColor(teamColor);
+        if (hands != null) hands.SetColor(teamColor, true);
         if (satellites != null) satellites.SetColor(teamColor);
     }
 
@@ -968,6 +968,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         wornSkin = skin;
         if (ghosted != null) EndGhost();
         foreach (DroneBody drone in drones) if (drone != null) drone.SetSkin(skin);
+        if (hands != null) hands.RefreshShells();
     }
 
     // A happy face for a moment, after a kill (seen by everyone)
@@ -1030,7 +1031,7 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         Manager m = Manager.Instance;
         int team = m != null ? m.GetTeam(ActorId) : -1;
         Color own = team >= 0 ? Manager.TeamColors[team % 2] : PlayerCap.ColorFor(ActorId);
-        hands.SetColor(own);
+        hands.SetColor(own, team >= 0);
         if (satellites != null) satellites.SetColor(own);
     }
 
