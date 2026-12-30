@@ -1534,7 +1534,9 @@ public class CustomizeMenu : MenuPanel
         card.gunImage.raycastTarget = false;
         Texture2D pattern = DroneBody.SkinPattern(id);
         card.gunImage.texture = pattern != null ? pattern : Texture2D.whiteTexture;
-        card.gunImage.uvRect = new Rect(0f, 0f, pattern != null ? Mathf.Max(1f, look.Tiling * 0.5f) : 1f, pattern != null ? Mathf.Max(1f, look.Tiling * 0.5f) : 1f);
+        // The part of the shell that faces the camera, at the shape it has on the drone
+        Vector2 scale = DroneBody.PatternScale(look);
+        card.gunImage.uvRect = pattern != null ? new Rect(-.165f * scale.x, .27f * scale.y, .33f * scale.x, .3f * scale.y) : new Rect(0f, 0f, 1f, 1f);
         card.gunImage.color = DroneBody.SkinColor(look.ShellRgb);
         UITheme.Place(card.gunImage.rectTransform, new Vector2(0f, .5f), new Vector2(14f, 0f), new Vector2(84f, 76f));
         Image trim = UITheme.NewImage("Trim swatch", card.button.transform, DroneBody.SkinColor(look.TrimRgb), 0f);

@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// The game's cel shading (Settings > Video > CEL SHADING): one strength for the whole look, full by default, 0 for
+// the plain look. It is passed to every shader that includes Shaders/Toon.hlsl, and the shared materials made in
+// code (drones, caps, props, scenery) move from URP Lit or Simple Lit to Resources/ToonSurface.shader and
+// back as it leaves or reaches 0; FollowScene does the same for what a map's saved scene brought, and FollowGlass for its windows
+// (Resources/ToonGlass.shader). Above half
+// strength the materials that want one also get their ink outline, an extra draw each
+// (ToonInkPass). Local and cosmetic; runs on every machine, changes live.
+public static class ToonLook
+{
+    private static readonly int StrengthId = Shader.PropertyToID("_CapshotsToon");
+
+    private class Entry
+    {
+        public Material material;
+        public bool swaps, ink;
+        public Shader original; // back to this at 0
+        public bool glass;
+    }
+
+    // Not cleared between plays: the materials are cached in statics of their own
+    private static readonly List<Entry> entries = new List<Entry>();
+    private static Shader lit, simple, toon, toonGlass;
+    // The scenes' own materials and the copies drawn instead, so no asset changes its shader
+    private static readonly Dictionary<Material, Material> sceneCopies = new Dictionary<Material, Material>();
+
+    private static Shader Lit => lit != null ? lit : (lit = Shader.Find("Universal Render Pipeline/Lit"));
+    private static Shader Simple => simple != null ? simple : (simple = Shader.Find("Universal Render Pipeline/Simple Lit"));
+    private static Shader Toon => toon != null ? toon : (toon = Resources.Load<Shader>("ToonSurface"));
+    private static Shader ToonGlass => toonGlass != null ? toonGlass : (toonGlass = Resources.Load<Shader>("ToonGlass"));
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Begin()
+    {
+        Apply();
+        // The editor keeps global shader values after play mode
+        Application.quitting -= End;
+        Application.quitting += End;
+        ToonInkPass.Begin();
+    }
+
+    private static void End()
+    {
+        Shader.SetGlobalFloat(StrengthId, 0f);
+        ToonInkPass.End();
+    }
+
+    // Strong enough for ink and the outlines in the players' colours (DroneBody)
+    public static bool Inked => GameSettings.ToonStrength > 0.5f;
+    public static bool Outlined => Inked && (off & Part.Outlines) == 0;
+
+    // Parts of the look that the Performance Lab's cost test leaves out for a while (FpsCounter, F7)
+    [System.Flags]
+    public enum Part { None = 0, Outlines = 1, Ink = 2, Materials = 4, Shading = 8, All = 15 }
+
+    private static readonly int FigureId = Shader.PropertyToID("_ClearCoatMask");
+    private static Part off;
+    public static Part Off
+    {
+        set
+        {
+            if (off == value) return;
+            off = value;
+            Apply();
+        }
+    }
+
+    public static bool IsToon(Shader shader) => shader != null && toon != null && shader == toon;
+
+    // Has a shared opaque material follow the setting from now on. ink: outlined at full strength; leave it
+    // off for scenery, flat decals and meshes with loose faces, where the outline would tear.
+    // figure: part of a drone, cap or gun and lit as one (Resources/ToonSurface.shader), as anything with an outline is.
+    public static Material Follow(Material material, bool ink, bool figure = false)
+    {
+        if (material == null || material.renderQueue >= 3000) return material;
+        // Lit itself ignores the value without its clear coat keyword
+        if ((ink || figure) && material.HasProperty(FigureId)) material.SetFloat(FigureId, 1f);
+        Add(material, Plain(material.shader) || IsToon(material.shader), ink, IsToon(material.shader) ? Lit : material.shader);
+        return material;
+    }
+
+    // A map's window or glass wall, or a copy of one
+    public static void FollowGlass(Material material)
+    {
+        if (material == null) return;
+        bool drawn = toonGlass != null && material.shader == toonGlass;
+        if (drawn || Plain(material.shader)) Add(material, true, false, drawn ? Lit : material.shader, true);
+    }
+
+    private static bool Plain(Shader shader) => shader != null && (shader == Lit || shader == Simple);
+
+    // The solid materials a scene still has from its assets, once its map is dressed. Glass, lamps, cut-out
+    // and special materials keep their own.
+    public static void FollowScene(Scene scene)
+    {
+        var gone = new List<Material>();
+        foreach (var pair in sceneCopies)
+        {
+            if (pair.Key != null && pair.Value != null) continue;
+            if (pair.Value != null) Object.Destroy(pair.Value);
+            gone.Add(pair.Key);
+        }
+        foreach (Material source in gone) sceneCopies.Remove(source);
+
+        var known = new HashSet<Material>();
+        foreach (Entry entry in entries) if (entry.material != null) known.Add(entry.material);
+        foreach (GameObject root in scene.GetRootGameObjects())
+        foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            // Office's outdated bake, on its way out (OfficeMap.Build)
+            if (!renderer.gameObject.activeInHierarchy && renderer.GetComponentInParent<OfficeBake>(true) != null) continue;
+            Material[] shared = renderer.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < shared.Length; i++)
+            {
+                Material source = shared[i];
+                if (source == null || known.Contains(source) || !Plain(source.shader) || source.renderQueue >= 2450
+                    || source.IsKeywordEnabled("_EMISSION") || source.IsKeywordEnabled("_ALPHATEST_ON")) continue;
+                if (!sceneCopies.TryGetValue(source, out Material copy))
+                {
+                    // The name stays: bullet impacts go by it
+                    sceneCopies[source] = copy = Follow(new Material(source) { name = source.name }, false);
+                    known.Add(copy);
+                }
+                shared[i] = copy;
+                changed = true;
+            }
+            if (changed) renderer.sharedMaterials = shared;
+        }
+    }
+
+    // A copy of a material that may already follow the setting
+    public static void FollowLike(Material copy, Material source)
+    {
+        foreach (Entry entry in entries)
+        {
+            if (entry.material != source) continue;
+            Add(copy, entry.swaps, entry.ink, entry.original, entry.glass);
+            return;
+        }
+    }
+
+    // Any material with an ink pass of its own
+    public static void FollowInk(Material material) => Add(material, false, true, null);
+
+    private static void Add(Material material, bool swaps, bool ink, Shader original, bool glass = false)
+    {
+        entries.RemoveAll(e => e.material == null || e.material == material);
+        var entry = new Entry { material = material, swaps = swaps, ink = ink, original = original, glass = glass };
+        entries.Add(entry);
+        Apply(entry, GameSettings.ToonStrength);
+    }
+
+    public static void Apply()
+    {
+        float strength = GameSettings.ToonStrength;
+        Shader.SetGlobalFloat(StrengthId, (off & Part.Shading) == 0 ? strength : 0f);
+        entries.RemoveAll(e => e.material == null);
+        foreach (Entry entry in entries) Apply(entry, strength);
+    }
+
+    private static void Apply(Entry entry, float strength)
+    {
+        if (entry.swaps)
+        {
+            Shader drawn = entry.glass ? ToonGlass : Toon;
+            Shader wanted = strength > 0f && (off & Part.Materials) == 0 && drawn != null && drawn.isSupported ? drawn : entry.original;
+            if (wanted != null && entry.material.shader != wanted) entry.material.shader = wanted;
+        }
+        // Only the drones' coloured lines (FollowInk) have no shader to go back to
+        Part part = entry.original == null ? Part.Outlines : Part.Ink;
+        entry.material.SetShaderPassEnabled(ToonInkPass.LightMode, entry.ink && strength > 0.5f && (off & part) == 0);
+    }
+}

@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// A full-screen overlay for the moments between scenes: finding or joining a match, loading the
-// map, and going back to the menu. It lives across scene loads, fades in and out, and shows the
+// A full-screen overlay for the moments between scenes: starting the game (Launcher.OpenWhenWarm), finding
+// or joining a match, loading the map, and going back to the menu. It lives across scene loads, fades in and out, and shows the
 // map's thumbnail (when the map is known) behind the mode and map name bottom left, a spinner with
 // the status line, a tip and an indeterminate bar in a lower information band. When joining or starting fails it
 // stays up with the reason in red and "PRESS ANY KEY TO CONTINUE", until a key, click, tap or
@@ -86,10 +86,13 @@ public class LoadingScreen : MonoBehaviour
     // Visible ends at the start of a fade-out. Hangar controls wait until it has actually finished.
     internal static bool Covering => instance != null && instance.gameObject.activeSelf && instance.group.blocksRaycasts;
 
-    internal static void ShowHangarReturn()
+    // Fusion can replace the scene immediately. Cover the old view without a map thumbnail.
+    internal static void ShowHangarReturn() => Cover("RETURNING TO SQUAD HANGAR");
+
+    // At once, without the fade in
+    internal static void Cover(string status)
     {
-        // Fusion can replace the scene immediately. Cover the old view without a map thumbnail.
-        Show("RETURNING TO SQUAD HANGAR");
+        Show(status);
         LoadingScreen screen = instance;
         if (screen.restartRequired) return;
         if (screen.fade != null) screen.StopCoroutine(screen.fade);

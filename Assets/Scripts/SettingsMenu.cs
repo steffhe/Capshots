@@ -35,7 +35,7 @@ public class SettingsMenu : MenuPanel
     private RectTransform panelRect;
 
     private Slider sensSlider, stickSlider, fovSlider, scopeSlider, adsSlider, volumeSlider, effectsSlider, musicSlider, crosshairSizeSlider;
-    private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider, touchSizeSlider, touchOpacitySlider;
+    private Slider crosshairGapSlider, crosshairThicknessSlider, hudScaleSlider, hudOpacitySlider, toonSlider, touchSizeSlider, touchOpacitySlider;
     private Text sensCaption, stickCaption;
     private Button touchControlSelector;
     private Slider touchHorizontal, touchVertical;
@@ -641,6 +641,8 @@ public class SettingsMenu : MenuPanel
             }, false);
             browserActualLabel = UITheme.NewLabel(page, "", UITheme.MenuCaptionSize, UITheme.MutedText, TextAnchor.MiddleLeft, 36f);
         }
+        toonSlider = SliderSetting(page, "CEL SHADING", "100% is the full look with ink lines, 50% has soft light bands, 0% turns it off", 0f, 1f, false,
+            GameSettings.ToonStrength, Percent, v => GameSettings.ToonStrength = v);
         // The frame rate readout (FpsCounter)
         fpsButton = SwitchSetting(page, "FPS COUNTER", null, GameSettings.ShowFps, v => GameSettings.ShowFps = v);
 
@@ -1360,6 +1362,7 @@ public class SettingsMenu : MenuPanel
         UITheme.SetSwitchState(vibrationButton, GameSettings.ControllerVibration);
         if (telemetryButton != null) UITheme.SetSwitchState(telemetryButton, Telemetry.Enabled);
         UITheme.SetSwitchState(fpsButton, GameSettings.ShowFps);
+        UITheme.SetSlider(toonSlider, GameSettings.ToonStrength, Percent);
         if (browserAdaptiveButton != null) UITheme.SetSwitchState(browserAdaptiveButton, GameSettings.BrowserAdaptive);
 #if UNITY_ANDROID && !UNITY_EDITOR
         if (mobileSustainedButton != null) UITheme.SetSwitchState(mobileSustainedButton, GameSettings.MobileSustained);

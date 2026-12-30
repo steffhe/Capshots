@@ -1,5 +1,5 @@
 // The sky of every match map, set by MapLook from the map's preset: a gradient from the map palette
-// with a sun disc and soft drifting clouds, and for the moon (Prototype) black space with stars, a faint galaxy band and the
+// with a sun disc and drifting clouds (soft, or drawn in the cel shading), and for the moon (Prototype) black space with stars, a faint galaxy band and the
 // Earth lit by the sun. Procedural, so there is no cubemap to download.
 Shader "Capshots/Sky"
 {
@@ -33,6 +33,7 @@ Shader "Capshots/Sky"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
             #include "DaySky.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
@@ -101,6 +102,52 @@ Shader "Capshots/Sky"
                 return smoothstep(0.26, 0.0, length(frac(p) - at)) * brightness;
             }
 
+            static const float2 Puffs[5] = { float2(-1.05, 0.34), float2(-0.5, 0.52), float2(0.12, 0.72), float2(0.68, 0.5), float2(1.12, 0.32) };
+
+            // The cel shading's clouds: flat-bottomed heaps in two tones, big ones high up and small ones
+            // near the horizon, drifting slowly. rgb and how much they cover; pixel: a pixel's size in radians
+            float4 DrawnClouds(float3 d, float pixel)
+            {
+                float4 result = 0.0;
+                float turn = atan2(d.x, d.z) / 6.2831853 + 0.5;
+                for (int layer = 0; layer < 2; layer++)
+                {
+                    float count = layer == 0 ? 7.0 : 12.0;
+                    float at = turn * count + layer * 0.37 + _Time.y * 0.0015;
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        float cell = floor(at) + k;
+                        float id = floor(frac(cell / count) * count + 0.5);
+                        id = id >= count ? 0.0 : id;
+                        float h = Hash(float3(id + 1.7, layer * 7.0 + 3.1, 2.3));
+                        float h2 = Hash(float3(id + 9.2, layer * 5.0 + 1.9, 8.1));
+                        float h3 = Hash(float3(id + 4.4, layer * 3.0 + 6.6, 5.2));
+                        if (h < 0.3) continue;
+                        float size = (layer == 0 ? 0.15 : 0.075) * (0.7 + 0.6 * h2);
+                        float foot = layer == 0 ? 0.24 + 0.2 * h3 : 0.07 + 0.09 * h3;
+                        float across = (at - (cell + 0.5 + 0.4 * (h2 - 0.5))) * 6.2831853 / count * sqrt(1.0 - foot * foot);
+                        float2 p = float2(across / 1.3, d.y - foot) / size;
+                        if (h3 > 0.5) p.x = -p.x;
+                        if (p.y < -0.05 || p.y > 1.6 || abs(p.x) > 1.6) continue;
+                        float shape = 9.0, bright = 9.0;
+                        for (int i = 0; i < 5; i++)
+                        {
+                            float r = Puffs[i].y * (0.85 + 0.3 * frac(h * 7.0 + i * 0.37));
+                            float2 from = p - float2(Puffs[i].x, r * 0.55);
+                            shape = min(shape, length(from) - r);
+                            bright = min(bright, length(from - float2(-0.05, 0.26)) - r * 0.86);
+                        }
+                        float w = pixel / size;
+                        float cover = saturate(0.5 - max(shape, -p.y) / w);
+                        float lit = saturate(0.5 - bright / w);
+                        float3 white = lerp(float3(1.02, 1.08, 1.18), _HorizonColor.rgb, layer == 0 ? 0.06 : 0.22);
+                        float3 shade = lerp(lerp(_HorizonColor.rgb, _TopColor.rgb, 0.45), white, layer == 0 ? 0.4 : 0.5);
+                        result = lerp(result, float4(lerp(shade, white, lit), 1.0), cover);
+                    }
+                }
+                return result;
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float3 d = normalize(input.direction);
@@ -108,15 +155,21 @@ Shader "Capshots/Sky"
 
                 // The gradient: horizon to top above, horizon to the darker ground below
                 float y = d.y;
+                float climb = pow(saturate(y), 0.45);
+                climb = lerp(climb, ToonSteps(climb * 6.0) / 6.0, ToonHard()); // cel shading: flat bands
                 float3 colour = y >= 0.0
-                    ? lerp(_HorizonColor.rgb, _TopColor.rgb, pow(saturate(y), 0.45))
+                    ? lerp(_HorizonColor.rgb, _TopColor.rgb, climb)
                     : lerp(_HorizonColor.rgb, _GroundColor.rgb, saturate(-y * 5.0));
 
-                if (_Clouds > 0.0)
+                // Soft clouds in the plain look, drawn ones in the cel shading
+                float pixel = length(fwidth(d));
+                float4 clouds = 0.0;
+                if (_Clouds > 0.0 && _CapshotsToon < 1.0)
                 {
-                    half4 clouds = DayClouds(d, sun);
-                    colour = lerp(colour, clouds.rgb, clouds.a * _Clouds);
+                    half4 soft = DayClouds(d, sun);
+                    colour = lerp(colour, soft.rgb, soft.a * _Clouds * (1.0 - ToonHard()));
                 }
+                if (_Clouds > 0.0 && _CapshotsToon > 0.5 && y > 0.03 && y < 0.75) clouds = DrawnClouds(d, pixel) * (_Clouds * ToonHard());
 
                 // Space: stars and a faint galaxy band
                 float hidden = 0.0;
@@ -194,7 +247,9 @@ Shader "Capshots/Sky"
                 // The sun's disc and glow, in front of everything but the planet
                 float facingSun = dot(d, sun);
                 float disc = smoothstep(cos(_SunSize), cos(_SunSize * 0.7), facingSun);
-                colour += (_SunColor.rgb * disc * 4.0 + _SunColor.rgb * pow(saturate(facingSun), 64.0) * _SunGlow) * (1.0 - hidden);
+                float glow = pow(saturate(facingSun), 64.0);
+                colour += (_SunColor.rgb * disc * 4.0 + _SunColor.rgb * glow * _SunGlow) * (1.0 - hidden);
+                colour = colour * (1.0 - clouds.a) + clouds.rgb; // premultiplied by their cover
 
                 return half4(colour, 1.0);
             }

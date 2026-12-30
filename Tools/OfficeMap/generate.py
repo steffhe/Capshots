@@ -119,6 +119,7 @@ MATERIALS = [
     ("shrub2", *P.rgb(P.LEAF_DARK), 1, "grass", 1.0, 0.0, "opaque"),
     ("conifer", *P.rgb(P.PINE), 1, "grass", 1.0, 0.0, "opaque"),
     ("twig", *P.rgb(P.BARK), 1, "none", 1, 0.1, "opaque"),
+    ("reed", *P.rgb(P.BURLAP), 1, "grass", 1.0, 0.0, "opaque"),
     ("weathered", *P.rgb(P.STEEL), 1, "boards", 1.8, 0.1, "opaque"),
     ("ground", *P.rgb(P.LEAF_DARK), 1, "grass", 4, 0.0, "opaque"),
     ("asphalt", *P.rgb(P.DEEP), 1, "concrete", 4, 0.1, "opaque"),
@@ -635,20 +636,6 @@ def conifer(x, z, height):
         cbox("conifer", x, ly, z, w * 0.62, lh, w * 1.12, "n")
 
 
-def bare_tree(x, z, height):
-    """A young tree in winter: a thin trunk and bare branches (no collider above the trunk)"""
-    cbox("twig", x, height * 0.35, z, 0.14, height * 0.7, 0.14)
-    for dx, dz, h, l in ((0.5, 0.0, 0.55, 0.3), (-0.45, 0.2, 0.6, 0.35), (0.1, -0.5, 0.65, 0.3),
-                         (-0.2, 0.45, 0.75, 0.25), (0.6, 0.5, 0.8, 0.2), (-0.6, -0.4, 0.8, 0.25)):
-        y = height * h
-        if abs(dx) > abs(dz):
-            cbox("twig", x + dx / 2, y, z + dz * 0.2, abs(dx), 0.05, 0.05, "ns")
-        else:
-            cbox("twig", x + dx * 0.2, y, z + dz / 2, 0.05, 0.05, abs(dz), "ns")
-        cbox("twig", x + dx, y + height * l / 2, z + dz, 0.05, height * l, 0.05, "ns")
-        cbox("twig", x + dx * 1.3, y + height * l * 0.8, z + dz * 1.3, 0.035, height * l * 0.5, 0.035, "ns")
-
-
 def bed(r, planted):
     x0, x1, z0, z1 = wrect(r)
     e = 0.06
@@ -659,8 +646,6 @@ def bed(r, planted):
     w, d = x1 - x0, z1 - z0
     if "conifer" in planted:
         conifer(x0 + 1.2, z1 - 1.2, 3.0)
-    if "tree" in planted:
-        bare_tree(cx + 0.4, cz - 0.3, 4.8)
     if "shrubs" in planted:
         shrub(x1 - 1.0, z0 + 1.0, 1.6, 1.2, "shrub")
         if w > 5.5 or d > 5.5:
@@ -669,7 +654,7 @@ def bed(r, planted):
             shrub(x0 + 1.2, z1 - 1.2, 1.8, 1.3, "shrub2")
     if "grass" in planted:
         for dx, dz in ((0, 0), (0.35, 0.2), (-0.3, 0.25), (0.1, -0.35)):
-            cbox("rug", cx + dx, 0.32, cz + dz, 0.3, 0.45, 0.3, "n")
+            cbox("reed", cx + dx, 0.32, cz + dz, 0.3, 0.45, 0.3, "n")
 
 
 for r, planted in L.GARDEN_BEDS:

@@ -232,6 +232,7 @@ public static class MapLook
     {
         if (!TryGetPreset(scene.name, out Preset p)) return;
         Apply(scene, p, p.moon);
+        ToonLook.FollowScene(scene);
     }
 
     // The Moon's sky, light and tone for the main menu (MenuStation), with the sun shining along

@@ -237,6 +237,7 @@ public static class MoonSurface
             material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             material.SetColor("_BaseColor", grey * 0.85f);
             material.SetFloat("_Smoothness", 0.04f);
+            ToonLook.Follow(material, false);
         }
         material.name = "Regolith";
         return material;

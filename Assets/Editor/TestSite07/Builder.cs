@@ -23,7 +23,9 @@ namespace TestSite07
 
         public void OnProcessScene(Scene scene, UnityEditor.Build.Reporting.BuildReport report)
         {
-            if (scene.name == Builder.MapName) Builder.PrepareRoutes(scene);
+            if (scene.name != Builder.MapName) return;
+            Builder.PrepareRoutes(scene);
+            MapInkProcessor.Draw(scene);
         }
     }
 

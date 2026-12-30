@@ -73,12 +73,24 @@ public class MenuAudio : MonoBehaviour
     // Makes the menu loop, once a session, a slice each frame so nothing stalls while it's made
     public static IEnumerator BuildMusic()
     {
-        if (music != null) yield break;
-        MenuMusic maker = new MenuMusic();
-        IEnumerator steps = maker.Build();
-        while (steps.MoveNext()) yield return null;
-        if (music == null) music = maker.Clip;
+        while (music == null)
+        {
+            // Shared by everyone who waits for it (the menu, GamePrewarmer, MatchMusic)
+            if (musicSteps == null)
+            {
+                musicMaker = new MenuMusic();
+                musicSteps = musicMaker.Build();
+            }
+            if (musicSteps.MoveNext()) { yield return null; continue; }
+            music = musicMaker.Clip;
+            musicSteps = null;
+            musicMaker = null;
+            yield break;
+        }
     }
+
+    private static MenuMusic musicMaker;
+    private static IEnumerator musicSteps;
 
     private IEnumerator StartMusic()
     {

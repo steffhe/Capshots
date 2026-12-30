@@ -105,7 +105,7 @@ public partial class TownOutskirts
         int shape = shapes++;
         Vector3 foot = at + turn * new Vector3(11f, 0f, sidewalk - 1.4f);
         Add(PrimitiveType.Cylinder, Bark, foot + Vector3.up * (1.2f * size), Quaternion.identity, new Vector3(0.36f * size, 1.35f * size, 0.36f * size));
-        geometry.Add(MapArtPass.SiteBlob(shape % 3), shape % 2 == 0 ? Leaf : LeafDark,
-            Matrix4x4.TRS(foot + Vector3.up * (4.1f * size), Quaternion.Euler(0f, shape * 77f, 0f), new Vector3(4.2f, 4.6f, 4.2f) * size));
+        geometry.Add(FoliageMesh.Puff(shape % 3, true), shape % 2 == 0 ? Leaf : LeafDark,
+            Matrix4x4.TRS(foot + Vector3.up * (4.1f * size), Quaternion.Euler(0f, shape * 77f, 0f), new Vector3(3.9f, 4.2f, 3.9f) * size));
     }
 }

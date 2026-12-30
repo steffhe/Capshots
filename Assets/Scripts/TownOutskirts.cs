@@ -351,11 +351,11 @@ public partial class TownOutskirts : SetDressing
         Add(PrimitiveType.Cylinder, Bark, at + Vector3.up * (trunk * 0.5f), Quaternion.identity, new Vector3(0.45f * size, trunk * 0.5f, 0.45f * size));
         Color leaves = Pick(Leaf, LeafDark, Pine, Moss);
         float c = Range(3.2f, 4.4f) * size;
-        // Lumpy flat-shaded crowns: a broad one and a smaller one off to its side
+        // Clusters of leaves: a broad one and a smaller one off to its side
         int shape = shapes++;
         Quaternion lean = Quaternion.Euler(Range(-12f, 12f), Range(0f, 360f), 0f), turn = Quaternion.Euler(0f, Range(0f, 360f), Range(-12f, 12f));
-        geometry.Add(MapArtPass.SiteBlob(shape % 3), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.45f), lean, new Vector3(1.35f, 1.15f, 1.35f) * c));
-        geometry.Add(MapArtPass.SiteBlob((shape + 1) % 3), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 1.02f) + turn * Vector3.right * (c * 0.18f), turn, Vector3.one * (c * 0.85f)));
+        geometry.Add(FoliageMesh.Puff(shape % 3, true), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.4f), lean, new Vector3(1.25f, 1.05f, 1.25f) * c));
+        geometry.Add(FoliageMesh.Puff((shape + 1) % 3, true), leaves, Matrix4x4.TRS(at + Vector3.up * (trunk + c * 0.95f) + turn * Vector3.right * (c * 0.18f), turn, Vector3.one * (c * 0.82f)));
     }
 
     private void Grove(Vector3 at, int count)

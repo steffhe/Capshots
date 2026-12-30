@@ -19,6 +19,7 @@ Shader "Capshots/Plasma Bubble"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -51,6 +52,7 @@ Shader "Capshots/Plasma Bubble"
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 half rim = 1.0h - saturate(dot(normalize(input.normalWS), view));
                 rim *= rim;
+                rim = lerp(rim, 0.35h * ToonEdge(0.2, rim) + 0.5h * ToonEdge(0.55, rim), ToonHard());
                 half opacity = _Color.a * (0.12h + 0.68h * rim);
                 return half4(_Color.rgb * (1.25h + 1.75h * rim), opacity);
             }

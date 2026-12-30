@@ -74,7 +74,7 @@ Taken from photos of the real offices:
 - White desks with black legs and grey felt screens.
 - The courtyard garden, on the same level as the floor and part of the fight: walled in glass that
   breaks, with doors on all four sides. Gravel, dark paving paths, planted beds with corten edges,
-  clipped yews, shrubs and bare young trees, benches, bollard lights, a vent stack and, in the
+  clipped yews, shrubs and tufts of grass, benches, bollard lights, a vent stack and, in the
   middle, the weathered wooden garden house with a glass roof, open at both ends so you can run
   through it. Round it the terracotta facade rises three more floors, with dark window frames,
   louvres and lit rooms.

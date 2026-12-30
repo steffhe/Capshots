@@ -35,7 +35,8 @@ Shader "Capshots/Light Pool"
             half4 Frag(Varyings input) : SV_Target
             {
                 half fade = saturate(1.0 - dot(input.uv, input.uv));
-                return half4(input.color * fade * fade, 0.0h);
+                // Soft in the cel shading too: hard steps drew big rings on walls and ceilings
+                return half4(input.color * (fade * fade), 0.0h);
             }
             ENDHLSL
         }

@@ -864,8 +864,8 @@ public sealed partial class MapArtPass
                 {
                     // A darker or yellower tier, and on some a taller tip
                     float yaw = R(0f, 360f);
-                    LocalPart2(t, SiteCone(), TsFoliage[rand.Next(TsFoliage.Length)], new Vector3(0f, R(1.8f, 2.4f), 0f), new Vector3(3.1f, 2.1f, 3.1f), yaw);
-                    if (rand.Next(2) == 0) LocalPart2(t, SiteCone(), TsFoliage[1], new Vector3(0f, 5.6f, 0f), new Vector3(1.1f, R(1.2f, 1.9f), 1.1f), yaw);
+                    LocalPart2(t, FoliageMesh.Tier(), TsFoliage[rand.Next(TsFoliage.Length)], new Vector3(0f, R(1.8f, 2.4f), 0f), new Vector3(3.1f, 2.1f, 3.1f), yaw);
+                    if (rand.Next(2) == 0) LocalPart2(t, FoliageMesh.Tier(), TsFoliage[1], new Vector3(0f, 5.6f, 0f), new Vector3(1.1f, R(1.2f, 1.9f), 1.1f), yaw);
                 }
                 else
                 {
@@ -875,7 +875,7 @@ public sealed partial class MapArtPass
                     {
                         float a = R(0f, 360f) * Mathf.Deg2Rad, d = R(1f, 1.7f), y = R(3.6f, 4.9f);
                         var at = new Vector3(Mathf.Cos(a) * d, y, Mathf.Sin(a) * d);
-                        LocalPart2(t, SiteBlob(rand.Next(3)), TsFoliage[rand.Next(TsFoliage.Length)], at,
+                        LocalPart2(t, FoliageMesh.Puff(rand.Next(3)), TsFoliage[rand.Next(TsFoliage.Length)], at,
                             new Vector3(R(1.5f, 2.3f), R(1.2f, 1.8f), R(1.5f, 2.3f)), R(0f, 360f));
                         LocalStick(t, TsBark, new Vector3(0f, y - 1.3f, 0f), at - new Vector3(0f, .4f, 0f), .07f);
                     }
@@ -1093,6 +1093,9 @@ public sealed partial class MapArtPass
     private void FarBlob(Color color, Vector3 p, Vector3 size, float yaw)
         => siteFar.Add(SiteBlob(siteRandom.Next(3)), color, Matrix4x4.TRS(p, Quaternion.Euler(0f, yaw, 0f), size));
 
+    private void FarLeaves(Color color, Vector3 p, Vector3 size, float yaw)
+        => siteFar.Add(FoliageMesh.Puff(siteRandom.Next(3)), color, Matrix4x4.TRS(p, Quaternion.Euler(0f, yaw, 0f), size));
+
     private void Outskirts()
     {
         // Low mounds along the fence so the town's edge meets the desert in rolling ground
@@ -1217,7 +1220,7 @@ public sealed partial class MapArtPass
             float yaw = (i * 360f / arms + Rand(-25f, 25f)) * Mathf.Deg2Rad;
             Vector3 tip = fork + new Vector3(Mathf.Cos(yaw) * Rand(.7f, 1.4f), Rand(.6f, h * .45f), Mathf.Sin(yaw) * Rand(.7f, 1.4f));
             FarStick(TsBark, fork, tip, .11f);
-            FarBlob(TsFoliage[3], tip + Vector3.up * .15f, new Vector3(.7f, .6f, .7f), Rand(0f, 360f));
+            FarLeaves(TsFoliage[3], tip + Vector3.up * .15f, new Vector3(.7f, .6f, .7f), Rand(0f, 360f));
         }
     }
 
@@ -1229,18 +1232,18 @@ public sealed partial class MapArtPass
         {
             case 0:
                 FarStick(TsBark, p, p + Vector3.up * 3.1f * s, .22f * s);
-                FarBlob(green, p + Vector3.up * 3.9f * s, new Vector3(3.6f, 2.9f, 3.4f) * s, Rand(0f, 360f));
-                FarBlob(TsFoliage[1], p + new Vector3(.6f, 4.8f, .3f) * s, new Vector3(2.5f, 2.1f, 2.5f) * s, Rand(0f, 360f));
+                FarLeaves(green, p + Vector3.up * 3.9f * s, new Vector3(3.6f, 2.9f, 3.4f) * s, Rand(0f, 360f));
+                FarLeaves(TsFoliage[1], p + new Vector3(.6f, 4.8f, .3f) * s, new Vector3(2.5f, 2.1f, 2.5f) * s, Rand(0f, 360f));
                 break;
             case 1:
                 FarStick(TsBark, p, p + Vector3.up * 1.6f * s, .2f * s);
                 for (int i = 0; i < 3; i++)
-                    siteFar.Add(SiteCone(), i == 2 ? TsFoliage[1] : green,
+                    siteFar.Add(FoliageMesh.Tier(), i == 2 ? TsFoliage[1] : green,
                         Matrix4x4.TRS(p + Vector3.up * (1.1f + i * 1.45f) * s, Quaternion.Euler(0f, Rand(0f, 360f), 0f), new Vector3(3.6f - i * .8f, 2.6f, 3.6f - i * .8f) * s));
                 break;
             case 2:
                 FarStick(TsBark, p, p + Vector3.up * 2f * s, .16f * s);
-                FarBlob(green, p + Vector3.up * 4.6f * s, new Vector3(1.6f, 6.4f, 1.6f) * s, Rand(0f, 360f));
+                FarLeaves(green, p + Vector3.up * 4.6f * s, new Vector3(1.6f, 6.4f, 1.6f) * s, Rand(0f, 360f));
                 break;
             default:
                 Vector3 top = p + Vector3.up * 4.2f * s;

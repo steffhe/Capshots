@@ -49,12 +49,12 @@ public static class DowntownDistrict
         {
             float size = tree.y;
             Vector3 pos = new Vector3(tree.x, 0f, tree.z);
-            // Several interlocking irregular crowns, rather than stacked cubes.
-            ColorBatch(foliage).Ellipsoid(pos + new Vector3(-.3f, 3.5f, .12f), new Vector3(1.04f * size, .86f, .94f * size), treeIndex * 19 + 2);
-            ColorBatch(leaf).Ellipsoid(pos + new Vector3(.33f, 3.91f, -.17f), new Vector3(.94f * size, 1.03f, 1f * size), treeIndex * 19 + 6);
-            ColorBatch(bright).Ellipsoid(pos + new Vector3(-.08f, 4.42f, .19f), new Vector3(.67f * size, .63f, .72f * size), treeIndex * 19 + 11);
-            ColorBatch(foliage).Ellipsoid(pos + new Vector3(.43f, .68f, .24f), new Vector3(.36f, .24f, .33f), treeIndex * 13 + 4);
-            ColorBatch(leaf).Ellipsoid(pos + new Vector3(-.4f, .68f, -.32f), new Vector3(.34f, .23f, .31f), treeIndex * 13 + 7);
+            // Three interlocking crowns of rounded lobes and two bushes at the foot (FoliageMesh)
+            ColorBatch(foliage).Crown(pos + new Vector3(-.3f, 3.5f, .12f), new Vector3(1.04f * size, .86f, .94f * size), treeIndex * 19 + 2);
+            ColorBatch(leaf).Crown(pos + new Vector3(.33f, 3.91f, -.17f), new Vector3(.94f * size, 1.03f, 1f * size), treeIndex * 19 + 6);
+            ColorBatch(bright).Crown(pos + new Vector3(-.08f, 4.42f, .19f), new Vector3(.67f * size, .63f, .72f * size), treeIndex * 19 + 11);
+            ColorBatch(foliage).Crown(pos + new Vector3(.43f, .68f, .24f), new Vector3(.36f, .24f, .33f), treeIndex * 13 + 4);
+            ColorBatch(leaf).Crown(pos + new Vector3(-.4f, .68f, -.32f), new Vector3(.34f, .23f, .31f), treeIndex * 13 + 7);
             treeIndex++;
         }
         // Round tyres and hubs make the existing cargo vehicles read as vans, not solid boxes.
@@ -113,6 +113,14 @@ public static class DowntownDistrict
             vertices.Add(a); vertices.Add(b); vertices.Add(c);
             normals.Add(normal); normals.Add(normal); normals.Add(normal);
             triangles.Add(start); triangles.Add(start + 1); triangles.Add(start + 2);
+        }
+        public void Crown(Vector3 centre, Vector3 radii, int seed)
+        {
+            var crown = new FoliageMesh();
+            crown.Crown(centre, radii, 5, seed);
+            int start = vertices.Count;
+            vertices.AddRange(crown.points); normals.AddRange(crown.normals);
+            foreach (int t in crown.triangles) triangles.Add(start + t);
         }
         public void Ellipsoid(Vector3 centre, Vector3 scale, int seed)
         {
@@ -174,6 +182,7 @@ public static class DowntownDistrict
                 var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
                 mat = new Material(shader){name ="District detail"};
                 mat.SetColor("_BaseColor", color); mat.SetColor("_Color", color); mat.SetFloat("_Smoothness", .13f);
+                ToonLook.Follow(mat, false); // loose faces: an outline would tear
             }
             var renderer = obj.GetComponent<MeshRenderer>(); renderer.sharedMaterial = shared != null ? shared : mat;
             renderer.shadowCastingMode = ShadowCastingMode.On;

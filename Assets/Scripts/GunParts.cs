@@ -118,7 +118,7 @@ public static class GunParts
         material.SetFloat("_Smoothness", smoothness);
         material.SetTexture("_Studio", studio);
         material.SetFloat("_WorldGun", world ? 1f : 0f);
-        return material;
+        return ToonLook.Follow(material, true);
     }
 
     // Bake a soft box above the gun, two strip lights and a dark horizon once. No scene captures.
@@ -215,7 +215,7 @@ pixels[y * size + x] =
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
         if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", metallic);
         material.enableInstancing = true;
-        return material;
+        return ToonLook.Follow(material, true);
     }
 
     #endregion

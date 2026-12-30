@@ -17,8 +17,10 @@ using UnityEngine;
 //    mulch and leaf litter in the beds
 //  - the streets below: centre dashes and manholes, parking bay lines, wheels and shade under the
 //    parked cars, joints in the pavements
-//  - the street trees: the layout's box crowns ("leaves", "leaves2") are hidden and drawn as rounded,
-//    irregular low-poly crowns of the same size and material, merged per material and 160 m square
+//  - the plants: the layout's boxes for trees, trunks, bushes, conifers, hedges and grass ("leaves",
+//    "leaves2", "twig", "shrub", "shrub2", "conifer", "reed") are hidden and drawn as stylized plants of
+//    the same size and colour (FoliageMesh), merged per material and 160 m square. Trees past 110 m are
+//    simpler. The colliders stay the layout's
 // Indoor pieces go into MapArtPass's sector batches (culled by distance) and, like the street batch,
 // receive shadows. Ground pieces sit 15 mm (shading) and 27 mm (joints, tones) over the one floor block
 // they cover, are skipped where they would cross onto another floor, and each layer has one colour per
@@ -93,11 +95,9 @@ public sealed partial class MapArtPass
     {
         officeStreet.Release();
         ReleaseOfficeLight();
-        foreach (Mesh mesh in ofTreeMeshes)
-            if (mesh != null) Destroy(mesh);
-        ofTreeMeshes.Clear();
-        foreach (Material material in ofTreeMaterials) Destroy(material);
-        ofTreeMaterials.Clear();
+        foreach (Object made in ofPlantAssets)
+            if (made != null) Destroy(made);
+        ofPlantAssets.Clear();
     }
 
     // ---------------------------------------------------------------- floors
@@ -613,26 +613,41 @@ public sealed partial class MapArtPass
         }
     }
 
-    // ---------------------------------------------------------------- street trees
+    // ---------------------------------------------------------------- plants
 
-    private const float OfTreeCell = 160f;
-    private readonly List<Mesh> ofTreeMeshes = new();
-    private readonly List<Material> ofTreeMaterials = new();
-    private static Vector3[] ofCrownPoints;
-    private static int[] ofCrownTriangles;
+    private const float OfPlantCell = 160f, OfPlantNear = 110f;
+    // The meshes and material copies made for the plants
+    private readonly List<Object> ofPlantAssets = new();
+
+    private static bool OfPlant(string name) => name == "leaves" || name == "leaves2" || name == "twig" ||
+        name == "shrub" || name == "shrub2" || name == "conifer" || name == "reed";
+
+    // The streets' long clipped hedges share their materials with the bushes
+    private static bool OfHedge(Bounds box) => Mathf.Max(box.size.x, box.size.z) > 2.5f * Mathf.Min(box.size.x, box.size.z);
 
     private void OfficeTrees(OfficeMapData data)
     {
-        var crowns = new Dictionary<string, List<Bounds>>();
+        var plants = new Dictionary<string, List<Bounds>>();
         foreach (var b in data.boxes)
         {
             if (b.material < 0 || b.pitch != 0f) continue;
             string name = data.materials[b.material].name;
-            if (name != "leaves" && name != "leaves2") continue;
-            if (!crowns.TryGetValue("Office " + name, out var list)) crowns["Office " + name] = list = new List<Bounds>();
-            list.Add(b.Bounds);
+            if (!OfPlant(name)) continue;
+            Bounds box = b.Bounds;
+            if (!plants.TryGetValue("Office " + name, out var list)) plants["Office " + name] = list = new List<Bounds>();
+            // A conifer's layers are its square boxes; the crossed ones only roughened their outline
+            if (name == "conifer" && Mathf.Abs(box.size.x - box.size.z) > .01f) continue;
+            // A bush is a few boxes round one middle
+            int same = name.StartsWith("shrub") && !OfHedge(box) ? list.FindIndex(c => !OfHedge(c) && Mathf.Abs(c.center.x - box.center.x) < .5f && Mathf.Abs(c.center.z - box.center.z) < .5f) : -1;
+            if (same >= 0)
+            {
+                Bounds whole = list[same];
+                whole.Encapsulate(box);
+                list[same] = whole;
+            }
+            else list.Add(box);
         }
-        if (crowns.Count == 0) return;
+        if (plants.Count == 0) return;
 
         // The merged box meshes (built at load, or the editor bake), one material each
         var looks = new Dictionary<string, MeshRenderer>();
@@ -641,100 +656,80 @@ public sealed partial class MapArtPass
         {
             Material m = r.sharedMaterial;
             if (r.sharedMaterials.Length != 1 || m == null) continue;
-            string key = crowns.ContainsKey(r.name) ? r.name : crowns.ContainsKey(m.name) ? m.name : null;
+            string key = plants.ContainsKey(r.name) ? r.name : plants.ContainsKey(m.name) ? m.name : null;
             if (key == null) continue;
             if (!looks.ContainsKey(key)) looks[key] = r;
             r.enabled = false;
         }
 
-        CrownShape();
-        foreach (var entry in crowns)
+        // Where the trees' crowns stand, to tell their trunks from the marina's masts
+        var crowns = new Dictionary<Vector2Int, Bounds>();
+        foreach (string leaves in new[] { "Office leaves", "Office leaves2" })
+            if (plants.TryGetValue(leaves, out var list))
+                foreach (Bounds crown in list)
+                {
+                    Vector2Int at = OfPlantSpot(crown.center);
+                    if (!crowns.TryGetValue(at, out Bounds lower) || crown.min.y < lower.min.y) crowns[at] = crown;
+                }
+
+        foreach (var entry in plants)
         {
             if (!looks.TryGetValue(entry.Key, out MeshRenderer look)) continue;
-            Material leaves = look.sharedMaterial;
-            if (MapSurface.IsSurface(leaves)) ofTreeMaterials.Add(leaves = MapSurface.Swaying(new Material(leaves)));
-            var cells = new Dictionary<Vector2Int, (List<Vector3> points, List<Vector2> uvs, List<int> triangles)>();
-            foreach (Bounds crown in entry.Value)
+            var cells = new Dictionary<Vector2Int, FoliageMesh>();
+            foreach (Bounds box in entry.Value)
             {
-                var cell = new Vector2Int(Mathf.FloorToInt(crown.center.x / OfTreeCell), Mathf.FloorToInt(crown.center.z / OfTreeCell));
-                if (!cells.TryGetValue(cell, out var mesh)) cells[cell] = mesh = (new List<Vector3>(), new List<Vector2>(), new List<int>());
-                AddCrown(mesh.points, mesh.uvs, mesh.triangles, crown);
+                var cell = new Vector2Int(Mathf.FloorToInt(box.center.x / OfPlantCell), Mathf.FloorToInt(box.center.z / OfPlantCell));
+                if (!cells.TryGetValue(cell, out var mesh)) cells[cell] = mesh = new FoliageMesh();
+                AddPlant(mesh, entry.Key, box, crowns);
             }
-            foreach (var cell in cells.Values)
+            // The leaves' creases are in the vertex colours, which only a corner-shaded copy reads. They bend in the wind
+            Material material = look.sharedMaterial;
+            if (MapSurface.IsSurface(material)) ofPlantAssets.Add(material = MapSurface.Swaying(MapSurface.Shaded(material)));
+            foreach (FoliageMesh cell in cells.Values)
             {
-                var mesh = new Mesh { name = entry.Key + " crowns" };
-                mesh.SetVertices(cell.points);
-                mesh.SetUVs(0, cell.uvs);
-                // White, in case the material is a corner-shaded copy (MapSurface.Shaded)
-                var white = new Color32[cell.points.Count];
-                for (int i = 0; i < white.Length; i++) white[i] = new Color32(255, 255, 255, 255);
-                mesh.SetColors(white);
-                mesh.SetTriangles(cell.triangles, 0);
-                mesh.RecalculateNormals();
-                mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
-                ofTreeMeshes.Add(mesh);
+                Mesh mesh = cell.Build(entry.Key + " plants");
+                ofPlantAssets.Add(mesh);
                 var go = new GameObject(mesh.name) { layer = look.gameObject.layer };
                 go.transform.SetParent(transform, true);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = leaves;
+                renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = look.shadowCastingMode;
                 renderer.receiveShadows = look.receiveShadows;
             }
         }
     }
 
-    // A rounded crown filling about the box: a once-divided icosahedron (42 points, 80 faces) stretched to
-    // the box, its points pushed in or out by position so no two crowns are alike
-    private static void AddCrown(List<Vector3> points, List<Vector2> uvs, List<int> triangles, Bounds box)
-    {
-        int start = points.Count, seed = OfSeed(box.center);
-        Vector3 radius = Vector3.Scale(box.extents, new Vector3(1.12f, 1.08f, 1.12f));
-        for (int i = 0; i < ofCrownPoints.Length; i++)
-        {
-            Vector3 d = ofCrownPoints[i];
-            float bump = .84f + .28f * ((seed + i * 2654435761u) % 1000u / 999f);
-            // Flatter underneath, as leaves hang
-            if (d.y < -.4f) bump *= .9f;
-            Vector3 p = box.center + Vector3.Scale(d, radius) * bump;
-            points.Add(p);
-            uvs.Add(Mathf.Abs(d.y) > .6f ? new Vector2(p.x, p.z) / 1.5f : Mathf.Abs(d.x) > Mathf.Abs(d.z) ? new Vector2(p.z, p.y) / 1.5f : new Vector2(p.x, p.y) / 1.5f);
-        }
-        foreach (int t in ofCrownTriangles) triangles.Add(start + t);
-    }
+    private static Vector2Int OfPlantSpot(Vector3 p) => new Vector2Int(Mathf.RoundToInt(p.x * 10f), Mathf.RoundToInt(p.z * 10f));
 
-    private static void CrownShape()
+    private static void AddPlant(FoliageMesh mesh, string kind, Bounds box, Dictionary<Vector2Int, Bounds> crowns)
     {
-        if (ofCrownPoints != null) return;
-        float g = (1f + Mathf.Sqrt(5f)) * .5f;
-        var points = new List<Vector3>
+        Vector3 centre = box.center, size = box.size, foot = new Vector3(centre.x, box.min.y, centre.z);
+        int seed = OfSeed(centre) + Mathf.RoundToInt(centre.y * 10f);
+        bool near = centre.x * centre.x + centre.z * centre.z < OfPlantNear * OfPlantNear;
+        switch (kind)
         {
-            new(-1, g, 0), new(1, g, 0), new(-1, -g, 0), new(1, -g, 0), new(0, -1, g), new(0, 1, g),
-            new(0, -1, -g), new(0, 1, -g), new(g, 0, -1), new(g, 0, 1), new(-g, 0, -1), new(-g, 0, 1),
-        };
-        for (int i = 0; i < points.Count; i++) points[i] = points[i].normalized;
-        int[] faces =
-        {
-            0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
-            3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
-        };
-        var middles = new Dictionary<(int, int), int>();
-        int Middle(int a, int b)
-        {
-            var key = a < b ? (a, b) : (b, a);
-            if (middles.TryGetValue(key, out int m)) return m;
-            points.Add(((points[a] + points[b]) * .5f).normalized);
-            return middles[key] = points.Count - 1;
+            case "Office twig":
+                if (crowns.TryGetValue(OfPlantSpot(centre), out Bounds crown))
+                    mesh.Trunk(foot, size.y, size.x, near ? 3 : 0, crown.extents.x * .55f, seed);
+                else mesh.Tube(foot, foot + Vector3.up * size.y, size.x * .55f, size.x * .45f, 7);
+                break;
+            case "Office conifer":
+                mesh.Branches(foot, size.y, size.x * .575f, size.x < .65f, seed);
+                break;
+            case "Office reed":
+                mesh.Tuft(foot, size.y * 1.4f, size.x * 1.1f, seed);
+                break;
+            case "Office leaves":
+            case "Office leaves2":
+                // The wide lower crown, or the smaller one on top of it
+                mesh.Crown(centre, box.extents * 1.1f, !near ? 0 : size.x > 3f ? 6 : 4, seed);
+                break;
+            default:
+                if (OfHedge(box)) mesh.Hedge(box, seed);
+                // Its lower part is in the soil, so it stands wide on the ground
+                else mesh.Crown(foot + Vector3.up * (size.y * .42f), new Vector3(size.x * .56f, size.y * .62f, size.z * .6f), 6, seed);
+                break;
         }
-        var triangles = new List<int>();
-        for (int f = 0; f < faces.Length; f += 3)
-        {
-            int a = faces[f], b = faces[f + 1], c = faces[f + 2];
-            int ab = Middle(a, b), bc = Middle(b, c), ca = Middle(c, a);
-            triangles.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
-        }
-        ofCrownPoints = points.ToArray();
-        ofCrownTriangles = triangles.ToArray();
     }
 }

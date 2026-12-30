@@ -19,6 +19,7 @@ Shader "Capshots/Hat Preview"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
@@ -48,8 +49,11 @@ Shader "Capshots/Hat Preview"
                 float3 halfway = SafeNormalize(view + light);
                 half facing = saturate(dot(SafeNormalize(input.normalWS), halfway));
                 half glint = pow(facing, 36.0h);
+                // Cel shading: one crisp glint and a darker edge, like the drawn caps
+                glint = lerp(glint, ToonEdge(0.94, facing), ToonHard());
+                half rim = 1.0h - ToonEdge(0.32, saturate(dot(SafeNormalize(input.normalWS), view)));
                 half3 silver = half3(0.88h, 0.92h, 0.98h);
-                return half4(lerp(_BaseColor.rgb, silver, 0.55h * glint), _BaseColor.a);
+                return half4(lerp(_BaseColor.rgb, silver, 0.55h * glint) * (1.0h - 0.6h * rim * ToonHard()), _BaseColor.a);
             }
             ENDHLSL
         }

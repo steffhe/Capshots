@@ -29,6 +29,7 @@ Shader "Capshots/Infected Fx"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
@@ -57,10 +58,12 @@ Shader "Capshots/Infected Fx"
                 return output;
             }
 
-            // 1 on a band of the given half-width round radius 'at', soft at its edges
+            // 1 on a band of the given half-width round radius 'at', soft at its edges (crisp in the cel shading)
             half Band(half r, half at, half width)
             {
-                return saturate(1.0h - abs(r - at) / width);
+                half band = saturate(1.0h - abs(r - at) / width);
+                // Cel shading: a clean line (no derivatives: it is called inside branches)
+                return lerp(band, smoothstep(0.15h, 0.4h, band), ToonHard());
             }
 
             half4 Frag(Varyings input) : SV_Target

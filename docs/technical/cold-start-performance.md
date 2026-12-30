@@ -4,7 +4,7 @@ The first match should not be the first time a client synthesizes common sound e
 
 ## What runs where
 
-- The persistent GamePrewarmer begins after Launcher has built the menu. The session entry path awaits the same task before connecting, so a player who clicks immediately sees preparation status in the existing loading screen. A second match reuses the queue. No simulation state is changed.
+- The persistent GamePrewarmer begins after Launcher has built the menu. The first time the menu opens, the loading screen covers it (PREPARING and the current step) until the queue is done or for at most 20 seconds (`Launcher.OpenWhenWarm`); on a slower device the rest runs in the visible menu, one step per frame. While covered, steps share a 30 ms budget per frame, except world effects and graphics, which need a rendered frame each. Welcome, invite and Quick Play prompts wait for it. Going back to the menu later doesn't wait. The session entry path awaits the same task before connecting, so a player who clicks immediately sees preparation status in the existing loading screen. A second match reuses the queue. No simulation state is changed.
 - PlayerSounds synthesis yields between groups/shot variants and has a synchronous fallback if an early player or preview needs the clips.
 - Common gun meshes/materials, the selected hat and face plus the hats and faces bots can wear (unlocked by level 25, `BotLogic.MaxBotLevel`) for both poses, the capshot asset, shared SFX and endgame music are prepared.
 - A small camera draws representative meshes/materials into a temporary render target. This reduces first-draw work but does not guarantee all pipeline states are warmed. An optional curated Resources/CapshotsWarmup.shadervariants collection is supported.

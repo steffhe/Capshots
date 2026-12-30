@@ -1,6 +1,7 @@
 // Dark window glass on the daytime maps (MapSurface.Window: Downtown's buildings, Test Site 07's windows
 // and cars). It mirrors the sky and its clouds (DaySky.hlsl) over a dim skyline, stronger at a glancing
 // angle and slightly wavy like real panes. No textures of its own, no real reflections, no extra draws.
+// Cel shading (ToonLook): the mirrored sky in flat bands with crisp clouds, and ink along the edges.
 // The properties match Simple Lit's, whose shadow and depth passes it uses.
 Shader "Capshots/Map Window"
 {
@@ -31,6 +32,7 @@ Shader "Capshots/Map Window"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitInput.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Assets/Shaders/Toon.hlsl"
             #include "DaySky.hlsl"
 
             float4 _DayTop, _DayHorizon, _DaySun;
@@ -39,6 +41,7 @@ Shader "Capshots/Map Window"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float4 edges : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -47,6 +50,7 @@ Shader "Capshots/Map Window"
                 float3 positionWS : TEXCOORD0;
                 half3 normalWS : TEXCOORD1;
                 float fog : TEXCOORD2;
+                float4 edges : TEXCOORD3;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -59,6 +63,7 @@ Shader "Capshots/Map Window"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 o.fog = ComputeFogFactor(o.positionCS.z);
+                o.edges = input.edges;
                 return o;
             }
 
@@ -72,8 +77,12 @@ Shader "Capshots/Map Window"
                 // Slightly uneven glass
                 half3 wavy = normalize(normal + 0.006 * sin(p.yzx * 1.7 + p.zxy * 0.9));
                 float3 r = reflect(-view, wavy);
-                half3 sky = lerp(_DayHorizon.rgb, _DayTop.rgb, pow(saturate(r.y), 0.45));
+                half hard = ToonHard();
+                float climb = pow(saturate(r.y), 0.45);
+                climb = lerp(climb, ToonSteps(climb * 4.0) / 4.0, hard);
+                half3 sky = lerp(_DayHorizon.rgb, _DayTop.rgb, climb);
                 half4 clouds = DayClouds(r, _DaySun.xyz);
+                clouds.a = lerp(clouds.a, 0.8h * ToonEdge(0.45, clouds.a), hard);
                 sky = lerp(sky, clouds.rgb, clouds.a);
                 // The buildings across the street, as a dim band below an uneven roof line
                 float2 side = abs(r.xz), across = r.xz / max(max(side.x, side.y), 0.001);
@@ -85,6 +94,7 @@ Shader "Capshots/Map Window"
                 half mirror = 0.24 + 0.36 * edge * edge * edge;
                 // Darker glass than the wall it sits in, so the windows still read from the side
                 half3 colour = lerp(_BaseColor.rgb * SampleSH(normal) * 0.75, sky * half3(0.80, 0.92, 1.0), mirror);
+                colour *= 1.0h - ToonEdgeInk(input.edges, p);
                 float fog = InitializeInputDataFog(float4(p, 1.0), input.fog);
                 return half4(MixFog(colour, fog), 1);
             }

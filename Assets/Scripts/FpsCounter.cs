@@ -127,7 +127,7 @@ public partial class FpsCounter : MonoBehaviour
     {
         return $"Capshots {Application.version} | {Application.platform} | {SystemInfo.operatingSystem}\n" +
             $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | Unity-reported logical processors: {SystemInfo.processorCount}\n" +
-            $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0}\n" +
+            $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0} | cel shading: {GameSettings.ToonStrength:P0}\n" +
             (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\n" : "") +
             (GameSettings.HasAdaptiveVideo ? $"Adaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {(Browser.IsBrowser ? GameSettings.BrowserTarget : GameSettings.FrameRate)}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {(Browser.IsBrowser ? GameSettings.BrowserFrameLimit : GameSettings.FrameRate)} | auto effect step: {BrowserGraphics.EffectStep} (post {BrowserGraphics.EffectivePost}, shadows {BrowserGraphics.EffectiveShadows}, particles {BrowserGraphics.EffectiveParticles}) | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
     }
@@ -238,8 +238,9 @@ public partial class FpsCounter : MonoBehaviour
                 initialGoal = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / initialSync);
             targetBudgetMs = initialGoal > 0 ? 1000f / initialGoal : 0f;
             benchmarkKey = $"touch={TouchControls.UsingTouch}|{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
+            if (partTest) benchmarkKey += "|cel shading parts";
             if (GameSettings.HasAdaptiveVideo) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{initialLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
-            else benchmarkKey += $"|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
+            else benchmarkKey += $"|toon {GameSettings.ToonStrength:0.00}|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
                 (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : $" | participants: {benchmarkPlayers}") + $" | {role} | bots: {botCount}";
             return;
@@ -254,6 +255,7 @@ public partial class FpsCounter : MonoBehaviour
         materials.Read();
         mainThread.Read();
         gcBytes.Read();
+        ReadMemory();
         int players = Participants(benchmarkManager, out int bots);
         workloadChanged |= players != benchmarkPlayers || bots != botCount || role != Role(benchmarkManager);
         // Include the complete last interval even when a hitch crosses the 30-second boundary.
@@ -262,6 +264,7 @@ public partial class FpsCounter : MonoBehaviour
         if (ms > 0f && float.IsFinite(ms))
         {
             SampleControls(ms);
+            ReadSystems(ms, now - benchmarkStart);
             benchmarkTotal++;
             benchmarkMs += ms;
             benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
@@ -402,6 +405,17 @@ public partial class FpsCounter : MonoBehaviour
     private void Update()
     {
         TrackMatch();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (!benchmarking && UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f7Key.wasPressedThisFrame)
+        {
+            if (GameSettings.ToonStrength < 1f) FinishBenchmark("Set cel shading to 100% before its cost test.", false);
+            else
+            {
+                BeginBenchmark(60);
+                partTest = true;
+            }
+        }
+#endif
         if (!GameSettings.ShowFps && !benchmarking && Time.realtimeSinceStartup >= resultUntil)
         {
             if (canvas.enabled) canvas.enabled = false;

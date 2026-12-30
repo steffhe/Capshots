@@ -252,6 +252,8 @@ public class OfficeMap : MonoBehaviour
             material.SetTextureScale("_BaseMap", Vector2.one);
         }
         if (material.HasProperty("_BumpMap")) material.SetTexture("_BumpMap", null);
+        if (def.kind == OfficeMapData.MaterialKind.Opaque && !forAssets) ToonLook.Follow(material, false);
+        if (def.kind == OfficeMapData.MaterialKind.Glass && !forAssets) ToonLook.FollowGlass(material);
         return material;
     }
 
@@ -385,28 +387,49 @@ public class OfficeMap : MonoBehaviour
     // tile) with v = 0 at the floor, so the panes are drawn with world-position UVs.
     private static Texture2D Mountains()
     {
-        const int size = 512;
+        const int size = 512, fine = 4;
         const float span = 6f;
-        var pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
+        // The film at a point of the repeat (0 to 1 both ways); clear where alpha is 0
+        Color32 Film(float u, float v)
         {
-            float h = span * (y + 0.5f) / size;
-            for (int x = 0; x < size; x++)
+            float h = span * v;
+            // Rings: 24 to a repeat (one every 25 cm)
+            float rx = ((u * 24f) % 1f - 0.5f) * (span / 24f), ry = h - 0.72f;
+            float r = Mathf.Sqrt(rx * rx + ry * ry);
+            if (r > 0.04f && r < 0.065f) return new Color32(235, 125, 45, 255);
+            float tone = MountainTone(u, h);
+            byte grey = (byte)Mathf.RoundToInt(tone * 255f);
+            return tone > 0f ? new Color32(grey, grey, grey, 255) : new Color32(255, 255, 255, 0);
+        }
+
+        var plain = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            plain[y * size + x] = Film((x + 0.5f) / size, (y + 0.5f) / size);
+
+        // Pixels on an edge get the average of finer samples, so the slopes and rings aren't stepped up close
+        var pixels = (Color32[])plain.Clone();
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            Color32 here = plain[y * size + x];
+            bool Differs(int nx, int ny)
             {
-                float u = (x + 0.5f) / size;
-                float tone = MountainTone(u, h);
-                Color32 c = new Color32(255, 255, 255, 0);
-                if (tone > 0f)
-                {
-                    byte v = (byte)Mathf.RoundToInt(tone * 255f);
-                    c = new Color32(v, v, v, 255);
-                }
-                // Rings: 24 to a repeat (one every 25 cm)
-                float rx = ((u * 24f) % 1f - 0.5f) * (span / 24f), ry = h - 0.72f;
-                float r = Mathf.Sqrt(rx * rx + ry * ry);
-                if (r > 0.04f && r < 0.065f) c = new Color32(235, 125, 45, 255);
-                pixels[y * size + x] = c;
+                Color32 c = plain[(ny + size) % size * size + (nx + size) % size];
+                return c.a != here.a || c.r != here.r || c.b != here.b;
             }
+            if (!Differs(x - 1, y) && !Differs(x + 1, y) && !Differs(x, y - 1) && !Differs(x, y + 1)) continue;
+            int red = 0, green = 0, blue = 0, covered = 0;
+            for (int j = 0; j < fine; j++)
+            for (int i = 0; i < fine; i++)
+            {
+                Color32 c = Film((x + (i + 0.5f) / fine) / size, (y + (j + 0.5f) / fine) / size);
+                if (c.a == 0) continue;
+                red += c.r; green += c.g; blue += c.b; covered++;
+            }
+            if (covered > 0)
+                pixels[y * size + x] = new Color32((byte)(red / covered), (byte)(green / covered), (byte)(blue / covered),
+                    (byte)(255 * covered / (fine * fine)));
         }
         var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "Office mountains" };
         texture.wrapMode = TextureWrapMode.Repeat;
@@ -429,10 +452,18 @@ public class OfficeMap : MonoBehaviour
         public readonly List<int> triangles = new List<int>();
         // Corner shading (AddShadedBox), empty when nothing in the mesh has any
         public readonly List<Color32> colors = new List<Color32>();
+        // How far each face's four edges are, in metres plus 1, for the cel shading's lines on map
+        // surfaces (InkEdges), kept in uv3; null for a mesh without them, zero for a vertex without them
+        public List<Vector4> edges;
 
         public void Clear()
         {
-            vertices.Clear(); normals.Clear(); uvs.Clear(); triangles.Clear(); colors.Clear();
+            vertices.Clear(); normals.Clear(); uvs.Clear(); triangles.Clear(); colors.Clear(); edges?.Clear();
+        }
+
+        public void PadEdges()
+        {
+            while (edges != null && edges.Count < vertices.Count) edges.Add(Vector4.zero);
         }
 
         // Unshaded (white) up to the vertices added so far
@@ -498,6 +529,10 @@ public class OfficeMap : MonoBehaviour
         var shaded = new Material[materials.Length];
         for (int i = 0; i < materials.Length; i++)
             if (MapSurface.IsSurface(materials[i])) shaded[i] = MapSurface.Shaded(materials[i]);
+        var solid = new bool[materials.Length];
+        for (int i = 0; i < materials.Length; i++) solid[i] = data.materials[i].kind == OfficeMapData.MaterialKind.Opaque && !IsPlant(data.materials[i].name);
+        var ink = new InkEdges(data, solid);
+        MeshBuilder NewBuilder(int material) => new MeshBuilder { edges = solid[material] ? new List<Vector4>() : null };
         int cargoTrim = data.materials.FindIndex(m => m.name == "trim");
         int cargoFrame = data.materials.FindIndex(m => m.name == "frame");
         if (cargoFrame < 0) cargoFrame = data.materials.FindIndex(m => m.name == "edge");
@@ -506,7 +541,8 @@ public class OfficeMap : MonoBehaviour
             if (box.material < 0) continue;
             float cell = box.far ? FarCellSize : data.cellSize > 0f ? data.cellSize : CellSize;
             var key = (box.material, box.castShadows, box.far, Mathf.FloorToInt(box.center.x / cell), Mathf.FloorToInt(box.center.z / cell));
-            if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = new MeshBuilder();
+            if (!groups.TryGetValue(key, out MeshBuilder builder)) groups[key] = builder = NewBuilder(box.material);
+            int start = builder.vertices.Count;
             float bevel = OfficeMapData.CargoChamfer(box, data.materials[box.material].name);
             if (bevel > 0f)
             {
@@ -515,7 +551,7 @@ public class OfficeMap : MonoBehaviour
                 MeshBuilder Section(int material)
                 {
                     var section = (material, box.castShadows, box.far, key.Item4, key.Item5);
-                    if (!groups.TryGetValue(section, out MeshBuilder result)) groups[section] = result = new MeshBuilder();
+                    if (!groups.TryGetValue(section, out MeshBuilder result)) groups[section] = result = NewBuilder(material);
                     return result;
                 }
                 AddCargoHull(builder, Section(trim), Section(frame), box, data.materials[box.material].tile,
@@ -524,6 +560,7 @@ public class OfficeMap : MonoBehaviour
             else if (shaded[box.material] != null && !box.far && box.pitch == 0f && (!box.drawBottom || !box.drawTop))
                 AddShadedBox(builder, box, data.materials[box.material].tile);
             else AddBox(builder, box.center, box.size, data.materials[box.material].tile, box.drawBottom, box.drawTop, box.yaw);
+            if (bevel <= 0f && builder.edges != null) ink.Trim(builder, start, box);
         }
 
         Transform parent = new GameObject("Meshes").transform;
@@ -541,6 +578,11 @@ public class OfficeMap : MonoBehaviour
             {
                 b.PadColors();
                 mesh.SetColors(b.colors);
+            }
+            if (b.edges != null)
+            {
+                b.PadEdges();
+                mesh.SetUVs(3, b.edges);
             }
             mesh.SetTriangles(b.triangles, 0);
             mesh.RecalculateBounds();
@@ -628,6 +670,8 @@ public class OfficeMap : MonoBehaviour
             {
                 int at = b.vertices.Count;
                 AddFace(b, normal, origin + Vector3.up * heights[k], u, Vector3.up * (heights[k + 1] - heights[k]), tile);
+                // The band's edges are the whole side's
+                for (int i = at; b.edges != null && i < at + 4; i++) b.edges[i] += new Vector4(0f, heights[k], 0f, s.y - heights[k + 1]);
                 byte low = shades[k], high = shades[k + 1];
                 b.colors.Add(new Color32(low, low, low, 255)); b.colors.Add(new Color32(low, low, low, 255));
                 b.colors.Add(new Color32(high, high, high, 255)); b.colors.Add(new Color32(high, high, high, 255));
@@ -703,9 +747,103 @@ public class OfficeMap : MonoBehaviour
         if (box.drawBottom) Cap(-y, false);
     }
 
+    // Plants get no lines: they'd draw every box of a bush
+    private static bool IsPlant(string material) =>
+        material == "leaves" || material == "leaves2" || material == "shrub" || material == "shrub2" || material == "conifer" || material == "twig" || material == "reed";
+
+    // Which face edges get a line from the cel shading (Resources/MapSurface.shader): not one where the next
+    // box carries the same surface on, so floors and walls laid out in pieces don't show their seams
+    private sealed class InkEdges
+    {
+        private const float Cell = 4f, None = 1000f;
+        private readonly Dictionary<(int material, int x, int z), List<OfficeMapData.Box>> cells =
+            new Dictionary<(int material, int x, int z), List<OfficeMapData.Box>>();
+
+        public InkEdges(OfficeMapData data, bool[] solid)
+        {
+            foreach (OfficeMapData.Box box in data.boxes)
+            {
+                if (box.material < 0 || !solid[box.material] || box.far || box.yaw != 0f || box.pitch != 0f) continue;
+                Vector3 min = box.center - box.size * 0.5f, max = box.center + box.size * 0.5f;
+                for (int x = Mathf.FloorToInt(min.x / Cell); x <= Mathf.FloorToInt(max.x / Cell); x++)
+                for (int z = Mathf.FloorToInt(min.z / Cell); z <= Mathf.FloorToInt(max.z / Cell); z++)
+                {
+                    var key = (box.material, x, z);
+                    if (!cells.TryGetValue(key, out var list)) cells[key] = list = new List<OfficeMapData.Box>();
+                    list.Add(box);
+                }
+            }
+        }
+
+        // The faces the box just added, from vertex 'start' on (four vertices each)
+        public void Trim(MeshBuilder b, int start, OfficeMapData.Box box)
+        {
+            for (int f = start; f + 3 < b.vertices.Count; f += 4)
+            {
+                Vector3 normal = b.normals[f];
+                bool flat = Mathf.Abs(normal.y) > 0.5f;
+                // Far scenery, and the overlapping tops of turned pieces (prisms, rings): no lines. Their
+                // sides keep the top and bottom ones.
+                bool none = box.far || box.pitch != 0f || (box.yaw != 0f && flat);
+                if (none)
+                {
+                    for (int i = f; i < f + 4; i++) b.edges[i] = Vector4.zero;
+                    continue;
+                }
+                Vector4 hide = Vector4.zero;
+                if (box.yaw != 0f) hide = new Vector4(None, 0f, None, 0f);
+                else
+                {
+                    Vector3 p0 = b.vertices[f], p1 = b.vertices[f + 1], p2 = b.vertices[f + 2], p3 = b.vertices[f + 3];
+                    Vector3 right = (p1 - p0).normalized, up = (p3 - p0).normalized;
+                    if (GoesOn(box.material, p0, p3, -right, normal)) hide.x = None;
+                    if (GoesOn(box.material, p0, p1, -up, normal)) hide.y = None;
+                    if (GoesOn(box.material, p1, p2, right, normal)) hide.z = None;
+                    if (GoesOn(box.material, p3, p2, up, normal)) hide.w = None;
+                }
+                if (hide != Vector4.zero) for (int i = f; i < f + 4; i++) b.edges[i] += hide;
+            }
+        }
+
+        // The same surface carries on past the whole edge from a to b
+        private bool GoesOn(int material, Vector3 a, Vector3 b, Vector3 outward, Vector3 normal)
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                Vector3 beside = Vector3.Lerp(a, b, i * 0.25f) + outward * 0.02f;
+                if (!Carries(material, beside - normal * 0.005f, beside + normal * 0.005f)) return false;
+            }
+            return true;
+        }
+
+        // A box of this material holds the point just under the surface but not the one just above it
+        private bool Carries(int material, Vector3 under, Vector3 above)
+        {
+            if (!cells.TryGetValue((material, Mathf.FloorToInt(under.x / Cell), Mathf.FloorToInt(under.z / Cell)), out var list)) return false;
+            foreach (OfficeMapData.Box box in list)
+                if (Holds(box, under) && !Holds(box, above)) return true;
+            return false;
+        }
+
+        private static bool Holds(OfficeMapData.Box box, Vector3 p)
+        {
+            Vector3 d = p - box.center;
+            return Mathf.Abs(d.x) * 2f < box.size.x && Mathf.Abs(d.y) * 2f < box.size.y && Mathf.Abs(d.z) * 2f < box.size.z;
+        }
+    }
+
     private static void AddFace(MeshBuilder b, Vector3 normal, Vector3 origin, Vector3 u, Vector3 v, float tile)
     {
         int start = b.vertices.Count;
+        if (b.edges != null)
+        {
+            b.PadEdges();
+            float width = u.magnitude, height = v.magnitude;
+            b.edges.Add(new Vector4(1f, 1f, 1f + width, 1f + height));
+            b.edges.Add(new Vector4(1f + width, 1f, 1f, 1f + height));
+            b.edges.Add(new Vector4(1f + width, 1f + height, 1f, 1f));
+            b.edges.Add(new Vector4(1f, 1f + height, 1f + width, 1f));
+        }
         Vector3[] corners = { origin, origin + u, origin + u + v, origin + v };
         foreach (Vector3 p in corners)
         {
@@ -1003,6 +1141,7 @@ public class OfficeMap : MonoBehaviour
             block.layer = gameObject.layer;
             block.transform.SetParent(root.transform, false);
             block.transform.localScale = door.size;
+            block.GetComponent<MeshFilter>().sharedMesh = SetDressing.SceneryMesh(PrimitiveType.Cube, true);
             int materialIndex = data.materials.FindIndex(m => m.name == door.material);
             if (materialIndex >= 0) block.GetComponent<MeshRenderer>().sharedMaterial = Get(materialIndex);
             string label = door.effect == CoopMapDoor.VaultEffect ? $"{door.name}\n<size=60%>SEALED  ·  {effectiveCost} SCRAP</size>"

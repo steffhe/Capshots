@@ -270,7 +270,7 @@ public sealed partial class MapArtPass
                 var p = new Vector3(b.center.x + Rand(-.5f, .5f) * (b.size.x - .3f), top, b.center.z + Rand(-.5f, .5f) * (b.size.z - .3f));
                 if (Covered(p + Vector3.up * .05f)) continue;
                 float s = Rand(.18f, .34f);
-                siteGround.Add(SiteBlob(siteRandom.Next(3)), TsFoliage[siteRandom.Next(TsFoliage.Length)],
+                siteGround.Add(FoliageMesh.Puff(siteRandom.Next(3), true), TsFoliage[siteRandom.Next(TsFoliage.Length)],
                     Matrix4x4.TRS(p + Vector3.up * s * .2f, Quaternion.Euler(0f, Rand(0f, 360f), 0f), new Vector3(s, s * .6f, s * .9f)));
                 if (k % 3 != 0) continue;
                 float f = Rand(.05f, .08f);

@@ -10,6 +10,8 @@ using UnityEngine;
 //    grates and hazard "keep clear" outlines round the machinery
 //  - cover: corner guards, base grime and stencil plates on crates, coping and base grime on low
 //    walls, the tower and the team decks, amber nosings on every stair step
+//  - cladding: panels, seams, vents and tags on the big flat faces of crates, walls, the tower and the
+//    team decks, bay signs on the two cross walls, trim on the tall walls' narrow ends
 //  - outer walls: top coping, pipe runs with brackets and flanges, risers with valve wheels, wall
 //    lamps and vent grilles on the east and west walls
 //  - outside: radiator arrays, floodlight masts and a power line from the solar fields to the habitats
@@ -73,6 +75,7 @@ public sealed partial class LunarOutpost
         Flush("Arena floor detail");
         floorDetail.Flush(this, "Arena floor", true);
         CoverDetail();
+        Cladding();
         StairNosings();
         OuterWallSystems();
         Flush("Arena structure detail");
@@ -323,6 +326,127 @@ public sealed partial class LunarOutpost
         Box(new Vector3(b.center.x, y, b.max.z + .006f), new Vector3(b.size.x, h, .012f), color);
         Box(new Vector3(b.min.x - .006f, y, b.center.z), new Vector3(.012f, h, b.size.z), color);
         Box(new Vector3(b.max.x + .006f, y, b.center.z), new Vector3(.012f, h, b.size.z), color);
+    }
+
+    // ---------------------------------------------------------------- cladding
+
+    // One upright face of a box, for pieces mounted on it. u runs along the face from its middle, the
+    // other way on the opposite face, so the arena's two halves match when turned round.
+    private readonly struct Face
+    {
+        public readonly Bounds box;
+        public readonly bool alongX;
+        public readonly int side;
+        public float Width => alongX ? box.size.x : box.size.z;
+
+        public Face(Bounds box, bool alongX, int side)
+        {
+            this.box = box;
+            this.alongX = alongX;
+            this.side = side;
+        }
+
+        public Vector3 Point(float u, float y, float proud) => alongX
+            ? new Vector3(box.center.x + side * u, y, side < 0 ? box.min.z - proud : box.max.z + proud)
+            : new Vector3(side < 0 ? box.min.x - proud : box.max.x + proud, y, box.center.z + side * u);
+    }
+
+    // A piece on a face, standing out from it by proud; left out where another box covers its middle
+    private void Mount(Face face, float u, float y, float w, float h, float proud, Color color, bool lit = false)
+    {
+        Vector3 outside = face.Point(u, y, .05f);
+        foreach (var (b, _) in solids)
+            if (b.Contains(outside)) return;
+        Box(face.Point(u, y, proud * .5f), face.alongX ? new Vector3(w, h, proud) : new Vector3(proud, h, w), color, lit);
+    }
+
+    private void Cladding()
+    {
+        foreach ((Bounds b, string material) in solids)
+        {
+            bool crate = material == "crate";
+            if (!crate && material != "wall" && material != "centre" && material != "red" && material != "blue") continue;
+            // Not on stair steps, parapets and other small pieces
+            if (b.min.y > .05f || b.size.y < 1.1f || Mathf.Min(b.size.x, b.size.z) <= .5f) continue;
+            bool laneWall = material == "wall" && Mathf.Abs(Mathf.Abs(b.center.x) - 14f) < .01f;
+            foreach (int side in new[] { -1, 1 })
+            {
+                if (laneWall)
+                {
+                    WallEnd(new Face(b, true, side));
+                    continue;
+                }
+                Panels(new Face(b, true, side), arenaColors[material], crate);
+                if (material == "wall" && b.size.y > 4f)
+                {
+                    BaySign(new Face(b, true, side));
+                    WallEnd(new Face(b, false, side));
+                }
+                else Panels(new Face(b, false, side), arenaColors[material], crate);
+            }
+        }
+    }
+
+    // Panels about 2 m wide between CoverDetail's base grime and the top, with seams between them. The
+    // plain ones get a vent or a tag, crates a pair of latches.
+    private void Panels(Face face, Color own, bool crate)
+    {
+        float width = face.Width, height = face.box.size.y;
+        if (width < 1.4f) return;
+        float low = face.box.min.y + Mathf.Min(.22f, height * .25f) + .08f;
+        float high = face.box.max.y - (crate ? Mathf.Min(.28f, height * .3f) + .14f : .12f);
+        int columns = Mathf.Max(1, Mathf.RoundToInt(width / 2f)), rows = high - low > 2.4f ? 2 : 1;
+        float w = width / columns, h = (high - low) / rows;
+        // The base grime's tone, so the seams share its mesh
+        Color seam = Tone(own, crate ? .72f : .74f), panel = Tone(own, .9f);
+        for (int c = 0; c < columns; c++)
+        {
+            float u = (c + .5f) * w - width * .5f;
+            if (c > 0) Mount(face, u - w * .5f, (low + high) * .5f, .05f, high - low, .012f, seam);
+            for (int r = 0; r < rows; r++)
+            {
+                float y = low + (r + .5f) * h, pw = w - .2f, ph = h - .1f;
+                if (r > 0) Mount(face, u, y - h * .5f, w, .05f, .012f, seam);
+                Mount(face, u, y, pw, ph, .012f, panel);
+                if (crate)
+                {
+                    foreach (int k in new[] { -1, 1 }) Mount(face, u + k * pw * .3f, y + ph * .5f, .12f, .09f, .03f, Frame);
+                    Mount(face, u - pw * .5f + .16f, y - ph * .5f + .09f, .18f, .06f, .024f, Hazard);
+                }
+                else if (r == 0 && c % 3 == 1)
+                {
+                    float vw = Mathf.Min(1.1f, pw * .7f), vh = Mathf.Min(.5f, ph * .7f);
+                    Mount(face, u, y, vw, vh, .024f, Ink);
+                    for (int k = -1; k <= 1; k++) Mount(face, u, y + k * vh * .28f, vw - .12f, .05f, .036f, Frame);
+                }
+                else
+                {
+                    Mount(face, u + pw * .5f - .2f, y + ph * .5f - .1f, .24f, .06f, .024f, Ink);
+                    if (r == 0) Mount(face, u - pw * .5f + .16f, y - ph * .5f + .09f, .18f, .06f, .024f, Hazard);
+                }
+            }
+        }
+    }
+
+    // The cross walls beside the side lanes: a stripe in the lane's colour and the bay's number
+    private void BaySign(Face face)
+    {
+        bool west = face.box.center.x < 0f;
+        Mount(face, 0f, 2.34f, face.Width - .1f, .12f, .036f, west ? Research : Hazard);
+        Mount(face, 0f, 3.35f, 2.6f, .8f, .036f, Ink);
+        Mount(face, 0f, 3.9f, 1.8f, .07f, .036f, Lamp, true);
+        Sign(west ? "BAY 03" : "BAY 04", face.Point(0f, 3.35f, .05f), face.side < 0 ? 0f : 180f, 2.3f, .62f, PaintWhite);
+    }
+
+    // The tall walls' narrow ends: the lane walls' base and header trim, and the lane's colour
+    private void WallEnd(Face face)
+    {
+        Mount(face, 0f, .23f, .98f, .34f, .028f, Frame);
+        Mount(face, 0f, 4.15f, .98f, .34f, .028f, Ink);
+        Mount(face, 0f, 3.3f, .98f, .74f, .028f, Ink);
+        Mount(face, 0f, 2.85f, .98f, .08f, .028f, face.box.center.x < 0f ? Research : Hazard);
+        Mount(face, 0f, 1.58f, .7f, 2.1f, .012f, Tone(arenaColors["wall"], .9f));
+        Mount(face, 0f, 1.58f, .7f, .05f, .024f, Frame);
     }
 
     // An amber nosing on the outer edge of every stair step (steps: thin boxes in a run of rising heights)

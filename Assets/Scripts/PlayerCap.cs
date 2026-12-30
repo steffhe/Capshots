@@ -518,6 +518,8 @@ public partial class PlayerCap : MonoBehaviour
         if (surfaceMaterials.TryGetValue(kind, out material) && material != null) return material;
         material = kind == Surface.Glow ? DroneBody.GlowMaterial : Resources.Load<Material>("Hats/Hat" + kind);
         if (material == null) material = SharedMaterial(fallback);
+        // A copy, as the cel shading changes its shader and an asset would keep that in the editor
+        else if (kind != Surface.Glow && kind != Surface.Glass) material = ToonLook.Follow(new Material(material) { name = material.name }, true);
         surfaceMaterials[kind] = material;
         return material;
     }
@@ -532,6 +534,8 @@ public partial class PlayerCap : MonoBehaviour
         capMaterial.name = "Cap";
         if (capMaterial.HasProperty("_BaseMap")) capMaterial.SetTexture("_BaseMap", null);
         if (capMaterial.HasProperty("_Smoothness")) capMaterial.SetFloat("_Smoothness", 0.15f);
+        // No ink: scenery, flat decals and sparks share it
+        ToonLook.Follow(capMaterial, false);
         return capMaterial;
     }
 }

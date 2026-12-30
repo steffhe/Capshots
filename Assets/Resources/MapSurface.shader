@@ -8,6 +8,7 @@
 // higher above the ground (y 0). Lit and shadowed where they rest, so shadows don't crawl over them.
 // _Cutoff above 0.5: the pattern follows world position (metres) instead of the mesh's UVs.
 // Below LOD 300 (Low quality, MapSurface.ApplyQuality) only the tone is drawn.
+// Cel shading (ToonLook): flat colour in light bands, with ink along box edges (uv3, ToonEdgeInk).
 Shader "Capshots/Map Surface"
 {
     Properties
@@ -25,12 +26,14 @@ Shader "Capshots/Map Surface"
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitInput.hlsl"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+    #include "Assets/Shaders/Toon.hlsl"
 
     struct Attributes
     {
         float4 positionOS : POSITION;
         float3 normalOS : NORMAL;
         float2 uv : TEXCOORD0;
+        float4 edges : TEXCOORD3;
         half4 color : COLOR;
         UNITY_VERTEX_INPUT_INSTANCE_ID
     };
@@ -42,6 +45,7 @@ Shader "Capshots/Map Surface"
         half3 normalWS : TEXCOORD1;
         float3 uvFog : TEXCOORD2;
         half3 tint : TEXCOORD3;
+        float4 edges : TEXCOORD4;
         UNITY_VERTEX_INPUT_INSTANCE_ID
         UNITY_VERTEX_OUTPUT_STEREO
     };
@@ -79,6 +83,7 @@ Shader "Capshots/Map Surface"
         o.positionCS = TransformWorldToHClip(drawn);
         o.normalWS = TransformObjectToWorldNormal(input.normalOS);
         o.uvFog = float3(input.uv, ComputeFogFactor(o.positionCS.z));
+        o.edges = input.edges;
         return o;
     }
 
@@ -96,6 +101,31 @@ Shader "Capshots/Map Surface"
         return normalize(normal + (half3)((t * slope.x + b * slope.y) * (side * rsqrt(size))));
     }
 
+    half4 ToonShade(Varyings input, half3 normal, half3 paint)
+    {
+        float3 p = input.positionWS;
+        float4 shadowCoord = float4(0, 0, 0, 0);
+        #if defined(MAIN_LIGHT_CALCULATE_SHADOWS)
+        shadowCoord = TransformWorldToShadowCoord(p);
+        #endif
+        Light key = GetMainLight(shadowCoord, p, half4(1, 1, 1, 1));
+        half ramp = ToonSunRamp(dot(normal, key.direction), key.shadowAttenuation * key.distanceAttenuation);
+        // Less even than on the drones: the ambient light's direction is what tells walls from floors
+        half3 light = ToonFill(SampleSH(normal), SampleSH(half3(0, 0, 0)), ramp, 0.25h) + key.color * ramp;
+        #if defined(_ADDITIONAL_LIGHTS)
+            InputData inputData = (InputData)0;
+            inputData.positionWS = p;
+            inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+            uint count = GetAdditionalLightsCount();
+            LIGHT_LOOP_BEGIN(count)
+                Light lamp = GetAdditionalLight(lightIndex, p);
+                light += lamp.color * (lamp.distanceAttenuation * ToonLampRamp(saturate(dot(normal, lamp.direction))));
+            LIGHT_LOOP_END
+        #endif
+        half3 colour = ToonPaint(ToonSaturate(paint, 0.22h)) * ToonLit(light) * (1.0h - ToonEdgeInk(input.edges, p));
+        return half4(MixFog(colour, InitializeInputDataFog(float4(p, 1.0), input.uvFog.z)), 1);
+    }
+
     half4 Shade(Varyings input, bool detailed)
     {
         UNITY_SETUP_INSTANCE_ID(input);
@@ -108,6 +138,17 @@ Shader "Capshots/Map Surface"
 
         half4 detail = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
         half smoothness = _SpecColor.a;
+        UNITY_BRANCH
+        if (_CapshotsToon > 0.0)
+        {
+            half amount = ToonAmount(), hard = ToonHard();
+            half tone = lerp(detail.b * 1.25h, 1.0h, 0.35h * amount + 0.4h * hard);
+            // Corner shading as one clean darker band; flat pieces keep their own colour
+            half shade = input.tint.r;
+            half3 tint = _SpecColor.g > 0.5 ? input.tint : (half3)lerp(shade, lerp(0.76h, 1.0h, ToonEdge(0.9, shade)), hard);
+            half3 bumped = detailed ? Relief(normal, p, uv, (detail.rg * 2.0 - 1.0) * (1.0h - 0.5h * amount - 0.5h * hard)) : normal;
+            return ToonShade(input, bumped, _BaseColor.rgb * tint * tone);
+        }
         half3 albedo = _BaseColor.rgb * input.tint * (detail.b * 1.25);
         if (detailed)
         {

@@ -659,6 +659,19 @@ public static class GameSettings
 
     public static event System.Action ShowFpsChanged;
 
+    // The cel shading (ToonLook): 1, the game's look, has hard bands and ink; 0.5 soft bands; 0 is the plain look
+    private const string ToonKey = "settings.toonStrength";
+    public static float ToonStrength
+    {
+        get => Mathf.Clamp01(GetFloat(ToonKey, 1f));
+        set
+        {
+            SetFloat(ToonKey, Mathf.Clamp01(value));
+            PlayerPrefs.Save();
+            ToonLook.Apply();
+        }
+    }
+
     // Pushing the stick or mouse up looks down, and the other way round
     // Gamepad look speed, as a multiple of Look.StickYawSpeed/StickPitchSpeed at a full push. Separate
     // from the mouse sensitivity, which means mouse distance per turn.
@@ -1059,6 +1072,7 @@ public static class GameSettings
         }
         Colourblind = false;
         ShowFps = false;
+        ToonStrength = 1f;
         if (HasFrameRate) FrameRate = DefaultFrameRate;
 #if UNITY_ANDROID && !UNITY_EDITOR
         MobileSustained = false;

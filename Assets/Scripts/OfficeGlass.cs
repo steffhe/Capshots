@@ -127,11 +127,13 @@ public class OfficeGlass : MonoBehaviour
         Color tint = glass.HasProperty("_BaseColor") ? glass.GetColor("_BaseColor") : Color.white;
         if (cracked.HasProperty("_BaseColor")) cracked.SetColor("_BaseColor", new Color(tint.r, tint.g, tint.b, 1f));
         if (cracked.HasProperty("_BaseMap")) cracked.SetTexture("_BaseMap", CrackTexture());
+        ToonLook.FollowGlass(cracked);
 
         shardMaterial = new Material(glass) { name = "Office glass shard" };
         instanceShards = SystemInfo.supportsInstancing;
         shardMaterial.enableInstancing = instanceShards;
         if (shardMaterial.HasProperty("_BaseColor")) shardMaterial.SetColor("_BaseColor", new Color(tint.r, tint.g, tint.b, 0.5f));
+        ToonLook.FollowGlass(shardMaterial);
         // Made now, while the map loads, not on the first pane to crack or shatter mid-fight
         CrackClip();
         ShatterClip();
