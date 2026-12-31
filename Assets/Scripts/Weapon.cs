@@ -2185,6 +2185,8 @@ internal sealed class GunFlash
     LineRenderer flashRing;
     MeshRenderer flashFlare;
     float flareRoll, flareScale;
+    // The machine gun's flashes alternate big and small, turned a petal apart each shot
+    int flashCount;
     static Mesh flareMesh;
     static readonly int TintId = Shader.PropertyToID("_Tint");
     GunSatelliteLayout.Form flashForm;
@@ -2326,6 +2328,13 @@ internal sealed class GunFlash
         if (showCore) flashCore.gameObject.layer = layer;
         flareRoll = Random.Range(0f, 360f);
         flareScale = Random.Range(0.85f, 1.15f) * (GameSettings.ReducedMotion ? 0.5f : 1f) * Mathf.Lerp(1f, 0.4f, sight);
+        if (flashForm == GunSatelliteLayout.Form.Orbit)
+        {
+            flashCount++;
+            bool big = (flashCount & 1) == 0;
+            flareScale *= big ? 1.18f : 0.74f;
+            flareRoll = flashCount * 36f + Random.Range(-6f, 6f);
+        }
         if (flashFlare != null)
         {
             flashFlare.gameObject.layer = layer;

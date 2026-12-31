@@ -7,7 +7,8 @@ using UnityEngine;
 //  - contact shading: two darker bands of the floor's own colour round walls, machines, cover and props
 //  - floor wear: darker scuffs and lighter traffic patches on open floor
 //  - walls: dark skirting along the room walls, low vent grilles, pipe runs with brackets and junction
-//    boxes (with an area-coloured label) high on the taller walls
+//    boxes (with an area-coloured label) high on the taller walls; the boxes are handed to
+//    ContainmentAtmosphere.SparkPoints for its emergency-power sparks
 // Floor pieces lie on the generated floor slabs and skip anything flat on them (paint, accents, hazard
 // strips, other slabs), so nothing shares a plane. One batch per area, one mesh per colour, hidden
 // beyond the art pass's culling range like the district batches.
@@ -36,6 +37,7 @@ public sealed partial class MapArtPass
         cdData = data;
         cdRandom = new System.Random(909);
         IndexContainmentFloors();
+        ContainmentAtmosphere.SparkPoints.Clear();
         foreach (var b in data.boxes)
         {
             if (!CdSolid(b)) continue;
@@ -326,6 +328,8 @@ public sealed partial class MapArtPass
                     Panel(batch, Steel, face, q, x + seg * .2f, pipeY - .58f, .142f, .3f, .38f, .006f);
                     Panel(batch, CdAreaAccent(at), face, q, x + seg * .2f, pipeY - .45f, .15f, .24f, .06f, .006f);
                     Part(batch, Deep, face + q * new Vector3(x + seg * .2f, pipeY - .29f, .07f), q, new Vector3(.05f, .12f, .05f), PrimitiveType.Cylinder);
+                    // Faulty boxes spark on emergency power (ContainmentAtmosphere)
+                    ContainmentAtmosphere.SparkPoints.Add((transform.TransformPoint(face + q * new Vector3(x + seg * .2f, pipeY - .78f, .16f)), transform.TransformDirection(q * Vector3.forward)));
                 }
             }
         }

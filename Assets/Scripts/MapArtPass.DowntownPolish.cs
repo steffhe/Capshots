@@ -10,7 +10,8 @@ using UnityEngine;
 //  - contact shading: darker bands of the ground's own colour round buildings, cover, planters and
 //    vans, and shade under the park trees
 //  - buildings: a sill with a shadow line under every window and a drip cap over it, and a lamp over
-//    each street doorway
+//    each street doorway; shopfronts get an accent awning, and every third a lit blade sign (mint ones
+//    flash like a marquee)
 //  - roofs: membrane patches and seams, drains, hatches and skylights on the roofs above the playable
 //    decks (flat only, so nothing stands where a drone could land)
 //  - planting: low shrubs and flowers in the planters and the tree beds
@@ -43,6 +44,16 @@ public sealed partial class MapArtPass
         siteGround.Flush(this, "Downtown ground detail", true, MapSurface.Foliage(TsFoliage));
         siteBuild.Flush(this, "Downtown building detail", true);
         FlushGlow("Downtown lamps", PrimitiveType.Sphere, warmBulbs, TsWarmLamp);
+        // The shop signs: the mint ones flash like a marquee, the rose ones stay lit
+        if (neonMint.Count > 0)
+        {
+            Renderer marquee = Merged("Downtown mint signs", PrimitiveType.Cube, neonMint, NeonMint, true);
+            siteGlowMeshes.Add(marquee.GetComponent<MeshFilter>().sharedMesh);
+            Blink(marquee.transform, NeonMint, 1.6f, 0f);
+            neonMint.Clear();
+        }
+        FlushGlow("Downtown rose signs", PrimitiveType.Cube, neonRose, NeonRose);
+        shopfront = 0;
         siteSlabs.Clear(); slabCells.Clear(); siteAvoid.Clear(); sitePatches.Clear(); siteShades.Clear();
     }
 
@@ -334,9 +345,35 @@ public sealed partial class MapArtPass
                 Part(siteBuild, Steel, face + n * .13f + Vector3.up * .06f, q, new Vector3(.05f, .05f, .22f));
                 Part(siteBuild, Ink, face + n * .25f + Vector3.up * .06f, q, new Vector3(.24f, .04f, .2f));
                 warmBulbs.Add(Matrix4x4.TRS(face + n * .25f - Vector3.up * .02f, Quaternion.identity, Vector3.one * .13f));
+
+                // Shopfronts: an awning in one of the district's accents over the header, and on every
+                // third a lit blade sign beside it, seen down the street (all above head height)
+                shopfront++;
+                float top = b.center.y + b.size.y * .5f;
+                Color accent = DtAwnings[shopfront % DtAwnings.Length];
+                Quaternion slope = q * Quaternion.Euler(16f, 0f, 0f);
+                Vector3 awning = new Vector3(face.x, top + .02f, face.z) + n * .42f;
+                Part(siteBuild, accent, awning, slope, new Vector3(w * .92f, .05f, .86f));
+                Part(siteBuild, Shade(accent, 1.25f), awning + n * .41f - Vector3.up * .15f, q, new Vector3(w * .92f, .16f, .03f));
+                if (shopfront % 3 != 0) continue;
+                Vector3 right = q * Vector3.right;
+                Vector3 blade = new Vector3(face.x, top + .95f, face.z) + right * (w * .5f + .4f) + n * .36f;
+                if (Covered(blade) || Covered(blade + n * .3f)) continue;
+                Part(siteBuild, Ink, blade - n * .3f, q, new Vector3(.08f, .08f, .12f));
+                Part(siteBuild, Ink, blade, q, new Vector3(.08f, 1.3f, .56f));
+                (shopfront % 2 == 0 ? neonRose : neonMint).Add(Matrix4x4.TRS(blade, q, new Vector3(.1f, 1.12f, .44f)));
             }
         }
     }
+
+    private int shopfront;
+    private readonly List<Matrix4x4> neonRose = new List<Matrix4x4>(), neonMint = new List<Matrix4x4>();
+    // Awning colours from the palette's muted accents (Teal, Rose, Ochre, Navy)
+    private static readonly Color[] DtAwnings =
+    {
+        new Color(.435f, .651f, .643f), new Color(.722f, .447f, .42f), new Color(.804f, .682f, .431f), new Color(.243f, .353f, .502f),
+    };
+    private static readonly Color NeonRose = new Color(.941f, .549f, .627f), NeonMint = new Color(.459f, .875f, .792f);
 
     // ---------------------------------------------------------------- roofs
 

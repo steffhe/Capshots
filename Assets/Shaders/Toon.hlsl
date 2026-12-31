@@ -59,12 +59,28 @@ half ToonFigureRamp(half angle, half shadow)
     return shadow * lerp(saturate(angle), stepped, ToonAmount());
 }
 
-// Ambient light on them: even all round, a step darker underneath, so they have a shape out of the sun too
+// The same with the edge widened by 'soft' (0 to 1): fabric turns into the shade gently, paint and metal crisply
+half ToonFigureRamp(half angle, half shadow, half soft)
+{
+    half w = max(max(lerp(0.16h, 0.004h, ToonHard()), 0.2h * soft), (half)fwidth(angle) * 0.75h);
+    half stepped = lerp(0.42h, 0.92h, smoothstep(0.1h - w, 0.1h + w, angle));
+    return shadow * lerp(saturate(angle), stepped, ToonAmount());
+}
+
+// Ambient light on them: even all round, a step darker and cooler underneath, so they have a shape out of
+// the sun too. The underside keeps more of the light coming up from the ground, so it takes the ground's colour.
 half3 ToonFigureFill(half3 fill, half3 even, half up)
 {
     half amount = ToonAmount();
-    fill = lerp(fill, even, 0.85h * amount);
-    return fill * lerp(half3(1.0h, 1.0h, 1.0h), lerp(half3(0.72h, 0.77h, 0.88h), half3(0.97h, 0.98h, 1.0h), ToonEdge(-0.3, up)), amount);
+    half top = ToonEdge(-0.3, up);
+    fill = lerp(fill, even, lerp(0.55h, 0.85h, top) * amount);
+    return fill * lerp(half3(1.0h, 1.0h, 1.0h), lerp(half3(0.74h, 0.74h, 0.92h), half3(0.97h, 0.98h, 1.0h), top), amount);
+}
+
+// Sunlight on them a touch warmer, against the cool shade
+half3 ToonFigureWarmth()
+{
+    return lerp(half3(1.0h, 1.0h, 1.0h), half3(1.035h, 1.0h, 0.95h), ToonAmount());
 }
 
 // Ambient light: more even over the surface, and cooler where the sun doesn't reach. Never brighter
@@ -84,13 +100,16 @@ float ToonSteps(float x)
     return floor(x) + smoothstep(0.5 - w, 0.5 + w, frac(x));
 }
 
-// A reflection in a few flat tones, like drawn metal
-half3 ToonReflection(half3 colour)
+// A reflection in a few flat tones, like drawn metal. contrast (0 to 1, the metal): deeper gaps between the
+// bands, so polished metal reads as bands of light rather than a soft sheen.
+half3 ToonReflection(half3 colour, half contrast)
 {
     float peak = max(max(colour.r, colour.g), colour.b);
-    float stepped = max(ToonSteps(peak * 3.0) / 3.0, peak * 0.55);
+    float stepped = max(ToonSteps(peak * 3.0) / 3.0, peak * lerp(0.55, 0.3, (float)contrast));
     return colour * (half)lerp(1.0, stepped / max(peak, 0.001), ToonAmount());
 }
+
+half3 ToonReflection(half3 colour) { return ToonReflection(colour, 0.0h); }
 
 // One crisp highlight, smaller the smoother the surface
 half ToonHighlight(half3 normal, half3 halfway, half smoothness)
@@ -132,7 +151,7 @@ float4 ToonOutline(float3 positionWS, float3 normalWS, float pixels, float wides
     return TransformWorldToHClip(positionWS + normalWS * (min(pixel * ToonPixels(pixels), widest) * hard));
 }
 
-// How much ink is on this point of a map or scenery face: a line about two pixels wide where two faces meet
+// How much ink is on this point of a map or scenery face: a line about 1.6 pixels wide where two faces meet
 // (one from each). edges (uv3): how far up to four edges are, in the mesh's units plus 1; 0 for a mesh
 // without lines (SetDressing.SceneryMesh, OfficeMap.InkEdges, Editor/MapInkProcessor). All four are 1 or more
 // where there are lines: a mesh with no uv3 at all (a drone) can get its ordinary uv here, with 0 in z, and
@@ -141,12 +160,13 @@ half ToonEdgeInk(float4 edges, float3 positionWS)
 {
     float4 to = edges - 1.0;
     float4 pixel = max(fwidth(to), 0.00001);
-    float4 width = min(pixel * (ToonPixels(1.1) * 0.8), 0.035);
+    float4 width = min(pixel * (ToonPixels(1.1) * 0.68), 0.035);
     float4 lines = saturate((width - to) / pixel + 0.5) * saturate(width / pixel);
     float drawn = max(max(lines.x, lines.y), max(lines.z, lines.w));
     return (half)(step(0.5, min(min(edges.x, edges.y), min(edges.z, edges.w))) * drawn * saturate(1.4 - distance(positionWS, GetCameraPositionWS()) / 50.0) * ToonHard() * 0.85);
 }
 
-static const half3 ToonInk = half3(0.006h, 0.009h, 0.018h);
+// Deep navy rather than black, so the lines sit in the palette
+static const half3 ToonInk = half3(0.018h, 0.024h, 0.052h);
 
 #endif

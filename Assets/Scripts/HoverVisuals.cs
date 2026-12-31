@@ -21,6 +21,11 @@ using UnityEngine;
 //    real-time light tints the ground too, but only on the MaxLitDrones drones nearest the camera
 //    (chosen once a frame, SelectLitDrones): a light on every drone made each mesh near one pay for
 //    extra per-pixel lights, a cost that grew with every bot on every machine.
+//  - A contact shadow under the glow (Resources/ContactShadow.shader): a soft dark pool, one extra draw per
+//    drone, that grows larger and fainter as the drone rises and is gone at glowFadeHeight (beyond 30 m
+//    when particles are below High).
+//  - Turning: the body lags the head a little (the head and cap keep facing the look), and each shot
+//    (Weapon.LastShotTime) kicks the body back.
 // Only the body model moves: the hitboxes stay put, so the lean and cushion are kept small to keep them lined up.
 public class HoverVisuals : MonoBehaviour
 {
@@ -58,13 +63,22 @@ public class HoverVisuals : MonoBehaviour
     private float moving;
     // Spring states: lean in degrees (pitch, roll) and the cushion in metres, each with its speed
     private Vector2 lean, leanSpeed;
+    // Turning: the body lags the head by twist degrees (the head keeps facing where the player looks)
+    private float twist, twistSpeed, lastYaw = float.NaN;
+    private Transform head;
+    private Quaternion headRest;
+    // The last shot this drone's body kicked back from
+    private float keptShot = -1f;
     private float cushion, cushionSpeed;
     private float feet;
 
     private Transform glow;
     private TrailRenderer[] movementTrails;
     private bool trailSliding;
-    private Renderer glowRenderer;
+    // How much of an air dash's rocket burn is on (0 to 1), for the ribbons; and whether they were stretched for it
+    private float dashStreak;
+    private bool trailDashing;
+    private Renderer glowRenderer, shadowRenderer;
     private Light glowLight;
     private Color droneTint;
     // Set by ContainmentAtmosphere, 0 to 1: on emergency power the glow light reaches further, brighter
@@ -131,6 +145,7 @@ public class HoverVisuals : MonoBehaviour
 
     private static Material glowMaterial;
     private static bool glowMaterialLooked;
+    private static Material shadowMaterial;
 
     // How far into the downed slump it is (0 up, 1 lying on its side), how far it drops, how far it
     // tips over (degrees), and which way (by player, so not every downed drone falls the same way)
@@ -166,7 +181,8 @@ public class HoverVisuals : MonoBehaviour
         if (!player.HasInputAuthority) BuildMovementTrails(layer);
     }
 
-    // Two short ribbons behind the remote drone, reused for all sprint and slide bursts.
+    // Two short ribbons behind the remote drone, reused for all sprint and slide bursts, and stretched into
+    // long streaks during an air dash. Not on your own drone, so nothing crosses your view.
     private void BuildMovementTrails(int layer)
     {
         movementTrails = new TrailRenderer[2];
@@ -234,7 +250,12 @@ public class HoverVisuals : MonoBehaviour
         bool styleChanged = sliding != trailSliding;
         trailSliding = sliding;
         // Hysteresis prevents the ribbons from flickering at the shared smoothed threshold.
-        bool emit = !clear && thrust > (movementTrails[0].emitting ? .25f : .30f);
+        float dash = clear ? 0f : dashStreak;
+        bool emit = !clear && (thrust > (movementTrails[0].emitting ? .25f : .30f) || dash > .05f);
+        // An air dash stretches them into long tapered streaks while its rocket burns
+        bool dashing = dash > .01f;
+        styleChanged |= dashing || trailDashing;
+        trailDashing = dashing;
         DroneBody visible = null;
         if (drones != null)
             foreach (DroneBody drone in drones)
@@ -245,16 +266,18 @@ public class HoverVisuals : MonoBehaviour
             if (visible != null) trail.transform.position = visible.RearNozzle(i == 0 ? -1 : 1);
             if (styleChanged)
             {
-                trail.widthMultiplier = sliding ? 0.15f : 0.12f;
-                trail.time = sliding ? 0.18f : 0.15f;
+                trail.widthMultiplier = Mathf.Lerp(sliding ? 0.19f : 0.12f, 0.24f, dash);
+                trail.time = Mathf.Lerp(sliding ? 0.26f : 0.15f, 0.4f, dash);
             }
             trail.emitting = emit && visible != null;
             if ((clear || visible == null) && trail.positionCount > 0) trail.Clear();
         }
     }
 
-    // True for the glow's renderer, which keeps its own colour instead of the body's team tint
-    public bool IsGlow(Renderer r) => glowRenderer != null && r == glowRenderer;
+    // True for the glow's renderer and the contact shadow, which keep their own colour instead of the body's team tint
+    public bool IsGlow(Renderer r) => r != null && (r == glowRenderer || r == shadowRenderer);
+
+    public const string ContactShadowName = "Contact Shadow";
 
     private void CreateGlow(float feetHeight, int layer)
     {
@@ -282,6 +305,19 @@ public class HoverVisuals : MonoBehaviour
             block.SetTexture("_BaseMap", GlowTexture()); // URP
             block.SetTexture("_MainTex", GlowTexture()); // built-in shaders
             glowRenderer.SetPropertyBlock(block);
+        }
+
+        if (ShadowMaterial() != null)
+        {
+            // The contact shadow: a soft dark pool under the glow, larger and fainter the higher the drone is
+            GameObject pool = SetDressing.Primitive(ContactShadowName, PrimitiveType.Quad);
+            pool.layer = layer;
+            pool.transform.SetParent(glow, false);
+            pool.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowRenderer = pool.GetComponent<Renderer>();
+            shadowRenderer.sharedMaterial = shadowMaterial;
+            shadowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shadowRenderer.receiveShadows = false;
         }
 
         GameObject lightObject = new GameObject("Light");
@@ -427,6 +463,14 @@ public class HoverVisuals : MonoBehaviour
         return poolMaterial;
     }
 
+    internal static Material ShadowMaterial()
+    {
+        if (shadowMaterial != null) return shadowMaterial;
+        Shader shader = Resources.Load<Shader>("ContactShadow");
+        if (shader == null || !shader.isSupported) return null;
+        return shadowMaterial = new Material(shader) { name = "Contact Shadow" };
+    }
+
     internal static Material GlowMaterial()
     {
         if (glowMaterialLooked) return glowMaterial;
@@ -455,6 +499,7 @@ public class HoverVisuals : MonoBehaviour
 
     private float DriveJets(Vector3 acceleration, bool snapped, float dt, Vector3 motion, bool grounded, bool sliding)
     {
+        dashStreak = 0f;
         if (drones == null || drones.Length == 0 || drones[0] == null) drones = player.GetComponentsInChildren<DroneBody>(true);
         if (drones.Length == 0) return 0f;
         // The first-person camera excludes the local shell; skip its jet rendering work.
@@ -498,6 +543,7 @@ public class HoverVisuals : MonoBehaviour
                 push = Mathf.Max(push, rocket);
             }
         }
+        dashStreak = rocket;
         float brake = velocity.sqrMagnitude > 0.5f
             ? Mathf.Clamp01(-Vector3.Dot(acceleration, velocity.normalized) / 25f) * (1f - downed) : 0f;
         // Reuse the existing nearest-drone budget for optional energy motes.
@@ -645,6 +691,25 @@ public class HoverVisuals : MonoBehaviour
             Vector2 target = new Vector2(Mathf.Clamp(local.z * leanPerSpeed + localAcceleration.z * inertia + slidePitch + catchPitch, -maxLean, maxLean),
                 Mathf.Clamp(-local.x * bank - localAcceleration.x * inertia, -maxLean, maxLean));
             if (reduced) target *= .55f;
+
+            // A shot kicks the body back, less for each shot of a fast stream
+            Weapon gun = player.OwnWeapon;
+            float shotAt = gun != null ? gun.LastShotTime : -1f;
+            if (shotAt > keptShot)
+            {
+                float gap = keptShot >= 0f ? shotAt - keptShot : 1f;
+                keptShot = shotAt;
+                if (!reset) leanSpeed.x -= Mathf.Lerp(22f, 80f, Mathf.InverseLerp(0.08f, 0.8f, gap)) * (reduced ? 0.5f : 1f);
+            }
+
+            // Looking round: the head turns first and the body follows
+            float yaw = transform.eulerAngles.y;
+            float yawRate = float.IsNaN(lastYaw) || reset ? 0f : Mathf.DeltaAngle(lastYaw, yaw) / dt;
+            lastYaw = yaw;
+            if (Mathf.Abs(yawRate) > 3000f) yawRate = 0f; // a snap, not a turn
+            Spring(ref twist, ref twistSpeed, Mathf.Clamp(-yawRate * 0.03f, -14f, 14f) * (reduced ? 0.5f : 1f), leanFrequency * 0.8f, 0.7f, dt);
+            if (reset) twist = twistSpeed = 0f;
+
             Spring(ref lean.x, ref leanSpeed.x, target.x, leanFrequency, leanDamping, dt);
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);
@@ -663,8 +728,17 @@ public class HoverVisuals : MonoBehaviour
                 upright = Quaternion.Slerp(upright, lying, slump);
                 hover = Vector3.Lerp(hover, Vector3.up * (sputter - DownedDrop), slump);
             }
-            body.localRotation = bodyRotation * upright;
+            body.localRotation = bodyRotation * Quaternion.Euler(0f, twist, 0f) * upright;
             body.localPosition = bodyPosition + hover;
+
+            // The head (and its cap) keeps facing the look direction
+            if (head == null && drones != null && drones.Length > 0 && drones[0] != null && drones[0].Head != null)
+            {
+                head = drones[0].Head;
+                headRest = head.localRotation;
+            }
+            if (head != null && head.parent != null)
+                head.localRotation = Quaternion.AngleAxis(-twist * (1f - slump), head.parent.InverseTransformDirection(transform.up)) * headRest;
         }
 
         // Anchor ribbons to the actual nozzles after the body pose has been applied.
@@ -674,7 +748,7 @@ public class HoverVisuals : MonoBehaviour
         float strength = Mathf.Lerp(0.55f, 1f, moving) * (1f - 0.15f * bob);
         // A downed drone's glow sputters
         if (slump > 0f) strength *= Mathf.Lerp(1f, 0.35f + 0.25f * Mathf.PerlinNoise(Time.time * 7f, phase), slump);
-        float spread = 1f;
+        float spread = 1f, shade = 0f, rise = 0f;
         bool animate = !GameSettings.ReducedMotion && !reset;
         float stretch = player.RenderedSlideAmount * moving;
         float touchdown = animate ? LandingPulse : 0f;
@@ -697,12 +771,26 @@ public class HoverVisuals : MonoBehaviour
                 }
                 else glow.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
                 strength *= 1f - Mathf.InverseLerp(0.3f, glowFadeHeight, height);
+                rise = Mathf.Clamp01(height / glowFadeHeight);
+                shade = (1f - rise) * (1f - rise) * (1f - 0.7f * slump);
                 spread = 1f + .36f * touchdown + .2f * launch + 0.35f * Mathf.Clamp01(height / glowFadeHeight);
             }
             else
             {
                 strength = 0f;
             }
+        }
+
+        if (shadowRenderer != null)
+        {
+            // Below full particle settings, far drones skip the extra draw (the shadow is a few pixels there)
+            Camera view = GameSettings.CosmeticDensity < 1f ? Manager.ViewCamera : null;
+            bool far = view != null && (view.transform.position - transform.position).sqrMagnitude > 30f * 30f;
+            shadowRenderer.enabled = shade > 0.02f && !far;
+            shadowRenderer.transform.localScale = new Vector3(GlowSize * 1.35f, GlowSize * 1.35f * (1f + 0.35f * stretch), 1f) * (1f + 0.9f * rise);
+            shadowRenderer.GetPropertyBlock(block);
+            block.SetColor(BaseColorId, new Color(0.05f, 0.06f, 0.13f, 0.42f * shade));
+            shadowRenderer.SetPropertyBlock(block);
         }
 
         Color lightTint = Color.Lerp(color, droneTint, DarkLightBoost);

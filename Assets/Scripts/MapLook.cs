@@ -114,7 +114,7 @@ public static class MapLook
 
     private static Preset Orbit() => new Preset
     {
-        sun = Color.white,
+        sun = new Color(0.96f, 0.98f, 1f),
         sunIntensity = 1.5f,
         // Blue earthshine from below, a little more light all round than on the Moon so the deck reads
         ambientSky = new Color(0.30f, 0.33f, 0.40f),
@@ -131,16 +131,18 @@ public static class MapLook
         // Set from the sun when applied (OnSceneLoaded): high in the sky, on the side away from it
         planetDirection = new Vector3(0.45f, 0.55f, 0.7f),
         exposure = 0.1f,
-        contrast = 9f,
+        // Stark blue-white light, deep blue shade
+        contrast = 12f,
         saturation = 8f,
-        warmth = -5f,
-        shadowTint = new Color(0.488f, 0.497f, 0.515f),
+        warmth = -8f,
+        shadowTint = new Color(0.483f, 0.494f, 0.522f),
         reflection = new MapReflection.Surroundings
         {
             sky = new Color(0.10f, 0.14f, 0.22f),
             horizon = new Color(0.36f, 0.43f, 0.54f),
             ground = new Color(0.46f, 0.52f, 0.62f),
-            strength = 0.9f,
+            // Held back a little so ordinary panels don't all read as chrome
+            strength = 0.75f,
         },
         orbit = true,
     };
@@ -153,13 +155,18 @@ public static class MapLook
                 preset = Orbit();
                 return true;
             case "Downtown":
+                // A clear, vibrant day: a little more colour, cool blue shade
                 preset = Day();
+                preset.saturation = 18f;
+                preset.shadowTint = new Color(0.488f, 0.496f, 0.516f);
                 preset.distantRocket = true;
                 return true;
             case "Test Site 07":
+                // Warm desert sun over violet shade
                 preset = Day();
-                preset.warmth = 12f;
-                preset.shadowTint = new Color(0.508f, 0.50f, 0.49f);
+                preset.sun = new Color(1f, 0.91f, 0.78f);
+                preset.warmth = 14f;
+                preset.shadowTint = new Color(0.503f, 0.49f, 0.512f);
                 preset.reflection.ground = new Color(0.52f, 0.45f, 0.36f);
                 preset.launchSite = true;
                 return true;
@@ -168,8 +175,11 @@ public static class MapLook
                 preset = Day(0.3f, 1.2f);
                 preset.contrast = 7f;
                 preset.saturation = 9f;
-                preset.warmth = 4f;
-                preset.shadowTint = new Color(0.505f, 0.50f, 0.493f);
+                // The Office in golden afternoon sun with slightly cool shade; the range a neutral studio
+                bool office = scene == "Office";
+                preset.sun = office ? new Color(1f, 0.89f, 0.74f) : new Color(1f, 0.97f, 0.94f);
+                preset.warmth = office ? 9f : 0f;
+                preset.shadowTint = office ? new Color(0.495f, 0.497f, 0.51f) : new Color(0.5f, 0.5f, 0.5f);
                 // Indoors: a pale ceiling with lamp panels over a wooden floor
                 preset.reflection = new MapReflection.Surroundings
                 {
@@ -187,6 +197,11 @@ public static class MapLook
                 preset = Moon();
                 preset.ambientSky = new Color(0.30f, 0.34f, 0.42f);
                 preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
+                // Pale sun and cold shade; whites a touch lower so the central platform isn't glaring
+                preset.sun = new Color(1f, 0.98f, 0.95f);
+                preset.warmth = -3f;
+                preset.shadowTint = new Color(0.485f, 0.494f, 0.52f);
+                preset.exposure = -0.06f;
                 return true;
             case "Containment 09":
                 // The station's rooms are half roofed (ceiling bands round each section): a little
@@ -230,7 +245,9 @@ public static class MapLook
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!TryGetPreset(scene.name, out Preset p)) return;
+        bool known = TryGetPreset(scene.name, out Preset p);
+        if (known || mode == LoadSceneMode.Single) ShotEffects.LunarDust = known && p.moon;
+        if (!known) return;
         Apply(scene, p, p.moon);
         ToonLook.FollowScene(scene);
     }

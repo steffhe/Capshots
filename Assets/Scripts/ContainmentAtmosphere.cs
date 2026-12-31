@@ -10,7 +10,8 @@ using UnityEngine;
 // brighter (InfectedLook.DarkGlowBoost) and the drones' glow lights reaching further
 // (HoverVisuals.DarkLightBoost), and brings them back area by area as a power wave spreads out
 // from the Reactor when power returns (each area with a relay clunk and lamp hum, GameSfx.AreaPowerOn);
-// the Blackout encounter turns them down the same way and runs the wave again when it ends. It moves the kinetic prop groups
+// the Blackout encounter turns them down the same way and runs the wave again when it ends. While the
+// power is out a faulty junction box near the view spits sparks every few seconds. It moves the kinetic prop groups
 // (AtmosphereRules: still, faulty or running with power), crossfades the areas' ambience loops
 // (GameSfx.Ambience, following the effects volume through the listener) and has the facility PA speak
 // once per Outbreak preparation phase. It only reads networked Manager state; nothing here is
@@ -55,6 +56,10 @@ public class ContainmentAtmosphere : MonoBehaviour
     // 0 until first applied
     private float waveSeconds = -1f;
     private bool started;
+    // Junction boxes on the walls (MapArtPass.ContainmentDetail) and when the next one near the view sparks
+    internal static readonly List<(Vector3 point, Vector3 normal)> SparkPoints = new List<(Vector3, Vector3)>();
+    private float nextSpark;
+    private static readonly Color SparkColor = new Color(1f, 0.62f, 0.3f);
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor"), StrengthId = Shader.PropertyToID("_Strength");
 
     public void Init(Manager manager, List<OfficeMapData.Zone> mapZones, List<KineticGroup> kineticGroups,
@@ -178,6 +183,7 @@ public class ContainmentAtmosphere : MonoBehaviour
         // (Held while no Manager is live, e.g. during host migration, so the lights don't flash on)
         if (live) MainLights((!coop || powered) && !blackout);
         Animate(powered);
+        if (coop && (!powered || blackout) && view != null) Spark(view.transform.position);
         PlayAmbience(zone, powered, stage, blackout, coop && manager.FacilityEvacuating);
         if (coop) Announce(manager, powered);
     }
@@ -299,6 +305,22 @@ public class ContainmentAtmosphere : MonoBehaviour
 
     private static bool Close(Color a, Color b) =>
         Mathf.Abs(a.r - b.r) < 0.002f && Mathf.Abs(a.g - b.g) < 0.002f && Mathf.Abs(a.b - b.b) < 0.002f;
+
+    // Every few seconds one faulty junction box within 18 m of the view spits a short burst of sparks
+    private void Spark(Vector3 eye)
+    {
+        if (Time.time < nextSpark || SparkPoints.Count == 0) return;
+        // Rarer and thinner with lower particle settings
+        nextSpark = Time.time + Random.Range(1.2f, 3.5f) / GameSettings.CosmeticDensity;
+        int start = Random.Range(0, SparkPoints.Count);
+        for (int i = 0; i < SparkPoints.Count; i++)
+        {
+            var box = SparkPoints[(start + i) % SparkPoints.Count];
+            if ((box.point - eye).sqrMagnitude > 18f * 18f) continue;
+            ShotEffects.Sparks(box.point, Vector3.Slerp(box.normal, Vector3.down, 0.35f), SparkColor, Mathf.Max(3, Mathf.RoundToInt(Random.Range(4, 9) * GameSettings.CosmeticDensity)), scenery: true);
+            return;
+        }
+    }
 
     private void Animate(bool powered)
     {

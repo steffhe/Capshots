@@ -37,7 +37,7 @@ public class DroneBody : MonoBehaviour
 
     private Renderer[] shell;   // body shell and head
     private Renderer[] enemyRim;
-    private bool enemyRimVisible, foe, outlined = true;
+    private bool enemyRimVisible, foe, outlined = true, rimFriendly;
     private static readonly int LineId = Shader.PropertyToID("_Line");
     private Renderer[] accents; // belt and ear pods: lit, in the accent colour
     private Renderer[] lights;  // chest light, thruster, neck ring and ear dots: glowing accent colour
@@ -58,7 +58,8 @@ public class DroneBody : MonoBehaviour
 
     private static Material shellMaterial, visorMaterial, glowMaterial, trimMaterial;
     // One per outline colour, so the rims of every drone batch (a property block each would stop that)
-    private static readonly Dictionary<Color, Material> rimMaterials = new Dictionary<Color, Material>();
+    private static readonly Dictionary<(Color, bool), Material> rimMaterials = new Dictionary<(Color, bool), Material>();
+    private static readonly int FriendId = Shader.PropertyToID("_Friend");
 
     // Hit feedback and damage, set by Player from its health on every machine: the shell flashes
     // white for a moment when hit, and below LowHealth the lights and eyes flicker and the collar
@@ -159,10 +160,18 @@ public class DroneBody : MonoBehaviour
     private void RefreshRim()
     {
         bool visible = foe || (outlined && ToonLook.Outlined);
-        if (dead || shell == null || visible == enemyRimVisible) return;
+        if (dead || shell == null) return;
+        // A friend's band is its own colour at any strength; only an opponent's starts in the enemy orange
+        if (enemyRim != null && rimFriendly == foe)
+        {
+            rimFriendly = !foe;
+            PaintRim();
+        }
+        if (visible == enemyRimVisible) return;
         if (enemyRim == null)
         {
-            Material material = RimMaterial(accent);
+            rimFriendly = !foe;
+            Material material = RimMaterial(accent, rimFriendly);
             if (material == null) return;
 
             enemyRim = new Renderer[shell.Length];
@@ -191,20 +200,21 @@ public class DroneBody : MonoBehaviour
     private void PaintRim()
     {
         if (enemyRim == null) return;
-        Material material = RimMaterial(accent);
+        Material material = RimMaterial(accent, rimFriendly);
         foreach (Renderer rim in enemyRim) if (rim != null) rim.sharedMaterial = material;
     }
 
-    private static Material RimMaterial(Color color)
+    private static Material RimMaterial(Color color, bool friendly)
     {
         color.a = 1f;
-        if (rimMaterials.TryGetValue(color, out Material material) && material != null) return material;
+        if (rimMaterials.TryGetValue((color, friendly), out Material material) && material != null) return material;
         Shader shader = Resources.Load<Shader>("EnemyRim");
         if (shader == null) return null;
         material = new Material(shader) { name = "Enemy Rim" };
         material.SetColor(LineId, color);
+        material.SetFloat(FriendId, friendly ? 1f : 0f);
         ToonLook.FollowInk(material);
-        return rimMaterials[color] = material;
+        return rimMaterials[(color, friendly)] = material;
     }
 
     public void SetColor(Color color, bool teamMode, bool corrupted = false)
@@ -1414,6 +1424,8 @@ public class DroneBody : MonoBehaviour
     // A reaction to something (Hurt, Surprised, Happy, Win or CapLost) and when it ends
     private FaceMood reaction = FaceMood.Normal;
     private float reactionUntil;
+    // A capshot's wide-eyed moment is followed by a happy one
+    private bool happyAfter;
     // This blink is switching moods
     private bool switchingMood;
 
@@ -1461,6 +1473,14 @@ public class DroneBody : MonoBehaviour
 
     // A happy face for a moment (after a kill), or for as long as seconds
     public void Celebrate(float seconds = HappyTime) => React(FaceMood.Happy, seconds);
+
+    // After landing a capshot: wide-eyed for a beat, then happy
+    public void CapshotCheer()
+    {
+        if (dead || (reaction == FaceMood.Win && float.IsPositiveInfinity(reactionUntil))) return;
+        React(FaceMood.Surprised, 0.4f);
+        happyAfter = true;
+    }
     internal void ResetDisplayReaction() => PreviewReaction(FaceMood.Normal);
 
     public void CapAcquired(bool major)
@@ -1486,6 +1506,7 @@ public class DroneBody : MonoBehaviour
     private void React(FaceMood mood, float seconds)
     {
         if (dead) return;
+        happyAfter = false;
         float until = Time.time + seconds;
         reactionUntil = reaction == mood ? Mathf.Max(reactionUntil, until) : until;
         reaction = mood;
@@ -1495,6 +1516,12 @@ public class DroneBody : MonoBehaviour
     private FaceMood WantedMood(float time)
     {
         if (dead) return FaceMood.Normal;
+        if (happyAfter && time >= reactionUntil)
+        {
+            happyAfter = false;
+            reaction = FaceMood.Happy;
+            reactionUntil = time + HappyTime;
+        }
         if (time < reactionUntil) return reaction;
         if (health > 0f && health < LowHealth) return FaceMood.Tired;
         return pushNow > 0.58f || (shownMood == FaceMood.Focused && pushNow > 0.32f) ? FaceMood.Focused : FaceMood.Normal;

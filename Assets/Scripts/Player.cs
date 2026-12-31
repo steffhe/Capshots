@@ -971,10 +971,15 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         if (hands != null) hands.RefreshShells();
     }
 
-    // A happy face for a moment, after a kill (seen by everyone)
-    public void Celebrate()
+    // A happy face for a moment, after a kill (seen by everyone); wide-eyed first after a capshot
+    public void Celebrate(bool capshot = false)
     {
-        foreach (DroneBody drone in drones) if (drone != null) drone.Celebrate();
+        foreach (DroneBody drone in drones)
+        {
+            if (drone == null) continue;
+            if (capshot) drone.CapshotCheer();
+            else drone.Celebrate();
+        }
     }
 
     public void CapAcquired(bool major)
@@ -1237,6 +1242,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
         // The scope's reticle keeps glowing: it's only seen through the scope, by its owner, and a
         // see-through copy would lose its glow
         if (r.name == DroneHands.ReticleGlowName) return false;
+        // A see-through copy of the contact shadow's quad would show as a square
+        if (r.name == HoverVisuals.ContactShadowName) return false;
         DroneBody drone = r.GetComponentInParent<DroneBody>();
         if (drone != null && drone.IsJetEffect(r)) return false;
         Material[] materials = r.sharedMaterials;

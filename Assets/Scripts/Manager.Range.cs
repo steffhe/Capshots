@@ -107,7 +107,12 @@ public partial class Manager
             LaneBlock("Side wall", new Vector3(side * 6, 3, 9), new Vector3(0.5f, 6, 26), enamel, solid: true);
             LaneBlock("Wall plinth", new Vector3(side * 5.76f, 0.32f, 9), new Vector3(0.08f, 0.64f, 25), steel);
             LaneBlock("Firing line guide", new Vector3(side * 4.7f, 0.012f, 9), new Vector3(0.05f, 0.012f, 18), chalk);
+            // A training facility's lit floor channel along each wall's foot, in the side's neon colour
+            LaneBlock("Floor channel", new Vector3(side * 5.68f, 0.02f, 9), new Vector3(0.06f, 0.025f, 25), side < 0 ? RangeCyan : RangeViolet, lit: true);
         }
+        // A dark rubber mat at the firing position, with a light edge
+        LaneBlock("Firing mat", new Vector3(0, 0.02f, -1.3f), new Vector3(3.2f, 0.01f, 2.2f), new Color(0.16f, 0.18f, 0.21f));
+        LaneBlock("Firing mat edge", new Vector3(0, 0.006f, -1.3f), new Vector3(3.32f, 0.004f, 2.32f), chalk);
         LaneBlock("Firing line", new Vector3(0, 0.012f, 0), new Vector3(9.45f, 0.012f, 0.14f), amber);
         Color cyan = new Color(0.44f, 0.80f, 1f);
         for (int side = -1; side <= 1; side += 2)

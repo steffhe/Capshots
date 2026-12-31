@@ -284,6 +284,10 @@ public class ShotEffects : MonoBehaviour
     // wisp of smoke. Well under the cap shot burst; scale shrinks it close to the camera.
     public static void Kill(Vector3 position, Color color, float scale) => Instance.EmitKill(position, color, scale);
 
+    // Two-tone smoke: every other puff a cooler, darker shade, so a cloud reads as drawn light and shade
+    private static Color SmokeTone(Color smoke, int i) =>
+        i % 2 == 0 ? smoke : new Color(smoke.r * 0.68f, smoke.g * 0.7f, smoke.b * 0.8f, smoke.a);
+
     internal void EmitKill(Vector3 position, Color color, float scale)
     {
         bool reduced = GameSettings.ReducedMotion;
@@ -294,7 +298,7 @@ public class ShotEffects : MonoBehaviour
         Color smoke = new Color(0.34f, 0.35f, 0.38f) * RoomLight;
         for (int i = 0; i < puffs; i++)
             Soft.Add(SoftSprites.Kind.Puff, position + Random.insideUnitSphere * (0.12f * scale), Vector3.zero, Random.insideUnitSphere * 0.7f + Vector3.up * 1.1f,
-                0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), smoke, 0.32f);
+                0.1f * scale, Random.Range(0.25f, 0.4f) * scale, Random.Range(0.55f, 0.9f), SmokeTone(smoke, i), 0.32f);
     }
 
     // An air dash's ignition, once, at the body's middle: a flash at the nozzles, light on a floor close
@@ -342,16 +346,20 @@ public class ShotEffects : MonoBehaviour
             // Seen from inside, at most 4 m/s for SoftSprites' drag of 3/s: under 1.4 m of travel from 1.6 m back
             Soft.Add(SoftSprites.Kind.Puff, nozzle - direction * ((ownView ? 1.1f : 0.2f) + 0.3f * Random.value), Vector3.zero,
                 direction * Mathf.Lerp(-3f, ownView ? 3.5f : 14f, along) + Random.insideUnitSphere * (ownView ? 0.4f : 0.7f), 0.12f, Random.Range(0.32f, 0.5f),
-                Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), smoke, 0.34f);
+                Mathf.Lerp(0.75f, 0.45f, along) * Random.Range(0.85f, 1.1f), SmokeTone(smoke, i), 0.34f);
         }
     }
 
     // Thruster wash along the ground, at the feet: a ring blown outwards by a landing or a jump
     // (strength 0 to 1), or with a direction a single wisp left behind by a slide
+    // On the Moon maps (MapLook): grey regolith that sprays out flat and far, with no air to lift it
+    internal static bool LunarDust;
+
     public static void Wash(Vector3 ground, Vector3 direction, float strength)
     {
         if (TouchControls.UsingTouch || GameSettings.CosmeticDensity < 0.75f) return;
-        Color dust = new Color(0.74f, 0.73f, 0.71f) * RoomLight;
+        bool moon = LunarDust;
+        Color dust = (moon ? new Color(0.60f, 0.61f, 0.63f) : new Color(0.74f, 0.73f, 0.71f)) * RoomLight;
         SoftSprites soft = Instance.Soft;
         if (direction != Vector3.zero)
         {
@@ -359,12 +367,12 @@ public class ShotEffects : MonoBehaviour
                 -direction * 1.5f + Vector3.up * 0.6f, 0.08f, Random.Range(0.22f, 0.34f), Random.Range(0.35f, 0.5f), dust, 0.2f * strength);
             return;
         }
-        int puffs = GameSettings.ReducedMotion ? 3 : 4 + Mathf.RoundToInt(4f * strength);
+        int puffs = GameSettings.ReducedMotion ? 3 : 4 + Mathf.RoundToInt((moon ? 6f : 4f) * strength);
         for (int i = 0; i < puffs; i++)
         {
             Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
             soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.3f + Vector3.up * 0.08f, Vector3.zero,
-                outward * Mathf.Lerp(1.6f, 3.6f, strength) * Random.Range(0.8f, 1.2f) + Vector3.up * 0.3f,
+                outward * Mathf.Lerp(1.6f, 3.6f, strength) * (moon ? 1.45f : 1f) * Random.Range(0.8f, 1.2f) + Vector3.up * (moon ? 0.1f : 0.3f),
                 0.1f, Mathf.Lerp(0.2f, 0.36f, strength), Random.Range(0.35f, 0.55f), dust, Mathf.Lerp(0.14f, 0.28f, strength));
         }
     }
@@ -392,7 +400,7 @@ public class ShotEffects : MonoBehaviour
         {
             Vector3 outward = Quaternion.AngleAxis((i + Random.value) * 360f / puffs, Vector3.up) * Vector3.forward;
             Soft.Add(SoftSprites.Kind.Puff, ground + outward * 0.4f + Vector3.up * 0.2f, Vector3.zero, outward * Random.Range(2.5f, 4.5f) + Vector3.up * 0.5f,
-                0.3f, Random.Range(0.6f, 0.9f), Random.Range(0.7f, 1.1f), smoke, 0.24f);
+                0.3f, Random.Range(0.6f, 0.9f), Random.Range(0.7f, 1.1f), SmokeTone(smoke, i), 0.24f);
         }
     }
 

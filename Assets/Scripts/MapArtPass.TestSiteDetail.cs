@@ -17,7 +17,7 @@ using UnityEngine;
 //    hoods; pegboards, posters and strip lights in the workshop, garage and depot. Wall items go only
 //    where a raycast finds the wall and nothing stands in front of it
 //  - outside the fence: low mounds, scrub, rocks, cacti, Joshua trees and varied trees, access tracks,
-//    bunkers, a radar dish, highway billboards and low hills between the mesas
+//    bunkers, a radar dish, highway billboards, low hills between the mesas and banded hoodoo spires
 // Ground details lie on the flat surface blocks found at load, in their own material's colour, and are
 // skipped where they would cross a marking, the sector paint or another surface. Everything is merged
 // into one mesh per colour (ground and buildings receive shadows), plus one glow batch per lamp colour.
@@ -608,8 +608,8 @@ public sealed partial class MapArtPass
             for (int i = 0; i < n; i++)
             {
                 float a = -along + seg * (i + .5f);
-                ShadeBand(center + r * new Vector3(a, 0f, depth + inner * .5f), r, seg, inner, .74f);
-                if (outer > 0f) ShadeBand(center + r * new Vector3(a, 0f, depth + inner + outer * .5f), r, seg, outer, .87f);
+                ShadeBand(center + r * new Vector3(a, 0f, depth + inner * .5f), r, seg, inner, .68f);
+                if (outer > 0f) ShadeBand(center + r * new Vector3(a, 0f, depth + inner + outer * .5f), r, seg, outer, .83f);
             }
         }
     }
@@ -1172,6 +1172,27 @@ public sealed partial class MapArtPass
             FarBlob(Shade(siteRandom.Next(2) == 0 ? TsMesa : TsSandDark, .96f), new Vector3(p.x, -h * .4f, p.z),
                 new Vector3(w, h * 2f, w * Rand(.4f, .7f)), Mathf.Atan2(p.x - 60f, p.z - 45f) * Mathf.Rad2Deg + 90f);
         }
+
+        // Hoodoos: rock spires in banded strata, narrowing upward under a wider cap rock, in small groups
+        // out in the desert (placed last, so the seeded layout of everything above is unchanged)
+        for (int i = 0; i < 9; i++)
+            if (OutskirtSpot(18f, 90f, 4f, out Vector3 p))
+            {
+                int spires = 1 + siteRandom.Next(3);
+                for (int k = 0; k < spires; k++)
+                {
+                    Vector3 foot = p + new Vector3(Rand(-2.5f, 2.5f), 0f, Rand(-2.5f, 2.5f));
+                    float height = Rand(3.5f, 8f), width = Rand(1.4f, 2.4f), y = 0f;
+                    int bands = 3 + siteRandom.Next(2);
+                    for (int b = 0; b < bands; b++)
+                    {
+                        float h = height / bands, w = width * Mathf.Lerp(1f, .55f, (float)b / bands);
+                        FarBlob(Shade(TsMesa, b % 2 == 0 ? 1f : .84f), foot + new Vector3(0f, y + h * .5f, 0f), new Vector3(w, h * 1.15f, w * Rand(.8f, 1f)), Rand(0f, 360f));
+                        y += h * .92f;
+                    }
+                    FarBlob(Shade(TsSandDark, .9f), foot + new Vector3(0f, y + .25f, 0f), new Vector3(width * .95f, .7f, width * .85f), Rand(0f, 360f));
+                }
+            }
     }
 
     // A mound just outside the fence: clear of the highways, the power poles, the access tracks, the

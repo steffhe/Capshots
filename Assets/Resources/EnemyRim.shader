@@ -1,8 +1,14 @@
 // A narrow warm band on the shell of a living opponent, drawn by DroneBody. At full cel shading (ToonLook)
-// every drone wears it, in its own colour (player or infected) and with a line round the outside.
+// every drone wears it, in its own colour (player or infected) and with a line round the outside. A friend
+// (shown only while the ink is on) is in its own colour from the start; an opponent's band turns from the
+// enemy orange to its own colour as the cel shading hardens.
 Shader "Capshots/Enemy Rim"
 {
-    Properties { _Line("The drone's colour (alpha 0: the enemy orange)", Color) = (0, 0, 0, 0) }
+    Properties
+    {
+        _Line("The drone's colour (alpha 0: the enemy orange)", Color) = (0, 0, 0, 0)
+        _Friend("A friend: its own colour at any strength", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "RenderType" = "Transparent" }
@@ -21,6 +27,7 @@ Shader "Capshots/Enemy Rim"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Line;
+                half _Friend;
             CBUFFER_END
             half _CapshotsTouchRim;
 
@@ -56,7 +63,7 @@ Shader "Capshots/Enemy Rim"
                 // Cel shading: a crisp edge
                 half band = 1.0h - smoothstep(lerp(inner, middle - 0.02h, ToonHard()), lerp(outer, middle + 0.02h, ToonHard()), facing);
                 // The dark outer contour reads against sky, and the warm inner band reads in shadow.
-                half own = _Line.a * ToonHard();
+                half own = _Line.a * max(ToonHard(), _Friend);
                 half3 tint = lerp(lerp(half3(0.14h, 0.045h, 0.055h), ToonInk, own), lerp(half3(0.96h, 0.48h, 0.29h), _Line.rgb, own),
                     smoothstep(0.04h, 0.24h, facing));
                 return half4(tint, (0.68h + 0.13h * mobile) * band);
@@ -80,11 +87,13 @@ Shader "Capshots/Enemy Rim"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Line;
+                half _Friend;
             CBUFFER_END
 
             float4 Vert(float4 positionOS : POSITION, float3 normalOS : NORMAL) : SV_POSITION
             {
-                return ToonOutline(TransformObjectToWorld(positionOS.xyz), TransformObjectToWorldNormal(normalOS), 4.8, 0.05);
+                // A friend's line a little narrower than an opponent's, so opponents stand out most
+                return ToonOutline(TransformObjectToWorld(positionOS.xyz), TransformObjectToWorldNormal(normalOS), lerp(4.3, 3.7, _Friend), 0.05);
             }
 
             half4 Frag() : SV_Target { return half4(lerp(half3(0.96h, 0.40h, 0.16h), _Line.rgb, _Line.a), 1.0h); }

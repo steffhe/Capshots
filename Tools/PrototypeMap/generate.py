@@ -45,7 +45,8 @@ MATERIALS = {
     "floor": (*P.rgb(P.STEEL), 1, "tile", 2.0, 0.15, "opaque"),
     "edge": (*P.rgb(P.DEEP), 1, "tile", 2.0, 0.1, "opaque"),
     "wall": (*P.rgb(P.HAZE), 1, "tile", 1.0, 0.1, "opaque"),
-    "centre": (*P.rgb(P.LIGHT), 1, "tile", 1.0, 0.15, "opaque"),
+    # A step under Light (between Haze and Light): the tower read as glaring white under the Moon's hard sun
+    "centre": (0.827, 0.855, 0.886, 1, "tile", 1.0, 0.15, "opaque"),
     "crate": (*P.rgb(P.MIST), 1, "tile", 0.5, 0.1, "opaque"),
     "trim": (*P.rgb(P.INK), 1, "none", 1.0, 0.4, "opaque"),
     "red": (*P.rgb(P.SIDE_RED), 1, "tile", 1.0, 0.15, "opaque"),

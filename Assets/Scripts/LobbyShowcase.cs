@@ -10,6 +10,7 @@ using System.Collections.Generic;
 // Cosmetic actions and quantized remote aim arrive via the authoritative lobby roster.
 // Split by topic: this file has the state, stage building and per-frame rendering (LateUpdate);
 // LobbyShowcase.Framing (camera fit), .Avatars (roster, poses, Customize preview), .Input (local actions and aim).
+// Each pad has a soft contact shadow under its drone, and a newly equipped cap drops onto the head with a squash.
 [DefaultExecutionOrder(-50)] // Pose the parent and mount before DroneHands and GunSatellites sample them.
 public sealed partial class LobbyShowcase : MonoBehaviour
 {
@@ -59,6 +60,10 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         // The star blink the drone vanishes in at the top of its launch
         public SpriteRenderer star;
         public Renderer exhaustInk;
+        public Renderer contactShadow;
+        // A newly equipped cap drops onto the head with a squash (PoseCapEquip)
+        public float capEquipAt = -100f;
+        public Vector3 capBaseScale, capBasePosition;
         public ParticleSystem launchMotes;
         public bool launchLit;
         public bool borrowed, homeReady;
@@ -459,6 +464,18 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             slot.lastPadColor = slot.lastRingColor = UITheme.Border;
             for (int side = -1; side <= 1; side += 2)
                 Part(PrimitiveType.Cube, "Pad guide", slot.pad, new Vector3(side * .72f, .115f, -.55f), new Vector3(.11f, .035f, .32f), accent, true);
+            // A soft grounding shadow on the landing surface under the drone (HoverVisuals' contact shadow)
+            if (HoverVisuals.ShadowMaterial() != null)
+            {
+                Transform pool = Primitive(PrimitiveType.Quad, "Drone shadow", slot.pad);
+                pool.localPosition = new Vector3(0, .104f, 0);
+                pool.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                slot.contactShadow = pool.GetComponent<Renderer>();
+                slot.contactShadow.sharedMaterial = HoverVisuals.ShadowMaterial();
+                slot.contactShadow.shadowCastingMode = ShadowCastingMode.Off;
+                slot.contactShadow.receiveShadows = false;
+                slot.contactShadow.enabled = false;
+            }
             // Bounded, prebuilt propulsion visuals: two emissive meshes and one
             // ground ring per visible bay. No new cameras, lights or per-frame objects.
             slot.exhaust = Part(PrimitiveType.Sphere, "Launch exhaust", rig, Vector3.zero, Vector3.one, accent, true);
@@ -907,6 +924,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         for (int i = 0; i < slots.Length; i++)
         {
             Slot slot = slots[i];
+            if (slot.contactShadow != null) slot.contactShadow.enabled = false;
             if (!slot.pad.gameObject.activeSelf || slot.pendingArrival) continue;
             if (slot.actor < 0)
             {
@@ -966,6 +984,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             float yaw = deploymentAt >= 0 ? 0 : Mathf.Clamp(slot.displayHome.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f);
             if (previewing && slot.local) yaw = inspectionPart == 2 ? previewYaw : yaw + previewYaw;
             slot.avatar.localRotation = Quaternion.Euler(0, yaw, cheer) * avatarAngle;
+            PoseContactShadow(slot);
+            PoseCapEquip(slot, now);
 
             if (lowBody != null && lowHead != null && Mathf.Abs(slot.appliedStance - blend) > .001f)
             {
@@ -1171,6 +1191,42 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         renderer.receiveShadows = false;
         Paint(renderer, color, glow);
         return t;
+    }
+
+    // Over 0.38 s the cap falls from 0.22 m above its seat, lands with a squash and settles with a small bounce
+    private static void PoseCapEquip(Slot slot, float now)
+    {
+        if (slot.cap == null || slot.capEquipAt < 0f) return;
+        float t = (now - slot.capEquipAt) / .38f;
+        Transform cap = slot.cap.transform;
+        if (t >= 1f || GameSettings.ReducedMotion)
+        {
+            cap.localScale = slot.capBaseScale;
+            cap.localPosition = slot.capBasePosition;
+            slot.capEquipAt = -100f;
+            return;
+        }
+        float fall = t < .45f ? 1f - (t / .45f) * (t / .45f) : 0f;
+        float settle = t < .45f ? 0f : Mathf.Sin((t - .45f) / .55f * Mathf.PI) * (1f - t);
+        float squash = settle * .55f;
+        Vector3 up = cap.parent != null ? cap.parent.InverseTransformVector(slot.head.up * .22f) : Vector3.up * .22f;
+        cap.localPosition = slot.capBasePosition + up * fall;
+        cap.localScale = Vector3.Scale(slot.capBaseScale, new Vector3(1f + squash * .5f, 1f - squash, 1f + squash * .5f));
+    }
+
+    // Larger and fainter as the drone rises off its pad (jumps, launches), gone 1.6 m up
+    private static void PoseContactShadow(Slot slot)
+    {
+        if (slot.contactShadow == null) return;
+        float rise = Mathf.Clamp01((slot.avatar.localPosition.y - slot.displayHome.y) / 1.6f);
+        float shade = (1f - rise) * (1f - rise) * Mathf.Min(1f, slot.avatar.localScale.x / Mathf.Max(.01f, slot.visualScale));
+        slot.contactShadow.enabled = shade > .02f;
+        if (!slot.contactShadow.enabled) return;
+        slot.contactShadow.transform.localScale = Vector3.one * (.95f * slot.visualScale * (1f + .8f * rise));
+        ink ??= new MaterialPropertyBlock();
+        ink.Clear();
+        ink.SetColor("_BaseColor", new Color(.03f, .04f, .09f, .5f * shade));
+        slot.contactShadow.SetPropertyBlock(ink);
     }
 
     private static void Paint(Renderer renderer, Color color, bool glow)
