@@ -129,7 +129,7 @@ public partial class FpsCounter : MonoBehaviour
             $"GPU: {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsDeviceType}) | Unity-reported logical processors: {SystemInfo.processorCount}\n" +
             $"Canvas: {Screen.width}x{Screen.height} | quality: {GameSettings.QualityName} | render scale: {BrowserGraphics.RenderScale:P0} | cel shading: {GameSettings.ToonStrength:P0}\n" +
             (Browser.IsBrowser ? $"Browser: {Browser.DiagnosticInfo}\n" : "") +
-            (GameSettings.HasAdaptiveVideo ? $"Adaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {(Browser.IsBrowser ? GameSettings.BrowserTarget : GameSettings.FrameRate)}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.BrowserShadowNames[GameSettings.BrowserShadows]} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | FXAA: {GameSettings.BrowserFxaa} | frame limit: {(Browser.IsBrowser ? GameSettings.BrowserFrameLimit : GameSettings.FrameRate)} | auto effect step: {BrowserGraphics.EffectStep} (post {BrowserGraphics.EffectivePost}, shadows {BrowserGraphics.EffectiveShadows}, particles {BrowserGraphics.EffectiveParticles}) | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
+            (GameSettings.HasAdaptiveVideo ? $"Adaptive: {GameSettings.BrowserAdaptive}, ceiling: {GameSettings.BrowserScale}%, requested goal: {GameSettings.BrowserTarget}, effective goal: {BrowserGraphics.EffectiveGoal} FPS\nParticles: {GameSettings.BrowserParticleNames[GameSettings.BrowserParticles]} | shadows: {GameSettings.ShadowName(GameSettings.BrowserShadows)} | postprocessing: {GameSettings.BrowserPostNames[GameSettings.BrowserPostMode]} | anti-aliasing: {GameSettings.BrowserFxaa} | frame limit: {GameSettings.FrameLimit} | auto effect step: {BrowserGraphics.EffectStep} (post {BrowserGraphics.EffectivePost}, shadows {BrowserGraphics.EffectiveShadows}, particles {BrowserGraphics.EffectiveParticles}) | MSAA requested: {GameSettings.MsaaName(GameSettings.BrowserMsaa)} | pipeline MSAA: {GameSettings.MsaaName(BrowserGraphics.AppliedMsaa)} | sample probe 2x/4x: {(BrowserGraphics.MsaaChecked ? $"{BrowserGraphics.SupportsMsaa2}/{BrowserGraphics.SupportsMsaa4}" : "not checked")}\n" : "");
     }
 
     private void BeginBenchmark(int seconds)
@@ -233,14 +233,14 @@ public partial class FpsCounter : MonoBehaviour
             rollbackStart = BrowserGraphics.RollbackCount;
             hitchStart = BrowserGraphics.HitchCount;
             gcWindowStart = BrowserGraphics.GcWindowCount;
-            initialGoal = GameSettings.HasAdaptiveVideo ? BrowserGraphics.EffectiveGoal : initialLimit;
+            initialGoal = GameSettings.HasAdaptiveVideo && !GameSettings.IsDesktop ? BrowserGraphics.EffectiveGoal : initialLimit;
             if (!Browser.IsBrowser && initialSync > 0 && !GameSettings.HasFrameRate)
                 initialGoal = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value / initialSync);
             targetBudgetMs = initialGoal > 0 ? 1000f / initialGoal : 0f;
             benchmarkKey = $"touch={TouchControls.UsingTouch}|{role}|{botCount}|{benchmarkSceneName}|{(benchmarkManager != null ? benchmarkManager.mode.ToString() : "menu")}|{benchmarkPlayers}|{benchmarkWidth}x{benchmarkHeight}|{benchmarkQuality}|{benchmarkSeconds}";
             if (partTest) benchmarkKey += "|cel shading parts";
             if (GameSettings.HasAdaptiveVideo) benchmarkKey += $"|{GameSettings.BrowserScale}|{GameSettings.BrowserAdaptive}|{GameSettings.BrowserParticles}|{GameSettings.BrowserShadows}|{GameSettings.BrowserPostMode}|{GameSettings.BrowserFxaa}|{initialLimit}|{BrowserGraphics.EffectiveGoal}|{BrowserGraphics.EffectStep}|{GameSettings.BrowserMsaa}|{BrowserGraphics.AppliedMsaa}";
-            else benchmarkKey += $"|toon {GameSettings.ToonStrength:0.00}|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
+            if (!GameSettings.HasAdaptiveVideo || GameSettings.IsDesktop) benchmarkKey += $"|toon {GameSettings.ToonStrength:0.00}|limit {initialLimit}|sync {initialSync}|goal {initialGoal}";
             benchmarkContext = Diagnostics() + "Scene: " + benchmarkSceneName +
                 (benchmarkManager != null ? $" | mode: {benchmarkManager.mode} | participants: {benchmarkPlayers}" : $" | participants: {benchmarkPlayers}") + $" | {role} | bots: {botCount}";
             return;

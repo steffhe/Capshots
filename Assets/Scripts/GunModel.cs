@@ -13,6 +13,8 @@ using UnityEngine;
 // clamps snap shut and the core charges up after the fresh one goes in), and adds the glow flare and
 // dip of a change of form (GunMorph moves the parts). All views share the finish, the prefab's iron sights and
 // scope tube included. Aiming dims the energy accents.
+// A player's gun that isn't reshaping, swapping its cell or see-through is drawn as one mesh per finish instead
+// of part by part (see Merging).
 // Purely cosmetic and worked out from state every machine already has: no network traffic.
 public class GunModel : MonoBehaviour
 {
@@ -41,6 +43,7 @@ public class GunModel : MonoBehaviour
         public float ghostAlpha;
         public bool world, simple;
         public bool detail;        // the small parts too (your own gun, and display guns)
+        public bool merge;         // a player's gun: draw the parts that hold still together
     }
 
     private class Item
@@ -54,6 +57,7 @@ public class GunModel : MonoBehaviour
         public float phase;
         public Vector3 panelOffset;
         public float ventDelay;
+        public bool merged; // drawn inside a merged mesh for now
     }
 
     private Item[] items;
@@ -61,6 +65,7 @@ public class GunModel : MonoBehaviour
     // their meshes but wear the selected finish like the machined parts
     private Renderer[] sightParts;
     private GunDesign.Finish[] sightFinishes;
+    private Matrix4x4[] sightPoses; // in the design space
     private GunSatelliteLayout.Form form;
     private MaterialPropertyBlock block;
     private static Material ghostMaterial;
@@ -95,9 +100,10 @@ public class GunModel : MonoBehaviour
         return Vector3.zero;
     }
 
-    // A sight or scope part this model paints (Player leaves those out of its spawn-protection ghosting)
+    // A sight, scope or merged part this model paints (Player leaves those out of its spawn-protection ghosting)
     public bool Paints(Renderer r)
     {
+        if (mergedHolder != null && r.transform.parent == mergedHolder) return true;
         if (sightParts != null) foreach (Renderer part in sightParts) if (part == r) return true;
         return false;
     }
@@ -169,12 +175,17 @@ public class GunModel : MonoBehaviour
         }
         sightParts = sights.ToArray();
         sightFinishes = new GunDesign.Finish[sightParts.Length];
+        sightPoses = new Matrix4x4[sightParts.Length];
         for (int i = 0; i < sightParts.Length; i++)
         {
             // The scope's tube in the chassis finish, the iron sights in the mechanisms'
             sightFinishes[i] = sightParts[i].name.StartsWith("Scope") ? GunDesign.Finish.Graphite : GunDesign.Finish.Gunmetal;
             sightParts[i].sharedMaterial = GunParts.FinishMaterial(sightFinishes[i]);
             sightParts[i].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            Matrix4x4 pose = Matrix4x4.identity;
+            for (Transform t = sightParts[i].transform; t != design; t = t.parent)
+                pose = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) * pose;
+            sightPoses[i] = pose;
         }
 
         Transform group = new GameObject(GroupName).transform;
@@ -344,10 +355,16 @@ public class GunModel : MonoBehaviour
         ringSpin = Mathf.Repeat(ringSpin + dt * 14f * (1f - recharge) * Mathf.Rad2Deg, 360f);
 
         UpdateMaterials(s);
+        // The small parts only on your own gun (and display guns): other players' are a few metres off
+        ShowParts(s.detail, !s.merge || morphing || swapping || ghosted ? Merged.None
+            : s.detail ? Merged.Own : s.simple ? Merged.Far : Merged.Near);
+        if (merged == Merged.Far)
+            Paint(mergedParts[(int)GunDesign.Finish.Glow], s, Mathf.Min(0.5f * (CoreGlow * core + LineGlow * lines) * power, 5f));
         float aimCalm = 1f - 0.5f * s.aim;
 
         foreach (Item item in items)
         {
+            if (item.merged) continue;
             Transform t = item.transform;
             Vector3 position = morphing ? t.localPosition : item.position;
             Quaternion rotation = morphing ? t.localRotation : item.rotation;
@@ -458,13 +475,6 @@ public class GunModel : MonoBehaviour
         if (ghosted)
             for (int i = 0; i < sightParts.Length; i++)
                 if (sightParts[i] != null) Paint(sightParts[i], GunParts.FinishColor(sightFinishes[i], skin), Color.black, s.ghostAlpha);
-
-        // The small parts only on your own gun (and display guns): other players' are a few metres off
-        if (s.detail != detailShown)
-        {
-            detailShown = s.detail;
-            foreach (Item item in items) if (item.part.detail) item.renderer.enabled = s.detail;
-        }
     }
 
     // The glow's level through a change of form (t 0 to 1)
@@ -536,6 +546,125 @@ public class GunModel : MonoBehaviour
         block.SetColor("_Color", color);
         block.SetColor("_EmissionColor", emission);
         r.SetPropertyBlock(block);
+    }
+
+    #endregion
+
+    #region Merging
+
+    // Every part is a draw of its own, and another for its ink: some forty for each gun in view, which a
+    // browser's single thread pays for whatever the resolution. So a settled player's gun draws the parts that
+    // hold still as one mesh per finish. None while the parts move (a change of form, the cell swap) or are
+    // see-through.
+    private enum Merged
+    {
+        None,
+        Own,  // your own gun: every part without a motion, the small ones too
+        Near, // another player's: every part without a motion
+        Far,  // another player's beyond GunSatellites' simple-mesh distance: all of it, its lights as one glow
+    }
+
+    private const int FinishCount = (int)GunDesign.Finish.Ceramic + 1;
+    // Shared by every gun of the same form
+    private static readonly System.Collections.Generic.Dictionary<(GunSatelliteLayout.Form, Merged, GunDesign.Finish), Mesh> mergedMeshes =
+        new System.Collections.Generic.Dictionary<(GunSatelliteLayout.Form, Merged, GunDesign.Finish), Mesh>();
+
+    private Merged merged;
+    private Transform mergedHolder;
+    private Renderer[] mergedParts; // by finish
+    private MeshFilter[] mergedFilters;
+    private int mergedSkin = -1;
+    private bool mergedWorld;
+
+    // Draws every part on its own again until the next Drive (GunMorph, which moves and copies them)
+    internal void Unmerge()
+    {
+        if (items != null) ShowParts(detailShown, Merged.None);
+    }
+
+    private static bool InMerge(GunDesign.Part part, Merged set)
+    {
+        if (set == Merged.None || part.Collapsed || (part.detail && set != Merged.Own)) return false;
+        return set == Merged.Far || (part.finish != GunDesign.Finish.Glow && part.motion == GunDesign.Motion.None);
+    }
+
+    private void ShowParts(bool detail, Merged set)
+    {
+        if (detail != detailShown || set != merged)
+        {
+            detailShown = detail;
+            foreach (Item item in items)
+            {
+                item.merged = InMerge(item.part, set);
+                item.renderer.enabled = !item.merged && (detail || !item.part.detail);
+            }
+            foreach (Renderer r in sightParts) if (r != null) r.enabled = set == Merged.None;
+            if (set == Merged.None && mergedHolder != null) mergedHolder.gameObject.SetActive(false);
+        }
+        else if (set == Merged.None || (mergedSkin == skin && mergedWorld == world)) return;
+        merged = set;
+        if (set == Merged.None) return;
+
+        if (mergedHolder == null) CreateMerged();
+        mergedHolder.gameObject.SetActive(true);
+        mergedSkin = skin;
+        mergedWorld = world;
+        for (int i = 0; i < FinishCount; i++)
+        {
+            GunDesign.Finish finish = (GunDesign.Finish)i;
+            mergedFilters[i].sharedMesh = MergedMesh(set, finish);
+            mergedParts[i].enabled = mergedFilters[i].sharedMesh != null;
+            mergedParts[i].sharedMaterial = GunParts.FinishMaterial(finish, skin, world, true);
+            mergedParts[i].lightProbeUsage = world ? UnityEngine.Rendering.LightProbeUsage.BlendProbes : UnityEngine.Rendering.LightProbeUsage.Off;
+        }
+    }
+
+    // Beside the design space rather than in it, so GunMorph (which reshapes every part under it) leaves these alone
+    private void CreateMerged()
+    {
+        Transform group = items[0].transform.parent, design = group.parent;
+        mergedHolder = new GameObject("Merged Model").transform;
+        mergedHolder.gameObject.layer = group.gameObject.layer;
+        mergedHolder.SetParent(design.parent, false);
+        mergedHolder.SetLocalPositionAndRotation(design.localPosition, design.localRotation);
+        mergedHolder.localScale = design.localScale;
+        mergedParts = new Renderer[FinishCount];
+        mergedFilters = new MeshFilter[FinishCount];
+        for (int i = 0; i < FinishCount; i++)
+        {
+            GameObject go = new GameObject("Merged " + (GunDesign.Finish)i, typeof(MeshFilter), typeof(MeshRenderer));
+            go.layer = group.gameObject.layer;
+            go.transform.SetParent(mergedHolder, false);
+            bool glows = (GunDesign.Finish)i == GunDesign.Finish.Glow;
+            Renderer r = go.GetComponent<Renderer>();
+            r.shadowCastingMode = glows ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            r.receiveShadows = !glows;
+            r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            mergedParts[i] = r;
+            mergedFilters[i] = go.GetComponent<MeshFilter>();
+        }
+    }
+
+    // Null if no part in this set has the finish
+    private Mesh MergedMesh(Merged set, GunDesign.Finish finish)
+    {
+        var key = (form, set, finish);
+        if (mergedMeshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        var pieces = new System.Collections.Generic.List<(Mesh, Matrix4x4)>();
+        foreach (Item item in items)
+        {
+            if (item.part.finish != finish || !InMerge(item.part, set)) continue;
+            Mesh shape = finish == GunDesign.Finish.Glow || set == Merged.Far ? GunParts.MeshOf(item.part.shape)
+                : set == Merged.Own ? GunParts.CloseMesh(item.part, form) : GunParts.WeaponMesh(item.part.shape);
+            pieces.Add((shape, Matrix4x4.TRS(item.position, item.rotation, item.scale)));
+        }
+        for (int i = 0; i < sightParts.Length; i++)
+            if (sightFinishes[i] == finish && sightParts[i] != null)
+                pieces.Add((sightParts[i].GetComponent<MeshFilter>().sharedMesh, sightPoses[i]));
+        if (pieces.Count == 0) return null;
+        mesh = GunParts.Merge("Gun " + form + " " + set + " " + finish, pieces);
+        mergedMeshes[key] = mesh;
+        return mesh;
     }
 
     #endregion

@@ -75,6 +75,7 @@ public class NeckSparks : MonoBehaviour
         flash.range = 1.5f;
         flash.intensity = 0f;
         flash.shadows = LightShadows.None;
+        flash.enabled = !GameSettings.LowDetail;
 
         source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;

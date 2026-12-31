@@ -197,7 +197,7 @@ public class KillSpark : MonoBehaviour
         float readability = destruction && transform.parent == null ? CapshotBurst.CombatEffectScale(transform.position) : 1f;
         flashPeak = (reduced ? flashIntensity * .35f : flashIntensity) * readability;
         flash.intensity = flashPeak;
-        flash.enabled = true;
+        flash.enabled = !GameSettings.LowDetail;
         flashOn = true;
         if (zap)
         {

@@ -4,13 +4,15 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
-// Keeps browser and native mobile frame rates up using adaptive resolution and cosmetic reductions.
-// The Windows build is unaffected.
+// Applies the Video page's resolution and effect settings, and keeps the frame rate up with adaptive resolution
+// and cosmetic reductions. Runs in every build (GameSettings.HasAdaptiveVideo), never in the editor.
 //
-// Browser quality presets use bounded hard shadows and FXAA instead of SMAA anti-aliasing.
+// Browsers and phones use bounded hard shadows and FXAA instead of SMAA anti-aliasing. Desktop builds keep
+// soft shadows, longer shadow distances and SMAA, and adapt only when the player switches that on.
 // The changes are made to the loaded copies of the settings, never saved to the project.
 //
-// Adaptive resolution targets the selected frame rate, lowering the world scale to 60% at most;
+// Adaptive resolution targets the selected frame rate (Auto: 60 FPS). Short of 60 FPS it gives up effects first and only
+// then lowers the world scale, to 60% at most, so the picture stays sharp as long as it can;
 // the user-selected scale is its ceiling, or a fixed value when adaptive resolution is disabled.
 // Menus and the HUD are drawn at full resolution either way. If a lower resolution doesn't help
 // (the processor is the limit, not the graphics), it goes back up and stops trying for a while.
@@ -18,10 +20,10 @@ using UnityEngine.SceneManagement;
 // without resetting on GC or isolated-freeze windows (only irregular or slow windows reset), and a raise that turns out too much is undone exactly, never overshot by a
 // bigger drop, so failed raise attempts cannot ratchet the scale downward.
 //
-// When a lower resolution doesn't help, adaptive steps effects down below the player's settings
-// instead (post-processing, shadows, particles, then shadows off; BrowserPerformanceRules), judged
-// against 60 FPS at most so a 120 Hz screen doesn't cost the shadows. They come back one step at a
-// time once frames are steady at full scale; a step that slows frames again is undone. Nothing is
+// The effects step down below the player's settings (post-processing, shadows, particles, then
+// shadows off; BrowserPerformanceRules), judged against 60 FPS at most so a 120 Hz screen doesn't cost
+// the shadows: between 60 and a higher goal the player chose only the resolution gives way. They come back one step at a
+// time, after the resolution, once frames are steady; a step that slows frames again is undone. Nothing is
 // saved, and changing a video setting starts again from the player's own choices.
 public class BrowserGraphics : MonoBehaviour
 {
@@ -181,8 +183,8 @@ public class BrowserGraphics : MonoBehaviour
             }
 
             ApplyEffects();
-            targetApplied = GameSettings.BrowserTarget;
-            int limit = Browser.IsBrowser ? GameSettings.BrowserFrameLimit : GameSettings.FrameRate;
+            targetApplied = GameSettings.BrowserTarget > 0 ? GameSettings.BrowserTarget : FrameTimeStats.AutoGoal;
+            int limit = GameSettings.FrameLimit;
             if (limit != limitApplied)
             {
                 if (Browser.IsBrowser)
@@ -197,9 +199,10 @@ public class BrowserGraphics : MonoBehaviour
             ResetMeasurements();
         }
         // Native mobile frame pacing rounds down to a display refresh divisor.
-        int goal = Browser.IsBrowser
+        int goal = !GameSettings.HasFrameRate
             ? FrameTimeStats.EffectiveRefreshGoal(targetApplied, refreshHz, limitApplied)
             : refreshHz > 0 ? refreshHz / Mathf.Max(1, Mathf.CeilToInt((float)refreshHz / GameSettings.FrameRate)) : GameSettings.FrameRate;
+        if (GameSettings.HasFrameRate && targetApplied > 0) goal = Mathf.Min(goal, targetApplied);
         if (goal != EffectiveGoal)
         {
             EffectiveGoal = goal;
@@ -273,6 +276,13 @@ public class BrowserGraphics : MonoBehaviour
     // Shadows -1 is off: no shadow distance, so URP skips the shadow caster pass
     private static void Lighten(UniversalRenderPipelineAsset asset, int quality)
     {
+        if (GameSettings.IsDesktop)
+        {
+            // Low, High and Ultra as in their own pipeline assets; always their two cascades
+            asset.shadowDistance = quality < 0 ? 0f : quality == 0 ? 30f : quality == 1 ? 40f : quality == 2 ? 50f : 90f;
+            asset.mainLightShadowmapResolution = quality <= 0 ? 1024 : quality <= 2 ? 2048 : 4096;
+            return;
+        }
         asset.shadowDistance = quality < 0 ? 0f : quality == 0 ? 20f : quality == 1 ? 30f : 40f;
         asset.shadowCascadeCount = quality >= 2 ? 2 : 1;
         asset.mainLightShadowmapResolution = quality <= 0 ? 512 : quality == 1 ? 1024 : 2048;
@@ -317,10 +327,11 @@ public class BrowserGraphics : MonoBehaviour
         }
     }
 
-    // Soft shadows are set on each light: make the scene's hard
+    // Soft shadows are set on each light: make the scene's hard, except on desktop
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         ResetMeasurements();
+        if (GameSettings.IsDesktop) return;
         foreach (GameObject root in scene.GetRootGameObjects())
         {
             foreach (Light light in root.GetComponentsInChildren<Light>(true))
@@ -377,11 +388,11 @@ public class BrowserGraphics : MonoBehaviour
         suppressedAA.Clear();
     }
 
-    // FXAA costs much less than SMAA. Done as each camera draws, so cameras made later count too
+    // FXAA costs much less than SMAA, which desktop keeps. Done as each camera draws, so cameras made later count too
     // (the gun's camera, the death camera, the awards stage).
     private static void OnBeginCamera(ScriptableRenderContext context, Camera camera)
     {
-        if (GameSettings.BrowserFxaa && camera.TryGetComponent(out UniversalAdditionalCameraData data) && data.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing)
+        if (!GameSettings.IsDesktop && GameSettings.BrowserFxaa && camera.TryGetComponent(out UniversalAdditionalCameraData data) && data.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing)
         {
             data.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
         }
@@ -525,18 +536,19 @@ public class BrowserGraphics : MonoBehaviour
                 lastDecision = "raise undone (frames slowed)";
                 return;
             }
-            if (dropBlocked)
+            // Effects go first, one step every couple of seconds (at once while badly overloaded); the resolution
+            // only when none are left
+            int lower = effectsOverloaded ? BrowserPerformanceRules.NextEffectStep(effectStep, 1, GameSettings.BrowserPostMode,
+                GameSettings.BrowserShadows, GameSettings.BrowserParticles) : effectStep;
+            if (lower != effectStep)
             {
-                // A lower resolution can't help: give up effects instead, one step every few seconds
-                if (!effectsOverloaded || now < nextEffectDrop) return;
-                int lower = BrowserPerformanceRules.NextEffectStep(effectStep, 1, GameSettings.BrowserPostMode,
-                    GameSettings.BrowserShadows, GameSettings.BrowserParticles);
-                if (lower == effectStep) return;
-                SetEffectStep(lower, "effects lowered (resolution did not help)");
-                nextEffectDrop = now + 3f;
+                if (now < nextEffectDrop && !severe) return;
+                SetEffectStep(lower, "effects lowered");
+                nextEffectDrop = now + 2f;
                 noEffectRaiseUntil = Mathf.Max(noEffectRaiseUntil, now + 20f);
                 return;
             }
+            if (dropBlocked) return;
             scaleBeforeDrop = RenderScale;
             pressureBeforeDrop = pressure;
             probePressure = 0f;

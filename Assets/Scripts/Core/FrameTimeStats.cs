@@ -4,11 +4,13 @@ using System;
 // scratch buffer in place so there are no per-frame allocations.
 public static class FrameTimeStats
 {
+    // What the adaptive goal's Auto aims for on every platform: chasing a faster screen would cost sharpness
+    public const int AutoGoal = 60;
+
     public static int EffectiveRefreshGoal(int requested, int observed, int limit)
     {
         int refresh = observed > 0 ? observed : 60;
-        // Auto stops at 120: chasing 144+ Hz would trade world resolution for little benefit.
-        int goal = requested > 0 ? Math.Min(requested, refresh) : Math.Min(refresh, 120);
+        int goal = Math.Min(requested > 0 ? requested : AutoGoal, refresh);
         if (limit > 0) goal = Math.Min(goal, limit);
         // A browser may schedule every Nth refresh for a requested limit. Allow a close lower divisor.
         if (limit > 0 && observed > limit)

@@ -476,7 +476,7 @@ public class SetDressing : MonoBehaviour
         if (propBatches.Count==0) return;
         Camera cam=Manager.ViewCamera;
         if(!propCull.Due(cam,0.35f) || cam==null) return;
-        float distance=(Application.isMobilePlatform ? 58f : 90f)*propCull.Zoom;
+        float distance=GameSettings.DetailRange(90f, 58f)*propCull.Zoom;
         foreach(var pair in propBatches)
         {
             Vector3 p=cam.transform.position;

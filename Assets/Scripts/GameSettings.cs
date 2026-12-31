@@ -350,23 +350,29 @@ public static class GameSettings
             PlayerPrefs.Save();
             QualitySettings.SetQualityLevel(level, true);
             MapSurface.ApplyQuality();
+            ToonLook.Apply();
             ApplyVSync();
         }
     }
 
-    // Browser and mobile video controls. Scale is a ceiling in adaptive mode and a fixed value otherwise.
+    // The Video page's controls, the same on every platform (they started in the browser, hence the names and
+    // saved keys). Scale is a ceiling in adaptive mode and a fixed value otherwise.
     public static readonly int[] BrowserScales = { 60, 70, 75, 80, 90, 100 };
     public static readonly int[] BrowserTargets = { 0, 30, 45, 60, 90, 120 };
-    public static readonly string[] BrowserPresetNames = { "COMPETITIVE", "BALANCED", "ULTRA" };
-    public static readonly string[] MobilePresetNames = { "BATTERY SAVER", "BALANCED", "SUSTAINED" };
-    // Adaptive resolution and the effect controls (BrowserGraphics) run in the browser and in phone
-    // builds. Never in the Editor, where they would rewrite the project's own pipeline assets.
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-    public static readonly bool HasAdaptiveVideo = true;
+    // Adaptive resolution and the effect controls (BrowserGraphics) run in every build. Never in the Editor,
+    // where they would rewrite the project's own pipeline assets: there the choices are only saved.
+#if UNITY_EDITOR
+    public static readonly bool HasAdaptiveVideo = false;
 #else
-    public static readonly bool HasAdaptiveVideo = Browser.IsBrowser;
+    public static readonly bool HasAdaptiveVideo = true;
 #endif
-    public static bool HasMobileVideo => HasAdaptiveVideo && (!Browser.IsBrowser || Browser.IsTouchDevice);
+    // Neither a browser nor a phone build (true in the Editor too, unless it is set to a phone platform)
+#if UNITY_ANDROID || UNITY_IOS
+    public static readonly bool IsDesktop = false;
+#else
+    public static readonly bool IsDesktop = !Browser.IsBrowser;
+#endif
+    public static bool HasMobileVideo => HasAdaptiveVideo && !IsDesktop && (!Browser.IsBrowser || Browser.IsTouchDevice);
     private const string BrowserScaleKey = "settings.browserScale";
     private const string BrowserAdaptiveKey = "settings.browserAdaptive";
     private const string BrowserTargetKey = "settings.browserTarget";
@@ -390,7 +396,7 @@ public static class GameSettings
 
     public static bool BrowserAdaptive
     {
-        get => GetInt(BrowserAdaptiveKey, 1) == 1;
+        get => GetInt(BrowserAdaptiveKey, IsDesktop ? 0 : 1) == 1;
         set
         {
             if (value == BrowserAdaptive) return;
@@ -424,7 +430,8 @@ public static class GameSettings
 
     public static int BrowserParticles
     {
-        get => Mathf.Clamp(GetInt(BrowserParticlesKey, 2), 0, 2);
+        // Until chosen it follows the quality level, as postprocessing, shadows and MSAA do
+        get => Mathf.Clamp(GetInt(BrowserParticlesKey, BrowserPerformanceRules.PresetEffects(Quality)), 0, 2);
         set
         {
             int quality = Mathf.Clamp(value, 0, 2);
@@ -440,37 +447,55 @@ public static class GameSettings
     // Follows BrowserGraphics.EffectiveParticles, which adaptive may lower below the setting.
     public static float CosmeticDensity => !HasAdaptiveVideo || BrowserGraphics.EffectiveParticles == 2 ? 1f : BrowserGraphics.EffectiveParticles == 1 ? 0.75f : 0.5f;
 
+    // Low quality: the heavy extras are left out altogether so the picture can keep its full resolution. No dark ink
+    // outlines (ToonLook), no reflections on drones and props (ToonSurface), no short effect lights, plain guns from
+    // a few metres away, and map detail switched off sooner (DetailRange).
+    public static bool LowDetail => QualitySettings.GetQualityLevel() <= 0;
+
+    // How far away cosmetic map detail is drawn, in metres before a scope's zoom
+    public static float DetailRange(float desktop, float phone)
+        => Application.isMobilePlatform ? (LowDetail ? phone * 0.75f : phone) : LowDetail ? phone : desktop;
+
     public static int CosmeticCount(int original, int minimum = 1)
     {
         return BrowserPerformanceRules.ParticleCount(original, minimum, CosmeticDensity);
     }
 
-    public static readonly string[] BrowserShadowNames = { "LOW", "MEDIUM", "HIGH" };
+    // ULTRA on desktop only
+    public static readonly string[] BrowserShadowNames = IsDesktop ? new[] { "LOW", "MEDIUM", "HIGH", "ULTRA" } : new[] { "LOW", "MEDIUM", "HIGH" };
     public static readonly string[] BrowserPostNames = { "OFF", "REDUCED", "FULL" };
     public static readonly string[] BrowserCanvasNames = { "DEFAULT", "1080P BUDGET", "1440P BUDGET" };
     public static int BrowserShadows
     {
-        get => Mathf.Clamp(GetInt("settings.browserShadows", -1) < 0 ? Quality : GetInt("settings.browserShadows", -1), 0, 2);
-        set => SetBrowserChoice("settings.browserShadows", Mathf.Clamp(value, 0, 2));
+        // -1 is off, saved as -2: a saved -1 means never chosen, which follows the quality level
+        get
+        {
+            int saved = GetInt("settings.browserShadows", -1);
+            return Mathf.Clamp(saved == -1 ? BrowserPerformanceRules.PresetShadows(Quality) : saved, -1, BrowserShadowNames.Length - 1);
+        }
+        set => SetBrowserChoice("settings.browserShadows", value < 0 ? -2 : Mathf.Min(value, BrowserShadowNames.Length - 1));
     }
+
+    public static string ShadowName(int quality) => quality < 0 ? "OFF" : BrowserShadowNames[quality];
 
     public static int BrowserPostMode
     {
-        get => Mathf.Clamp(GetInt("settings.browserPostMode", GetInt(BrowserPostKey, 1) == 1 ? 2 : 0), 0, 2);
+        get => Mathf.Clamp(GetInt("settings.browserPostMode", GetInt(BrowserPostKey, 1) == 1 ? BrowserPerformanceRules.PresetEffects(Quality) : 0), 0, 2);
         set => SetBrowserChoice("settings.browserPostMode", Mathf.Clamp(value, 0, 2));
     }
 
+    // The cameras' own edge smoothing: SMAA on desktop, the cheaper FXAA elsewhere (BrowserGraphics)
     public static bool BrowserFxaa
     {
         get => GetInt("settings.browserFxaa", 1) == 1;
         set => SetBrowserChoice("settings.browserFxaa", value ? 1 : 0);
     }
 
-    // 1 means no multisampling (URP's Off value). All browser presets default to Off.
+    // 1 means no multisampling (URP's Off value). Until chosen it follows the quality level (BrowserPerformanceRules.PresetMsaa).
     public static readonly int[] BrowserMsaaSamples = { 1, 2, 4 };
     public static int BrowserMsaa
     {
-        get => BrowserPerformanceRules.NormalizeMsaa(GetInt("settings.browserMsaa", 1));
+        get => BrowserPerformanceRules.NormalizeMsaa(GetInt("settings.browserMsaa", BrowserPerformanceRules.PresetMsaa(Quality, IsDesktop)));
         set => SetBrowserChoice("settings.browserMsaa", BrowserPerformanceRules.NormalizeMsaa(value));
     }
 
@@ -512,43 +537,26 @@ public static class GameSettings
         }
     }
 
-    public static void ApplyBrowserPreset(int preset)
+    // One set of presets for every platform, named after the quality levels. They leave the frame rate limit,
+    // which is the player's own power or refresh cap, and the cel shading alone.
+    public static void ApplyPreset(int preset)
     {
-        if (preset < 0 || preset >= BrowserPresetNames.Length) return;
+        if (preset < 0 || preset >= QualitySettings.names.Length) return;
+        BrowserPerformanceRules.Preset(preset, IsDesktop, out int shadows, out int particles, out int post, out int msaa);
         Quality = preset;
-        BrowserScale = preset == 0 ? 75 : preset == 1 ? 90 : 100;
-        BrowserAdaptive = true;
-        BrowserParticles = preset;
-        BrowserShadows = preset;
-        BrowserPostMode = preset;
+        BrowserScale = BrowserPerformanceRules.PresetScale;
+        BrowserAdaptive = !IsDesktop;
+        BrowserParticles = particles;
+        BrowserShadows = shadows;
+        BrowserPostMode = post;
         BrowserFxaa = true;
-        BrowserMsaa = 1;
-        // A preset must not override a player's chosen power/refresh cap.
+        BrowserMsaa = msaa;
         BrowserTarget = 0;
     }
 
-    // Explicit, one-shot starting points; players can adjust any setting afterwards.
-    public static void ApplyMobilePreset(int preset)
-    {
-        if (!HasMobileVideo || preset < 0 || preset >= MobilePresetNames.Length) return;
-        ApplyBrowserPreset(preset == 1 ? 1 : 0);
-        int rate = preset == 0 ? 30 : 60;
-        if (Browser.IsBrowser) BrowserFrameLimit = rate;
-        else FrameRate = rate;
-#if UNITY_ANDROID && !UNITY_EDITOR
-        MobileSustained = preset == 2;
-#endif
-    }
-
-    public static int MatchingBrowserPreset
-    {
-        get
-        {
-            int q = Quality;
-            return BrowserPerformanceRules.MatchingPreset(q, BrowserScale, BrowserAdaptive, BrowserParticles,
-                BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget, BrowserMsaa);
-        }
-    }
+    // -1 when the settings are a mix of the player's own
+    public static int MatchingPreset => BrowserPerformanceRules.MatchingPreset(Quality, BrowserScale, BrowserAdaptive,
+        BrowserParticles, BrowserShadows, BrowserPostMode, BrowserFxaa, BrowserTarget, BrowserMsaa, IsDesktop);
 
     // Colours that people with red-green colour blindness can tell apart: blue against orange teams,
     // and player colours from the Okabe-Ito palette (Manager.TeamColors, PlayerCap.ColorFor)
@@ -568,8 +576,42 @@ public static class GameSettings
     // A match recolours everyone at once (Manager)
     public static event System.Action ColoursChanged;
 
-    // Phones cap at 30 FPS unless told otherwise and ignore vSyncCount, so phone builds let you pick
-    // the target; elsewhere vsync (desktop) or the browser (WebGL) sets the pace
+    // The one FRAME RATE LIMIT setting: phones always have a target (they cap at 30 FPS unless told otherwise
+    // and ignore vSyncCount); -1 (AUTO) leaves the pace to the browser, or to vsync or MaxUnsyncedFrameRate on desktop.
+    public static int[] FrameLimits => HasFrameRate ? FrameRates : Browser.IsBrowser ? BrowserFrameLimits : DesktopFrameLimits;
+    public static int FrameLimit
+    {
+        get => HasFrameRate ? FrameRate : Browser.IsBrowser ? BrowserFrameLimit : DesktopFrameLimit;
+        set
+        {
+            if (HasFrameRate) FrameRate = value;
+            else if (Browser.IsBrowser) BrowserFrameLimit = value;
+            else DesktopFrameLimit = value;
+        }
+    }
+
+    private static readonly int[] DesktopFrameLimits = { -1, 30, 60, 90, 120, 144, 165 };
+    private const string DesktopLimitKey = "settings.desktopLimit";
+    // Unity ignores a target while vsync is on, so choosing a limit turns vsync off, and vsync clears the limit
+    private static int DesktopFrameLimit
+    {
+        get
+        {
+            int value = GetInt(DesktopLimitKey, -1);
+            return System.Array.IndexOf(DesktopFrameLimits, value) >= 0 ? value : -1;
+        }
+        set
+        {
+            if (System.Array.IndexOf(DesktopFrameLimits, value) < 0) return;
+            SetInt(DesktopLimitKey, value);
+            if (value > 0) SetInt(VSyncKey, 0);
+            BrowserVideoRevision++;
+            PlayerPrefs.Save();
+            ApplyVSync();
+        }
+    }
+
+    // Phones only
 #if UNITY_ANDROID || UNITY_IOS
     public static readonly bool HasFrameRate = true;
 #else
@@ -614,8 +656,10 @@ public static class GameSettings
 #endif
 
     // Desktop builds: vsync on (no tearing) or off (frames reach the screen sooner, so less input
-    // latency; capped at MaxUnsyncedFrameRate). Either way at most one frame is queued for the GPU, the
-    // biggest single source of mouse lag with vsync on. The browser and phones pace frames themselves.
+    // latency; capped at MaxUnsyncedFrameRate). With vsync on at most one frame is queued for the GPU, as
+    // queued frames are the biggest single source of mouse lag there. With it off two are: with one, the
+    // processor waits for the GPU to finish before it starts the next frame, so their times add up and the
+    // frame rate roughly halves. The browser and phones pace frames themselves.
 #if UNITY_STANDALONE
     public static readonly bool HasVSync = true;
 #else
@@ -629,6 +673,8 @@ public static class GameSettings
         set
         {
             SetInt(VSyncKey, value ? 1 : 0);
+            if (value) SetInt(DesktopLimitKey, -1);
+            BrowserVideoRevision++;
             PlayerPrefs.Save();
             ApplyVSync();
         }
@@ -638,9 +684,9 @@ public static class GameSettings
     private static void ApplyVSync()
     {
         if (!HasVSync) return;
-        QualitySettings.maxQueuedFrames = 1;
+        QualitySettings.maxQueuedFrames = VSync ? 1 : 2;
         QualitySettings.vSyncCount = VSync ? 1 : 0;
-        Application.targetFrameRate = VSync ? -1 : MaxUnsyncedFrameRate;
+        Application.targetFrameRate = VSync ? -1 : DesktopFrameLimit > 0 ? DesktopFrameLimit : MaxUnsyncedFrameRate;
     }
 
     // A frame rate readout at the bottom of the screen (FpsCounter)
@@ -1052,28 +1098,13 @@ public static class GameSettings
 
     public static void ResetVideoTab()
     {
-        Quality = defaultQuality >= 0 ? defaultQuality : Quality;
+        ApplyPreset(defaultQuality >= 0 ? defaultQuality : Quality);
+        FrameLimit = HasFrameRate ? DefaultFrameRate : -1;
         if (HasVSync) VSync = true;
-        if (HasAdaptiveVideo)
-        {
-            BrowserScale = 100;
-            BrowserAdaptive = true;
-            BrowserTarget = 0;
-            BrowserParticles = 2;
-            SetBrowserChoice("settings.browserShadows", -1);
-            BrowserPostMode = 2;
-            BrowserFxaa = true;
-            BrowserMsaa = 1;
-            if (Browser.IsBrowser)
-            {
-                BrowserCanvasMode = 0;
-                BrowserFrameLimit = -1;
-            }
-        }
+        if (Browser.IsBrowser) BrowserCanvasMode = 0;
         Colourblind = false;
         ShowFps = false;
         ToonStrength = 1f;
-        if (HasFrameRate) FrameRate = DefaultFrameRate;
 #if UNITY_ANDROID && !UNITY_EDITOR
         MobileSustained = false;
 #endif
@@ -1191,6 +1222,18 @@ public static class GameSettings
     // resetting the AUDIO & VIDEO tab goes back to
     private static int defaultQuality = -1;
 
+    // Once: whoever still has exactly the old lowest preset (Competitive, Battery Saver or Sustained: Low at 75%
+    // resolution with shadows) gets today's Low, which is sharper and has fewer effects
+    private static void MoveOldLowPreset()
+    {
+        const string key = "settings.presetsMoved";
+        if (GetInt(key, 0) == 1) return;
+        SetInt(key, 1);
+        if (PlayerPrefs.HasKey(QualityKey) && Quality == 0 && BrowserScale == 75 && BrowserShadows == 0 && BrowserParticles == 0 && BrowserPostMode == 0)
+            ApplyPreset(0);
+        PlayerPrefs.Save();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void ApplySaved()
     {
@@ -1201,6 +1244,8 @@ public static class GameSettings
 #endif
         ApplyVolume();
         if (PlayerPrefs.HasKey(QualityKey)) QualitySettings.SetQualityLevel(Quality, true);
+        MoveOldLowPreset();
+        ToonLook.Apply();
         ApplyVSync();
     }
 }

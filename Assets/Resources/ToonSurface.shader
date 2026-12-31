@@ -40,6 +40,8 @@ Shader "Capshots/Toon Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Assets/Shaders/Toon.hlsl"
 
+            float _CapshotsLowDetail; // 1 on Low quality (ToonLook)
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
@@ -107,7 +109,13 @@ Shader "Capshots/Toon Surface"
                 // The surroundings in a few flat tones: the whole look of metal, a rim on anything glossy
                 half edge = 1.0h - saturate(dot(n, v));
                 half fresnel = edge * edge * edge * edge;
-                half3 mirrored = ToonReflection(GlossyEnvironmentReflection(reflect(-v, n), 1.0h - _Smoothness, 1.0h), _Metallic * _ClearCoatMask);
+                // Read only where it shows: facing the view, anything but metal mirrors next to nothing.
+                // Low quality never reads it: metal takes the average of the light around it instead.
+                half3 surroundings = even * _Metallic;
+                UNITY_BRANCH
+                if (_CapshotsLowDetail < 0.5 && (_Metallic > 0.0h || fresnel * _Smoothness > 0.01h))
+                    surroundings = GlossyEnvironmentReflection(reflect(-v, n), 1.0h - _Smoothness, 1.0h);
+                half3 mirrored = ToonReflection(surroundings, _Metallic * _ClearCoatMask);
                 colour += mirrored * lerp(half3(1, 1, 1) * (fresnel * lerp(0.3h, 0.12h, _ClearCoatMask) * _Smoothness), paint + fresnel * 0.4h, _Metallic);
 
                 half highlight = ToonHighlight(n, SafeNormalize(key.direction + v), _Smoothness * lerp(1.0h, 0.72h, _ClearCoatMask * (1.0h - _Metallic))) * step(0.001h, dot(n, key.direction));

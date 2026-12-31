@@ -27,7 +27,7 @@ public partial class Player
             RefreshMultiplayerState();
             UpdateProtectionGhost();
             UpdateDistantShadows();
-            UpdateDistantInk();
+            distantInk.Refresh(this);
             RefreshTeamVisuals();
             bool showEnemyRim = Local != null && manager != null && !Dead && !IsProtected
                 && manager.AreEnemies(Local.ActorId, ActorId);
@@ -83,30 +83,39 @@ public partial class Player
     // no shadows (their ground glow still grounds them): every part of a drone, its gun and cap is a
     // shadow-caster draw of its own. Back within ShadowKeepRange they cast again. Left alone while
     // spawn protection's ghost holds the parts' own shadow settings (EndGhost restores those).
+    // Everywhere else only the gun stops casting, further out (a scope's zoom stretches it): some twenty
+    // small parts, drawn again for each shadow cascade, for a thin blur beside the body's own shadow.
     private const float ShadowDropRange = 14f, ShadowKeepRange = 12f, ShadowPartsRecheck = 1f;
+    private const float GunShadowDropRange = 30f, GunShadowKeepRange = 27f;
     private readonly List<Renderer> shadowParts = new List<Renderer>();
     private static readonly List<Renderer> shadowScan = new List<Renderer>();
-    private bool distantShadowsOff;
+    private bool distantShadowsOff, distantShadowsWhole;
     private float shadowPartsCheckedAt;
 
     private void UpdateDistantShadows()
     {
         if (ghosted != null) return;
-        bool budget = GameSettings.HasMobileVideo && BrowserGraphics.EffectiveShadows < 2;
-        Camera view = budget ? Manager.ViewCamera : null;
-        bool off = distantShadowsOff;
-        if (view == null) off = false;
-        else
+        bool whole = GameSettings.HasMobileVideo && BrowserGraphics.EffectiveShadows < 2;
+        // Nothing to save while shadows are off (they are only ever off in builds)
+        Camera view = GameSettings.HasAdaptiveVideo && BrowserGraphics.EffectiveShadows < 0 ? null : Manager.ViewCamera;
+        bool off = false;
+        if (view != null)
         {
-            float range = distantShadowsOff ? ShadowKeepRange : ShadowDropRange;
+            float range = whole ? (distantShadowsOff ? ShadowKeepRange : ShadowDropRange)
+                : (distantShadowsOff ? GunShadowKeepRange : GunShadowDropRange) * Mathf.Max(1f,
+                    Mathf.Tan(GameSettings.DefaultFov * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad));
             off = (transform.position - view.transform.position).sqrMagnitude > range * range;
         }
+        // The video settings changed: everything casts again first, then the new rule applies
+        if (distantShadowsOff && whole != distantShadowsWhole) off = false;
         if (off == distantShadowsOff && (!off || Time.unscaledTime - shadowPartsCheckedAt < ShadowPartsRecheck)) return;
         if (off)
         {
             // Also catches parts made since the last look (a gun form shown for the first time, a new cap)
             shadowPartsCheckedAt = Time.unscaledTime;
-            GetComponentsInChildren(true, shadowScan);
+            distantShadowsWhole = whole;
+            GameObject casting = whole ? gameObject : weapon != null ? weapon.GunModel : null;
+            if (casting != null) casting.GetComponentsInChildren(true, shadowScan);
             foreach (Renderer r in shadowScan)
             {
                 if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.On) continue;
@@ -124,47 +133,7 @@ public partial class Player
         distantShadowsOff = off;
     }
 
-    // On phones and tablets below High quality, other drones beyond InkDropRange of the view lose the cel
-    // shading's dark ink outline (ToonInkPass draws ink only for ToonInkPass.NearInk), an extra draw for every
-    // part of a drone, its gun and cap, a pixel or two wide that far out. Their coloured enemy lines stay.
-    // Back within InkKeepRange the ink returns. Rendering layers light nothing here (light layers are off).
-    private const float InkDropRange = 20f, InkKeepRange = 18f;
-    private readonly List<(Renderer Part, uint Mask)> inkParts = new List<(Renderer, uint)>();
-    private bool distantInkOff;
-    private float inkPartsCheckedAt;
-
-    private void UpdateDistantInk()
-    {
-        bool budget = ToonLook.Inked && GameSettings.HasMobileVideo && QualitySettings.GetQualityLevel() < 2;
-        Camera view = budget ? Manager.ViewCamera : null;
-        bool off = false;
-        if (view != null)
-        {
-            float range = distantInkOff ? InkKeepRange : InkDropRange;
-            off = (transform.position - view.transform.position).sqrMagnitude > range * range;
-        }
-        if (off == distantInkOff && (!off || Time.unscaledTime - inkPartsCheckedAt < ShadowPartsRecheck)) return;
-        if (off)
-        {
-            // Also catches parts made since the last look (a gun form shown for the first time, a new cap)
-            inkPartsCheckedAt = Time.unscaledTime;
-            GetComponentsInChildren(true, shadowScan);
-            foreach (Renderer r in shadowScan)
-            {
-                if ((r.renderingLayerMask & ToonInkPass.NearInk) == 0) continue;
-                inkParts.Add((r, r.renderingLayerMask));
-                r.renderingLayerMask = (r.renderingLayerMask & ~ToonInkPass.NearInk) | ToonInkPass.FarInk;
-            }
-            shadowScan.Clear();
-        }
-        else
-        {
-            foreach ((Renderer part, uint mask) in inkParts)
-                if (part != null) part.renderingLayerMask = mask;
-            inkParts.Clear();
-        }
-        distantInkOff = off;
-    }
+    private readonly DistantInk distantInk = new DistantInk();
 
     // Deployed from the sky: a star blink where the drone appears (the one it vanished in at the lobby
     // launch), a streak in its colour behind it on the way down and sparks where it touches down.

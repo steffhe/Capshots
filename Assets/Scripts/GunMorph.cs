@@ -91,6 +91,8 @@ public class GunMorph : MonoBehaviour
         morph.startTime = Time.time;
         morph.newModel = newGun.GetComponent<GunModel>();
         morph.oldModel = oldGun.GetComponent<GunModel>();
+        if (morph.newModel != null) morph.newModel.Unmerge();
+        if (morph.oldModel != null) morph.oldModel.Unmerge();
         morph.Build(newDesign, oldDesign);
         morph.Apply(0f);
         return morph;

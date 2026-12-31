@@ -91,7 +91,7 @@ public class WarpFlash : MonoBehaviour
         warp.pillar.SetRise(arriving ? 0f : 1f);
         warp.UpdateScanRings(0f);
 
-        if (lights < MaxLights)
+        if (lights < MaxLights && !GameSettings.LowDetail)
         {
             lights++;
             warp.ownsLight = true;

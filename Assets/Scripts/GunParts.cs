@@ -5,7 +5,7 @@ using UnityEngine;
 public static class GunParts
 {
     private static readonly Dictionary<GunDesign.Shape, Mesh> meshes = new Dictionary<GunDesign.Shape, Mesh>();
-    private static readonly Dictionary<(int, GunDesign.Finish, bool), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish, bool), Material>();
+    private static readonly Dictionary<(int, GunDesign.Finish, bool, bool), Material> studioMaterials = new Dictionary<(int, GunDesign.Finish, bool, bool), Material>();
     private static Cubemap studio;
 
     // One row per GunFinishes ID: chassis (Graphite), mechanisms (Gunmetal), panels (Ceramic),
@@ -66,11 +66,12 @@ public static class GunParts
         return new Color32((byte)((rgb >> 16) & 255), (byte)((rgb >> 8) & 255), (byte)(rgb & 255), 255);
     }
 
-    public static Material FinishMaterial(GunDesign.Finish finish, int skin = 0, bool world = false)
+    // merged: for a mesh made by Merge
+    public static Material FinishMaterial(GunDesign.Finish finish, int skin = 0, bool world = false, bool merged = false)
     {
         if (finish == GunDesign.Finish.Glow) return DroneBody.GlowMaterial;
         skin = GunFinishes.Valid(skin);
-        var key = (skin, finish, world);
+        var key = (skin, finish, world, merged);
         if (studioMaterials.TryGetValue(key, out Material material) && material != null) return material;
         int role = Role(finish);
         Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
@@ -97,6 +98,7 @@ public static class GunParts
             material.SetFloat("_Brush", metallic * Brush[skin]);
             material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber ? 1f : 0f);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
+            material.SetFloat("_Merged", merged ? 1f : 0f);
         }
         studioMaterials[key] = material;
         return material;
@@ -458,6 +460,38 @@ pixels[y * size + x] =
             }
         }
         return Finish(name, vertices, normals, triangles);
+    }
+
+    // Several parts as one mesh. GunStudio draws brushing, tread, seams and coatings from a point's place in
+    // its own part, so that goes along in UV4 (xyz) with the recess depth (w), for materials with _Merged on.
+    internal static Mesh Merge(string name, List<(Mesh mesh, Matrix4x4 pose)> pieces)
+    {
+        var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var places = new List<Vector4>();
+        var triangles = new List<int>();
+        foreach ((Mesh mesh, Matrix4x4 pose) in pieces)
+        {
+            int start = vertices.Count;
+            Vector3[] points = mesh.vertices, directions = mesh.normals;
+            Vector2[] cavity = mesh.uv4;
+            // Parts are stretched, so their normals need the inverse transpose
+            Matrix4x4 turn = pose.inverse.transpose;
+            for (int i = 0; i < points.Length; i++)
+            {
+                vertices.Add(pose.MultiplyPoint3x4(points[i]));
+                normals.Add(turn.MultiplyVector(directions[i]).normalized);
+                places.Add(new Vector4(points[i].x, points[i].y, points[i].z, cavity.Length > i ? cavity[i].x : 0f));
+            }
+            foreach (int corner in mesh.triangles) triangles.Add(start + corner);
+        }
+        Mesh merged = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+        merged.SetVertices(vertices);
+        merged.SetNormals(normals);
+        merged.SetUVs(3, places);
+        merged.SetTriangles(triangles, 0);
+        merged.RecalculateBounds();
+        return merged;
     }
 
     private static Mesh Finish(string name, List<Vector3> vertices, List<Vector3> normals, List<int> triangles, Vector2[] cavity = null)

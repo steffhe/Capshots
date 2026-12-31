@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 // The game's cel shading (Settings > Video > CEL SHADING): one strength for the whole look, full by default, 0 for
@@ -8,10 +9,11 @@ using UnityEngine.SceneManagement;
 // back as it leaves or reaches 0; FollowScene does the same for what a map's saved scene brought, and FollowGlass for its windows
 // (Resources/ToonGlass.shader). Above half
 // strength the materials that want one also get their ink outline, an extra draw each
-// (ToonInkPass). Local and cosmetic; runs on every machine, changes live.
+// (ToonInkPass); not on Low quality, which also skips the drones' and props' reflections (GameSettings.LowDetail). Ultra's ambient occlusion only runs in the plain look. Local and cosmetic; runs on every machine, changes live.
 public static class ToonLook
 {
     private static readonly int StrengthId = Shader.PropertyToID("_CapshotsToon");
+    private static readonly int LowDetailId = Shader.PropertyToID("_CapshotsLowDetail");
 
     private class Entry
     {
@@ -47,6 +49,8 @@ public static class ToonLook
     private static void End()
     {
         Shader.SetGlobalFloat(StrengthId, 0f);
+        Shader.SetGlobalFloat(LowDetailId, 0f);
+        ShowOcclusion(true);
         ToonInkPass.End();
     }
 
@@ -175,9 +179,29 @@ public static class ToonLook
     public static void Apply()
     {
         float strength = GameSettings.ToonStrength;
-        Shader.SetGlobalFloat(StrengthId, (off & Part.Shading) == 0 ? strength : 0f);
+        float shading = (off & Part.Shading) == 0 ? strength : 0f;
+        Shader.SetGlobalFloat(StrengthId, shading);
+        Shader.SetGlobalFloat(LowDetailId, GameSettings.LowDetail ? 1f : 0f);
+        ShowOcclusion(shading <= 0f);
         entries.RemoveAll(e => e.material == null);
         foreach (Entry entry in entries) Apply(entry, strength);
+    }
+
+    // The cel shading's light never reads Ultra's ambient occlusion, which still cost a second drawing of the
+    // whole scene (depth and normals) and a full-size blur. The features are on the pipeline assets, so the
+    // editor gets them back on quitting (End).
+    private static void ShowOcclusion(bool shown)
+    {
+        for (int level = 0; level < QualitySettings.count; level++)
+        {
+            if (!(QualitySettings.GetRenderPipelineAssetAt(level) is UniversalRenderPipelineAsset pipeline)) continue;
+            foreach (ScriptableRendererData data in pipeline.rendererDataList)
+            {
+                if (data == null) continue;
+                foreach (ScriptableRendererFeature feature in data.rendererFeatures)
+                    if (feature is ScreenSpaceAmbientOcclusion && feature.isActive != shown) feature.SetActive(shown);
+            }
+        }
     }
 
     private static void Apply(Entry entry, float strength)
@@ -194,6 +218,7 @@ public static class ToonLook
         }
         // Only the drones' coloured lines (FollowInk) have no shader to go back to
         Part part = entry.original == null ? Part.Outlines : Part.Ink;
-        entry.material.SetShaderPassEnabled(ToonInkPass.LightMode, entry.ink && strength > 0.5f && (off & part) == 0);
+        bool affordable = part == Part.Outlines || !GameSettings.LowDetail;
+        entry.material.SetShaderPassEnabled(ToonInkPass.LightMode, entry.ink && strength > 0.5f && affordable && (off & part) == 0);
     }
 }

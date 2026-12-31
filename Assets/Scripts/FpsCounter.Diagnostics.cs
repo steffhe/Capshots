@@ -93,6 +93,7 @@ public partial class FpsCounter
         ("late update", "LateBehaviourUpdate"), ("physics", "Physics.Simulate"),
         ("canvases", "PostLateUpdate.PlayerUpdateCanvases"), ("audio", "AudioManager.Update"),
         ("waiting for graphics", "Gfx.WaitForPresentOnGfxThread"),
+        ("waiting for last frame", "TimeUpdate.WaitForLastPresentationAndUpdateTime"),
     };
     private const int PlayerLoop = 1; // in systemNames
     private readonly Counter[] systems = new Counter[systemNames.Length];
