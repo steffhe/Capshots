@@ -1,6 +1,6 @@
 using System;
 
-// Pure browser quality rules, shared with EditMode regression tests.
+// Pure video quality rules for every platform, shared with EditMode regression tests.
 public static class BrowserPerformanceRules
 {
     public static float SelectScale(float current, float ceiling, bool first, bool wasAdaptive, bool adaptive)
@@ -57,12 +57,37 @@ public static class BrowserPerformanceRules
         return 1;
     }
 
-    public static int MatchingPreset(int quality, int scale, bool adaptive, int particles, int shadows, int post, bool fxaa, int target, int msaa = 1)
-        => quality >= 0 && quality < 3 && scale == (quality == 0 ? 75 : quality == 1 ? 90 : 100) &&
-            adaptive && particles == quality && shadows == quality && post == quality && fxaa && target == 0 && msaa == 1 ? quality : -1;
+    // What a graphics preset (0 Low, 1 Medium, 2 High, 3 Ultra: desktop only) sets, the same on every platform
+    // but for two things: desktop multisamples from High up, and only the others adapt the resolution by default.
+    // All keep the full resolution: Low gives up effects instead (also GameSettings.LowDetail). Medium is what a
+    // new browser or phone player starts with.
+    public const int PresetScale = 100;
+    public static void Preset(int level, bool desktop, out int shadows, out int particles, out int post, out int msaa)
+    {
+        shadows = PresetShadows(level);
+        particles = post = PresetEffects(level);
+        msaa = PresetMsaa(level, desktop);
+    }
 
-    // Automatic effect reductions, used one step at a time once a lower resolution no longer helps
-    // (the processor is the limit). Each step lowers the next item from the player's own setting:
+    // Particles and postprocessing
+    public static int PresetEffects(int level) => level <= 0 ? 0 : 2;
+
+    // -1 is off
+    public static int PresetShadows(int level) => level <= 0 ? -1 : level;
+
+    public static int PresetMsaa(int level, bool desktop) => !desktop || level < 2 ? 1 : level == 2 ? 2 : 4;
+
+    // The preset these settings add up to, or -1 for a mix of the player's own
+    public static int MatchingPreset(int quality, int scale, bool adaptive, int particles, int shadows, int post,
+        bool antiAliasing, int target, int msaa = 1, bool desktop = false)
+    {
+        if (quality < 0 || quality > (desktop ? 3 : 2)) return -1;
+        Preset(quality, desktop, out int presetShadows, out int presetParticles, out int presetPost, out int presetMsaa);
+        return scale == PresetScale && adaptive == !desktop && particles == presetParticles && shadows == presetShadows &&
+            post == presetPost && antiAliasing && target == 0 && msaa == presetMsaa ? quality : -1;
+    }
+
+    // Automatic effect reductions, used one step at a time before the resolution is lowered. Each step lowers the next item from the player's own setting:
     // post-processing, shadows, post-processing, shadows, particles, particles, then shadows off
     // (-1), so the biggest draw-call savings come first. Steps that would change nothing are skipped.
     private static readonly byte[] EffectLadder = { 0, 1, 0, 1, 2, 2, 3 };

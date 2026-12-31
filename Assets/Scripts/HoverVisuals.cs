@@ -122,7 +122,7 @@ public class HoverVisuals : MonoBehaviour
     {
         litFrame = Time.frameCount;
         for (int i = 0; i < MaxLitDrones; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
-        int budget = GameSettings.CosmeticCount(MaxLitDrones);
+        int budget = GameSettings.LowDetail ? 1 : GameSettings.CosmeticCount(MaxLitDrones);
         Camera cam = Manager.ViewCamera;
         Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
         foreach (HoverVisuals visuals in all)

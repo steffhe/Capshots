@@ -192,7 +192,7 @@ public class CapPickup : MonoBehaviour
 
     private bool HasLightBudget()
     {
-        int limit = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 2 : 4;
+        int limit = GameSettings.LowDetail ? 1 : Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ? 2 : 4;
         if (lightFrame != Time.frameCount)
         {
             lightFrame = Time.frameCount;

@@ -209,6 +209,8 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
         All.Remove(this);
     }
 
+    private readonly DistantInk distantInk = new DistantInk();
+
     public override void Render()
     {
         if (IsNode)
@@ -242,6 +244,7 @@ public class InfectedDrone : NetworkBehaviour, IDamageTarget
             drone.SetColor(paint, true, true);
         }
         drone.ShowEnemyRim(true);
+        distantInk.Refresh(this);
         if (corruptionLights != null && shownTelegraph != (bool)Telegraphing)
             PaintCorruptionLights(accent, Telegraphing);
         if (IsBoss) UpdateBossPlates();

@@ -497,7 +497,7 @@ public sealed partial class MapArtPass : SetDressing
         if (!cull.Due(cam, .4f)) return;
         if (cam != null)
         {
-            float range = (Application.isMobilePlatform ? 45f : 70f) * cull.Zoom;
+            float range = GameSettings.DetailRange(70f, 45f) * cull.Zoom;
             foreach (var item in sectors)
             {
                 Vector3 p = cam.transform.position;
@@ -512,7 +512,7 @@ public sealed partial class MapArtPass : SetDressing
             int stage = manager != null && manager.Object != null && manager.Object.IsValid && manager.IsCoop ? AtmosphereRules.InfectionStage(manager.ScalingWave) : 0;
             shownStage = stage;
             Vector3 eye = cam != null ? cam.transform.position : Vector3.zero;
-            float range = (Application.isMobilePlatform ? 42f : 65f) * cull.Zoom;
+            float range = GameSettings.DetailRange(65f, 42f) * cull.Zoom;
             if (cam != null) CullContainmentDetail(eye, range);
             for (int i = 0; i < infection.Length; i++)
             foreach (var entry in infection[i])

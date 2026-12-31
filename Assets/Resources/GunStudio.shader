@@ -13,6 +13,8 @@ Shader "Capshots/GunStudio"
         _Grip("Grip texture", Float) = 0
         // 0 on drones: their meshes have no recess data in uv3, and could get their ordinary uv instead
         _Recess("Recesses in uv3", Float) = 1
+        // GunParts.Merge: uv3 holds each point's place in its own part (xyz) and its recess (w)
+        _Merged("Merged parts", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
         [HDR] _EmissionColor("Emission", Color) = (0,0,0,0)
     }
@@ -38,7 +40,7 @@ Shader "Capshots/GunStudio"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half4 _EmissionColor;
-                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess;
+                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess, _Merged;
                 float _CapshotsPreviewSweep;
             CBUFFER_END
             TEXTURECUBE(_Studio);
@@ -48,7 +50,7 @@ Shader "Capshots/GunStudio"
             {
                 float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
-                float2 cavity : TEXCOORD3;
+                float4 cavity : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Output
@@ -67,7 +69,8 @@ Shader "Capshots/GunStudio"
                 o.positionWS = TransformObjectToWorld(v.positionOS);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.local = float4(v.positionOS, saturate(v.cavity.x) * _Recess);
+                o.local = _Merged > 0.5h ? float4(v.cavity.xyz, saturate(v.cavity.w) * _Recess)
+                    : float4(v.positionOS, saturate(v.cavity.x) * _Recess);
                 o.fill = max(0.0h, SampleSH(o.normalWS));
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     o.fill += VertexLighting(o.positionWS, o.normalWS);
@@ -212,7 +215,7 @@ Shader "Capshots/GunStudio"
             CBUFFER_START(UnityPerMaterial)
                 half4 _BaseColor;
                 half4 _EmissionColor;
-                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess;
+                half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess, _Merged;
                 float _CapshotsPreviewSweep;
             CBUFFER_END
 

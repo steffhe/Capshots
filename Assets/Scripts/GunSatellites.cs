@@ -491,7 +491,7 @@ public class GunSatellites : MonoBehaviour
         Transform viewer = ReplayClock != null ? ReplayViewer : local != null ? local.transform : null;
         Transform subject = player != null ? player.transform : owner;
         bool distant = worldGun && viewer != null && subject != null &&
-            (subject.position - viewer.position).sqrMagnitude > (simpleMesh ? 100f : 144f);
+            (subject.position - viewer.position).sqrMagnitude > (simpleMesh ? 100f : 144f) * (GameSettings.LowDetail ? 0.1f : 1f);
         if (distant != simpleMesh)
         {
             simpleMesh = distant;
@@ -595,6 +595,7 @@ public class GunSatellites : MonoBehaviour
                 ghostAlpha = player != null ? player.protectionAlpha : 1f,
                 // Other players' guns leave out the small parts
                 detail = !worldGun,
+                merge = player != null,
             }, now, dt);
         }
     }

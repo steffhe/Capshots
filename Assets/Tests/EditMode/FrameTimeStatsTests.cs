@@ -39,10 +39,22 @@ public class FrameTimeStatsTests
     [Test]
     public void PresetRequiresMatchingIndependentQualityControls()
     {
-        Assert.AreEqual(1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 0));
-        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 2, 1, true, 0));
-        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 60));
-        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 90, true, 1, 1, 1, true, 0, 2));
+        Assert.AreEqual(1, BrowserPerformanceRules.MatchingPreset(1, 100, true, 2, 1, 2, true, 0));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 100, true, 2, 2, 2, true, 0));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 100, true, 2, 1, 2, true, 60));
+        Assert.AreEqual(-1, BrowserPerformanceRules.MatchingPreset(1, 100, true, 2, 1, 2, true, 0, 2));
+    }
+
+    [Test]
+    public void EveryPresetMatchesItselfOnItsPlatforms()
+    {
+        foreach (bool desktop in new[] { false, true })
+        for (int level = 0; level < 4; level++)
+        {
+            BrowserPerformanceRules.Preset(level, desktop, out int shadows, out int particles, out int post, out int msaa);
+            Assert.AreEqual(level < 3 || desktop ? level : -1,
+                BrowserPerformanceRules.MatchingPreset(level, BrowserPerformanceRules.PresetScale, !desktop, particles, shadows, post, true, 0, msaa, desktop));
+        }
     }
 
     [TestCase(1, true, true, 1)]
@@ -59,15 +71,16 @@ public class FrameTimeStatsTests
     }
 
     [TestCase(120, 60, -1, 60)]
-    [TestCase(0, 144, -1, 120)]
-    [TestCase(0, 120, -1, 120)]
+    [TestCase(0, 144, -1, 60)]
+    [TestCase(0, 50, -1, 50)]
     [TestCase(120, 144, -1, 120)]
     [TestCase(0, 144, 60, 60)]
     [TestCase(0, 120, 60, 60)]
     [TestCase(0, 90, 30, 30)]
     [TestCase(0, 60, 45, 45)]
     [TestCase(0, 90, 45, 45)]
-    [TestCase(0, 120, 90, 90)]
+    [TestCase(0, 120, 90, 60)]
+    [TestCase(120, 120, 90, 90)]
     [TestCase(120, 0, -1, 60)]
     [TestCase(30, 144, -1, 30)]
     public void EffectiveGoalRespectsObservedCadenceAndLimit(int requested, int observed, int limit, int expected)

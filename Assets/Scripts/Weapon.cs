@@ -2206,7 +2206,7 @@ internal sealed class GunFlash
     {
         litFrame = Time.frameCount;
         for (int i = 0; i < MaxLitFlashes; i++) { lit[i] = null; litDistance[i] = float.MaxValue; }
-        int budget = GameSettings.CosmeticCount(MaxLitFlashes);
+        int budget = GameSettings.LowDetail ? 0 : GameSettings.CosmeticCount(MaxLitFlashes);
         Camera cam = Manager.ViewCamera;
         Vector3 eye = cam != null ? cam.transform.position : Player.Local != null ? Player.Local.transform.position : Vector3.zero;
         for (int f = budgeted.Count - 1; f >= 0; f--)
@@ -2214,6 +2214,7 @@ internal sealed class GunFlash
             GunFlash flash = budgeted[f];
             // Its body is gone
             if (flash.flashLight == null) { budgeted.RemoveAt(f); continue; }
+            if (budget == 0) continue;
             float distance = (flash.flashLight.transform.position - eye).sqrMagnitude;
             if (distance >= litDistance[budget - 1]) continue;
             int at = budget - 1;

@@ -473,7 +473,8 @@ public class DroneBody : MonoBehaviour
         float skirtHeight = Mathf.Clamp(straight * 0.45f, 0.06f, 0.22f);
         float beltY = skirtBottom + skirtHeight;
         float beltWidth = 2f * R + 0.02f;
-        Renderer skirt = Part(root, "Skirt", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, skirtBottom + skirtHeight * 0.5f, 0f), new Vector3(beltWidth, skirtHeight * 0.5f, beltWidth));
+        // No shadow of its own, as for the armour below: it sits a centimetre off the shell, which casts the same one
+        Renderer skirt = Part(root, "Skirt", PrimitiveType.Cylinder, TrimMaterial, new Vector3(0f, skirtBottom + skirtHeight * 0.5f, 0f), new Vector3(beltWidth, skirtHeight * 0.5f, beltWidth), false);
         AnchorRoot = root;
         BeltY = beltY;
         ShellRadius = R;
@@ -688,7 +689,7 @@ public class DroneBody : MonoBehaviour
             if (!removable) ceramic.Add(new Piece(plate, Vector3.zero, Quaternion.identity, Vector3.one));
             else
             {
-                Renderer panel = MeshPart(root, "Ceramic panel", plate, ShellMaterial, Vector3.zero, Quaternion.identity, Vector3.one);
+                Renderer panel = MeshPart(root, "Ceramic panel", plate, ShellMaterial, Vector3.zero, Quaternion.identity, Vector3.one, false);
                 int slot = i == 2 ? 0 : 1;
                 detachableArmor[slot] = panel;
                 shells.Add(panel);
@@ -707,7 +708,7 @@ public class DroneBody : MonoBehaviour
                 exposedCore[slot].enabled = false;
             }
         }
-        if (ceramic.Count > 0) shells.Add(Merge(root, "Curved ceramic armor", ShellMaterial, ceramic, true));
+        if (ceramic.Count > 0) shells.Add(Merge(root, "Curved ceramic armor", ShellMaterial, ceramic, false));
     }
 
     private void UpdateArmorDamage()
