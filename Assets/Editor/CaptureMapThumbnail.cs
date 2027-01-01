@@ -13,12 +13,11 @@ using UnityEngine.Rendering.Universal;
 internal static class CaptureMapThumbnail
 {
     private const string MenuPath = "Capshots/Capture map voting thumbnail";
-    // 4K, to stay sharp as the loading screen's background. Rendered this many times larger and scaled
-    // down, for clean ink lines
+    // The file is 4K, rendered this many times larger and scaled down, for clean ink lines
     internal const int Width = 3840, Height = 2160;
     private const int Supersample = 2;
-    // The browser and phones get a smaller one, for the download and their memory
-    private const int SmallSize = 2048;
+    // Builds get a smaller one: they hold it uncompressed, which at 4K took 32 MB a map on Windows
+    private const int ImportSize = 2048;
     internal const string Directory = "Assets/Resources/MapThumbnails";
 
     [MenuItem(MenuPath, true)]
@@ -95,12 +94,12 @@ internal static class CaptureMapThumbnail
             importer.mipmapEnabled = true;
             importer.ignoreMipmapLimit = true;
             importer.filterMode = FilterMode.Trilinear;
-            importer.maxTextureSize = 4096;
+            importer.maxTextureSize = ImportSize;
             foreach (string platform in new[] { "Standalone", "WebGL", "Android" })
             {
                 TextureImporterPlatformSettings settings = importer.GetPlatformTextureSettings(platform);
-                settings.overridden = platform != "Standalone";
-                settings.maxTextureSize = settings.overridden ? SmallSize : 4096;
+                settings.overridden = false;
+                settings.maxTextureSize = ImportSize;
                 importer.SetPlatformTextureSettings(settings);
             }
             importer.SaveAndReimport();

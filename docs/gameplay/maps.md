@@ -60,6 +60,8 @@ Where each map gets it:
 
 ### Lighting, fog and sky (`MapLook`)
 
+The sky images the scenes still name (`Assets/Skybox/Cubemaps`) never show in the game: `MapLook` and `MenuStation` replace them as the scene loads. They are imported at 256 px to keep them out of the download.
+
 `MapLook` overrides each match scene's own Lighting settings when it loads (by scene name). The main menu borrows the Moon preset through `MapLook.ApplyMenuMoon` for its lunar station backdrop (`MenuStation`), with the sun and the Earth placed for the menu camera. Local and cosmetic.
 
 - **Colour mood:** each preset has a slight contrast, saturation, warmth and shadow tint in the map's global volume, plus its own sun colour: Orbit stark blue-white with deep blue shade and held-back reflections, Lunar Outpost pale sun, cold shade and slightly lower exposure, Downtown a clear vibrant day with cool blue shade, Test Site 07 warm desert sun over violet shade, Office golden afternoon sun with slightly cool shade, the range a neutral studio, Containment 09 a little cold with no added contrast (it starts dark, and its emergency light must stay red). Only the values set there are overridden: `profile.Add<T>(true)` would also reset the default profile's contrast and saturation.
