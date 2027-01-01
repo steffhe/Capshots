@@ -101,6 +101,7 @@ public class CapPickup : MonoBehaviour
     private static readonly Color StarGold = new Color(1f, .94f, .76f, .96f);
     private bool? lastVisible;
     private int pooledHat;
+    internal int Hat => pooledHat;
     private bool pooledObjective, reusable, inPool;
     private PlayerCap hatView;
     private static readonly System.Collections.Generic.List<CapPickup> idlePickups = new();

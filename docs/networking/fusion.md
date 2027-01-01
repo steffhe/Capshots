@@ -97,7 +97,11 @@ Adding a control means: a `GameInput` action → latch in `InputCollector` → f
 
 ## Host migration (`Manager.HostMigration`, `NetworkSession.OnHostMigration`)
 
-Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP, departed players' scores) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead unless dedicated party recovery returns it to the hangar.
+Fusion's host-migration snapshot is **not** used, because players get new `PlayerRef`s. Every client keeps a `MigrationCarry` (state, clock, players by old actor id, glass, XP, departed players' scores, Cap Grab's caps on the ground) and the new host rebuilds the match from it as players re-register with their old actor id. The map reloads and everyone respawns. A match already in results/voting ends instead unless dedicated party recovery returns it to the hangar.
+
+The caps return once every expected player has registered, or after 10 s (`DropCarriedCaps`), with the time they had left and at least 6 s. A cap whose owner didn't come back belongs to nobody. Assist credit for the shot isn't carried.
+
+Photon takes a few seconds to notice that a host is gone. Clients show WAITING FOR THE HOST after 1.5 s without a new `Runner.LatestServerTick` (`UpdateHostSilence`).
 
 Migration invalidates outstanding menu starts. While reconnecting, the replacement runner’s shutdown notification goes to migration recovery. A simultaneous Leave takes priority over a successful start. Neither path should re-enter the lobby or record a successful migration.
 
@@ -113,7 +117,7 @@ Outbreak additionally carries its phase, wave, unspawned count, deterministic co
 - When a session ends mid-match because the connection dropped (`Manager.IsConnectionLoss`: connection, cloud or operation timeout, or error), `NetworkSession` keeps the room code for 5 minutes and the menu shows REJOIN MATCH, which joins it by code.
 - For a page refresh or a closed game, `NetworkSession.SaveRoom` also writes the code, region and time to `PlayerPrefs` (`rejoin.room`) while at least one other person is in the room, renewed every minute. The next launch offers it until 5 minutes after the last save. Leaving on purpose, being removed or joining another room forgets it. Rejoining switches to the saved region and back if it fails.
 - The host keeps the kills, deaths, cap shots and team of a player who leaves while the match is played, by key, until the next match starts. A player registering with that key gets them back (kill feed: NAME REJOINED). If the old connection is still there (the host hadn't timed it out yet), the host disconnects it and moves its score over; a second tab of the same browser replaces the first in the same way.
-- The host also sends every peer a copy (`RPC_Departed`, keyed by a salted hash of the key so peers can't claim it; removed by `RPC_DepartedGone` on return or at match start). Each peer's copy is carried in `MigrationCarry.departed`, so a player who rejoins after a host migration keeps their score. Peers who joined after the departure don't have a copy, so they can't restore it if they become host.
+- The host also sends every peer a copy (`RPC_Departed`, keyed by a salted hash of the key so peers can't claim it; removed by `RPC_DepartedGone` on return or at match start). Each peer's copy is carried in `MigrationCarry.departed`, so a player who rejoins after a host migration keeps their score. A host that leaves can't send its own: the hash of its key is replicated (`HostKeyHash`), and each peer adds the host's last known score when it saves the carry. Peers who joined after the departure don't have a copy, so they can't restore it if they become host.
 
 ## Common pitfalls
 

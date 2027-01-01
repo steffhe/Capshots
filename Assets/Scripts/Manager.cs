@@ -173,6 +173,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             State = GameState.Waiting;
             MatchTime = matchlength;
             HostPlayer = Runner.LocalPlayer;
+            HostKeyHash = KeyHash(PlayerKey);
             Heartbeat = TickTimer.CreateFromSeconds(Runner, 1f);
             if (migrated != null) ResumeMatch(migrated);
             foreach (PlayerRef player in Runner.ActivePlayers) AddPlayer(player);
@@ -288,6 +289,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     {
         if (!ready) return;
         FollowTarget();
+        UpdateHostSilence();
         UpdateDeathReplay();
         UpdateWinnerShot();
 
@@ -849,6 +851,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         SpawnWaitingPlayers();
         SettleTarget();
         UpdateBotChat();
+        DropCarriedCaps();
         CheckCaps();
         TickCapObjectives();
         if (!InRange) DominationCapture();
