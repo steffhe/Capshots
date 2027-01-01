@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Two little floating hand-orbs that hold the player's gun: one on the grip, the other under the barrel
-// (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, bobbing
-// gently and trailing the gun a touch. They wear the drone's skin and team tint (RefreshShells).
+// (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, riding
+// the gun wherever it moves and bobbing gently on it. While the gun changes form they ride the grip and
+// support parts as those slide into the new shape. They wear the drone's skin and team tint (RefreshShells).
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
@@ -13,6 +14,8 @@ using UnityEngine;
 // Drawn on the gun's layer, so other players see them with the gun, and you see your own in first person.
 // Added by Player at runtime; purely cosmetic, so it needs no network traffic. The main menu's
 // player model gets them too (AttachToDisplay), holding the gun it shows.
+// Runs after Look, which turns the gun to this frame's view in LateUpdate, so the orbs sit on the gun as drawn.
+[DefaultExecutionOrder(50)]
 public class DroneHands : MonoBehaviour
 {
     private const float Size = 0.13f;
@@ -37,9 +40,14 @@ public class DroneHands : MonoBehaviour
     private Vector3[] gunGrips = new Vector3[2];   // holding the gun
     private Vector3[] fistGrips = new Vector3[2];  // empty (Gun Game's unarmed step): in the gun mount's space
     private Vector3 slot, top;                     // the cell slot under the handle, and the top of the gun
-    private Vector3[] positions = new Vector3[2];  // smoothed, in the player's space
+    private Vector3[] positions = new Vector3[2];  // smoothed, in the gun model's space
     private GameObject shownGun;
     private Transform gunDesign;
+    // While the gun changes form (GunMorph) the hands ride the parts they hold as those slide into place:
+    // each hand's part, and where it sits in the finished shape (gun model's space)
+    private GunMorph morph;
+    private Transform[] heldParts = new Transform[2];
+    private Vector3[] heldPartRest = new Vector3[2];
     private bool placed;
     private float phase;
     private Color color = Color.white;
@@ -421,7 +429,7 @@ public class DroneHands : MonoBehaviour
         if (gunDesign == null) return;
 
         // Measured on the finished shape, even while the gun is still transforming into it
-        GunMorph morph = gun.GetComponent<GunMorph>();
+        morph = gun.GetComponent<GunMorph>();
         if (morph != null) morph.ShowFinalShape(true);
 
         // The part named Body (else the biggest part) is the gun's body, and Grip its handle
@@ -445,6 +453,8 @@ public class DroneHands : MonoBehaviour
                 if (volume > biggest) { biggest = volume; body = b; }
             }
         }
+        heldParts[0] = handle != null ? handle : bodyPart;
+        heldParts[1] = bodyPart;
         if (biggest < 0f)
         {
             if (morph != null) morph.ShowFinalShape(false);
@@ -474,6 +484,7 @@ public class DroneHands : MonoBehaviour
             // Compact rotary form: the support orb grips the shortened foregrip.
             Vector3 support = compactSupport.localPosition;
             gunGrips[1] = support + new Vector3(-0.025f, -0.035f, 0f);
+            heldParts[1] = compactSupport;
         }
         else if (body.size.z > 0.9f)
         {
@@ -485,7 +496,10 @@ public class DroneHands : MonoBehaviour
         {
             // A pistol: two-handed, the other hand cupped beside the grip
             gunGrips[1] = grip + new Vector3(-0.09f, -0.09f, 0.03f);
+            heldParts[1] = heldParts[0];
         }
+        for (int i = 0; i < 2; i++)
+            heldPartRest[i] = heldParts[i] != null ? gunDesign.InverseTransformPoint(heldParts[i].position) : Vector3.zero;
         // Unarmed: no gun to hold, so both fists float apart in the lower middle of the view, ready to
         // grab: placed from the eye (the camera, as seen from the gun's mount), not from the gun
         Vector3 eye = EyeFromMount();
@@ -552,7 +566,14 @@ public class DroneHands : MonoBehaviour
             unarmedReach = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedReach));
             unarmedShow = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedShow));
         }
-        else System.Array.Copy(gunGrips, localGrips, 2);
+        else
+        {
+            System.Array.Copy(gunGrips, localGrips, 2);
+            // Mid-change of form: follow the held parts from the old shape into the new one
+            if (morph != null)
+                for (int i = 0; i < 2; i++)
+                    if (heldParts[i] != null) localGrips[i] += gunDesign.InverseTransformPoint(heldParts[i].position) - heldPartRest[i];
+        }
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
@@ -576,13 +597,12 @@ public class DroneHands : MonoBehaviour
             else if (i == 1 && reload >= 0f) local = ReloadHand(reload);
             else if (i == 1 && cooking >= 0f) local = CookHand(cooking);
             else if (i == 1 && throwing >= 0f) local = ThrowHand(throwing);
-            Vector3 target = root.InverseTransformPoint(gunDesign.TransformPoint(local));
+            // Eased in the gun's own space, so the orbs ride every movement of the gun (flying, strafing,
+            // landing, kick) exactly and only their own moves on it (reload, grab, throw) float a little
+            positions[i] = placed ? Vector3.Lerp(positions[i], local, follow) : local;
             // A gentle bob, each hand slightly out of step
-            target += Vector3.up * (Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact));
-
-            // Snap there the first time, then trail just behind so they feel like they float
-            positions[i] = placed ? Vector3.Lerp(positions[i], target, follow) : target;
-            hands[i].position = root.TransformPoint(positions[i]);
+            float bob = Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact);
+            hands[i].position = gunDesign.TransformPoint(positions[i]) + root.up * bob;
             hands[i].rotation = gunDesign.rotation;
             // A shove lands with the palm: the hand swells as it hits
             float swell = i == 1 && grab >= 0f && grabKind == GrabKind.Shove ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((grab - 0.15f) / 0.3f)) * 0.45f : 0f;
