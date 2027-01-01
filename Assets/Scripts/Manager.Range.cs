@@ -8,7 +8,9 @@ using UnityEngine.UI;
 // range input, so weapon spread, pellet aggregation, hit markers and the flying hat are shared.
 // The first-time drill teaches a capshot, changing gun form, and collecting a dropped cap. Optional
 // drills cover aiming and weapons, movement, close combat and grenades; a prompt offers them and a
-// match against bots after each drill and from free practice (OpenRangePrompt).
+// match against bots after each drill and from free practice (OpenRangePrompt). In free practice the target
+// takes the same damage as a player in a match, and a line under the crosshair says what each hit did and
+// how long the kill took.
 public partial class Manager
 {
     internal const string RangeMapName = "Shooting Range";
@@ -41,6 +43,9 @@ public partial class Manager
     private bool playDrillComplete, playDrillStep;
     private bool rangeHelpShown;
     private int rangeMisses;
+    // Free practice: the hits on the current target since it was last at full health
+    private int rangeHits, rangeFirstHitTick;
+    private string rangeHitForm;
     // The input device the coaching text was written for (0 keyboard and mouse, 1 controller, 2 touch)
     private int displayedDevice = -1;
     private PlayerRef targetAwaitingPickup;
@@ -368,6 +373,28 @@ public partial class Manager
         else ShowRangeHint("BODY HIT   ·   AIM UP AT THE CAP", 2f);
     }
 
+    // Host (the range is offline): what a hit did to the free practice target, and how long the kill took from
+    // the first hit. A kill with one form names it, so the forms can be compared.
+    public void RangeTargetHit(string weaponName, int applied, int healthLeft, int maxHealth, bool capshot)
+    {
+        if (!freeRange || applied <= 0 || weaponName == SnatchWeaponName) return;
+        if (healthLeft + applied >= maxHealth)
+        {
+            rangeHits = 0;
+            rangeFirstHitTick = Runner.Tick.Raw;
+            rangeHitForm = weaponName;
+        }
+        rangeHits++;
+        if (rangeHitForm != weaponName) rangeHitForm = "MIXED FORMS";
+        if (healthLeft > 0)
+        {
+            ShowRangeHint($"{(capshot ? "HEAD" : "BODY")} {applied}   ·   {healthLeft} HEALTH LEFT", 2f);
+            return;
+        }
+        string seconds = ((Runner.Tick.Raw - rangeFirstHitTick) * Runner.DeltaTime).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        ShowRangeHint($"{rangeHitForm.ToUpperInvariant()}   ·   {(rangeHits == 1 ? "DOWN IN 1 HIT" : $"DOWN IN {rangeHits} HITS, {seconds} S")}", 3f);
+    }
+
     // A coaching line under the crosshair, up at least long enough to read
     private void ShowRangeHint(string text, float seconds)
     {
@@ -472,8 +499,8 @@ public partial class Manager
     private void CountRangeCap(string weaponName)
     {
         rangeCaps++;
-        hintUntil = 0f;
         if (freeRange) return;
+        hintUntil = 0f;
         if (rangeStep == RangeStep.FirstCap || rangeStep == RangeStep.AimMove || rangeStep == RangeStep.MovingTarget)
             AdvanceRange();
         else if (rangeStep == RangeStep.LongShot)

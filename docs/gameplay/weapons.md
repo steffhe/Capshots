@@ -50,6 +50,8 @@ Read each row as an aggregate across living players in that group. Empty samples
 - Estimated target samples use the closest angular opponent within roughly four degrees plus 0.45 m of body allowance before spread. A blocked centre or no candidate leaves range unknown. These are current host poses, so latency can skew results. Target accuracy requires damaging that candidate. Dash is the first 200 ms of a dash while airborne and overlaps airborne counts. Only triggers with no damage contribute to estimated miss ranges.
 - In Cap Grab, scored includes any non-denied pickup, even by a different player. Shooter pickups are a subset. Unclaimed includes expired and outstanding drops at match end.
 
+In the shooting range's free practice the target takes the same damage as a player in a match, and a line under the crosshair shows each hit's damage and the health left, then the hits and seconds the kill took from the first hit (`Manager.RangeTargetHit`). The guided lessons keep their own rule: only capshots, and plasma in the grenade step, count.
+
 In **Settings → Video → Copy Weapon Balance Report**, the host can copy up to three completed reports from the current session, including in WebGL. Reports include version, map, mode, lethal capshots and effective damage per trigger. Each damaging target contributes one contact to a distance band (under 8 m, 8 to under 25 m, or 25 m and beyond). Misses count in overall accuracy only. Compare human samples from similar modes and maps. Contacts by range measure outcomes on hit and cannot establish accuracy by range.
 
 ## Local combat presentation
