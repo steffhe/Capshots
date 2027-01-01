@@ -281,6 +281,9 @@ public class BrowserGraphics : MonoBehaviour
             // Low, High and Ultra as in their own pipeline assets; always their two cascades
             asset.shadowDistance = quality < 0 ? 0f : quality == 0 ? 30f : quality == 1 ? 40f : quality == 2 ? 50f : 90f;
             asset.mainLightShadowmapResolution = quality <= 0 ? 1024 : quality <= 2 ? 2048 : 4096;
+            // Half the assets' 1: soft shadows multiply it by 2.5 or more, which shrank thin ledges until
+            // their shadows broke up. Less than this and sunlit walls start to shade themselves.
+            asset.shadowNormalBias = 0.5f;
             return;
         }
         asset.shadowDistance = quality < 0 ? 0f : quality == 0 ? 20f : quality == 1 ? 30f : 40f;
