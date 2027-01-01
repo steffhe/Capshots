@@ -16,7 +16,8 @@ public class Data : MonoBehaviour
     internal static bool SuppressTestProfileWrites { get; set; }
 #endif
 
-    // Whether the profile has been loaded this run (Launcher), so CloudProfile can start syncing it
+    // Whether the profile has been loaded this run (Launcher): until then CloudProfile doesn't sync it and nothing
+    // is saved
     public static bool ProfileLoaded { get; private set; }
 
     public static void SaveProfile(ProfileData profile)
@@ -24,6 +25,9 @@ public class Data : MonoBehaviour
 #if DEVELOPMENT_BUILD && UNITY_STANDALONE && !UNITY_EDITOR
         if (SessionProbe.Enabled) return;
 #endif
+        // PlayMode tests start a match without the menu, so the profile is still the empty default, which would
+        // replace the developer's own
+        if (!ProfileLoaded) return;
         string picks = ProfileMerge.Picks(profile);
         if (savedPicks != null && picks != savedPicks) profile.picksUtc = System.DateTime.UtcNow.Ticks;
 #if UNITY_EDITOR
