@@ -86,6 +86,7 @@ public sealed class LobbySocialDialog : MonoBehaviour
         input.placeholder = placeholder;
         input.characterLimit = LobbySocialRules.MaxLength;
         input.lineType = InputField.LineType.SingleLine;
+        GamepadTextField.Attach(input, "Message", "SEND", SendInput);
         input.onEndEdit.AddListener(value =>
         {
             Keyboard keyboard = Keyboard.current;

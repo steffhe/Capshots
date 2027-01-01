@@ -817,6 +817,7 @@ public class SettingsMenu : MenuPanel
             input.onValidateInput += (current, at, c) => AccountRules.AllowedInName(c) ? c : '\0';
         }
         UITheme.StyleInput(input, placeholder);
+        GamepadTextField.Attach(input, placeholder);
         return input;
     }
 
@@ -1186,7 +1187,12 @@ public class SettingsMenu : MenuPanel
         }
         // A keyboard binding pressed with a controller's A would wait for a key with no way to cancel
         // from the controller
-        if (MenuNavigation.UsingGamepad) return;
+        if (MenuNavigation.UsingGamepad)
+        {
+            NoteSaved("CLICK A KEY WITH THE MOUSE TO CHANGE IT");
+            savedNote.color = UITheme.Warning;
+            return;
+        }
 
         row.key.text = "PRESS A KEY  (ESC CANCELS)";
         row.key.color = UITheme.TextColor;

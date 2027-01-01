@@ -210,7 +210,7 @@ public static class GameInput
             // A controller's Start button isn't Escape, so it pauses as anywhere else.
             if (!Pause.paused && Browser.IsPointerLocked && !TouchControls.UsingTouch && !FromGamepad(PauseMenu)) return false;
 #endif
-            return !IsRebinding && !ChatUI.IsTyping && ChatUI.ClosedFrame != Time.frameCount && PauseMenu.WasPressedThisFrame();
+            return !IsRebinding && !ChatUI.IsTyping && ChatUI.ClosedFrame != Time.frameCount && !GamepadKeyboard.Showing && PauseMenu.WasPressedThisFrame();
         }
     }
 

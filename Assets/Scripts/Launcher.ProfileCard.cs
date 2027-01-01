@@ -124,18 +124,30 @@ public partial class Launcher
 
     // Badge and pencil on top (left of the badge is the top bar); down to the row of look, tag (once
     // there is one) and friends online (when available), whose left end goes back to Quick Play, as
-    // right from the home column opens the card route. Rewired when the row's buttons change.
+    // right from the home column opens the card route. Under the row, when they show: the next unlock
+    // (the reward track), then the update banner. Rewired when any of these come or go.
     private void WireProfileCardNavigation()
     {
         if (lookButton == null || careerButton == null || editNameButton == null) return;
         var row = new System.Collections.Generic.List<Selectable> { lookButton };
         if (tagButton.interactable) row.Add(tagButton);
         if (friendsOnlineButton.gameObject.activeSelf) row.Add(friendsOnlineButton);
+        Selectable unlock = unlockChip != null && unlockChip.gameObject.activeSelf ? unlockChip.GetComponent<Selectable>() : null;
+        Selectable update = updateBanner != null && updateBanner.gameObject.activeSelf ? updateButton : null;
+        Selectable aboveUpdate = unlock != null ? unlock : lookButton;
+        if (unlock != null)
+            unlock.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = lookButton, selectOnDown = update, selectOnLeft = quickPlayButton };
+        if (update != null)
+        {
+            update.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = aboveUpdate, selectOnLeft = quickPlayButton, selectOnRight = updateClose };
+            updateClose.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = aboveUpdate, selectOnLeft = update };
+        }
         for (int i = 0; i < row.Count; i++)
             row[i].navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = i == 0 ? careerButton : editNameButton,
+                selectOnDown = unlock != null ? unlock : update,
                 selectOnLeft = i > 0 ? row[i - 1] : quickPlayButton,
                 selectOnRight = i < row.Count - 1 ? row[i + 1] : null,
             };

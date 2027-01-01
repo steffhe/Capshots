@@ -124,9 +124,7 @@ public partial class Launcher
             ((RectTransform)quit.transform).sizeDelta = new Vector2(HomeWidth, 48f);
         }
 
-        // Text fields are left out of controller navigation: moving onto one would start typing
-        // (and on a phone, pop up its keyboard)
-        if (roomnameField != null) roomnameField.navigation = new Navigation { mode = Navigation.Mode.None };
+        // Left out of controller navigation: JOIN next to it opens the code picker
         if (joinCodeField != null) joinCodeField.navigation = new Navigation { mode = Navigation.Mode.None };
         WireHomeNavigation(anchor);
         MenuNavigation.Home = quickPlayButton;
@@ -462,6 +460,7 @@ public partial class Launcher
             nameInput.characterLimit = TextRules.MaxNameLength;
             nameInput.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
             UITheme.StyleInput(nameInput, "YOUR USERNAME");
+            GamepadTextField.Attach(nameInput, "Your username");
 
             error = UITheme.NewLabel(content, "", UITheme.MenuLabelSize, UITheme.DangerText, TextAnchor.MiddleLeft, 22f);
             nameInput.onValueChanged.AddListener(_ => error.text = "");
@@ -567,11 +566,12 @@ public partial class Launcher
         field.offsetMin = new Vector2(-8f, field.offsetMin.y);
         field.offsetMax = new Vector2(-40f, field.offsetMax.y);
         UITheme.StyleInput(usernameField, "ENTER YOUR NAME", 26);
+        GamepadTextField.Attach(usernameField, "Your name");
         ColorBlock colors = usernameField.colors;
         colors.normalColor = new Color(1f, 1f, 1f, 0f);
         colors.highlightedColor = UITheme.Field;
         usernameField.colors = colors;
-        // Left out of controller navigation (moving onto it would start typing): the pencil button edits it
+        // Left out of controller navigation: the pencil button next to it edits it
         usernameField.navigation = new Navigation { mode = Navigation.Mode.None };
         // As long as everyone else will see it, and no tag brackets (TextRules)
         usernameField.characterLimit = TextRules.MaxNameLength;
@@ -672,7 +672,7 @@ public partial class Launcher
         int current = myProfile.level, tier = MenuRules.BadgeTier(current);
         int finalLevel = Hats.UnlockLevel(Hats.GoldenCap);
         int nextReward = NextRewardLevel(current);
-        MenuDialog dialog = MenuDialog.Open("LEVEL REWARDS", "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
+        MenuDialog dialog = MenuDialog.Open("LEVEL REWARDS", MenuNavigation.UsingGamepad ? "Scroll with the right stick" : "", "CLOSE", UITheme.ButtonStyle.Primary, null, null, width: 740f);
 
         RectTransform summary = UITheme.NewRect("Summary", dialog.Content);
         UITheme.Size(summary, 58f);

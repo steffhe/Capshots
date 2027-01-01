@@ -87,7 +87,7 @@ public class Pause : MonoBehaviour
 
         // On the end screens the mouse is free, so in a browser Escape reaches the game too
         bool pressed = ended
-            ? !GameInput.IsRebinding && !ChatUI.IsTyping && ChatUI.ClosedFrame != Time.frameCount && GameInput.PauseMenu.WasPressedThisFrame()
+            ? !GameInput.IsRebinding && !ChatUI.IsTyping && ChatUI.ClosedFrame != Time.frameCount && !GamepadKeyboard.Showing && GameInput.PauseMenu.WasPressedThisFrame()
             : GameInput.PausePressed;
         if (pressed)
         {

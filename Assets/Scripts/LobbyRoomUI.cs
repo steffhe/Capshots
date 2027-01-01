@@ -623,6 +623,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                 refocusChat = hadText;
                                             }
                                         });
+        GamepadTextField.Attach(chatEntry, "Squad chat", "SEND", SendInlineChat);
         chatSend = UITheme.NewButton(inlineChat, "SEND", UITheme.ButtonStyle.Primary, SendInlineChat, UITheme.MenuBodySize, 40);
         chatFeedback = Label(inlineChat, "", UITheme.MenuLabelSize, UITheme.MutedText, UITheme.FontRole.Body);
         UITheme.AddShadow(chatFeedback, .8f);
@@ -734,8 +735,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
     private void FadeChatLog()
     {
         if (inlineChat == null || chatLogGroup == null) return;
-        // Dialogs (Customize, the full log, settings) get the screen to themselves.
-        bool show = chatExpanded && !MenuDialog.IsOpen;
+        // Dialogs (Customize, the full log, settings) get the screen to themselves, but not a controller's
+        // keyboard typing in this chat.
+        bool show = chatExpanded && (!MenuDialog.IsOpen || GamepadKeyboard.IsEditing(chatEntry));
         if (inlineChat.gameObject.activeSelf != show)
         {
             if (!show) chatEntry.DeactivateInputField();
