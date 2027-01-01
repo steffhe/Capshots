@@ -177,11 +177,10 @@ public partial class Launcher : MonoBehaviour
 
     // Bots to fill the room with (they make way as people join). 0 = none.
     private const int MaxBots = 7;
-    private int currentbots = 0;
-    // Quick play with no open match hosts a new one. Unless bots were picked in the create tab, it
-    // fills up with this many, so there's a match to play straight away instead of an empty
-    // warmup. They make way as people join.
-    private const int QuickPlayBots = 5;
+    private int currentbots = DefaultBots;
+    // What a new room starts with, so two friends aren't alone on a big map. Quick play (when it finds no
+    // open match and hosts one) and practice use it even if bots were turned off in the create tab.
+    private const int DefaultBots = 5;
     private Text botsValue;
     // How well the bots play (BotLogic.Easy to Hard)
     private int currentBotSkill = BotLogic.Normal;
@@ -465,7 +464,7 @@ public partial class Launcher : MonoBehaviour
         if (!maps[currentmap].enabled) currentmap = NextEnabledMap(0);
         LoadingScreen.Show("FINDING A MATCH");
         Dictionary<string, SessionProperty> properties = RoomProperties();
-        if (currentbots == 0) properties["bots"] = QuickPlayBots;
+        if (currentbots == 0) properties["bots"] = DefaultBots;
         StartGameResult result;
         // Whatever fails (no connection, a timeout, no room to host), Quick play still ends in a match:
         // an offline one against bots. A timeout or failure that already returns to the menu starts it
@@ -554,7 +553,7 @@ public partial class Launcher : MonoBehaviour
         PrepareProfile();
         if (!maps[currentmap].enabled) currentmap = NextEnabledMap(0);
         Dictionary<string, SessionProperty> properties = RoomProperties();
-        if (currentbots == 0) properties["bots"] = QuickPlayBots;
+        if (currentbots == 0) properties["bots"] = DefaultBots;
         if (!myProfile.wonPractice)
         {
             properties["mode"] = (int)MatchMode.CapGrab;
@@ -568,7 +567,7 @@ public partial class Launcher : MonoBehaviour
         {
             // The range itself is a free-for-all with one bot, no clock and the old kill limit. The match
             // it starts (Manager.ReloadRangeMap) restores the Practice settings kept under these keys.
-            properties["practicebots"] = currentbots == 0 ? QuickPlayBots : currentbots;
+            properties["practicebots"] = currentbots == 0 ? DefaultBots : currentbots;
             properties["practicemode"] = practiceMode;
             if (properties.TryGetValue("matchlength", out var length) && (int)length > 0) properties["practicelength"] = length;
             else properties["practicekills"] = properties["killcount"];
@@ -1011,6 +1010,7 @@ public partial class Launcher : MonoBehaviour
         PlayerPrefs.SetInt(SetupPrefs + "mode", currentmode);
         PlayerPrefs.SetInt(SetupPrefs + "players", Mathf.RoundToInt(maxPlayersSlider.value));
         PlayerPrefs.SetInt(SetupPrefs + "bots", currentbots);
+        PlayerPrefs.SetInt(SetupPrefs + "autobots", 1);
         PlayerPrefs.SetInt(SetupPrefs + "skill", currentBotSkill);
         PlayerPrefs.SetInt(SetupPrefs + "win", currentWinBy);
         PlayerPrefs.SetInt(SetupPrefs + "kills", killsToWin);
@@ -1032,7 +1032,9 @@ public partial class Launcher : MonoBehaviour
             if (maps[i].enabled && maps[i].scene == savedMap) { currentmap = i; break; }
         int savedMode = Read("mode", (int)MatchMode.CapGrab);
         currentmode = System.Array.IndexOf(modeOrder, savedMode) >= 0 ? savedMode : (int)MatchMode.CapGrab;
-        currentbots = Mathf.Clamp(Read("bots", 0), 0, MaxBots);
+        currentbots = Mathf.Clamp(Read("bots", DefaultBots), 0, MaxBots);
+        // OFF saved while it was the default was hardly ever a choice: move it to the new default once
+        if (currentbots == 0 && PlayerPrefs.GetInt(SetupPrefs + "autobots", 0) == 0) currentbots = DefaultBots;
         currentBotSkill = Mathf.Clamp(Read("skill", BotLogic.Normal), 0, BotLogic.SkillNames.Length - 1);
         currentWinBy = Mathf.Clamp(Read("win", WinByKills), WinByKills, WinByTime);
         bool caps = currentmode == (int)MatchMode.CapGrab || currentmode == (int)MatchMode.TeamCapGrab;
@@ -1291,9 +1293,15 @@ public partial class Launcher : MonoBehaviour
         NetworkSession.JoinLobby();
         Debug.LogWarning($"Couldn't join {code}: {result.ShutdownReason}");
         Telemetry.ConnectFailed("code", result.ShutdownReason);
-        PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameNotFound ? $"NO MATCH WITH CODE {code}" : JoinFailure(result.ShutdownReason));
+        PartyConnectionFailed(result.ShutdownReason == ShutdownReason.GameNotFound ? NoMatchWithCode(code) : JoinFailure(result.ShutdownReason));
         return false;
     }
+
+    // Photon keeps versions apart, so a friend's room on another version looks exactly like a wrong code
+    private static string NoMatchWithCode(string code) => $"NO MATCH WITH CODE {code}\n" +
+        $"Check the code with your friend, and that you are both on the same version. You have {VersionRules.Display(Application.version)}.\n" +
+        (!string.IsNullOrEmpty(updateVersion) ? $"{updateVersion} is out: update to play with others who have it."
+            : Browser.IsBrowser ? "Reload the page to get the newest version." : "The newest version is on the release page.");
 
     private static string StripTags(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<.*?>", "");
 

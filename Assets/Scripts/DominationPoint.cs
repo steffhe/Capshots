@@ -2,7 +2,8 @@ using UnityEngine;
 
 // A Domination capture point as every client draws it: a ring on the floor the size of the capture
 // area with a soft pool of light inside it, a see-through glowing column of light (BeaconPillar) and
-// the point's letter floating above it, in the owner's team colour (white while neutral). When it changes
+// the point's letter floating above it, in the owner's team colour (white while neutral). The column
+// fades out as the camera nears it, so whoever stands on the point can see across it. When it changes
 // hands, the ring, column and light flash and sparks fly in the new colour. An arc just
 // inside the ring fills in the colour of the side capturing it as the capture goes (smoothed between
 // the host's once-a-second steps), and the ring flickers while both teams contest it. Local visuals
@@ -14,6 +15,8 @@ public class DominationPoint : MonoBehaviour
     private const int RingSegments = 64;
     private const float PillarHeight = 9f;
     private const float PillarRadius = 0.4f;
+    // The column is nearly gone this close to the camera (metres along the floor), and whole this far off
+    private const float PillarClear = 4.5f, PillarWhole = 9f, PillarNearest = 0.08f;
 
     private LineRenderer ring;
     private LineRenderer arc;
@@ -281,6 +284,7 @@ public class DominationPoint : MonoBehaviour
         if (cam == null || letter == null) return;
         Vector3 away = letter.transform.position - cam.transform.position;
         away.y = 0f;
+        pillar.SetFade(Mathf.Lerp(PillarNearest, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PillarClear, PillarWhole, away.magnitude))));
         if (away.sqrMagnitude > 0.01f) letter.transform.rotation = Quaternion.LookRotation(away);
     }
 }

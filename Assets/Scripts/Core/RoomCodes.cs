@@ -80,6 +80,23 @@ public static class RoomCodes
         return null;
     }
 
+    // The room a player is in, as saved for a rejoin after a refresh or restart: code|region|when (UTC seconds)
+    public static string PackRejoin(string code, string region, long utc) => code + "|" + NormalizeRegion(region) + "|" + utc;
+
+    // The saved room's code, or null if it can't be read or is older than window seconds
+    public static string ReadRejoin(string saved, long utc, int window, out string region, out int secondsLeft)
+    {
+        region = null;
+        secondsLeft = 0;
+        string[] parts = (saved ?? "").Split('|');
+        if (parts.Length != 3 || !IsValid(parts[0]) || !long.TryParse(parts[2], out long at)) return null;
+        long age = utc - at;
+        if (age < 0 || age >= window) return null;
+        region = NormalizeRegion(parts[1]);
+        secondsLeft = (int)(window - age);
+        return parts[0];
+    }
+
     // Strip the old query and fragment. Old callers can still generate code-only links.
     public static string InviteLink(string pageUrl, string code, string region = null)
     {

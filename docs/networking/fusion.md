@@ -16,7 +16,7 @@ Read this before changing anything in `Player`, `Weapon`, `Manager*`, `NetworkSe
 | `PlayerCount` | 10 | Default session size |
 | `HostMigration.EnableAutoUpdate` | true | Needed for host migration |
 
-`NetworkSession.AppSettings()` sets Photon `AppVersion` to `Application.version` (the release tag in CI), so different releases never share a room.
+`NetworkSession.AppSettings()` sets Photon `AppVersion` to `Application.version` (the release tag in CI), so different releases never share a room. Joining a code from another release fails as `GameNotFound`, so that message also tells the player their version and to compare it (`Launcher.NoMatchWithCode`).
 
 ## Session lifecycle (`NetworkSession`)
 
@@ -111,6 +111,7 @@ Outbreak additionally carries its phase, wave, unspawned count, deterministic co
 - The drone skin (`DroneSkins`) follows the same path: an append-only profile ID (`ProfileData.droneSkin`, a cloud-synced pick), level-checked by the lobby host (`LobbyRoom.Member.droneSkin`) and in matches by `RPC_Register` and `RPC_SetDroneSkin` into `PlayerStats.DroneSkin`. Restored bots carry `PlayerInfo.droneSkin`. Each machine applies it locally (`Player.RefreshSkin` → `DroneBody.SetSkin`); nothing is sent per frame. Kill replays don't record it and show the skin the player wears now.
 - Every install has a random player key (`PlayerPrefs` `player.key`), sent in `RPC_Register`.
 - When a session ends mid-match because the connection dropped (`Manager.IsConnectionLoss`: connection, cloud or operation timeout, or error), `NetworkSession` keeps the room code for 5 minutes and the menu shows REJOIN MATCH, which joins it by code.
+- For a page refresh or a closed game, `NetworkSession.SaveRoom` also writes the code, region and time to `PlayerPrefs` (`rejoin.room`) while at least one other person is in the room, renewed every minute. The next launch offers it until 5 minutes after the last save. Leaving on purpose, being removed or joining another room forgets it. Rejoining switches to the saved region and back if it fails.
 - The host keeps the kills, deaths, cap shots and team of a player who leaves while the match is played, by key, until the next match starts. A player registering with that key gets them back (kill feed: NAME REJOINED). If the old connection is still there (the host hadn't timed it out yet), the host disconnects it and moves its score over; a second tab of the same browser replaces the first in the same way.
 - The host also sends every peer a copy (`RPC_Departed`, keyed by a salted hash of the key so peers can't claim it; removed by `RPC_DepartedGone` on return or at match start). Each peer's copy is carried in `MigrationCarry.departed`, so a player who rejoins after a host migration keeps their score. Peers who joined after the departure don't have a copy, so they can't restore it if they become host.
 

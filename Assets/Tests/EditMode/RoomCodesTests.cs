@@ -67,4 +67,19 @@ public class RoomCodesTests
         Assert.IsNull(RoomCodes.RegionFromUrl("https://example.com/?code=KXQT&region=bad%2Fregion"));
         Assert.IsNull(RoomCodes.RegionFromUrl("https://example.com/?code=BAD&region=eu"));
     }
+
+    [Test]
+    public void SavedRoom_IsOfferedOnlyWhileFresh()
+    {
+        string saved = RoomCodes.PackRejoin("KXQT", "EU", 1000);
+        Assert.AreEqual("KXQT", RoomCodes.ReadRejoin(saved, 1060, 300, out string region, out int left));
+        Assert.AreEqual("eu", region);
+        Assert.AreEqual(240, left);
+        Assert.IsNull(RoomCodes.ReadRejoin(saved, 1300, 300, out _, out _));
+        Assert.IsNull(RoomCodes.ReadRejoin(saved, 999, 300, out _, out _));
+        Assert.AreEqual("KXQT", RoomCodes.ReadRejoin(RoomCodes.PackRejoin("KXQT", null, 1000), 1000, 300, out region, out _));
+        Assert.IsNull(region);
+        foreach (string bad in new[] { null, "", "KXQT", "K|eu|1000", "KXQT|eu|soon" })
+            Assert.IsNull(RoomCodes.ReadRejoin(bad, 1000, 300, out _, out _), bad);
+    }
 }
