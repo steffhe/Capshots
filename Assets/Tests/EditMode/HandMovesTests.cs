@@ -84,6 +84,24 @@ public class HandMovesTests
     }
 
     [Test]
+    public void TheCapIsThrownUpAndLandsBackInTheHand()
+    {
+        Vector3 rest = new Vector3(0f, 0.07f, 0f), edge = new Vector3(0f, 0.07f, 0.4f);
+        float high = 0f;
+        Vector3 last = HandMoves.CapAt(HandMoves.SnatchHold, rest, edge, 1f, 0.4f, 1f) + Vector3.up * HandMoves.SnatchLift(HandMoves.SnatchHold);
+        for (float p = HandMoves.SnatchHold; p < 1f; p += 0.0005f)
+        {
+            Vector3 cap = HandMoves.CapAt(p, rest, edge, 1f, 0.4f, 1f) + Vector3.up * HandMoves.SnatchLift(p);
+            Assert.Less(Vector3.Distance(cap, last), 0.01f, "at " + p);
+            last = cap;
+            high = Mathf.Max(high, cap.y);
+        }
+        Assert.Greater(high, 0.4f);
+        Assert.Less(Vector3.Distance(HandMoves.CapAt(HandMoves.FlipEnd, rest, edge, 1f, 0.4f, 1f), rest), 1e-3f);
+        Assert.AreEqual(-360f, HandMoves.CapPitch(HandMoves.FlipEnd), 1e-3f);
+    }
+
+    [Test]
     public void FingersAreRoundTheCellWheneverItIsCarried()
     {
         foreach (float p in new[] { HandMoves.PulledOut, HandMoves.Flick - 0.01f, HandMoves.Fetched + 0.03f })

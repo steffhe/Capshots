@@ -36,7 +36,7 @@ public partial class DroneHands
 
     private void PoseFingers(int i, Act act, float p, float time, float dt, float lastShot)
     {
-        HandPose rest = unarmed ? HandMoves.Bare(i == 1) : Resting(i, act, time, lastShot), pose;
+        HandPose rest = unarmed ? Fists(i, act, time) : Resting(i, act, time, lastShot), pose;
         switch (act)
         {
             case Act.Grab:
@@ -62,6 +62,13 @@ public partial class DroneHands
         drawn[i].Pose(fade[i] < 1f ? HandPose.Lerp(fadeFrom[i], pose, Mathf.SmoothStep(0f, 1f, fade[i])) : pose);
     }
 
+    // Empty fists clench and loosen, one after the other
+    private HandPose Fists(int i, Act act, float time)
+    {
+        HandPose pose = HandMoves.Bare(i == 1);
+        return act == Act.Rest && !GameSettings.ReducedMotion ? HandMoves.Loosen(pose, 0.8f * HandMoves.Flex(time + phase - i * 0.45f)) : pose;
+    }
+
     private HandPose Resting(int i, Act act, float time, float lastShot)
     {
         HandPose pose = readyPoses[i];
@@ -81,6 +88,10 @@ public partial class DroneHands
             float flex = HandMoves.Flex(time + phase);
             pose = HandMoves.Loosen(pose, 0.5f * flex);
             pose.first += 0.2f * (flex - HandMoves.Flex(time + phase - 0.16f));
+            float middle = 0.3f * HandMoves.Drum(time + phase, 1);
+            pose.knuckle -= middle;
+            pose.first += middle - 0.3f * HandMoves.Drum(time + phase, 0);
+            pose.outer += middle - 0.3f * HandMoves.Drum(time + phase, 2);
         }
         return pose;
     }

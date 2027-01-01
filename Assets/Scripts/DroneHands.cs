@@ -618,7 +618,7 @@ public partial class DroneHands : MonoBehaviour
             hands[i].position = gunDesign.TransformPoint(positions[i]) + root.up * bob;
             hands[i].rotation = gunDesign.rotation;
             // A shove lands with the palm: the hand swells a touch as it hits
-            float swell = i == 1 && grab >= 0f && grabKind == GrabKind.Shove ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((grab - 0.15f) / 0.3f)) * 0.1f : 0f;
+            float swell = i == 1 && grab >= 0f && grabKind == GrabKind.Shove ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((grab - 0.09f) / 0.25f)) * 0.1f : 0f;
             hands[i].localScale = Vector3.one * (1f + swell);
             PoseFingers(i, act, p, time, dt, lastShot);
         }
@@ -702,9 +702,9 @@ public partial class DroneHands : MonoBehaviour
 
     public enum GrabKind { Miss = 0, Shove = 1, Snatch = 2 }
     // A swing that finds nothing, or a shove
-    public const float GrabTime = 0.25f;
-    // A snatch: out, back to the left of the gun with the cap, a flip of the cap, then back to the gun
-    public const float SnatchTime = 0.9f;
+    public const float GrabTime = 0.4f;
+    // A snatch: out, back to the left of the gun with the cap, a throw that flips it, the catch, then back to the gun
+    public const float SnatchTime = 1f;
     // The snatched cap's "head" size in the hand (a player's head is 1)
     private const float HeldCapScale = 0.55f;
     private float grabStart = -10f;
@@ -715,7 +715,9 @@ public partial class DroneHands : MonoBehaviour
     private bool unarmed;
     private Vector3 unarmedReach, unarmedShow;
     private static readonly Vector3 UnarmedReach = new Vector3(-0.04f, -0.06f, 0.8f), UnarmedShow = new Vector3(-0.16f, -0.17f, 0.55f);
-    private const float UnarmedCapScale = 0.35f, UnarmedToss = 0.12f;
+    private const float UnarmedCapScale = 0.35f, UnarmedToss = 0.3f, CapToss = 0.55f;
+    // How much of the throw's own movement the hand does (HandMoves.SnatchLift): less where it is near the eye
+    private float ThrowLift => GameSettings.ReducedMotion ? 0f : unarmed ? 0.5f : 1f;
 
     // A kill replay's hands follow the replay's clock (KillReplayView plays a grab kill with them)
     private float GrabClock => ReplayClock != null ? ReplayClock.Time : Time.time;
@@ -765,8 +767,8 @@ public partial class DroneHands : MonoBehaviour
     private const float SnatchOut = HandMoves.SnatchOut, SnatchHold = HandMoves.SnatchHold, FlipStart = HandMoves.FlipStart,
         FlipEnd = HandMoves.FlipEnd, SnatchBack = HandMoves.SnatchBack;
 
-    // The snatched cap: pops in at the fingertips that pinch its edge, is pulled in over the hand, tossed up and
-    // flipped over once, then shrinks away as the hand goes back to the gun
+    // The snatched cap: pops in at the fingertips that pinch its edge, is pulled in over the hand, thrown up and
+    // caught after one flip, then shrinks away as the hand goes back to the gun
     private void UpdateHeldCap()
     {
         if (heldCap == null) return;
@@ -783,15 +785,12 @@ public partial class DroneHands : MonoBehaviour
         float shrink = 1f - Ease(SnatchBack, 0.97f, p);
         float size = HeldScale * grow * shrink;
         heldCap.localScale = Vector3.one * size;
-        float flip = Ease(FlipStart, FlipEnd, p);
-        float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01((p - FlipStart) / (FlipEnd - FlipStart)));
         float yaw = HandMoves.CapYaw(p);
         // Until the flip its held edge stays between the fingers, however big it has grown and wherever they are
-        heldCap.localPosition = p < FlipStart
-            ? CapHoldPoint(p) * HandMoves.CapSettled(p) - Quaternion.Euler(0f, yaw, 0f) * (capHold * size)
-            : CapRest + Vector3.up * (toss * (unarmed ? UnarmedToss : 0.21f));
+        float toss = GameSettings.ReducedMotion ? 0.15f : unarmed ? UnarmedToss : CapToss;
+        heldCap.localPosition = HandMoves.CapAt(p, CapRest, capHold * HeldScale, size / HeldScale, toss, ThrowLift);
         // A full flip end over end, turning on the way so the peak faces the camera after
-        heldCap.localRotation = Quaternion.Euler(-360f * flip, yaw - capHoldAngle * (1f - flip), 0f);
+        heldCap.localRotation = Quaternion.Euler(HandMoves.CapPitch(p), yaw, 0f) * Quaternion.Euler(0f, -capHoldAngle * (1f - Ease(FlipStart, FlipEnd, p)), 0f);
     }
 
     // Put away (a replay's shelved gun, a borrowed menu model): nothing left in the hand, and no pose to blend from
@@ -815,14 +814,14 @@ public partial class DroneHands : MonoBehaviour
         if (grabKind == GrabKind.Shove)
         {
             Vector3 punch = rest + new Vector3(-0.06f, 0.02f, 0.7f);
-            if (p < 0.2f) return Vector3.Lerp(rest, punch, Ease(0f, 0.2f, p));
-            return Vector3.Lerp(punch, rest, Ease(0.3f, 1f, p));
+            if (p < HandMoves.ShoveOut) return Vector3.Lerp(rest, punch, Ease(0f, HandMoves.ShoveOut, p));
+            return Vector3.Lerp(punch, rest, Ease(HandMoves.ShoveHold * 0.6f, 1f, p));
         }
         Vector3 reach = unarmed ? unarmedReach : rest + new Vector3(-0.14f, 0.2f, 0.65f);
         if (grabKind != GrabKind.Snatch)
         {
-            if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
-            return Vector3.Lerp(reach, rest, Ease(0.4f, 1f, p));
+            if (p < HandMoves.MissOut) return Vector3.Lerp(rest, reach, Ease(0f, HandMoves.MissOut, p));
+            return Vector3.Lerp(reach, rest, Ease(HandMoves.MissOut + 0.12f, 1f, p));
         }
         // Well down and left of the crosshair, about 28% across the screen and 75% down (1 m to the
         // side at the hand's depth is about a quarter of the screen's width)
@@ -835,9 +834,8 @@ public partial class DroneHands : MonoBehaviour
             Vector3 arc = Vector3.up * ((unarmed ? 0.04f : 0.12f) * Mathf.Sin(Mathf.PI * pull));
             return Vector3.Lerp(reach, show, pull) + arc;
         }
-        // Dips as the cap leaves it and again as the cap lands, and springs back
-        float give = GameSettings.ReducedMotion ? 0f : 0.35f * HandMoves.Settle(FlipStart - 0.04f, FlipStart + 0.16f, p) + HandMoves.Settle(FlipEnd - 0.03f, 1f, p);
-        show += Vector3.down * ((unarmed ? 0.02f : 0.045f) * give);
+        // Winds up, throws the cap, and dips as it catches it
+        show += Vector3.up * (ThrowLift * HandMoves.SnatchLift(p));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
         return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
     }
