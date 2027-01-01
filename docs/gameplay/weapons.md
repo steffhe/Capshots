@@ -25,8 +25,8 @@ The shotgun muzzle assembly recoils, the machine gun cycles its side modules, th
 
 | Form | `damage` | `fireRate` (s) | `energyPerShot` | `burst` | `pellets` | Headshot × | Falloff start → end (m), min × | Move × |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Shotgun | 160 / pellet | 0.5 | 14 | semi | 8 | 1.5 | 7 → 16, 0.25 | 1.05 |
-| Machine Gun | 200 | 0.075 | 4 | auto | 1 | 1.75 | 12 → 30, 0.3 | 0.92 |
+| Shotgun | 160 / pellet | 0.5 | 14 | semi | 8 | 1.5 | 7 → 16, 0.25 | 1 |
+| Machine Gun | 200 | 0.075 | 4 | auto | 1 | 1.75 | 12 → 30, 0.3 | 0.95 |
 | Pistol | 400 | 0.2 | 10 | semi | 1 | 2 | 25 → 45, 0.4 | 1 |
 | Sniper Rifle | 800 | 1.0 | 20 | semi | 1 | 2 | 100 → 200, 1 | 0.85 |
 
@@ -34,7 +34,7 @@ Players have 1000 health. `burst`: 0 semi, 1 auto, 2 burst. The sniper rifle has
 
 The shotgun has bloom 58, 3.5° vertical camera kick and 9°/s recoil recovery. Its airborne spread scale is 0.7, so the shared 2× penalty becomes 1.4×; other forms retain 2×. Seven of eight body pellets kill through 7 m, but six do not. At 10 m even all eight body pellets cannot one-shot a full-health drone.
 
-The machine gun keeps 200 body damage through 12 m and falls to 60 at 30 m. The pistol's full movement spread multiplier is 1.2 (24 bloom at full speed before ADS or airborne modifiers). These asset values apply to human players, bots and Outbreak.
+The machine gun keeps 200 body damage through 12 m and falls to 60 at 30 m. Its full movement spread multiplier is 1.35 (40.5 bloom at full speed). The pistol's full movement spread multiplier is 1.2 (24 bloom at full speed before ADS or airborne modifiers). These asset values apply to human players, bots and Outbreak.
 
 Sniper field of view is a local setting from 20° (default) to 32°. Larger values reduce magnification. Replay uses the viewer's setting. Leaving deep zoom uses the faster scope easing. ADS spread and timing remain unchanged.
 
