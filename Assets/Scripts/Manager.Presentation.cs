@@ -1171,7 +1171,8 @@ public partial class Manager
 
     private void DescribeResultText(bool timeUp, out string kicker, out string title, out Color color, out string subtitle)
     {
-        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED" : "KILL LIMIT REACHED";
+        kicker = timeUp ? "TIME'S UP" : IsCapGrab ? "CAP LIMIT REACHED" : IsDomination || IsObjectiveCapMode ? "SCORE LIMIT REACHED"
+            : IsGunGame ? "GUN LADDER FINISHED" : "KILL LIMIT REACHED";
         Color win = UITheme.AccentText;
         Color lose = new Color(1f, 0.42f, 0.38f);
 
@@ -1244,24 +1245,30 @@ public partial class Manager
         else if (myKills == top.kills && leaders > 1)
         {
             title = "TIED FOR 1ST"; color = win;
-            subtitle = $"SHARING THE TOP WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
+            subtitle = $"SHARING THE TOP {ResultScore(myKills)}";
         }
         else if (myKills == top.kills)
         {
             title = "VICTORY"; color = win;
-            subtitle = $"TOP OF THE BOARD WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
+            subtitle = $"TOP OF THE BOARD {ResultScore(myKills)}";
         }
         else if (leaders > 1)
         {
             title = "TIE AT THE TOP"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
+            subtitle = $"YOU PLACED {Ordinal(place)} {ResultScore(myKills)}";
         }
         else
         {
             title = TextRules.Escape(top.profile.username.ToUpperInvariant()) + " WINS"; color = UITheme.TextColor;
-            subtitle = $"YOU PLACED {Ordinal(place)} WITH {myKills} {(myKills == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
+            subtitle = $"YOU PLACED {Ordinal(place)} {ResultScore(myKills)}";
         }
     }
+
+    // The score in the banner's line. Gun Game's is a place on the ladder: grenade kills and shoves don't
+    // move it, so it isn't the player's kill count.
+    private string ResultScore(int score) => IsGunGame
+        ? $"ON STEP {HudRules.GunGameForm(score)} OF {GunGameRules.Steps}"
+        : $"WITH {score} {(score == 1 ? ScoreWord.TrimEnd('S') : ScoreWord)}";
 
     private static string Ordinal(int n)
     {

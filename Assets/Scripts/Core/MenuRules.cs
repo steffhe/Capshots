@@ -142,6 +142,37 @@ public static class MenuRules
         return best;
     }
 
+    // The hat or face that unlocks there (a hat first when both do); false once they're all unlocked
+    public static bool NextCosmetic(int level, out bool isHat, out int id)
+    {
+        isHat = false;
+        id = -1;
+        int next = NextCosmeticUnlockLevel(level);
+        if (next < 0) return false;
+        int hat = Hats.NextUnlock(level);
+        if (hat >= 0 && Hats.UnlockLevel(hat) == next)
+        {
+            isHat = true;
+            id = hat;
+            return true;
+        }
+        for (int face = 0; face < Faces.Count; face++)
+            if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) == next)
+            {
+                id = face;
+                return true;
+            }
+        return false;
+    }
+
+    // XP still to earn before reaching a later level
+    public static int XpUntilLevel(int level, int xp, int target)
+    {
+        int left = -xp;
+        for (int at = level; at < target; at++) left += ProfileData.XpToNextLevel(at);
+        return left > 0 ? left : 0;
+    }
+
     public enum CosmeticTier { Common, Uncommon, Rare, Epic, Legendary, Prestige, Exclusive }
 
     public static CosmeticTier Rarity(int unlockLevel)

@@ -67,8 +67,16 @@ public partial class Launcher
         TabCloseAll();
         tabCoop.SetActive(true);
         OutbreakRecords records = myProfile != null && myProfile.outbreak != null ? myProfile.outbreak : new OutbreakRecords();
-        coopRecordsText.text = $"BEST WAVE  ·  CASUAL {records.bestWaveCasual}  ·  NORMAL {records.bestWaveNormal}  ·  HARD {records.bestWaveHard}"
-            + $"  ·  NIGHTMARE {records.bestWaveNightmare}  ·  ENDLESS {records.bestEndlessWave}";
+        // Only what has been played; nothing at all before the first record
+        string best = "";
+        void AddBest(string name, int wave) { if (wave > 0) best += $"  ·  {name} {wave}"; }
+        AddBest("CASUAL", records.bestWaveCasual);
+        AddBest("NORMAL", records.bestWaveNormal);
+        AddBest("HARD", records.bestWaveHard);
+        AddBest("NIGHTMARE", records.bestWaveNightmare);
+        AddBest("ENDLESS", records.bestEndlessWave);
+        coopRecordsText.text = "BEST WAVE" + best;
+        coopRecordsText.gameObject.SetActive(best.Length > 0);
         RefreshCoopTab();
         MenuNavigation.Focus(coopMapButton);
     }

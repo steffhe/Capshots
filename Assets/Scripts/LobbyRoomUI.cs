@@ -1464,10 +1464,16 @@ public sealed class LobbyRoomUI : MonoBehaviour
         visibilityButton.gameObject.SetActive(room.IsHost);
         guestVisibility.gameObject.SetActive(!room.IsHost);
         visibilityButton.interactable = room.Active && room.CanManage;
+        // The host by themself: the next step is inviting someone, not readying up
+        bool alone = room.IsHost && count == 1 && registered == count && !launching && !state.deploying && !state.settingsPending
+            && state.countdown < 0 && NetworkSession.RoomCode != null;
+        UITheme.SetSelected(inviteButton, alone && !portrait);
+        UITheme.SetSelected(shareButton, alone && portrait);
         status.text = state.deploying ? "DEPLOYING SQUAD" : state.settingsPending ? "SYNCHRONIZING MATCH SETTINGS"
                                                         : state.countdown >= 0    ? "DEPLOYING IN " + state.countdown
                                                         : count == 0              ? "CONNECTING TO THE LOBBY"
                                                         : registered < count      ? "WAITING FOR PLAYERS TO CONNECT"
+                                                        : alone                   ? "SHARE THE CODE TO INVITE FRIENDS"
                                                         : ready == count          ? "ALL PLAYERS READY"
                                                                                   : ready + " / " + count + " READY";
         if (!state.deploying && !state.settingsPending && state.countdown < 0)
@@ -1477,9 +1483,9 @@ public sealed class LobbyRoomUI : MonoBehaviour
             else if (rulesChangedUntil > 0f && !socialPreview.gameObject.activeSelf)
                 status.text = room.IsHost ? "RULES UPDATED / SQUAD READIES AGAIN" : "RULES UPDATED / READY AGAIN";
         }
-        status.color = launching ? UITheme.AccentText : count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success
+        status.color = launching ? UITheme.AccentText : !alone && count > 0 && ready == count && string.IsNullOrEmpty(state.settingsNotice) ? UITheme.Success
                                                                                                                                   : UITheme.TextColor;
-        progressFill.rectTransform.anchorMax = new Vector2(count > 0 ? (float)ready / count : 0, 1);
+        progressFill.rectTransform.anchorMax = new Vector2(count > 0 && !alone ? (float)ready / count : 0, 1);
         progressFill.rectTransform.offsetMin = progressFill.rectTransform.offsetMax = Vector2.zero;
         bool localRegistered = false;
         foreach (var member in state.members)
@@ -1514,7 +1520,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         startButton.gameObject.SetActive(room.IsHost);
         LayoutPrimaryActions();
         startButton.interactable = room.Active && !state.deploying && (state.countdown >= 0 || room.CanDeploy(true));
-        startLabel.text = state.countdown >= 0 ? "CANCEL START" : "DEPLOY SQUAD";
+        startLabel.text = state.countdown >= 0 ? "CANCEL START" : "START MATCH";
         MenuNavigation.Home = room.IsHost ? startButton : readyButton.gameObject.activeSelf ? readyButton
                                                                                             : null;
         if (cancelled && MenuNavigation.UsingGamepad && MenuNavigation.Home != null)
