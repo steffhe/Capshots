@@ -277,6 +277,18 @@ public partial class Manager
         StartCoroutine(LoadMapAfter(maps[map].scene, 0.6f));
     }
 
+    // Offline Outbreak has neither a vote nor a lobby to go back to: PLAY AGAIN on its debrief starts
+    // the same run over (map, difficulty, length and bots are in the room's properties)
+    private bool OfflineRun => IsCoop && NetworkSession.IsPractice(Runner);
+
+    private void RestartRun()
+    {
+        if (!OfflineRun || !Ending || closingResults || !HasStateAuthority) return;
+        closingResults = true;
+        LoadingScreen.Show("RESTARTING OUTBREAK", CurrentMapName(), LoadingScreen.ModeName((int)mode));
+        StartCoroutine(LoadMapAfter(gameObject.scene.buildIndex, 0.6f));
+    }
+
     private IEnumerator LoadMapAfter(int scene, float seconds)
     {
         // A leave, disconnect or host migration can retire this runner during the fade.

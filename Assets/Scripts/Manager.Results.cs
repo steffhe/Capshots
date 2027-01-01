@@ -183,7 +183,14 @@ public partial class Manager
         else
         {
             Button leave = ResultsAction(footer, "LEAVE MATCH", 1180f, 236f, NetworkSession.Leave);
-            MenuNavigation.Focus(voting ? resultVoteTab : leave);
+            Button usual = leave;
+            if (OfflineRun)
+            {
+                usual = ResultsAction(footer, "PLAY AGAIN", 932f, 236f, RestartRun);
+                UITheme.StyleButtonBackground(usual, UITheme.ButtonStyle.Primary);
+                usual.GetComponentInChildren<Text>().color = UITheme.AccentInk;
+            }
+            MenuNavigation.Focus(voting ? resultVoteTab : usual);
         }
         ResizeResults();
         CloseVoteControls();
@@ -429,6 +436,7 @@ public partial class Manager
                 string[] actions = DedicatedParty && HasStateAuthority
                     ? (IsCoop ? new[] { "RETURN TO LOBBY", "PLAY AGAIN", "END LOBBY" }
                         : new[] { "RETURN TO LOBBY", "REMATCH", "NEXT MAP NOW", "END LOBBY" })
+                    : OfflineRun ? new[] { "PLAY AGAIN", "LEAVE MATCH" }
                     : new[] { HasStateAuthority && !NetworkSession.IsPractice(Runner) ? "END LOBBY" : "LEAVE MATCH" };
                 float buttonWidth = LobbyPresentationRules.FooterActionWidth(width, actions.Length, compact);
                 float firstX = LobbyPresentationRules.FooterActionLeft(width, actions.Length, buttonWidth, 0);
