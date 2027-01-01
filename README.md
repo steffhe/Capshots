@@ -52,8 +52,8 @@ Keyboard and mouse bindings can be changed in **Settings** (main menu or pause m
 | Change gun form | `1` shotgun, `2` machine gun, `3` pistol, `4` sniper / mouse wheel | Bumpers |
 | Sprint | `Shift` (hold, or toggle in settings) | Left stick press (toggles) |
 | Jump | `Space` | A / Cross |
-| Crouch | `Left Ctrl` (`Z` in the browser) | B / Circle |
-| Slide | `C` (while sprinting) | D-pad right |
+| Crouch (slides while sprinting) | `Left Ctrl` or `C` (only `C` in the browser) | B / Circle |
+| Slide only | – | D-pad right |
 | Snatch cap / shove | `E` | Right stick press |
 | Scoreboard | Hold `Tab` | View / Select |
 | Chat | `T` or `Enter` | – |

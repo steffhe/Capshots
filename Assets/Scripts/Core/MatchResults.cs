@@ -6,7 +6,7 @@ public static class MatchResults
     public static string KillDeathRatio(int kills, int deaths)
     {
         if (deaths == 0) return kills > 0 ? "∞" : "—";
-        return ((double)kills / deaths).ToString("0.00");
+        return ((double)kills / deaths).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Absent vote options have a negative count. A no-vote match ties all available options.

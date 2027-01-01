@@ -610,7 +610,7 @@ public class HudFeedback : MonoBehaviour
         int tenths = Mathf.CeilToInt(secondsLeft * 10f);
         if (tenths == hud.shieldTenths) return;
         hud.shieldTenths = tenths;
-        hud.shieldText.text = (tenths / 10f).ToString("0.0") + "s";
+        hud.shieldText.text = (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
     }
 
     // The local player's gun changed form

@@ -1951,7 +1951,7 @@ public class Weapon : NetworkBehaviour
                 if (-1 - tenths != grenadeLabelSeconds)
                 {
                     grenadeLabelSeconds = -1 - tenths;
-                    grenadeLabel.text = "FUSE  " + (tenths / 10f).ToString("0.0");
+                    grenadeLabel.text = "FUSE  " + (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
                 }
             }
             return;

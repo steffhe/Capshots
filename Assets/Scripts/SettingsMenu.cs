@@ -84,7 +84,7 @@ public class SettingsMenu : MenuPanel
 
     private static readonly Func<float, string> Whole = v => Mathf.RoundToInt(v).ToString();
     private static readonly Func<float, string> Percent = v => Mathf.RoundToInt(v * 100f) + "%";
-    private static readonly Func<float, string> Times = v => (Mathf.Round(v * 20f) / 20f).ToString("0.00") + "x";
+    private static readonly Func<float, string> Times = v => (Mathf.Round(v * 20f) / 20f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "x";
 
     // In the main menu rather than the pause menu
     private bool inMainMenu;
@@ -1447,7 +1447,7 @@ public class SettingsMenu : MenuPanel
     {
         RefreshPerformance();
         float cmPerTurn = LookRules.CentimetresPer360(Look.DegreesPerCount(GameSettings.Sensitivity), 800f);
-        if (sensCaption != null) sensCaption.text = $"{cmPerTurn:0.#} cm per full turn at 800 DPI";
+        if (sensCaption != null) sensCaption.text = cmPerTurn.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " cm per full turn at 800 DPI";
         if (stickCaption != null) stickCaption.text = $"Turns {Mathf.RoundToInt(Look.StickYawSpeed * GameSettings.StickSensitivity)}\u00B0 a second at a full push";
         UITheme.SetLabel(sprintButton, GameSettings.ToggleSprint ? "TOGGLE" : "HOLD");
         UITheme.SetLabel(qualityButton, GameSettings.MatchingPreset < 0 ? "CUSTOM" : GameSettings.QualityName);
