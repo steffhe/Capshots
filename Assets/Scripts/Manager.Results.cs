@@ -166,12 +166,14 @@ public partial class Manager
             end.GetComponentInChildren<Text>().color = UITheme.DangerText;
             if (DedicatedParty)
             {
-                partyReturnButton = ResultsAction(footer, "RETURN TO LOBBY", 808f, 238f, () => ConfirmPartyAction(false, false));
-                UITheme.StyleButtonBackground(partyReturnButton, UITheme.ButtonStyle.Primary);
-                partyReturnButton.GetComponentInChildren<Text>().color = UITheme.AccentInk;
-                partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => ConfirmPartyAction(true, IsCoop));
+                partyReturnButton = ResultsAction(footer, "RETURN TO LOBBY", 808f, 238f, () => PartyAction(false, false));
+                partyContinueButton = ResultsAction(footer, IsCoop ? "PLAY AGAIN" : "NEXT MAP NOW", 1056f, 238f, () => PartyAction(true, IsCoop));
                 if (!IsCoop)
-                    partyRematchButton = ResultsAction(footer, "REMATCH", 0f, 180f, () => ConfirmPartyAction(true, true));
+                    partyRematchButton = ResultsAction(footer, "REMATCH", 0f, 180f, () => PartyAction(true, true));
+                // The highlighted button is what happens anyway when the countdown runs out
+                Button usual = PartyPlaysOn ? partyContinueButton : partyReturnButton;
+                UITheme.StyleButtonBackground(usual, UITheme.ButtonStyle.Primary);
+                usual.GetComponentInChildren<Text>().color = UITheme.AccentInk;
                 UITheme.Row(countdown.rectTransform, 4f, 42f, 0f, .46f);
                 countdown.rectTransform.offsetMin = new Vector2(20f, countdown.rectTransform.offsetMin.y);
                 countdown.rectTransform.offsetMax = new Vector2(-20f, countdown.rectTransform.offsetMax.y);

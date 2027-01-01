@@ -60,6 +60,9 @@ public static class LobbyRules
         IsDedicated(flags) && (IsTransitioning(flags) || localTransition || inLobby || matchFinished);
     public static bool ReturnsToLobby(int flags, bool practice) => !practice && IsDedicated(flags);
     public static int ReturnMap(int current, int voted, bool rematch) => rematch || voted < 0 ? current : voted;
+    // Whether the teams carry over to the next map. People who left can have made them lopsided, and a
+    // room that keeps playing has no lobby to even them out in: then everyone is placed anew.
+    public static bool KeepsTeams(int blue, int red) => System.Math.Abs(blue - red) <= 1;
     // A real host-local actor is authoritative even before Fusion's committed list catches up.
     public static bool IsParticipant(bool real, bool hostLocal, bool committed) => real && (hostLocal || committed);
     public static bool RegistrationExpired(float since, float now, float timeout) => now >= since && now - since >= timeout;

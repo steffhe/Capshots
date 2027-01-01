@@ -5,10 +5,12 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Fusion;
 
-// Voting for the next map on the results screen. When the match ends the host picks the choices
-// (this map first, to play again, then others at random), everyone votes with a click, and when the
-// results time is up (or shortly after every human has voted) the host loads the winner for the whole
-// session: same room, same settings, same people and bots. Anyone can leave to the menu instead.
+// Voting for the next map. When the match ends the host picks the choices (this map first, to play
+// again, then others at random), everyone votes with a key or a click during the replays and awards or
+// on the results screen, and when the results time is up (or shortly after every human has voted) the
+// host loads the winner for the whole session: same room, same settings, same people and bots. Private
+// rooms do the same; their host can also go at once, play the map again or take everyone back to the
+// lobby (Outbreak rooms, which have no vote, return there). Anyone can leave to the menu instead.
 // Also the vote to skip the end-of-match cinematics: once a majority of the humans press Ready, the
 // host moves the results forward and every machine cuts straight to them (MatchPacingRules).
 public partial class Manager
@@ -19,10 +21,16 @@ public partial class Manager
     [Networked] private TickTimer ResultsOpen { get; set; }
     [Networked] private TickTimer ResultsDeadline { get; set; }
 
-    private bool VoteIsOpen => VotingAvailable && ResultsOpen.Expired(Runner) && !ResultsDeadline.ExpiredOrNotRunning(Runner);
+    // Open from the end of the match, so the choice can be made during the replays and awards
+    private bool VoteIsOpen => VotingAvailable && State == GameState.Ending && !ResultsDeadline.ExpiredOrNotRunning(Runner);
+    // Negative until the results open. From the opening itself: the deadline moves once everyone has voted.
+    private float SinceResultsOpened => Object != null && Object.IsValid && ResultsOpen.TargetTick is int opened
+        ? (Runner.Tick.Raw - opened) * Runner.DeltaTime : float.NegativeInfinity;
     private bool closingResults;
     private bool transitioningParty;
     private bool DedicatedParty => fromDedicatedLobby && !NetworkSession.IsPractice(Runner);
+    // A private room goes on to the voted map by itself
+    private bool PartyPlaysOn => DedicatedParty && VotingAvailable;
     private const float PartyResultsMinimum = 5f;
 
     // Host: every human has voted, so the vote closes shortly (shown on the vote heading)
@@ -143,7 +151,7 @@ public partial class Manager
         if (!MatchPacingRules.EveryoneVoted(voted, humans)) return;
         VotingDecided = true;
         float remaining = ResultsDeadline.RemainingTime(Runner) ?? 0f;
-        float close = MatchPacingRules.EarlyVoteClose(remaining, ResultsTime - remaining);
+        float close = MatchPacingRules.EarlyVoteClose(remaining, SinceResultsOpened);
         if (close < remaining - 0.1f) ResultsDeadline = TickTimer.CreateFromSeconds(Runner, close);
     }
 
@@ -154,7 +162,7 @@ public partial class Manager
     // Host only: who voted for what
     private readonly Dictionary<PlayerRef, int> votes = new Dictionary<PlayerRef, int>();
 
-    // This player's vote, and the buttons showing the choices
+    // This player's vote (it may have been cast before the results opened), and the buttons showing the choices
     private int myVote = -1;
     private readonly List<VoteButton> voteButtons = new List<VoteButton>();
     private Text voteInstruction;
@@ -247,7 +255,7 @@ public partial class Manager
     // Host: loads the winning map for everyone in the session
     private void StartNextMap()
     {
-        if (DedicatedParty) { BeginPartyTransition(false, false); return; }
+        if (DedicatedParty) { BeginPartyTransition(PartyPlaysOn, false); return; }
         if (closingResults || !HasStateAuthority) return;
         closingResults = true;
         int map = VoteMaps[WinningVote()] - 1;
@@ -295,21 +303,23 @@ public partial class Manager
         LoadingScreen.Show("LOADING NEXT MAP", mapName, LoadingScreen.ModeName((int)mode));
     }
 
-    // Custom parties return to the same social room by default. A host can choose
-    // immediate rotation or a same-map rematch from results, after rewards have had time to show.
+    // Private rooms play on by default. Their host can move on at once, replay the map or return everyone
+    // to the lobby from the results, after rewards have had time to show.
     private bool PartyActionsAvailable => DedicatedParty && HasStateAuthority && !closingResults &&
-        !transitioningParty && ResultsOpen.Expired(Runner) &&
-        (ResultsDeadline.RemainingTime(Runner) ?? 0f) <= ResultsTime - PartyResultsMinimum;
+        !transitioningParty && SinceResultsOpened >= PartyResultsMinimum;
 
-    private void ConfirmPartyAction(bool direct, bool rematch)
+    // Playing on takes one click; only the way out of it, back to the lobby, asks first
+    private void PartyAction(bool direct, bool rematch)
     {
         if (!PartyActionsAvailable || MenuDialog.IsOpen) return;
-        string title = direct ? (rematch ? "Play again?" : "Continue to next map?") : "Return to lobby?";
-        string detail = direct ? (rematch ? "The whole squad will replay this map using the current rules, regardless of the vote." :
-            "The whole squad will start the voted map using the current rules (or stay on this map if nobody votes).") :
-            "Keep the same squad, room code and invitation. The voted map will be selected in the lobby.";
-        MenuDialog.Open(title, detail, direct ? "CONTINUE" : "RETURN", UITheme.ButtonStyle.Primary,
-            () => { if (PartyActionsAvailable) BeginPartyTransition(direct, rematch); }, "STAY");
+        if (direct)
+        {
+            BeginPartyTransition(true, rematch);
+            return;
+        }
+        MenuDialog.Open("Return to lobby?", "Keep the same squad, room code and invitation." +
+            (IsCoop ? "" : " The voted map will be selected in the lobby."), "RETURN", UITheme.ButtonStyle.Primary,
+            () => { if (PartyActionsAvailable) BeginPartyTransition(false, false); }, "STAY");
     }
 
     private void BeginPartyTransition(bool direct, bool rematch)
@@ -346,7 +356,7 @@ public partial class Manager
         properties["lobby"] = flags;
         transitioningParty = true;
         closingResults = true;
-        // Preserve team assignments for immediate rematches; the next hangar instead gathers
+        // Preserve even team assignments on the way to the next map; the next hangar instead gathers
         // everyone’s acknowledged preferences anew and balances them before deployment.
         NetworkSession.ClearLobbyTeams();
         // The same fill bots on the next map and back in the hangar (NetworkSession.PartyBotSeed)
@@ -354,10 +364,15 @@ public partial class Manager
         if (direct && IsTeamMode)
         {
             var teams = new Dictionary<int, byte>();
+            int blue = 0, red = 0;
             foreach (PlayerRef player in Runner.ActivePlayers)
-                if (player.IsRealPlayer && Runner.IsPlayerCommitted(player) && Stats.TryGet(player, out PlayerStats stats))
-                    teams[player.PlayerId] = stats.Team;
-            NetworkSession.StageLobbyTeams(Runner, teams);
+            {
+                if (!player.IsRealPlayer || (player != Runner.LocalPlayer && !Runner.IsPlayerCommitted(player)) ||
+                    !Stats.TryGet(player, out PlayerStats stats)) continue;
+                teams[player.PlayerId] = stats.Team;
+                if (stats.Team == 0) blue++; else red++;
+            }
+            if (LobbyRules.KeepsTeams(blue, red)) NetworkSession.StageLobbyTeams(Runner, teams);
         }
         CloseResultEndDialog();
         CloseVoteControls();
@@ -418,7 +433,6 @@ public partial class Manager
     private void BuildVotePanel(RectTransform panel)
     {
         voteButtons.Clear();
-        myVote = -1;
         UITheme.SetFont(ResultText(panel, "Heading", "VOTE FOR THE NEXT MAP", 27, UITheme.TextColor, 6f, 44f, right: .44f), UITheme.FontRole.Display);
         voteInstruction = ResultText(panel, "Hint", "VOTING OPENS SHORTLY", 19, UITheme.MutedText, 6f, 44f, TextAnchor.MiddleRight, .44f, 1f);
         voteAccepting = false;

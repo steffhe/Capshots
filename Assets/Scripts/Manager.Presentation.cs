@@ -99,7 +99,7 @@ public partial class Manager
     // The intro band makes way for the card, and for the squad's arrival
     private bool IntroMakesWay => CountdownCardDue || state == GameState.Deploying;
     // The opening pan lasts through a countdown that starts right away (a match from the squad lobby)
-    private float OverviewTime => startCountdown + 1f;
+    private float OverviewTime => StartSeconds + 1f;
 
     // A cinematic band across the screen: the mode as a blue heading, the map's name large, the goal
     // and the rules under a divider. Holds about 3 s and fades, sooner once the local player hits or
@@ -1097,7 +1097,7 @@ public partial class Manager
             int seconds = Mathf.CeilToInt(remaining);
             if (seconds != lastSecond)
             {
-                countdown.text = DedicatedParty ? $"LOBBY IN {seconds}" : voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
+                countdown.text = DedicatedParty && !PartyPlaysOn ? $"LOBBY IN {seconds}" : voting ? $"NEXT MAP IN {seconds}" : $"BACK TO MENU IN {seconds}";
                 lastSecond = seconds;
             }
             if (remaining <= 0f) break;
@@ -1107,7 +1107,7 @@ public partial class Manager
         if (Object == null || !Object.IsValid) yield break;
         CloseVoteControls();
 
-        // 5. Dedicated parties return together, even after Outbreak victory or defeat.
+        // 5. Dedicated parties go on together: to the next map, or back to the lobby after Outbreak.
         if (DedicatedParty)
         {
             if (HasStateAuthority)
@@ -1118,14 +1118,14 @@ public partial class Manager
                 while (!closingResults && Object != null && Object.IsValid && !NetworkSession.LeavingOrMigrating &&
                     Time.realtimeSinceStartup < returnUntil)
                 {
-                    BeginPartyTransition(false, false);
+                    BeginPartyTransition(PartyPlaysOn, false);
                     if (!closingResults) yield return null;
                 }
                 if (!closingResults && Object != null && Object.IsValid && !NetworkSession.LeavingOrMigrating)
                     EndResultsLobby();
                 yield break;
             }
-            if (countdown != null) countdown.text = "RETURNING TO LOBBY";
+            if (countdown != null) countdown.text = PartyPlaysOn ? "LOADING NEXT MAP" : "RETURNING TO LOBBY";
             // Clients never independently load a map; the same Fusion runner follows the host.
             yield return new WaitForSecondsRealtime(16f);
             if (NetworkSession.LeavingOrMigrating) yield break;
@@ -1419,6 +1419,7 @@ public partial class Manager
         bool cinematic = matchEnded && (showingFinishView || activeAwardsStage != null);
         bool show = cinematic && SkipVoteOpen && MatchCanvas != null;
         if (activeAwardsStage != null && SkipRequested) activeAwardsStage.Skip = true;
+        UpdateEarlyVote(show);
         if (!show)
         {
             if (skipButton != null) skipButton.gameObject.SetActive(false);
@@ -1452,7 +1453,82 @@ public partial class Manager
         }
         skipButton.interactable = !mySkipVote;
         if (!mySkipVote && !GameInput.Blocked && !MenuDialog.IsOpen && GameInput.Pressed(GameInput.Ready)) SkipVote();
+        if (earlyVotePanel == null) BuildEarlyVote();
     }
+
+    // The map choices above the skip button, so the vote can be settled before the results open: the
+    // gun form keys, a click or a tap. A controller, whose buttons are all taken here (the d-pad skips,
+    // the rest pose the drone), votes on the results.
+    private RectTransform earlyVotePanel;
+    private readonly List<Button> earlyVoteButtons = new List<Button>();
+    private readonly List<int> earlyVoteOptions = new List<int>();
+    private int earlyVoteLabelState = -1;
+    private const float EarlyVoteRow = 38f, EarlyVoteGap = 4f, EarlyVoteHeading = 26f;
+
+    private void BuildEarlyVote()
+    {
+        MapData[] maps = Launcher.Maps;
+        if (!VotingAvailable || skipArea == null) return;
+        earlyVoteButtons.Clear();
+        earlyVoteOptions.Clear();
+        earlyVoteLabelState = -1;
+        earlyVotePanel = UITheme.NewRect("Early map vote", skipArea);
+        earlyVotePanel.anchorMin = earlyVotePanel.anchorMax = earlyVotePanel.pivot = Vector2.right;
+        Image backing = UITheme.NewImage("Heading", earlyVotePanel, UITheme.Backdrop, 0f);
+        UITheme.Row(backing.rectTransform, 0f, EarlyVoteHeading, 0f, 1f);
+        backing.raycastTarget = false;
+        Text heading = UITheme.NewText("Text", backing.transform, 18, UITheme.TextColor, TextAnchor.MiddleCenter);
+        UITheme.Stretch(heading.rectTransform);
+        heading.text = "NEXT MAP";
+        heading.raycastTarget = false;
+        for (int option = 0; option < VoteOptions; option++)
+        {
+            int map = VoteMaps[option] - 1;
+            if (map < 0 || map >= maps.Length) continue;
+            int index = option;
+            Button button = UITheme.NewButton(earlyVotePanel, "MAP", UITheme.ButtonStyle.Secondary, () => Vote(index), 18, EarlyVoteRow);
+            button.name = "Map " + (option + 1);
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            UITheme.Row((RectTransform)button.transform, EarlyVoteHeading + earlyVoteButtons.Count * (EarlyVoteRow + EarlyVoteGap), EarlyVoteRow, 0f, 1f);
+            earlyVoteButtons.Add(button);
+            earlyVoteOptions.Add(option);
+        }
+    }
+
+    private void UpdateEarlyVote(bool show)
+    {
+        if (earlyVotePanel == null) return;
+        show = show && VoteIsOpen && !MenuNavigation.UsingGamepad;
+        if (earlyVotePanel.gameObject.activeSelf != show) earlyVotePanel.gameObject.SetActive(show);
+        if (!show) return;
+
+        float width = ((RectTransform)skipButton.transform).sizeDelta.x;
+        float height = EarlyVoteHeading + earlyVoteButtons.Count * (EarlyVoteRow + EarlyVoteGap);
+        // Above the replay's timeline, or on a narrow screen above the showcase's own controls
+        UITheme.Place(earlyVotePanel, Vector2.right, new Vector2(-KillReplayView.VoteMargin,
+            AwardStage.StackControls(skipArea.rect.width) ? 138f : 66f), new Vector2(width, height));
+
+        int labelState = (myVote + 1) | (TouchControls.UsingTouch ? 8 : 0);
+        for (int i = 0; i < earlyVoteOptions.Count; i++) labelState = labelState * 31 + VoteCounts[earlyVoteOptions[i]];
+        if (labelState != earlyVoteLabelState)
+        {
+            earlyVoteLabelState = labelState;
+            for (int i = 0; i < earlyVoteButtons.Count; i++)
+            {
+                int option = earlyVoteOptions[i];
+                string key = TouchControls.UsingTouch ? "" : $"[{KeyFor(EarlyVoteKey(i))}]  ";
+                string name = TextRules.Escape(Launcher.Maps[VoteMaps[option] - 1].name ?? "");
+                UITheme.SetLabel(earlyVoteButtons[i], $"{key}{name}  ·  {VoteCounts[option]}");
+                UITheme.SetSelected(earlyVoteButtons[i], option == myVote);
+            }
+        }
+        if (GameInput.Blocked || MenuDialog.IsOpen) return;
+        for (int i = 0; i < earlyVoteButtons.Count; i++)
+            if (GameInput.Pressed(EarlyVoteKey(i))) Vote(earlyVoteOptions[i]);
+    }
+
+    private static UnityEngine.InputSystem.InputAction EarlyVoteKey(int row) =>
+        row == 0 ? GameInput.Weapon1 : row == 1 ? GameInput.Weapon2 : GameInput.Weapon3;
 
     #endregion
 }
