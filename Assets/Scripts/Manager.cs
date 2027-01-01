@@ -30,6 +30,9 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
     [Header("Match start")]
     public int minPlayersToStart = 2;
     public int startCountdown = 5;
+    // Shorter on a private room's next map (NextMapName is set on every machine that came along)
+    private int StartSeconds => fromDedicatedLobby && !string.IsNullOrEmpty(NextMapName)
+        ? Mathf.Min(startCountdown, MatchPacingRules.NextMapStartSeconds) : startCountdown;
     // The deployment after the countdown (Manager.Deployment.cs): the squad's arrival, then the 3-2-1
     // card for its last seconds, with everyone held in place until FIGHT
     internal const int DeploymentSeconds = DeploymentRules.Seconds;
@@ -872,7 +875,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             case GameState.Waiting:
                 if (CanStartMatch())
                 {
-                    MatchTime = startCountdown;
+                    MatchTime = StartSeconds;
                     State = GameState.Starting;
                     foreach (Player p in Player.All) if (p != null) p.EndSpawnProtection();
                 }

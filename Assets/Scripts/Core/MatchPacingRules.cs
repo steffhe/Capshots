@@ -15,6 +15,9 @@ public static class MatchPacingRules
     // stay up at least MinResultsSeconds in total (XP and rewards)
     public const float VoteCloseSeconds = 3f;
     public const float MinResultsSeconds = 8f;
+    // The countdown (the map's overview) on the next map of a private room: everyone is already in it,
+    // so it only bridges the load. The deployment after it keeps its full length.
+    public const int NextMapStartSeconds = 2;
 
     public static bool IsShortMatch(float activeSeconds) => activeSeconds < ShortMatchSeconds;
 
@@ -24,7 +27,8 @@ public static class MatchPacingRules
 
     public static bool EveryoneVoted(int votes, int humans) => humans > 0 && votes >= humans;
 
-    // Seconds left on the vote after everyone has voted; never longer than what was left
+    // Seconds left on the vote after everyone has voted; never longer than what was left. sinceOpen is
+    // negative while the results are still to come (a vote cast during the replays or awards).
     public static float EarlyVoteClose(float remaining, float sinceOpen)
         => System.Math.Min(remaining, System.Math.Max(VoteCloseSeconds, MinResultsSeconds - sinceOpen));
 }

@@ -130,7 +130,7 @@ public class AwardStage : MonoBehaviour
     private bool localAwards;
     private const float VoteSpace = 344f;
     private const float FooterSpace = 82f;
-    private static bool StackControls(float width) => width < VoteSpace + 540f;
+    internal static bool StackControls(float width) => width < VoteSpace + 540f;
     private readonly BeamFade[] stageBeams = new BeamFade[12];
     private readonly float[] beamStarted = new float[12];
     private int nextBeam;
