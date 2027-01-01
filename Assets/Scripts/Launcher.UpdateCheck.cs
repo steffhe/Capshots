@@ -28,6 +28,7 @@ public partial class Launcher
     private const float UpdateBottom = 72f;
     private RectTransform updateBanner;
     private Text updateText;
+    private Button updateButton, updateClose;
 
     [System.Serializable]
     private class ReleaseAsset { public string name; public string browser_download_url; }
@@ -101,7 +102,7 @@ public partial class Launcher
         updateText = UITheme.NewText("Version", updateBanner, UITheme.MenuLabelSize, UITheme.TextColor, TextAnchor.LowerLeft);
         UITheme.Place(updateText.rectTransform, new Vector2(0f, 0f), new Vector2(20f, 10f), new Vector2(220f, 24f));
 
-        Button download = UITheme.NewButton(updateBanner, ManagedWindowsInstall ? "UPDATE" : "DOWNLOAD", UITheme.ButtonStyle.Primary, () =>
+        updateButton = UITheme.NewButton(updateBanner, ManagedWindowsInstall ? "UPDATE" : "DOWNLOAD", UITheme.ButtonStyle.Primary, () =>
         {
             if (ManagedWindowsInstall)
             {
@@ -112,14 +113,14 @@ public partial class Launcher
             }
             else if (!string.IsNullOrEmpty(updateUrl)) Application.OpenURL(updateUrl);
         }, UITheme.MenuLabelSize, 40f);
-        UITheme.Place((RectTransform)download.transform, new Vector2(1f, 0.5f), new Vector2(-54f, 0f), new Vector2(136f, 40f));
+        UITheme.Place((RectTransform)updateButton.transform, new Vector2(1f, 0.5f), new Vector2(-54f, 0f), new Vector2(136f, 40f));
 
-        Button close = UITheme.NewButton(updateBanner, "X", UITheme.ButtonStyle.Ghost, () =>
+        updateClose = UITheme.NewButton(updateBanner, "X", UITheme.ButtonStyle.Ghost, () =>
         {
             updateDismissed = true;
             RefreshUpdateBanner();
         }, UITheme.MenuLabelSize, 40f);
-        UITheme.Place((RectTransform)close.transform, new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(40f, 40f));
+        UITheme.Place((RectTransform)updateClose.transform, new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(40f, 40f));
 
         updateBanner.gameObject.SetActive(false);
     }
@@ -130,6 +131,8 @@ public partial class Launcher
         if (updateBanner == null) return;
         bool show = shownScreen == 0 && !updateDismissed && !string.IsNullOrEmpty(updateVersion);
         if (show) updateText.text = $"{updateVersion}  ·  you have v{Application.version}";
-        if (updateBanner.gameObject.activeSelf != show) updateBanner.gameObject.SetActive(show);
+        if (updateBanner.gameObject.activeSelf == show) return;
+        updateBanner.gameObject.SetActive(show);
+        WireProfileCardNavigation();
     }
 }

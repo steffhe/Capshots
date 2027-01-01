@@ -680,6 +680,8 @@ public static partial class UITheme
             field.lineType = InputField.LineType.SingleLine;
             field.contentType = whole ? InputField.ContentType.IntegerNumber : InputField.ContentType.DecimalNumber;
             field.characterLimit = 6;
+            // A controller has the slider itself; stopping on the box would only be in its way
+            field.navigation = new Navigation { mode = Navigation.Mode.None };
             field.SetTextWithoutNotify(format(value));
             InputField f = field;
             field.onEndEdit.AddListener(s =>

@@ -175,6 +175,7 @@ public partial class Launcher
             unlockText.resizeTextMinSize = 10;
             unlockText.resizeTextMaxSize = UITheme.MenuCaptionSize;
             if (unlockChip != null) unlockChip.gameObject.SetActive(OnHomeScreen);
+            WireProfileCardNavigation();
         }
         RefreshChallengesCard();
     }
@@ -353,10 +354,10 @@ public partial class Launcher
 
         joinCodeField.onValueChanged.AddListener(_ => ShowJoinCodeStatus(null));
 
-        // With a controller and nothing typed, JOIN opens the code picker instead (a controller can't type)
+        // With a controller JOIN opens the code picker, on the code already in the field (a wrong one can be put right)
         Button button = UITheme.NewButton(block, "JOIN", UITheme.ButtonStyle.Primary, () =>
         {
-            if (MenuNavigation.UsingGamepad && RoomCodes.Normalize(joinCodeField.text).Length == 0) OpenCodePicker();
+            if (MenuNavigation.UsingGamepad) OpenCodePicker();
             else JoinWithCode();
         }, 20, rowHeight);
         RectTransform buttonRect = (RectTransform)button.transform;
@@ -442,6 +443,9 @@ public partial class Launcher
     private void OpenCodePicker()
     {
         pickedLetters = new int[RoomCodes.Length];
+        string typed = RoomCodes.Normalize(joinCodeField.text);
+        for (int i = 0; i < pickedLetters.Length && i < typed.Length; i++)
+            pickedLetters[i] = Mathf.Max(0, RoomCodes.Letters.IndexOf(typed[i]));
         pickedSlot = 0;
         codePicker = MenuDialog.Open("Enter room code", "Up / down picks a letter, left / right moves along", "JOIN", UITheme.ButtonStyle.Primary, () =>
         {
@@ -788,6 +792,8 @@ public partial class Launcher
             roomnameField.transform.SetParent(card, false);
             UITheme.Row((RectTransform)roomnameField.transform, 22f, 40f);
             UITheme.StyleInput(roomnameField, "OPTIONAL");
+            GamepadTextField.Attach(roomnameField, "Match name");
+            roomnameField.navigation = new Navigation { mode = Navigation.Mode.Automatic };
             roomnameField.characterLimit = TextRules.MaxTitleLength;
             roomnameField.onValidateInput += (string current, int at, char c) => TextRules.AllowedInName(c) ? c : '\0';
         }

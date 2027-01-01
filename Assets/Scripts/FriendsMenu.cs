@@ -87,16 +87,13 @@ public class FriendsMenu : MonoBehaviour
         addField.characterLimit = 40;
         addField.onValidateInput += (current, at, c) => TextRules.AllowedInName(c) ? c : '\0';
         UITheme.StyleInput(addField, "FRIEND TAG, LIKE NAME#1234");
+        GamepadTextField.Attach(addField, "Friend tag, like name#1234", "ADD FRIEND", AddFriend);
         addField.onEndEdit.AddListener(_ =>
         {
             UnityEngine.InputSystem.Keyboard k = UnityEngine.InputSystem.Keyboard.current;
             if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame)) AddFriend();
         });
-        // A controller can't type here: the field is left out of its navigation, and ADD FRIEND with
-        // nothing typed opens the field instead (bringing up an on-screen keyboard where there is one)
-        Navigation none = addField.navigation;
-        none.mode = Navigation.Mode.None;
-        addField.navigation = none;
+        // ADD FRIEND with nothing typed opens the field (with a controller, its GamepadKeyboard)
         addButton = UITheme.NewButton(add, "ADD FRIEND", UITheme.ButtonStyle.Secondary, AddFriend, UITheme.MenuLabelSize, 44f);
         UITheme.Size(addButton, 44f, 150f);
 
@@ -240,7 +237,7 @@ public class FriendsMenu : MonoBehaviour
     {
         var rows = new List<List<Selectable>>();
         if (copyButton.IsInteractable()) rows.Add(new List<Selectable> { copyButton });
-        rows.Add(new List<Selectable> { addButton });
+        rows.Add(new List<Selectable> { addField, addButton });
         int listStart = rows.Count;
         List<Transform> friendRows = FriendRows();
         foreach (Transform row in friendRows) rows.Add(new List<Selectable>(row.GetComponentsInChildren<Button>()));

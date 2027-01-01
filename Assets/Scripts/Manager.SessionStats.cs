@@ -103,6 +103,9 @@ public partial class Manager
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.scrollSensitivity = 38f;
 
+        if (MenuNavigation.UsingGamepad && standings.Count * rowHeight > viewportHeight)
+            title.text += $"<size=15><color={UITheme.Hex(UITheme.MutedText)}>  /  RIGHT STICK SCROLLS</color></size>";
+
         for (int i = 0; i < standings.Count; i++)
         {
             SessionStats.Entry entry = standings[i];

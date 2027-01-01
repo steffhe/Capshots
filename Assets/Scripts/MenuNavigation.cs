@@ -16,6 +16,8 @@ using UnityEngine.UI;
 //    panel asked for with Focus, else the highest one on screen; a button that turns itself off,
 //    like a picked tab, hands over to its neighbour), and corner brackets show which
 //    button is selected. Using the mouse or a finger hides the frame again.
+//  - The right stick scrolls the open list or page (ScrollWithStick), also one with nothing in it to select.
+//  - A text field is typed in with GamepadKeyboard, which GamepadTextField opens.
 //  - B ("back") is handed out once a frame through TakeBack, so the option list, a panel and the
 //    pause menu don't all close on the same press.
 //  - Outside menus (playing a match) nothing stays selected, so A (jump) can't press a button
@@ -42,7 +44,7 @@ public class MenuNavigation : MonoBehaviour
     // Raised when UsingGamepad flips, so input hints (MenuInputHints) refresh without polling
     public static event System.Action DeviceChanged;
 
-    // Open dialogs (UITheme.Dialog), topmost last. While one is open only its own controls can be
+    // Open dialogs (MenuDialog) and option lists (OptionPicker), topmost last. While one is open only its own controls can be
     // selected by the controller: nothing underneath it can be reached.
     private static readonly System.Collections.Generic.List<Transform> modals = new System.Collections.Generic.List<Transform>();
 
@@ -85,7 +87,7 @@ public class MenuNavigation : MonoBehaviour
     private EventSystem upgraded;
     private RectTransform frame;
     private Canvas frameCanvas;
-    private GameObject lastSelected;
+    private GameObject lastSelected, selectedBefore;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Create()
@@ -115,6 +117,9 @@ public class MenuNavigation : MonoBehaviour
             return selected != null ? selected.GetComponent<Selectable>() : null;
         }
     }
+
+    // What was selected before the current selection: the button that moved it into a text field
+    public static Selectable Previous => instance != null && instance.selectedBefore != null ? instance.selectedBefore.GetComponent<Selectable>() : null;
 
     // The controller's B button was pressed this frame in a menu, and nothing else has answered it
     // yet. The first to ask gets it: anyone after that in the same frame gets false.
@@ -175,8 +180,7 @@ public class MenuNavigation : MonoBehaviour
             return;
         }
 
-        // (A text field being typed in stays selected: the controller's A on a field's edit button
-        // starts typing in it, though fields themselves are left out of controller navigation)
+        // (A text field being typed in stays selected, also one left out of controller navigation)
         if (UsingGamepad && (selected == null || (!Usable(selected) && !(IsTextField(selected) && selected.activeInHierarchy))))
         {
             // A button that just stopped being usable (a tab that disables itself once picked) hands
@@ -190,9 +194,11 @@ public class MenuNavigation : MonoBehaviour
         }
         if (selected != lastSelected)
         {
+            selectedBefore = lastSelected;
             lastSelected = selected;
             ScrollIntoView(selected);
         }
+        if (UsingGamepad) ScrollWithStick(selected);
         ShowFrame(UsingGamepad ? selected : null);
     }
 
@@ -319,8 +325,57 @@ public class MenuNavigation : MonoBehaviour
         float shift = 0f;
         if (itemBounds.max.y > view.yMax) shift = itemBounds.max.y - view.yMax;
         else if (itemBounds.min.y < view.yMin) shift = itemBounds.min.y - view.yMin;
+        // With a controller the first control also brings back what's above it (a heading, the crosshair's
+        // preview), as far as the control itself stays in view
+        if (UsingGamepad && IsFirst(selected, scroll.content))
+        {
+            float top = scroll.viewport.InverseTransformPoint(scroll.content.TransformPoint(new Vector3(0f, scroll.content.rect.yMax))).y - view.yMax;
+            if (top > shift) shift = Mathf.Max(shift, Mathf.Min(top, itemBounds.min.y - view.yMin));
+        }
         if (shift != 0f) scroll.content.anchoredPosition -= new Vector2(0f, shift);
     }
+
+    private static bool IsFirst(GameObject selected, RectTransform content)
+    {
+        float y = content.InverseTransformPoint(selected.transform.position).y;
+        foreach (Selectable s in content.GetComponentsInChildren<Selectable>())
+            if (s.gameObject != selected && Usable(s.gameObject) && content.InverseTransformPoint(s.transform.position).y > y + 1f) return false;
+        return true;
+    }
+
+    private const float StickScrollSpeed = 1100f, StickScrollDeadZone = 0.25f;
+
+    // The right stick, up and down: the list the selection is in, else the largest one showing (in the
+    // open dialog, if there is one). Left and right stay free for turning the drone.
+    private static void ScrollWithStick(GameObject selected)
+    {
+        Gamepad pad = Gamepad.current;
+        if (pad == null) return;
+        Vector2 stick = pad.rightStick.ReadValue();
+        if (Mathf.Abs(stick.y) < StickScrollDeadZone || Mathf.Abs(stick.y) < Mathf.Abs(stick.x)) return;
+        ScrollRect scroll = selected != null ? selected.GetComponentInParent<ScrollRect>() : null;
+        if (Overflow(scroll) <= 0f)
+        {
+            scroll = null;
+            float largest = 0f;
+            Transform modal = Modal;
+            ScrollRect[] shown = modal != null ? modal.GetComponentsInChildren<ScrollRect>() : FindObjectsByType<ScrollRect>();
+            foreach (ScrollRect s in shown)
+            {
+                if (!s.isActiveAndEnabled || Overflow(s) <= 0f) continue;
+                float area = s.viewport.rect.width * s.viewport.rect.height;
+                if (area <= largest) continue;
+                largest = area;
+                scroll = s;
+            }
+        }
+        if (scroll == null) return;
+        scroll.StopMovement();
+        scroll.verticalNormalizedPosition = Mathf.Clamp01(scroll.verticalNormalizedPosition + stick.y * StickScrollSpeed * Time.unscaledDeltaTime / Overflow(scroll));
+    }
+
+    private static float Overflow(ScrollRect scroll) =>
+        scroll == null || !scroll.vertical || scroll.content == null || scroll.viewport == null ? 0f : scroll.content.rect.height - scroll.viewport.rect.height;
 
     #region Frame
 

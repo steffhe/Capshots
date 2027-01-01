@@ -158,6 +158,8 @@ public class OptionPicker : MonoBehaviour
         coverButton.onClick.AddListener(picker.Dismiss);
         picker.owner = owner;
         open = picker;
+        // A controller stays in the list, whatever it had selected before
+        MenuNavigation.PushModal(coverRect);
 
         return picker;
     }
@@ -235,6 +237,7 @@ public class OptionPicker : MonoBehaviour
         open = null;
         closing.onPreview?.Invoke(-1);
         closing.gameObject.SetActive(false);
+        MenuNavigation.PopModal(closing.transform);
         Destroy(closing.gameObject);
         // A controller goes back to the option's button
         MenuNavigation.Focus(owner);
@@ -272,5 +275,6 @@ public class OptionPicker : MonoBehaviour
     private void OnDestroy()
     {
         if (open == this) open = null;
+        MenuNavigation.PopModal(transform);
     }
 }
