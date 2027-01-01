@@ -5,7 +5,7 @@ using UnityEngine.UI;
 // The live combat HUD for the local player, on top of the layout in UITheme.StyleHud (which adds this
 // to the HUD when the map loads). Local presentation only: it reads what Player and Weapon hand it
 // and never changes game state.
-//  - Health: the bar and "72 / 100 HP" (white, amber from half, red from a quarter), a red trail on
+//  - Health: the bar and "72 / 100 HP" (white, amber from half, red from a quarter), a pale trail on
 //    the bar showing the damage just taken that drains away after a moment, a short flash on every
 //    hit and a small pulse as health regenerates. Player only hands over health and maximum health;
 //    the trail and flash reset on a new life. Spawn protection counts down in the panel's corner,
@@ -75,7 +75,8 @@ public class HudFeedback : MonoBehaviour
     private RectTransform shieldFill;
     private int shieldTenths = -1;
 
-    private static readonly Color ChipColor = new Color(1f, 0.36f, 0.30f, 0.9f);
+    // Pale, so it can't be taken for health left when the bar itself is red
+    private static readonly Color ChipColor = new Color(1f, 0.90f, 0.86f, 0.9f);
     private static readonly Color TrackHit = new Color(0.55f, 0.05f, 0.05f, 0.8f);
     private const float ChipHold = 0.45f;     // Seconds the trail waits before draining
     private const float ChipDrain = 0.9f;     // Bar widths a second
@@ -402,7 +403,7 @@ public class HudFeedback : MonoBehaviour
         // What's stopping the gun, left of the shots left; the energy left in the top right corner
         statusText = UITheme.CreateHudLabel(ammo, "Status", "", UITheme.HudCaptionSize, UITheme.HudText, TextAnchor.LowerLeft);
         UITheme.SetFont(statusText, UITheme.FontRole.Data);
-        UITheme.Place(statusText.rectTransform, Vector2.zero, new Vector2(UITheme.HudPadding, UITheme.HudPadding + UITheme.HudBarHeight + 10f), new Vector2(200f, 20f));
+        UITheme.Place(statusText.rectTransform, Vector2.zero, new Vector2(UITheme.HudPadding, UITheme.HudValueY + 8f), new Vector2(200f, 20f));
         energyText = UITheme.CreateHudLabel(ammo, "Energy Left", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.UpperRight);
         UITheme.SetFont(energyText, UITheme.FontRole.Data);
         UITheme.Place(energyText.rectTransform, new Vector2(1f, 1f), new Vector2(-138f, -13f), new Vector2(58f, 20f));
