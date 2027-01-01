@@ -375,6 +375,12 @@ public static partial class UITheme
     // The strip's top, down from the top of the safe area
     public const float ScoreStripTop = 20f;
     public const float ScoreSideWidth = 176f;
+    // The goal line under the strip and Cap Heist's cap states under that
+    public const int ScoreGoalSize = 17;
+    public const float ScoreGoalHeight = 24f;
+    // Behind small text over the open view. Nearly solid at any HUD opacity: in linear colour a see-through
+    // plate turns light grey over a bright sky or a white wall.
+    public static readonly Color HudTextPlate = new Color(0.063f, 0.106f, 0.161f, 0.96f);
     public static readonly Color TimerBackdrop = new Color(0f, 0f, 0f, 0.6f);
     // The timer near the end of a timed match: amber for the last 30 seconds, red for the last 10
     public static readonly Color TimerWarning = Warning;
@@ -400,7 +406,8 @@ public static partial class UITheme
         RectTransform rect = text.rectTransform;
         if (backdrop == null)
         {
-            backdrop = NewImage(text.name + " Backdrop", rect.parent, new Color(0f, 0f, 0f, 0.5f), height / 2f);
+            backdrop = NewImage(text.name + " Backdrop", rect.parent, HudTextPlate, height / 2f);
+            backdrop.raycastTarget = false;
             backdrop.transform.SetSiblingIndex(rect.GetSiblingIndex());
         }
         bool show = text.gameObject.activeSelf && !string.IsNullOrEmpty(text.text);

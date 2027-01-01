@@ -44,8 +44,8 @@ public partial class Manager
         leftSide = NewScoreSide("Score Left", parent, -x);
         rightSide = NewScoreSide("Score Right", parent, x);
 
-        scoreGoal = UITheme.CreateHudLabel(parent, "Score Goal", "", UITheme.HudCaptionSize, UITheme.HudMuted, TextAnchor.MiddleCenter);
-        UITheme.Place(scoreGoal.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.ScoreStripHeight + 6f)), new Vector2(480f, 22f));
+        scoreGoal = UITheme.CreateHudLabel(parent, "Score Goal", "", UITheme.ScoreGoalSize, UITheme.HudText, TextAnchor.MiddleCenter);
+        UITheme.Place(scoreGoal.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -(UITheme.ScoreStripHeight + 6f)), new Vector2(520f, UITheme.ScoreGoalHeight));
         scoreGoal.supportRichText = true;
         UITheme.AddShadow(scoreGoal);
 
@@ -102,7 +102,7 @@ public partial class Manager
             scoreGoal.text = shownCoopLabel ?? "SURVIVE TOGETHER";
             bool showGoal = scoreGoal.text.Length > 0;
             if (scoreGoal.gameObject.activeSelf != showGoal) scoreGoal.gameObject.SetActive(showGoal);
-            if (showGoal) scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
+            if (showGoal) scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, UITheme.ScoreGoalHeight);
             if (scoreGoalBackdrop != null && scoreGoalBackdrop.gameObject.activeSelf != showGoal)
                 scoreGoalBackdrop.gameObject.SetActive(showGoal);
             return;
@@ -176,7 +176,7 @@ public partial class Manager
         if (scoreGoal.text != goalLine)
         {
             scoreGoal.text = goalLine;
-            scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, 22f);
+            scoreGoalBackdrop = UITheme.FitBackdrop(scoreGoalBackdrop, scoreGoal, 12f, UITheme.ScoreGoalHeight);
         }
     }
 
@@ -242,10 +242,10 @@ public partial class Manager
             scoreGoal.horizontalOverflow = HorizontalWrapMode.Wrap;
             scoreGoal.resizeTextForBestFit = true;
             scoreGoal.resizeTextMinSize = 10;
-            scoreGoal.resizeTextMaxSize = UITheme.HudCaptionSize;
-            scoreGoal.rectTransform.sizeDelta = new Vector2(TouchControls.UsingTouch ? 520f : 480f, 22f);
+            scoreGoal.resizeTextMaxSize = UITheme.ScoreGoalSize;
+            scoreGoal.rectTransform.sizeDelta = new Vector2(520f, UITheme.ScoreGoalHeight);
             if (scoreGoalBackdrop != null)
-                scoreGoalBackdrop.rectTransform.sizeDelta = new Vector2(Mathf.Min(scoreGoal.rectTransform.sizeDelta.x + 24f, scoreGoal.preferredWidth + 24f), 22f);
+                scoreGoalBackdrop.rectTransform.sizeDelta = new Vector2(Mathf.Min(scoreGoal.rectTransform.sizeDelta.x + 24f, scoreGoal.preferredWidth + 24f), UITheme.ScoreGoalHeight);
         }
     }
 
