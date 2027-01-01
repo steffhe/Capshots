@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Two little floating hand-orbs that hold the player's gun: one on the grip, the other under the barrel
-// (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, bobbing
-// gently and trailing the gun a touch. They wear the drone's skin and team tint (RefreshShells).
+// (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, riding
+// the gun wherever it moves and bobbing gently on it. They wear the drone's skin and team tint (RefreshShells).
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
@@ -13,6 +13,8 @@ using UnityEngine;
 // Drawn on the gun's layer, so other players see them with the gun, and you see your own in first person.
 // Added by Player at runtime; purely cosmetic, so it needs no network traffic. The main menu's
 // player model gets them too (AttachToDisplay), holding the gun it shows.
+// Runs after Look, which turns the gun to this frame's view in LateUpdate, so the orbs sit on the gun as drawn.
+[DefaultExecutionOrder(50)]
 public class DroneHands : MonoBehaviour
 {
     private const float Size = 0.13f;
@@ -37,7 +39,7 @@ public class DroneHands : MonoBehaviour
     private Vector3[] gunGrips = new Vector3[2];   // holding the gun
     private Vector3[] fistGrips = new Vector3[2];  // empty (Gun Game's unarmed step): in the gun mount's space
     private Vector3 slot, top;                     // the cell slot under the handle, and the top of the gun
-    private Vector3[] positions = new Vector3[2];  // smoothed, in the player's space
+    private Vector3[] positions = new Vector3[2];  // smoothed, in the gun model's space
     private GameObject shownGun;
     private Transform gunDesign;
     private bool placed;
@@ -576,13 +578,12 @@ public class DroneHands : MonoBehaviour
             else if (i == 1 && reload >= 0f) local = ReloadHand(reload);
             else if (i == 1 && cooking >= 0f) local = CookHand(cooking);
             else if (i == 1 && throwing >= 0f) local = ThrowHand(throwing);
-            Vector3 target = root.InverseTransformPoint(gunDesign.TransformPoint(local));
+            // Eased in the gun's own space, so the orbs ride every movement of the gun (flying, strafing,
+            // landing, kick) exactly and only their own moves on it (reload, grab, throw) float a little
+            positions[i] = placed ? Vector3.Lerp(positions[i], local, follow) : local;
             // A gentle bob, each hand slightly out of step
-            target += Vector3.up * (Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact));
-
-            // Snap there the first time, then trail just behind so they feel like they float
-            positions[i] = placed ? Vector3.Lerp(positions[i], target, follow) : target;
-            hands[i].position = root.TransformPoint(positions[i]);
+            float bob = Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact);
+            hands[i].position = gunDesign.TransformPoint(positions[i]) + root.up * bob;
             hands[i].rotation = gunDesign.rotation;
             // A shove lands with the palm: the hand swells as it hits
             float swell = i == 1 && grab >= 0f && grabKind == GrabKind.Shove ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((grab - 0.15f) / 0.3f)) * 0.45f : 0f;
