@@ -30,7 +30,7 @@ MonoBehaviour:
   minDamageMultiplier: 0.3
   aimBloomDivisor: 2
   adsTime: 0.15
-  movingBloomMultiplier: 1.6
+  movingBloomMultiplier: 1.35
   kickUp: 0.9
   kickSide: 0.45
   kickRecovery: 4.5
@@ -45,5 +45,5 @@ MonoBehaviour:
   beamWidth: 0.8
   beamTime: 0.12
   impactSparks: 3
-  moveSpeedMultiplier: 0.92
+  moveSpeedMultiplier: 0.95
   aimMoveSpeedMultiplier: 0.65

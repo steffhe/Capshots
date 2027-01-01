@@ -55,7 +55,7 @@ public partial class Manager
     [Networked] private byte BestPlayFinish { get; set; }
     [Networked] private int BestPlayTeam { get; set; }
     [Networked] private int BestPlayForm { get; set; }
-    private const float BestPlayIntroSeconds = 6f;
+    private const float BestPlayIntroSeconds = 4.5f;
     private float BestPlayIntroDuration => BestPlaySeconds > 0f ? BestPlayIntroSeconds : 0f;
     [Networked] private byte BestObjectiveKind { get; set; }
     [Networked] private int BestObjectiveActor { get; set; }
