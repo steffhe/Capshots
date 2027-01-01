@@ -17,6 +17,29 @@ public static class HandMoves
 
     public static float Ease(float from, float to, float t) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t));
 
+    // A swing past the end and back that dies out: 0 at both ends, its peak early on
+    public static float Settle(float from, float to, float t)
+    {
+        float s = Mathf.InverseLerp(from, to, t);
+        return Mathf.Sin(s * 2.5f * Mathf.PI) * Mathf.Exp(-3f * s) * (1f - s) * 1.6f;
+    }
+
+    // The outer finger trails the others as a hand opens or closes. lag is the curl it is still at, kept by the
+    // hand; the two fingers that meet the thumb stay exactly where the pose has them.
+    public static HandPose Trail(HandPose pose, ref float lag, float dt)
+    {
+        lag = Mathf.Lerp(pose.knuckle, lag, Mathf.Exp(-dt * 22f));
+        pose.outer += Mathf.Clamp((lag - pose.knuckle) * 0.6f, -0.3f, 0.3f);
+        return pose;
+    }
+
+    // The pose with its palm tipped a little further, in its own space
+    private static HandPose Tipped(HandPose pose, float pitch, float yaw = 0f, float roll = 0f)
+    {
+        pose.turn *= Quaternion.Euler(pitch, yaw, roll);
+        return pose;
+    }
+
     #region Fingers
 
     public static readonly HandPose Fist = HandShape.Fist;
@@ -138,21 +161,28 @@ public static class HandMoves
         // Turned over to the left as it lets the spent cell go
         HandPose flung = Fan.At(Facing(new Vector3(-0.6f, 1f, 0.1f), new Vector3(1f, 0.6f, 0.25f)), Vector3.zero);
         HandPose push = Flat.At(underCell, Vector3.zero);
+        // Wound up the other way just before the flick
+        HandPose wound = Tipped(held, 0f, 0f, -14f);
         // Palm down on top of the gun
-        HandPose tap = Flat.At(Facing(Vector3.down, new Vector3(0.5f, 0f, 1f)), Vector3.down * (HandRig.Size * 0.5f + 0.004f));
+        HandPose tap = Flat.At(Facing(Vector3.down, new Vector3(0.5f, 0f, 1f)), Vector3.down * (HandRig.Size * 0.5f - 0.004f));
 
         if (p < ReachSlot * 0.7f) return HandPose.Lerp(ready, open, Ease(0f, ReachSlot * 0.6f, p));
         if (p < PulledOut) return p < ReachSlot ? HandPose.Lerp(open, wide, Ease(ReachSlot * 0.7f, ReachSlot, p))
             : HandPose.Lerp(wide, held, Ease(ReachSlot, ReachSlot + 0.07f, p));
-        if (p < Flick) return held;
+        if (p < Flick) return HandPose.Lerp(held, wound, Ease(Flick - 0.05f, Flick, p));
         const float away = Flick + 0.02f;
-        if (p < away) return HandPose.Lerp(held, flung, Ease(Flick, away, p));
+        if (p < away) return HandPose.Lerp(wound, flung, Ease(Flick, away, p));
         if (p < Fetched) return HandPose.Lerp(flung, open, Ease(away, Fetched, p));
         if (p < Inserted - 0.045f) return HandPose.Lerp(open, held, Ease(Fetched, Fetched + 0.025f, p));
         if (p < Inserted) return HandPose.Lerp(held, wide, Ease(Inserted - 0.045f, Inserted - 0.015f, p));
         if (p < Inserted + 0.04f) return HandPose.Lerp(wide, push, Ease(Inserted, Inserted + 0.03f, p));
         if (p < Back) return HandPose.Lerp(push, ready, Ease(Inserted + 0.04f, Back, p));
-        if (p < Tap) return HandPose.Lerp(ready, tap, Ease(Back, Tap - 0.02f, p));
+        // Comes over the gun with the fingers raised, then slaps them down on it
+        HandPose raised = Tipped(tap.With(Fan), -26f);
+        raised.offset += Vector3.up * 0.02f;
+        const float slap = Tap - 0.035f;
+        if (p < slap) return HandPose.Lerp(ready, raised, Ease(Back, slap, p));
+        if (p < Tap) return HandPose.Lerp(raised, tap, Ease(slap, Tap, p));
         return HandPose.Lerp(tap, ready, Ease(Tap + 0.01f, 1f, p));
     }
 
@@ -186,7 +216,7 @@ public static class HandMoves
     public static HandPose Throw(float p, in HandPose ready)
     {
         HandPose let = Fan.At(Facing(new Vector3(0.15f, -0.25f, 1f), new Vector3(0.1f, 1f, 0.35f)), Vector3.zero);
-        if (p < 0.35f) return HandPose.Lerp(Cradle.With(Open), let, Ease(0f, 0.16f, p));
+        if (p < 0.35f) return HandPose.Lerp(Cradle.With(Open), let, Ease(0f, 0.28f, p));
         return HandPose.Lerp(let, ready, Ease(0.35f, 0.9f, p));
     }
 
@@ -198,7 +228,8 @@ public static class HandMoves
     {
         Quaternion ahead = Facing(new Vector3(0.35f, -1f, 0f), Vector3.forward);
         HandPose open = Open.At(ahead, Vector3.zero), shut = Fist.At(ahead, Vector3.zero);
-        if (p < MissOut) return HandPose.Lerp(ready, open, Ease(0f, MissOut * 0.6f, p));
+        // The fingers are open before the hand has turned
+        if (p < MissOut) return HandPose.Lerp(ready, shut, Ease(0f, MissOut, p)).With(HandPose.Lerp(ready, open, Ease(0f, MissOut * 0.6f, p)));
         if (p < 0.55f) return HandPose.Lerp(open, shut, Ease(MissOut, MissOut + 0.14f, p));
         return HandPose.Lerp(shut, ready, Ease(0.55f, 1f, p));
     }
@@ -208,9 +239,11 @@ public static class HandMoves
     {
         Quaternion stop = Facing(new Vector3(0.1f, 0.05f, 1f), new Vector3(0.12f, 1f, 0f));
         HandPose palm = Flat.At(stop, Vector3.zero), hit = Fan.At(stop, Vector3.zero);
-        if (p < ShoveOut) return HandPose.Lerp(ready, palm, Ease(0f, ShoveOut * 0.7f, p));
-        if (p < 0.4f) return HandPose.Lerp(palm, hit, Ease(ShoveOut, ShoveOut + 0.06f, p));
-        return HandPose.Lerp(hit, ready, Ease(0.4f, 0.95f, p));
+        if (p < ShoveOut) return HandPose.Lerp(ready, palm, Ease(0f, ShoveOut, p));
+        // The palm gives as it lands
+        hit = Tipped(hit, -14f);
+        if (p < 0.4f) return HandPose.Lerp(palm, hit, Ease(ShoveOut, ShoveOut + 0.12f, p));
+        return HandPose.Lerp(hit, ready, Ease(0.4f, 1f, p));
     }
 
     // Which way the held part of the snatched cap points, in degrees round the hand: towards the player at the
@@ -227,21 +260,26 @@ public static class HandMoves
     // the hand and turned by CapYaw.
     public static HandPose Snatch(float p, in HandPose ready, Vector3 hold)
     {
-        HandPose lead = Open.At(Facing(new Vector3(0.1f, -1f, 0f), new Vector3(0f, -0.05f, 1f)), Vector3.zero);
         HandPose cup = cupped.At(Facing(Vector3.up, new Vector3(-0.4f, 0f, 1f)), new Vector3(0.11f, 0f, -0.2f));
-        if (p < SnatchOut * 0.5f) return HandPose.Lerp(ready, lead, Ease(0f, SnatchOut * 0.45f, p));
-
         Quaternion turn = Quaternion.Euler(0f, CapYaw(p) - 180f, 0f) * Facing(Vector3.down, Vector3.forward);
         HandPose pinch = HandRig.PinchAt(Pinched, turn, hold * CapSettled(p), true);
-        if (p < SnatchOut) return HandPose.Lerp(lead, pinch, Ease(SnatchOut * 0.5f, SnatchOut, p));
+        // Turns once on the way out with the fingers open, and shuts them on the edge
+        if (p < SnatchOut)
+        {
+            const float shuts = SnatchOut * 0.65f;
+            HandPose fingers = p < shuts ? HandPose.Lerp(ready, Open, Ease(0f, shuts, p)) : HandPose.Lerp(Open, Pinched, Ease(shuts, SnatchOut, p));
+            return HandPose.Lerp(ready, pinch, Ease(0f, SnatchOut, p)).With(fingers);
+        }
         if (p < FlipStart) return pinch;
         // Let go sideways out of the cap's way, then under its near edge to catch it
-        HandPose let = Open.At(pinch.turn, pinch.offset + new Vector3(0.05f, -0.05f, 0f));
+        HandPose let = Open.At(pinch.turn, pinch.offset + new Vector3(0.06f, -0.1f, 0f));
         const float clear = FlipStart + 0.06f;
         if (p < clear) return HandPose.Lerp(pinch, let, Ease(FlipStart, clear, p));
+        // Waits well under the turning cap and comes up to meet it
         HandPose wait = cup.With(Open);
-        if (p < FlipEnd - 0.06f) return HandPose.Lerp(let, wait, Ease(clear, FlipEnd - 0.1f, p));
-        if (p < SnatchBack) return HandPose.Lerp(wait, cup, Ease(FlipEnd - 0.06f, FlipEnd + 0.02f, p));
+        wait.offset += Vector3.down * 0.15f;
+        if (p < FlipEnd - 0.1f) return HandPose.Lerp(let, wait, Ease(clear, FlipEnd - 0.16f, p));
+        if (p < SnatchBack) return HandPose.Lerp(wait, cup, Ease(FlipEnd - 0.1f, FlipEnd + 0.01f, p));
         return HandPose.Lerp(cup, ready, Ease(SnatchBack, 1f, p));
     }
 
@@ -259,8 +297,11 @@ public static class HandMoves
     public static HandPose ThumbsUp(float p, in HandPose ready)
     {
         HandPose up = new HandPose(1f, 1f, 0f, -0.35f, -0.05f).At(
-            Quaternion.Euler(-38f, 0f, 0f) * Facing(Vector3.right, Vector3.forward), Vector3.zero);
-        return HandPose.Lerp(ready, up, CelebrateRaise(p));
+            Quaternion.Euler(-38f - 16f * Settle(0.14f, 0.6f, p), 0f, 0f) * Facing(Vector3.right, Vector3.forward), Vector3.zero);
+        HandPose pose = HandPose.Lerp(ready, up, CelebrateRaise(p));
+        // The fist first, then the thumb pops up
+        if (p < 0.5f) pose.oppose = Mathf.Lerp(Mathf.Lerp(ready.oppose, Fist.oppose, Ease(0f, 0.1f, p)), up.oppose, Ease(0.12f, 0.2f, p));
+        return pose;
     }
 
     #endregion

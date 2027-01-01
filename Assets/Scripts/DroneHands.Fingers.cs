@@ -15,6 +15,8 @@ public partial class DroneHands
 
     private readonly HandPose[] readyPoses = new HandPose[2], fadeFrom = new HandPose[2], morphFrom = new HandPose[2];
     private readonly float[] fade = { 1f, 1f };
+    // The outer fingers' trailing curl (HandMoves.Trail)
+    private readonly float[] trail = new float[2];
     private readonly Act[] acts = new Act[2];
     private bool posed;
 
@@ -54,6 +56,8 @@ public partial class DroneHands
             fadeFrom[i] = drawn[i].Shown;
             fade[i] = posed ? 0f : 1f;
         }
+        if (!posed) trail[i] = pose.knuckle;
+        pose = HandMoves.Trail(pose, ref trail[i], dt);
         fade[i] = Mathf.Min(1f, fade[i] + dt / ActFade);
         drawn[i].Pose(fade[i] < 1f ? HandPose.Lerp(fadeFrom[i], pose, Mathf.SmoothStep(0f, 1f, fade[i])) : pose);
     }
@@ -72,7 +76,12 @@ public partial class DroneHands
         // The trigger finger pulls; the rest of the grip stays planted
         if (i == 0) pose.first += 0.2f * Mathf.Exp(-Mathf.Max(0f, shot) * 18f);
         else if (act == Act.Rest && shot > 1.5f && !GameSettings.ReducedMotion && !AimingNow())
-            pose = HandMoves.Loosen(pose, 0.5f * HandMoves.Flex(time + phase));
+        {
+            // A ripple: the finger by the thumb follows the others
+            float flex = HandMoves.Flex(time + phase);
+            pose = HandMoves.Loosen(pose, 0.5f * flex);
+            pose.first += 0.2f * (flex - HandMoves.Flex(time + phase - 0.16f));
+        }
         return pose;
     }
 

@@ -114,10 +114,11 @@ public class HandMovesTests
             Assert.AreEqual(data.vertices.Count, data.normals.Count);
             Assert.AreEqual(data.vertices.Count, data.uvs.Count);
             Assert.AreEqual(data.vertices.Count, data.bones.Count);
+            foreach (Vector3 normal in data.normals) Assert.AreEqual(1f, normal.magnitude, 1e-3f);
             for (int i = 0; i < data.triangles.Count; i += 3)
             {
                 int a = data.triangles[i], b = data.triangles[i + 1], c = data.triangles[i + 2];
-                Vector3 face = Vector3.Cross(data.vertices[b] - data.vertices[a], data.vertices[c] - data.vertices[a]).normalized;
+                Vector3 face = (Vector3.Cross(data.vertices[b] - data.vertices[a], data.vertices[c] - data.vertices[a]) * 1e6f).normalized;
                 Assert.Greater(Vector3.Dot(face, (data.normals[a] + data.normals[b] + data.normals[c]).normalized), 0f);
                 // Plates and joints are round their own bone; the palm's shell is round the palm
                 if (part == HandShape.Part.Strip || (part == HandShape.Part.Dark && data.bones[a] == HandRig.Palm)) continue;

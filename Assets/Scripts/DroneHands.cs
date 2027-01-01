@@ -835,6 +835,9 @@ public partial class DroneHands : MonoBehaviour
             Vector3 arc = Vector3.up * ((unarmed ? 0.04f : 0.12f) * Mathf.Sin(Mathf.PI * pull));
             return Vector3.Lerp(reach, show, pull) + arc;
         }
+        // Dips as the cap leaves it and again as the cap lands, and springs back
+        float give = GameSettings.ReducedMotion ? 0f : 0.35f * HandMoves.Settle(FlipStart - 0.04f, FlipStart + 0.16f, p) + HandMoves.Settle(FlipEnd - 0.03f, 1f, p);
+        show += Vector3.down * ((unarmed ? 0.02f : 0.045f) * give);
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
         return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
     }
@@ -868,6 +871,9 @@ public partial class DroneHands : MonoBehaviour
 
     #endregion
 
+    // How far out the free hand swings on its way to the tap
+    private const float TapArc = 0.2f;
+
     // Where the free hand is during a reload, in the gun's space
     private Vector3 ReloadHand(float p)
     {
@@ -886,8 +892,9 @@ public partial class DroneHands : MonoBehaviour
         if (p < aligned) return Vector3.Lerp(fetch, guide, Ease(Fetched, aligned, p));
         if (p < Inserted) return Vector3.Lerp(guide, atSlot, Ease(aligned, Inserted, p));
         if (p < Back) return Vector3.Lerp(atSlot, rest, Ease(Inserted + 0.04f, Back, p));
-        if (p < Tap) return Vector3.Lerp(rest, tapTop, Ease(Back, Tap, p));
-        return Vector3.Lerp(tapTop, rest, Ease(Tap, 1f, p));
+        // Round the gun's left side to its top and back, not through it
+        float over = p < Tap ? Ease(Back, Tap, p) : 1f - Ease(Tap, 1f, p);
+        return Vector3.Lerp(rest, tapTop, over) + Vector3.left * (TapArc * Mathf.Sin(Mathf.PI * over));
     }
 
     // The energy cell: dim and spent coming out, then flicked away; bright and fresh going in

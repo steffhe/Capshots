@@ -239,6 +239,8 @@ public static class HandShape
         {
             Vector3 n = Vector3.Cross(data.vertices[start + b] - data.vertices[start + a], data.vertices[start + c] - data.vertices[start + a]);
             if (n.sqrMagnitude < 1e-16f) return;
+            // These triangles are so small that Unity would normalize their sums to zero
+            n *= 1e6f;
             data.triangles.Add(start + a);
             data.triangles.Add(start + b);
             data.triangles.Add(start + c);
