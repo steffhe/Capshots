@@ -161,14 +161,8 @@ public partial class Launcher
         if (unlockText != null)
         {
             int next = MenuRules.NextCosmeticUnlockLevel(myProfile.level);
-            string name = "";
-            if (next >= 0)
-            {
-                int hat = Hats.NextUnlock(myProfile.level);
-                if (hat >= 0 && Hats.UnlockLevel(hat) == next) name = Hats.Name(hat);
-                else for (int f = 0; f < Faces.Count; f++)
-                    if (Faces.UnlockLevel(f) == next) { name = Faces.Name(f); break; }
-            }
+            string name = !MenuRules.NextCosmetic(myProfile.level, out bool isHat, out int id) ? ""
+                : isHat ? Hats.Name(id) : Faces.Name(id);
             unlockText.text = next < 0 ? "ALL LEVEL REWARDS EARNED" :
                 $"<color={UITheme.Hex(UITheme.Reward)}>LVL {next}</color>  ·  {name.ToUpperInvariant()}";
             unlockText.resizeTextForBestFit = true;

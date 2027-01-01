@@ -308,7 +308,7 @@ public partial class Manager
         if (IsDomination) return new[] { "CAPTURES", "ZONE TIME", "KILLS", "DEATHS" };
         if (IsObjectiveCapMode) return new[] { "CAPSHOTS", ScoreWord, "DEATHS", "SNATCHES" };
         if (IsCapGrab) return new[] { "CAPSHOTS", "CAPS", "SNATCHES", "DENIES" };
-        if (IsGunGame) return new[] { "CAPSHOTS", "STEP", "KILLS", "DEATHS" };
+        if (IsGunGame) return new[] { "CAPSHOTS", "STEP", "GUN KILLS", "DEATHS" };
         if (mode == MatchMode.TeamDeathmatch) return new[] { "CAPSHOTS", "KILLS", "DEATHS", "ASSISTS" };
         return new[] { "CAPSHOTS", "KILLS", "DEATHS", "K/D" };
     }

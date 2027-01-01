@@ -712,8 +712,8 @@ public partial class Manager
             ShowReward();
         });
         next.gameObject.SetActive(false);
-        Text empty = ResultText(rewards, "Reward Status", total == 0 ? "No cosmetics unlocked this match" : "",
-            22, UITheme.MutedText, 42f, 48f);
+        Text empty = ResultText(rewards, "Reward Status", "", 22, UITheme.MutedText, 42f, 48f);
+        if (total == 0) ShowNextUnlock();
         equip = ResultsAction(rewards, "EQUIP", 395f, 104f, () =>
         {
             var unlocked = unlocks[rewardIndex];
@@ -726,6 +726,31 @@ public partial class Manager
         UITheme.StyleButtonBackground(equip, UITheme.ButtonStyle.Primary);
         equip.GetComponentInChildren<Text>().color = UITheme.AccentInk;
         equip.gameObject.SetActive(false);
+
+        // Nothing unlocked this match: what comes next, and how far away it is
+        void ShowNextUnlock()
+        {
+            ProfileData profile = Launcher.myProfile;
+            if (!MenuRules.NextCosmetic(profile.level, out bool isHat, out int id))
+            {
+                empty.text = "All level rewards earned";
+                return;
+            }
+            int at = isHat ? Hats.UnlockLevel(id) : Faces.UnlockLevel(id);
+            rewardTitle.text = "NEXT UNLOCK";
+            rewardName.text = isHat ? Hats.Name(id) : Faces.Name(id);
+            empty.text = $"Level {at}  ·  {MenuRules.XpUntilLevel(profile.level, profile.xp, at):N0} XP to go";
+            UITheme.Row(rewardName.rectTransform, 40f, 30f);
+            UITheme.Row(empty.rectTransform, 70f, 30f);
+            foreach (Text line in new[] { rewardName, empty })
+            {
+                line.rectTransform.offsetMin += new Vector2(144f, 0f);
+                line.rectTransform.offsetMax -= new Vector2(20f, 0f);
+            }
+            if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();
+            image.texture = cosmeticPreview.Draw(isHat ? id : Hats.Cap, isHat ? GameSettings.Face : id);
+            image.enabled = image.texture != null;
+        }
 
         void UpdateEquipButton()
         {

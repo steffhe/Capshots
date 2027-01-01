@@ -326,7 +326,6 @@ public class SettingsMenu : MenuPanel
 
         Text title = UITheme.TextBand(panelRect, "Title", "SETTINGS", UITheme.MenuTitleSize, UITheme.TextColor, UITheme.Space5, UITheme.Space5, 24f, 48f);
         UITheme.SetFont(title, UITheme.FontRole.Display);
-        UITheme.TextBand(panelRect, "Save Hint", "CHANGES SAVE AUTOMATICALLY", UITheme.MenuCaptionSize, UITheme.MutedText, 260f, UITheme.Space5, 24f, 48f, TextAnchor.MiddleRight);
 
         // Categories are cards under the shared header, alongside the scrolling page.
         RectTransform s = UITheme.NewRect("Sidebar", panelRect);
