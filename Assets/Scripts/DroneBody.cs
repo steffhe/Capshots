@@ -616,20 +616,42 @@ public class DroneBody : MonoBehaviour
     // Meshes are shared across drones of the same standing/crouching shape.
     private static readonly Dictionary<ulong, Mesh> armorArcs = new Dictionary<ulong, Mesh>();
 
+    // The heights of an armour piece's rows: a few up the straight part, then short steps round the shoulder.
+    // Longer ones cut under the curve, and the shell covers the dark joints there.
+    private static List<float> ArmorRows(float r, float topCentre, float low, float high)
+    {
+        const int straightRows = 3;
+        const float step = 0.03f;
+        var heights = new List<float> { low };
+        if (low < topCentre)
+        {
+            float end = Mathf.Min(high, topCentre);
+            for (int i = 1; i <= straightRows; i++) heights.Add(Mathf.Lerp(low, end, i / (float)straightRows));
+        }
+        if (high > topCentre)
+        {
+            float from = Mathf.Asin(Mathf.Clamp01((low - topCentre) / r)), to = Mathf.Asin(Mathf.Clamp01((high - topCentre) / r));
+            int count = Mathf.Max(1, Mathf.CeilToInt((to - from) * r / step));
+            for (int i = 1; i <= count; i++) heights.Add(topCentre + r * Mathf.Sin(Mathf.Lerp(from, to, i / (float)count)));
+        }
+        return heights;
+    }
+
     private static Mesh ArmorArc(float r, float bottom, float topCentre, float low, float high,
         float angle, float span, float rise)
     {
         ulong key = Mix(Mix(Mix(Mix(Mix(Mix(Mix(Mix(HashStart, r), bottom), topCentre), low), high), angle), span), rise);
         if (armorArcs.TryGetValue(key, out Mesh existing) && existing != null) return existing;
-        const int rows = 5, cols = 8;
+        const int cols = 8;
+        List<float> heights = ArmorRows(r, topCentre, low, high);
+        int rows = heights.Count - 1;
         var vertices = new List<Vector3>((rows + 1) * (cols + 1));
         var uv = new List<Vector2>(vertices.Capacity);
         var tris = new List<int>(rows * cols * 6);
         for (int row = 0; row <= rows; row++)
         for (int col = 0; col <= cols; col++)
         {
-            float v = row / (float)rows, u = col / (float)cols;
-            float y = Mathf.Lerp(low, high, v);
+            float y = heights[row], v = Mathf.InverseLerp(low, high, y), u = col / (float)cols;
             float a = (angle + (u - 0.5f) * span) * Mathf.Deg2Rad;
             // Shallow bevel along the perimeter, with a convex centre. Keep everything within
             // about a centimetre of the original shell and leave the head/cap untouched.
