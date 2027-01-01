@@ -47,6 +47,8 @@ public static partial class UITheme
     public const float HudPadding = 16f;
     public const float HudGap = 8f;
     public const float HudBarHeight = 12f;
+    // The bottom of the large health and ammo numbers, clear of the captions above them
+    public const float HudValueY = HudPadding + HudBarHeight - 3f;
     // The bars and meters inside a panel
     public const float HudInnerWidth = HudClusterWidth - HudPadding * 2f;
 
@@ -218,7 +220,7 @@ public static partial class UITheme
             healthValue.horizontalOverflow = HorizontalWrapMode.Overflow;
             healthValue.verticalOverflow = VerticalWrapMode.Overflow;
             // Pivot on the bottom left, so the hit flash grows the number up and away from the bar
-            Place(healthValue.rectTransform, Vector2.zero, new Vector2(HudPadding - 2f, HudPadding + HudBarHeight + 2f), new Vector2(HudInnerWidth, 60f));
+            Place(healthValue.rectTransform, Vector2.zero, new Vector2(HudPadding - 2f, HudValueY), new Vector2(HudInnerWidth, 60f));
             AddShadow(healthValue, 0.5f);
         }
 
@@ -251,7 +253,7 @@ public static partial class UITheme
                 SetFont(ammoText, FontRole.Data);
                 ammoText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 ammoText.verticalOverflow = VerticalWrapMode.Overflow;
-                Place(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(-HudPadding + 2f, HudPadding + HudBarHeight + 2f), new Vector2(220f, 60f));
+                Place(ammoText.rectTransform, new Vector2(1f, 0f), new Vector2(-HudPadding + 2f, HudValueY), new Vector2(220f, 60f));
                 AddShadow(ammoText, 0.5f);
             }
 

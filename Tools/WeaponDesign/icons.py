@@ -1,7 +1,7 @@
 """The HUD's gun form icons (Assets/Textures/{gun,machinegun,shotgun,sniper}.png), drawn from the
 gun's layout (GunDesign, mirrored in layout_preview.py) and its floating pieces (GunSatellites).
 
-White silhouettes on transparent, 400 x 200, muzzle to the left and the grip near the right edge,
+White silhouettes on transparent, 400 x 200, centred with the muzzle to the left,
 like the icons they replace (the HUD tints them). The floating parts stand a little apart, and the
 core shows in its window, so the icons read as the same machine as the gun in your hands.
 Run: python3 Tools/WeaponDesign/icons.py
@@ -39,7 +39,7 @@ def draw(form):
         zs += [z - l / 2, z + l / 2]; ys += [y - h / 2, y + h / 2]
     zmin, zmax, ymin, ymax = min(zs), max(zs), min(ys), max(ys)
     scale = min(372 / (zmax - zmin), 176 / (ymax - ymin), 235)
-    right = W - 14                  # the back of the gun near the right edge
+    right = (W + (zmax - zmin) * scale) / 2     # the back of the gun, with the gun centred
     bottom = H - 10 - (176 - (ymax - ymin) * scale) / 2
 
     def to(z, y):

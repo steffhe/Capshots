@@ -186,7 +186,7 @@ Laid out by `UITheme.StyleHud` on the map's `HUD` prefab when the map loads (the
 
 | Where | What | Driven by |
 | --- | --- | --- |
-| Bottom left | Health panel (360 × 112, `UITheme.StyleCombatPanel`): HEALTH, "72 / 100 HP" from `Player.maxHealth`, a slim bar marked in quarters with a red trail for damage just taken (mint, amber below 60%, red below 30%; a lighter mint glow on each regeneration step; the shield's cyan while spawn protected), and the spawn shield's countdown in its top right corner | `Player.RefreshHealthBar` → `HudFeedback.SetHealth`; shield: `HudFeedback.SetProtection` |
+| Bottom left | Health panel (360 × 112, `UITheme.StyleCombatPanel`): HEALTH, "72 / 100 HP" from `Player.maxHealth`, a slim bar marked in quarters with a pale trail for damage just taken (mint, amber below 60%, red below 30%; a lighter mint glow on each regeneration step; the shield's cyan while spawn protected), and the spawn shield's countdown in its top right corner | `Player.RefreshHealthBar` → `HudFeedback.SetHealth`; shield: `HudFeedback.SetProtection` |
 | Bottom right | Weapon panel: the form's name (always), ENERGY %, shots left (`HUD/Ammo/Text`) with a separate status line left of it (SWAPPING CELL / TRANSFORMING › next form / NO ENERGY), a segmented energy meter under both; the form strip above (`HUD/Arsenal`) and the plasma indicator inside the ammo header | `Weapon.RefreshAmmo` → `HudFeedback.SyncWeapon` / `SetGunState`; grenade: `Weapon.RefreshGrenadeIndicator` |
 | Top centre | Match score strip: one panel with the clock in the middle and a side either side, the goal line under it; stays up while dead, hidden during a kill cam and the results | `Manager.RefreshTimerUI`, `Manager.ScoreStrip` |
 | Top right | Kill feed | `FeedbackUI` |
