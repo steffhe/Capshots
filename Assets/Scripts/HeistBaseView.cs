@@ -1,6 +1,8 @@
 using UnityEngine;
 
-// Persistent local capture-zone visuals. A base remains visible even when its cap is stolen.
+// Persistent local capture-zone visuals. A base remains visible even when its cap is stolen. A small ring
+// pulses when its cap leaves or comes home; a capture sends a wider one past the boundary and the light
+// column shoots up (not with reduced motion).
 public sealed class HeistBaseView : MonoBehaviour
 {
     private void OnDestroy() => ReplayEffectRegistry.Unregister(this);
@@ -12,6 +14,8 @@ public sealed class HeistBaseView : MonoBehaviour
     private SpriteRenderer emblem;
     private LineRenderer statusDiamond;
     private float pulseAt = -10f;
+    private bool capturePulse;
+    private const float PulseTime = .8f, CaptureReach = 2.2f;
     private bool replay;
     private float replayTime;
     private int shownScore = -1;
@@ -54,7 +58,8 @@ public sealed class HeistBaseView : MonoBehaviour
     }
     public void Show(Color color, bool home, int score)
     {
-        if (initialized && (score > shownScore || shownHome != home)) Pulse();
+        if (initialized && score > shownScore) Pulse(true);
+        else if (initialized && shownHome != home) Pulse();
         shownScore = score;
         if (initialized && shownColor == color && shownHome == home) return;
         initialized = true; shownColor = color; shownHome = home;
@@ -114,7 +119,15 @@ public sealed class HeistBaseView : MonoBehaviour
         renderer.SetPropertyBlock(block);
     }
 
-    public void Pulse() { pulseAt = replay ? replayTime : Time.unscaledTime; }
+    // capture: the big one, which plays out before another pulse can start (the score and the host's
+    // message both ask for it, and the caps move at the same moment)
+    public void Pulse(bool capture = false)
+    {
+        float now = replay ? replayTime : Time.unscaledTime;
+        if (capturePulse && now >= pulseAt && now < pulseAt + PulseTime) return;
+        pulseAt = now;
+        capturePulse = capture && !GameSettings.ReducedMotion;
+    }
 
     internal void SampleReplay(float elapsed, Camera camera, Color color, bool home, int score, bool initial)
     {
@@ -139,13 +152,19 @@ public sealed class HeistBaseView : MonoBehaviour
             emblem.transform.localPosition = Vector3.up * (2.55f + (GameSettings.HudAnimations?.10f * Mathf.Sin(time * 2f):0f));
         }
         if (pulseRing == null) return;
-        float t = (time - pulseAt) / .8f;
+        float t = (time - pulseAt) / PulseTime;
+        if (beacon != null) beacon.Surge(capturePulse && t >= 0f ? t : 1f);
         pulseRing.enabled = t >= 0f && t < 1f;
         if (pulseRing.enabled)
         {
-            pulseRing.transform.localScale = Vector3.one * Mathf.Lerp(.4f, CapObjectiveRules.CaptureRadius, t);
+            float size = capturePulse
+                ? CapObjectiveRules.CaptureRadius * Mathf.Lerp(1f, CaptureReach, 1f - (1f - t) * (1f - t))
+                : Mathf.Lerp(.4f, CapObjectiveRules.CaptureRadius, t);
+            // The wide one stays down on the floor
+            pulseRing.transform.localScale = new Vector3(size, capturePulse ? 1.25f : size, size);
+            pulseRing.startWidth = pulseRing.endWidth = capturePulse ? .3f * (1f - t) : .11f;
             Color c = shownColor; c.a = 1f - t;
-            Tint(pulseRing, c, 2f * (1f - t));
+            Tint(pulseRing, c, (capturePulse ? 5f : 2f) * (1f - t));
         }
     }
     private static Mesh SegmentMesh()
