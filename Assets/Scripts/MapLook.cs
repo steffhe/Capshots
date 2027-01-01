@@ -193,10 +193,12 @@ public static class MapLook
                 return true;
             case "Prototype":
                 // Lunar Outpost: the walls facing away from the sun went near black, hiding drones
-                // against them, so a little more ambient fill than the bare Moon look
+                // against them, so more ambient fill than the bare Moon look, and none of its extra
+                // contrast: that pushed the dark outer walls' shade all the way to black
                 preset = Moon();
-                preset.ambientSky = new Color(0.30f, 0.34f, 0.42f);
-                preset.ambientEquator = new Color(0.36f, 0.38f, 0.42f);
+                preset.ambientSky = new Color(0.33f, 0.37f, 0.45f);
+                preset.ambientEquator = new Color(0.46f, 0.48f, 0.52f);
+                preset.contrast = 0f;
                 // Pale sun and cold shade; whites a touch lower so the central platform isn't glaring
                 preset.sun = new Color(1f, 0.98f, 0.95f);
                 preset.warmth = -3f;
