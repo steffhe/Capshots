@@ -8,6 +8,8 @@ using UnityEngine;
 // PendingRejoin), they get them back. Cleared when a new match starts. The host also sends every peer
 // a copy (under a hash of the key, so peers never learn the key itself), and the copies are carried
 // through a host migration (MigrationCarry.departed), so a player rejoining after one keeps their score.
+// A host that leaves can't send its own copy, so its key's hash is replicated (HostKeyHash) and every peer
+// adds the host's last known score to what it carries.
 public partial class Manager
 {
     private const string PlayerKeyPref = "player.key";
@@ -16,6 +18,8 @@ public partial class Manager
     private readonly Dictionary<PlayerRef, int> playerKeys = new Dictionary<PlayerRef, int>();
     // Every peer: the scores of those who left this match, by KeyHash of their key
     private readonly Dictionary<int, PlayerStats> departedPlayers = new Dictionary<int, PlayerStats>();
+    // KeyHash of the host's own key
+    [Networked] private int HostKeyHash { get; set; }
 
     // A one-way stand-in for a player key (FNV-1a with a salt), so the copies peers hold can't be
     // used to claim someone else's score

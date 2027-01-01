@@ -7,7 +7,9 @@ using UnityEngine;
 // match carries on where it was: the clock, everyone's kills, deaths and team, the bots and the
 // broken glass, Domination's points and team score, an Outbreak run (wave, enemies, downed
 // survivors, everyone's scrap and upgrades, Containment 09's doors, power and main quest), and the scores of players who had left (so they
-// get them back if they rejoin). Everyone respawns at a spawn point.
+// get them back if they rejoin), the old host's included. Cap Grab's caps on the ground are put back once
+// everyone is in again (DropCarriedCaps). Everyone respawns at a spawn point. Until Photon notices that the
+// host is gone the match stands still, so a card says so as soon as the host goes quiet (UpdateHostSilence).
 //
 // Fusion's snapshot of the old host's objects isn't used: players get new PlayerRefs from the new
 // host, so the old host's state (keyed by the old PlayerRefs) wouldn't fit. Instead every player
@@ -37,6 +39,10 @@ public partial class Manager
         public int[] teamScoreAdjust;
         // The scores of players who left this match, by key hash (Manager.Rejoin.cs)
         public Dictionary<int, PlayerStats> departed;
+        // The old host's actor id, or -1 if that's us
+        public int hostActor = -1;
+        // Cap Grab: the caps on the ground
+        public List<CapCarry> caps;
         public int coopRunSeed;
         public long containmentRunId;
         public int containmentClearedWave, containmentBossCount;
@@ -89,12 +95,33 @@ public partial class Manager
         public Dictionary<int, CoopPlayerCarry> coopPlayers;
     }
 
+    private struct CapCarry
+    {
+        public Vector3 position;
+        public int owner, hat;
+        public float seconds;
+    }
+
     // Survives the map reloading; read (and cleared) by the next Manager to spawn
     private static MigrationCarry carry;
 
     // Host only, after a migration: the people who were in the match, by their old actor id, until
     // they come back and register
     private readonly Dictionary<int, PlayerInfo> returningPlayers = new Dictionary<int, PlayerInfo>();
+
+    // Host only, after a migration: the caps to put back, when to stop waiting for the players, and the
+    // new actor ids of those who are back, by their old ones
+    private const float CarriedCapsWait = 10f;
+    private const float CarriedCapMinSeconds = 6f;
+    private List<CapCarry> carriedCaps;
+    private TickTimer carriedCapsTimer;
+    private readonly Dictionary<int, int> returnedActors = new Dictionary<int, int>();
+
+    // Clients: how long the host has sent nothing, and the card that says so
+    private const float HostSilenceShown = 1.5f;
+    private int lastHostTick;
+    private float hostSilence;
+    private RectTransform hostSilenceCard;
 
     // Whether this Manager is the match carrying on after a host migration
     private bool resumed;
@@ -119,6 +146,19 @@ public partial class Manager
             teamScoreAdjust = new[] { TeamScoreCarried(0), TeamScoreCarried(1) },
             departed = new Dictionary<int, PlayerStats>(departedPlayers),
         };
+        if (HostPlayer.IsRealPlayer && HostPlayer != Runner.LocalPlayer)
+        {
+            carry.hostActor = HostPlayer.PlayerId;
+            if (state == GameState.Playing && HostKeyHash != 0 && Stats.TryGet(HostPlayer, out PlayerStats hostStats))
+                carry.departed[HostKeyHash] = hostStats;
+        }
+        if (IsCapGrab && state == GameState.Playing)
+        {
+            carry.caps = new List<CapCarry>();
+            foreach (CapPickup cap in caps.Values)
+                if (cap != null && cap.SecondsLeft > 0f)
+                    carry.caps.Add(new CapCarry { position = cap.BasePosition, owner = cap.OwnerActor, hat = cap.Hat, seconds = Mathf.Min(cap.SecondsLeft, CapLifetime) });
+        }
         if (IsObjectiveCapMode && CapObjectivesReady)
         {
             carry.capDrops = new Vector3[ObjectiveCount];
@@ -182,9 +222,12 @@ public partial class Manager
             RestoreCoop(from);
             departedPlayers.Clear();
             if (from.departed != null) foreach (KeyValuePair<int, PlayerStats> entry in from.departed) departedPlayers[entry.Key] = entry.Value;
+            carriedCaps = from.caps;
+            carriedCapsTimer = TickTimer.CreateFromSeconds(Runner, CarriedCapsWait);
         }
 
         returningPlayers.Clear();
+        returnedActors.Clear();
         int botCount = 0;
         foreach (PlayerInfo p in from.players)
         {
@@ -193,10 +236,68 @@ public partial class Manager
                 if (bots.Count < MaxPlayers) RestoreBot(p);
                 botCount++;
             }
-            else returningPlayers[p.actor] = p;
+            // The old host comes back, if at all, as a player who had left (RestoreDeparted)
+            else if (p.actor != from.hostActor) returningPlayers[p.actor] = p;
         }
         // New bots get names the returning ones don't have
         botsAdded = botCount;
+    }
+
+    // Host, every tick: once everyone is back (or the wait is over), the caps that were on the ground return
+    // with the time they had left, but long enough to reach. One whose owner is gone belongs to nobody.
+    private void DropCarriedCaps()
+    {
+        if (carriedCaps == null || !Runner.IsForward) return;
+        if (State == GameState.Playing && returningPlayers.Count > 0 && !carriedCapsTimer.Expired(Runner)) return;
+        List<CapCarry> dropped = carriedCaps;
+        carriedCaps = null;
+        if (State != GameState.Playing) return;
+        foreach (CapCarry cap in dropped)
+        {
+            int owner = IsBotActor(cap.owner) ? cap.owner : returnedActors.TryGetValue(cap.owner, out int actor) ? actor : -1;
+            float seconds = Mathf.Max(cap.seconds, CarriedCapMinSeconds);
+            int id = ++capCounter;
+            capExpiry[id] = Runner.SimulationTime + seconds;
+            RecordReplayPickup(id, owner, cap.hat, cap.position, cap.position, seconds, true, -1, Runner.Tick.Raw);
+            RPC_RestoreCap(id, cap.position, owner, (byte)cap.hat, seconds);
+        }
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RPC_RestoreCap(int id, Vector3 position, int ownerActor, byte hat, float seconds)
+    {
+        if (caps.ContainsKey(id)) return;
+        bool ours = ownerActor == LocalActor || SameTeam(ownerActor, LocalActor);
+        caps[id] = CapPickup.Acquire(id, position, ownerActor, hat, PlayerCap.ColorFor(ownerActor), seconds, ours, position, stationary: true);
+    }
+
+    // Clients, every frame: a card while nothing arrives from the host. It can't tell a host that left from
+    // a bad connection, so it promises neither. Long frames (a tab coming back) count as short ones.
+    private void UpdateHostSilence()
+    {
+        bool client = Runner != null && Runner.IsRunning && Runner.IsClient;
+        int tick = client ? Runner.LatestServerTick.Raw : 0;
+        if (!client || tick != lastHostTick)
+        {
+            lastHostTick = tick;
+            hostSilence = 0f;
+        }
+        else hostSilence += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+
+        bool show = hostSilence >= HostSilenceShown;
+        if (hostSilenceCard == null)
+        {
+            if (!show) return;
+            hostSilenceCard = NewLayer("Host silent", new Vector2(0.5f, 0.74f), new Vector2(620f, 92f));
+            UnityEngine.UI.Image plate = UITheme.NewAnnounceCard("Plate", hostSilenceCard, UITheme.HudAccent);
+            UITheme.Stretch(plate.rectTransform);
+            plate.raycastTarget = false;
+            UnityEngine.UI.Text text = UITheme.NewText("Message", hostSilenceCard, 24, UITheme.TextColor, TextAnchor.MiddleCenter);
+            UITheme.SetFont(text, UITheme.FontRole.Data);
+            UITheme.Inset(text.rectTransform, 20f, 20f);
+            text.text = "WAITING FOR THE HOST\n<size=19>If they left, the match carries on with a new host in a few seconds.</size>";
+        }
+        if (hostSilenceCard.gameObject.activeSelf != show) hostSilenceCard.gameObject.SetActive(show);
     }
 
     // Restore the words before SyncGlass applies pane colliders and navigation obstacles.
@@ -264,6 +365,7 @@ public partial class Manager
         if (oldActor < 0 || IsBotActor(oldActor)) return;
         if (!returningPlayers.TryGetValue(oldActor, out PlayerInfo p)) return;
         returningPlayers.Remove(oldActor);
+        returnedActors[oldActor] = player.PlayerId;
         if (IsCoop && returningCoopPlayers != null && returningCoopPlayers.TryGetValue(oldActor, out CoopPlayerCarry carry))
         {
             pendingCoopPlayerRestore[player] = carry;
