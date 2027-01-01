@@ -346,6 +346,18 @@ public class TouchControls : MonoBehaviour
         return HudRules.TouchCenter(safe, Vector2.zero, home + delta * scale, unit, StickRadius * scale);
     }
 
+    // How high the chat (full screen, bottom-left lines) must start to clear the resting stick. 0 with
+    // no touch controls, or when the player moved the stick away from the chat's corner.
+    internal static float StickClearance(RectTransform chat)
+    {
+        if (!UsingTouch || Screen.height <= 0) return 0f;
+        float unit = Screen.height / ReferenceHeight, scale = Mathf.Max(.7f, instance.layoutSize);
+        Vector2 center = StickCenter(Screen.safeArea, unit, scale, GameSettings.TouchOffset("STICK") * instance.offsetFraction);
+        float radius = StickRadius * scale * unit;
+        if (center.x - radius > Screen.width * .35f || center.y > Screen.height * .5f) return 0f;
+        return (center.y + radius) * chat.rect.height / Screen.height + UITheme.HudGap;
+    }
+
     // Validate the actual safe-area centres, including the extra 8% used by Assign.
     // Reserve hidden actions too, so a reload or revive cannot cover another control.
     private static readonly Vector3[] layoutCircles = new Vector3[GameSettings.TouchLayoutControls.Length + 3];

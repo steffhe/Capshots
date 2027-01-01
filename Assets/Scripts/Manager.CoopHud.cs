@@ -363,11 +363,7 @@ public partial class Manager
         {
             placedCoopClearance = clearance;
             if (xpPopup != null && xpPopup.gameObject.activeSelf)
-            {
-                Vector2 position = new Vector2(0f, -FeedbackUI.CalloutBottom - FeedbackUI.TopInset);
-                xpPopup.rectTransform.anchoredPosition = new Vector2(xpPopup.rectTransform.anchoredPosition.x, position.y - 10f);
-                xpPlate.anchoredPosition = position;
-            }
+                PlaceXpPopup(xpPopup, xpPlate, popups.Current.kind);
         }
     }
 

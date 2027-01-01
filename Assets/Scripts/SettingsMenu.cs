@@ -77,9 +77,10 @@ public class SettingsMenu : MenuPanel
     private readonly List<BindingRow> bindingRows = new List<BindingRow>();
 
     // The panel's size in canvas units: as wide as the screen allows up to PanelMaxWidth, and 860
-    // tall (shrunk by FitToScreen if a screen is ever too short)
+    // tall (shrunk by FitToScreen if a screen is ever too short). On a phone it can be as short as
+    // PhoneMinHeight, which just fits the categories, so the text stays larger.
     private const float PanelMaxWidth = 1180f, PanelMinWidth = 900f;
-    private const float PanelHeight = 860f;
+    private const float PanelHeight = 860f, PhoneMinHeight = 620f;
     private const float SideWidth = 260f;
 
     private static readonly Func<float, string> Whole = v => Mathf.RoundToInt(v).ToString();
@@ -259,8 +260,10 @@ public class SettingsMenu : MenuPanel
             float top = safe.yMax - MenuRules.MobileTopClearance * parentScale;
             float availableWidth = (safe.width - margin * 2f) / parentScale;
             float mobileWidth = Mathf.Clamp(availableWidth, PanelMinWidth, PanelMaxWidth);
-            panelRect.sizeDelta = new Vector2(mobileWidth, PanelHeight);
-            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(mobileWidth, PanelHeight, availableWidth, (top - bottom) / parentScale));
+            float availableHeight = (top - bottom) / parentScale;
+            float mobileHeight = MenuRules.PhonePanelHeight(mobileWidth, availableWidth, availableHeight, PhoneMinHeight, PanelHeight);
+            panelRect.sizeDelta = new Vector2(mobileWidth, mobileHeight);
+            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(mobileWidth, mobileHeight, availableWidth, availableHeight));
             panelRect.localScale = new Vector3(mobileFit, mobileFit, 1f);
             if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2(safe.center.x, (top + bottom) * 0.5f), null, out Vector3 world))
@@ -269,8 +272,10 @@ public class SettingsMenu : MenuPanel
         }
         float room = safe.width * 0.96f / parentScale;
         float width = Mathf.Clamp(room, PanelMinWidth, PanelMaxWidth);
-        if (!Mathf.Approximately(panelRect.sizeDelta.x, width)) panelRect.sizeDelta = new Vector2(width, PanelHeight);
-        float fit = Mathf.Min(1f, safe.height * 0.98f / (PanelHeight * parentScale), room / width);
+        float height = UITheme.IsPhone ? MenuRules.PhonePanelHeight(width, room, safe.height * 0.98f / parentScale, PhoneMinHeight, PanelHeight) : PanelHeight;
+        Vector2 size = new Vector2(width, height);
+        if (panelRect.sizeDelta != size) panelRect.sizeDelta = size;
+        float fit = Mathf.Min(1f, safe.height * 0.98f / (height * parentScale), room / width);
         if (!Mathf.Approximately(panel.transform.localScale.x, fit)) panel.transform.localScale = new Vector3(fit, fit, 1f);
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)parent, safe.center, null, out Vector3 safeCentre)) panelRect.position = safeCentre;
     }

@@ -36,7 +36,7 @@ public partial class Manager
     private readonly List<(PopupQueue.Popup popup, float since)> heldPopups = new List<(PopupQueue.Popup, float)>();
     // Each tip's illustration, by its text (the queue only carries text)
     private readonly Dictionary<string, Sprite> tipIcons = new Dictionary<string, Sprite>();
-    private const float PopupIconSize = 40f, PopupIconGap = 12f, PopupMaxWidth = 560f;
+    private const float PopupIconSize = 40f, PopupIconGap = 12f, PopupMaxWidth = 560f, PhoneTipWidth = 760f;
 
     public static string UsernameWithLevel(ProfileData profile)
     {
@@ -226,7 +226,7 @@ public partial class Manager
         // One line if it fits; otherwise wrapped to the room the screen has
         RectTransform area = plate.parent as RectTransform;
         float room = area != null && area.rect.width > 0f ? area.rect.width - 64f - iconWidth : PopupMaxWidth;
-        float maxWidth = Mathf.Max(200f, Mathf.Min(PopupMaxWidth, room));
+        float maxWidth = Mathf.Max(200f, Mathf.Min(PhoneTip(kind) ? PhoneTipWidth : PopupMaxWidth, room));
         popup.horizontalOverflow = HorizontalWrapMode.Overflow;
         float width = popup.preferredWidth;
         bool wrap = width > maxWidth;
@@ -242,15 +242,28 @@ public partial class Manager
             iconImage.gameObject.SetActive(showIcon);
         }
 
-        Vector2 position = new Vector2(0f, -FeedbackUI.CalloutBottom - FeedbackUI.TopInset);
-        popup.rectTransform.anchoredPosition = new Vector2(iconWidth * 0.5f, position.y - 10f);
-        plate.anchoredPosition = position;
+        popup.rectTransform.anchoredPosition = new Vector2(iconWidth * 0.5f, 0f);
+        PlaceXpPopup(popup, plate, kind);
         plate.sizeDelta = new Vector2(Mathf.Max(160f, width + iconWidth + 48f), Mathf.Max(height, showIcon ? PopupIconSize : 0f) + 22f);
         accent.color = message.Contains(LevelUpHeading) ? UITheme.Capshot : kind == PopupQueue.Kind.Urgent ? UITheme.Warning : UITheme.HudAccent;
         plate.SetAsLastSibling();
         popup.transform.SetAsLastSibling();
         plate.gameObject.SetActive(true);
         popup.gameObject.SetActive(true);
+    }
+
+    private static bool PhoneTip(PopupQueue.Kind kind) => kind == PopupQueue.Kind.Tip && UITheme.IsPhone;
+
+    // Under the callouts' space. A phone has little room above the crosshair, so a tip uses that space
+    // until a callout or the countdown needs it.
+    private static void PlaceXpPopup(Text popup, RectTransform plate, PopupQueue.Kind kind)
+    {
+        float top = PhoneTip(kind) && !FeedbackUI.TopCardShowing
+            ? FeedbackUI.CalloutTop + FeedbackUI.TopClearance : FeedbackUI.CalloutBottom;
+        Vector2 position = new Vector2(0f, -top - FeedbackUI.TopInset);
+        if (plate.anchoredPosition == position && popup.rectTransform.anchoredPosition.y == position.y - 10f) return;
+        plate.anchoredPosition = position;
+        popup.rectTransform.anchoredPosition = new Vector2(popup.rectTransform.anchoredPosition.x, position.y - 10f);
     }
 
     // A message in the popup: shown now, or after the one showing (see PopupQueue for the order)
@@ -355,23 +368,21 @@ public partial class Manager
         Image plate = xpPlate.GetComponent<Image>();
         SetPopupAlpha(plate, 1f);
 
-        if (IsCoop && HasQuest && kind != PopupQueue.Kind.Urgent)
+        bool yields = kind != PopupQueue.Kind.Urgent, facility = IsCoop && HasQuest;
+        // Keep the popup's reading time intact across the pause menu and higher-priority announcements.
+        for (float remaining = holdTime; remaining > 0f;)
         {
-            // Keep the popup's reading time intact across higher-priority announcements.
-            for (float remaining = holdTime; remaining > 0f;)
-            {
-                bool blocked = FacilityNoticeActive;
-                SetPopupAlpha(plate, blocked ? 0f : 1f);
-                if (!blocked) remaining -= Time.deltaTime;
-                yield return null;
-            }
+            bool blocked = yields && (Pause.paused || (facility && FacilityNoticeActive));
+            SetPopupAlpha(plate, blocked ? 0f : 1f);
+            if (!blocked) remaining -= Time.deltaTime;
+            if (PhoneTip(kind)) PlaceXpPopup(xpPopup, xpPlate, kind);
+            yield return null;
         }
-        else yield return new WaitForSeconds(holdTime);
 
         for (float t = 0f; t < fadeTime; t += Time.deltaTime)
         {
             if (kind != PopupQueue.Kind.Urgent && FacilityNoticeActive) break;
-            SetPopupAlpha(plate, 1f - t / fadeTime);
+            SetPopupAlpha(plate, yields && Pause.paused ? 0f : 1f - t / fadeTime);
             yield return null;
         }
 

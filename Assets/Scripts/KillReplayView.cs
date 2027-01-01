@@ -193,7 +193,7 @@ internal sealed class KillReplayView : MonoBehaviour
     private void SkipDeathReplay() => ExitRequested = true;
     private Text respawnLabel, replayTimeLabel;
     private int shownReplayTenths = -1, shownReplayPhase = -1;
-    private RectTransform replaySafe, killerCard;
+    private RectTransform replaySafe, killerCard, skipRect;
     private Text perspective;
     private Vector2 overlaySize = new Vector2(-1f, -1f);
     private Image impactMarker;
@@ -1735,8 +1735,6 @@ internal sealed class KillReplayView : MonoBehaviour
         perspective = UITheme.NewText("Killer perspective", footer, 17, UITheme.MutedText, TextAnchor.MiddleLeft);
         UITheme.SetFont(perspective, UITheme.FontRole.Body);
         perspective.text = bestPlay ? "BEST PLAY  /  FULL SEQUENCE" : final ? "DECISIVE ELIMINATION" : "KILLER’S PERSPECTIVE";
-        Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f, 8f),
-            new Vector2(final ? -VoteWidth - VoteMargin - 16f : -178f, 54f));
         perspective.resizeTextForBestFit = true;
         perspective.resizeTextMinSize = 10;
         perspective.resizeTextMaxSize = 17;
@@ -1812,7 +1810,6 @@ internal sealed class KillReplayView : MonoBehaviour
             FeedbackUI.LayoutIconRow(capshotRow, star, tag, UITheme.Sparkle, 136f);
         }
 
-        LayoutReplay();
         entryFade = Bar("Replay transition", overlay, new Color(0f, 0f, 0f, final ? .72f : 1f)).GetComponent<Image>();
         if (final) return;
         respawnLabel = UITheme.NewText("Respawn countdown", card, 16, UITheme.HudText, TextAnchor.MiddleCenter);
@@ -1824,7 +1821,7 @@ internal sealed class KillReplayView : MonoBehaviour
 
         Image skip = UITheme.NewImage("Skip replay", footer, new Color(0.17f, 0.24f, 0.36f, 0.75f), 5f);
         skip.raycastTarget = true;
-        Place(skip.rectTransform, Vector2.right, Vector2.right, new Vector2(-164f, 8f), new Vector2(-20f, 54f));
+        skipRect = skip.rectTransform;
         Button button = skip.gameObject.AddComponent<Button>();
         button.targetGraphic = skip;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -1832,6 +1829,7 @@ internal sealed class KillReplayView : MonoBehaviour
         skip.gameObject.AddComponent<MenuSoundHook>();
         Text hint = UITheme.NewText("Skip hint", skip.transform, 17, UITheme.TextColor, TextAnchor.MiddleCenter);
         hint.text = TouchControls.UsingTouch ? "SKIP" : "SKIP  /  JUMP";
+        LayoutReplay();
         entryFade.transform.SetAsLastSibling();
     }
 
@@ -1843,10 +1841,15 @@ internal sealed class KillReplayView : MonoBehaviour
         // A narrow phone gives its footer to the skip action. The timeline always has its own row.
         perspective.gameObject.SetActive(size.x >= (final ? VoteWidth + VoteMargin + 210f : 350f));
         bool dock = size.x >= 1.5f * size.y && size.x >= 760f;
+        // The bars span the screen; what's read or pressed keeps to the HUD's centred area on ultrawide
+        float side = HudRules.SafeInset(size.x, size.y);
+        Place(perspective.rectTransform, Vector2.zero, Vector2.right, new Vector2(24f + side, 8f),
+            new Vector2((final ? -VoteWidth - VoteMargin - 16f : -178f) - side, 54f));
+        Place(skipRect, Vector2.right, Vector2.right, new Vector2(-164f - side, 8f), new Vector2(-20f - side, 54f));
         Vector2 anchor = dock ? Vector2.zero : new Vector2(.5f, 0f);
         killerCard.anchorMin = killerCard.anchorMax = killerCard.pivot = anchor;
         killerCard.sizeDelta = new Vector2(FeedbackUI.DeathCardWidth, killerCardHeight);
-        killerCard.anchoredPosition = new Vector2(dock ? 24f : 0f, FooterHeight + 12f);
+        killerCard.anchoredPosition = new Vector2(dock ? 24f + side : 0f, FooterHeight + 12f);
         float room = Mathf.Max(1f, size.y * .5f - FooterHeight - 32f);
         float fit = Mathf.Min(Mathf.Max(1f, size.x - 48f) / FeedbackUI.DeathCardWidth, room / killerCardHeight);
         killerCard.localScale = Vector3.one * Mathf.Min(dock ? .82f : .92f, fit);
