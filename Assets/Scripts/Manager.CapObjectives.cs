@@ -556,7 +556,7 @@ public partial class Manager
     {
         string name = ChatUI.Escape(GetPlayerName(actor));
         FeedbackUI.AddKillFeedNote($"{name} CAPTURED THE {ObjectiveName(1 - team)}");
-        if (heistBases[team] != null) heistBases[team].Pulse();
+        if (heistBases[team] != null) heistBases[team].Pulse(true);
         ObjectivePlayer(actor + 1)?.CapAcquired(true);
 
         bool scorer = actor == LocalActor;

@@ -4,7 +4,9 @@ using UnityEngine;
 // area with a soft pool of light inside it, a see-through glowing column of light (BeaconPillar) and
 // the point's letter floating above it, in the owner's team colour (white while neutral). The column
 // fades out as the camera nears it, so whoever stands on the point can see across it. When it changes
-// hands, the ring, column and light flash and sparks fly in the new colour. An arc just
+// hands, the ring, column and light flash, sparks fly, the column shoots up and a wave runs out over the
+// floor in the new colour; when it's only neutralised, a wave in the lost colour closes in on the middle
+// instead (neither moves with reduced motion). An arc just
 // inside the ring fills in the colour of the side capturing it as the capture goes (smoothed between
 // the host's once-a-second steps), and the ring flickers while both teams contest it. Local visuals
 // only, made by Manager.Domination.cs; nothing here is networked or has a collider. While it's being
@@ -20,6 +22,11 @@ public class DominationPoint : MonoBehaviour
 
     private LineRenderer ring;
     private LineRenderer arc;
+    private LineRenderer wave;
+    private Color waveColor;
+    private bool waveOut;
+    private float waveAt = -10f;
+    private const float WaveOutTime = 0.75f, WaveInTime = 0.5f, WaveReach = 2.4f, WaveWidth = 0.32f;
     private readonly LineRenderer[] sectors = new LineRenderer[8];
     private Renderer pool;
     private BeaconPillar pillar;
@@ -82,6 +89,12 @@ public class DominationPoint : MonoBehaviour
         arc.startWidth = arc.endWidth = 0.22f;
         arc.positionCount = 0;
 
+        // A little higher than the rest, so it isn't lost in slight steps in the floor
+        wave = Line("Capture wave", Texture2D.whiteTexture, 0.1f);
+        wave.loop = true;
+        wave.positionCount = RingSegments;
+        wave.enabled = false;
+
         pool = FloorPool(radius);
         // A low-profile control terminal plate, visually distinct from the cap pickup.
         var deck = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -126,6 +139,8 @@ public class DominationPoint : MonoBehaviour
         glow.shadows = LightShadows.None;
 
         Show(DominationRules.Neutral, 0, DominationRules.Neutral, 0f);
+        // The first real owner isn't a capture (joining a match, or a new host)
+        shownOwner = int.MinValue;
     }
 
     private static Material SharedMaterial()
@@ -191,8 +206,11 @@ public class DominationPoint : MonoBehaviour
         {
             capturedAt = Time.time;
             KillSpark.SpawnSmall(transform.position + Vector3.up * 0.6f, Vector3.up, ownerColor, GameSettings.ReducedMotion ? 4 : 10);
+            StartWave(ownerColor, true);
         }
+        else if (shownOwner >= 0 && owner < 0) StartWave(Manager.TeamColors[shownOwner], false);
         shownOwner = owner;
+        DrawWave();
         float flash = 1f - Mathf.Clamp01((Time.time - capturedAt) / CaptureFlashTime);
         flash *= flash;
         Color leaning = DisplayedProgress >= 0f ? Manager.TeamColors[0] : Manager.TeamColors[1];
@@ -220,11 +238,37 @@ public class DominationPoint : MonoBehaviour
 
         // The column: the owner's colour, stronger while someone stands in it
         pillar.SetColor(new Color(ownerColor.r, ownerColor.g, ownerColor.b, owner >= 0 ? 0.6f : 0.4f), (presence >= 0 ? 1.3f : 1f) + 2.5f * flash);
+        pillar.Surge(GameSettings.ReducedMotion ? 1f : (Time.time - capturedAt) / CaptureFlashTime);
         glow.intensity = 1.2f + 4f * flash;
         letter.color = ownerColor;
         glow.color = settled || share < 0.01f ? ownerColor : Color.Lerp(ownerColor, leaning, 0.5f);
 
         UpdateHum(presence, owner, share);
+    }
+
+    private void StartWave(Color color, bool outwards)
+    {
+        if (GameSettings.ReducedMotion) return;
+        waveColor = color;
+        waveOut = outwards;
+        waveAt = Time.time;
+    }
+
+    // The wave over the floor: out past the ring and thinning away, or from the ring in to the middle
+    private void DrawWave()
+    {
+        float t = (Time.time - waveAt) / (waveOut ? WaveOutTime : WaveInTime);
+        wave.enabled = t < 1f;
+        if (!wave.enabled) return;
+        float eased = 1f - (1f - t) * (1f - t);
+        float r = waveOut ? Mathf.Lerp(radius, radius * WaveReach, eased) : Mathf.Lerp(radius, 0.3f, eased);
+        for (int i = 0; i < RingSegments; i++)
+        {
+            float angle = i * (2f * Mathf.PI / RingSegments);
+            wave.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * r);
+        }
+        wave.startWidth = wave.endWidth = (waveOut ? WaveWidth : WaveWidth * 0.6f) * (1f - t);
+        Paint(wave, new Color(waveColor.r, waveColor.g, waveColor.b, 1f - t), (waveOut ? 5f : 2.5f) * (1f - t));
     }
 
     // Taken (someone on it who doesn't fully own it yet), contested, or quiet

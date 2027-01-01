@@ -79,6 +79,17 @@ public class BeaconPillar : MonoBehaviour
         haze.transform.localScale = new Vector3(radius * HazeWidth * w, height * Mathf.Min(1f, rise), radius * HazeWidth * w);
     }
 
+    // A capture, t from 0 to 1: it shoots up out of the floor, too wide for a moment, and settles to its
+    // usual size (which it has at 1 and after)
+    public void Surge(float t)
+    {
+        const float peak = 1.7f, up = 0.3f;
+        float target = t >= 1f ? 1f
+            : t < up ? Mathf.Lerp(0f, peak, Mathf.Sin(Mathf.Clamp01(t / up) * Mathf.PI * 0.5f))
+            : Mathf.Lerp(peak, 1f, Mathf.SmoothStep(0f, 1f, (t - up) / (1f - up)));
+        if (!Mathf.Approximately(target, rise)) SetRise(target);
+    }
+
     public void SetVisible(bool visible)
     {
         bool can = core.sharedMaterial != null;
