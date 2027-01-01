@@ -163,6 +163,7 @@ public partial class Manager
         yield return new WaitForSecondsRealtime(ModeTipsDelay);
         while (tipQueue.Count > 0)
         {
+            while (Pause.paused) yield return null;
             if (state != GameState.Playing || matchEnded)
             {
                 tipQueue.Clear();
@@ -177,8 +178,9 @@ public partial class Manager
         tipQueueRunning = false;
     }
 
-    // A tip's parts ("A  ·  B", "A / B") on lines of their own
-    private static string TipText(string tip) => tip.Replace("  ·  ", "\n").Replace(" / ", "\n");
+    // A tip's parts ("A  ·  B", "A / B") on lines of their own; on a phone they run on, to stay clear of
+    // the crosshair
+    private static string TipText(string tip) => UITheme.IsPhone ? tip : tip.Replace("  ·  ", "\n").Replace(" / ", "\n");
 
     // The first gun form's image, for the gun-form tips
     private static Sprite GunTipIcon()

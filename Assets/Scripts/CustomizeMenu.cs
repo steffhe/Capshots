@@ -114,7 +114,8 @@ public class CustomizeMenu : MenuPanel
     public override bool IsOpen => panel != null && panel.activeSelf;
 
     private const float PanelWidth = 680f;
-    private const float PanelHeight = 860f;
+    // On a phone the panel can be as short as PhoneMinHeight, so its cards and text stay larger
+    private const float PanelHeight = 860f, PhoneMinHeight = 720f;
     private const float Margin = 32f;
     private const float CardHeight = 196f;
     // The hat or face picture at the top of a card
@@ -571,9 +572,10 @@ public class CustomizeMenu : MenuPanel
             float bottom = safe.yMin + MenuRules.MobileBottomClearance * parentScale;
             float top = safe.yMax - MenuRules.MobileTopClearance * parentScale;
             // Keep at least 38% of the safe width for the actual cosmetic preview.
-            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(PanelWidth, PanelHeight,
-                (safe.width * 0.62f - margin) / parentScale, (top - bottom) / parentScale));
+            float roomWidth = (safe.width * 0.62f - margin) / parentScale, roomHeight = (top - bottom) / parentScale;
             RectTransform rect = (RectTransform)panel.transform;
+            float mobileHeight = FitHeight(rect, roomWidth, roomHeight);
+            float mobileFit = Mathf.Max(0.01f, MenuRules.FitScale(PanelWidth, mobileHeight, roomWidth, roomHeight));
             rect.localScale = new Vector3(mobileFit, mobileFit, 1f);
             if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor,
                 new Vector2(safe.xMin + margin, (top + bottom) * 0.5f), null, out Vector3 world))
@@ -582,7 +584,8 @@ public class CustomizeMenu : MenuPanel
             return;
         }
         float width = safe.width / parentScale - (inMainMenu ? MainMenuMargin + 24f : 48f);
-        float scale = Mathf.Min(1f, width / PanelWidth, safe.height * 0.94f / (parentScale * PanelHeight));
+        float room = safe.height * 0.94f / parentScale;
+        float scale = Mathf.Min(1f, width / PanelWidth, room / FitHeight((RectTransform)panel.transform, width, room));
         scale = Mathf.Max(0.01f, scale);
         if (!Mathf.Approximately(panel.transform.localScale.x, scale))
             panel.transform.localScale = new Vector3(scale, scale, 1f);
@@ -590,6 +593,15 @@ public class CustomizeMenu : MenuPanel
         Camera camera = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.rootCanvas.worldCamera : null;
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)anchor, safe.center, camera, out Vector3 safeCentre))
             panel.transform.position = safeCentre;
+    }
+
+    // Sets and returns the panel's height for the room it has
+    private static float FitHeight(RectTransform rect, float roomWidth, float roomHeight)
+    {
+        float height = UITheme.IsPhone ? MenuRules.PhonePanelHeight(PanelWidth, roomWidth, roomHeight, PhoneMinHeight, PanelHeight) : PanelHeight;
+        Vector2 size = new Vector2(PanelWidth, height);
+        if (rect.sizeDelta != size) rect.sizeDelta = size;
+        return height;
     }
 
     private void PositionPreviewLabels(Rect safe, RectTransform panelRect, float unit)

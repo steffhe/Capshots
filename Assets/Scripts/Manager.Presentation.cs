@@ -1439,13 +1439,15 @@ public partial class Manager
             skipButton.name = "Skip Cinematics";
             RectTransform vote = (RectTransform)skipButton.transform;
             vote.anchorMin = vote.anchorMax = vote.pivot = Vector2.right;
-            vote.anchoredPosition = new Vector2(-KillReplayView.VoteMargin, 8f);
             skipLabelState = -1;
         }
         RectTransform buttonRect = (RectTransform)skipButton.transform;
         float width = Mathf.Clamp(skipArea.rect.width - 2f * KillReplayView.VoteMargin, 1f, KillReplayView.VoteWidth);
         Vector2 size = new Vector2(width, 46f);
         if (buttonRect.sizeDelta != size) buttonRect.sizeDelta = size;
+        // In from the edge on ultrawide, like the HUD
+        Vector2 place = new Vector2(-KillReplayView.VoteMargin - HudRules.SafeInset(skipArea.rect.width, skipArea.rect.height), 8f);
+        if (buttonRect.anchoredPosition != place) buttonRect.anchoredPosition = place;
         if (!skipButton.gameObject.activeSelf) skipButton.gameObject.SetActive(true);
         // Replays and the awards stage add their own UI to the canvas: stay on top of them
         if (skipArea.GetSiblingIndex() != skipArea.parent.childCount - 1)
@@ -1512,7 +1514,7 @@ public partial class Manager
         float width = ((RectTransform)skipButton.transform).sizeDelta.x;
         float height = EarlyVoteHeading + earlyVoteButtons.Count * (EarlyVoteRow + EarlyVoteGap);
         // Above the replay's timeline, or on a narrow screen above the showcase's own controls
-        UITheme.Place(earlyVotePanel, Vector2.right, new Vector2(-KillReplayView.VoteMargin,
+        UITheme.Place(earlyVotePanel, Vector2.right, new Vector2(((RectTransform)skipButton.transform).anchoredPosition.x,
             AwardStage.StackControls(skipArea.rect.width) ? 138f : 66f), new Vector2(width, height));
 
         int labelState = (myVote + 1) | (TouchControls.UsingTouch ? 8 : 0);

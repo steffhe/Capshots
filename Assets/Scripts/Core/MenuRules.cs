@@ -73,6 +73,14 @@ public static class MenuRules
         return Clamp01(System.Math.Min(availableWidth / width, availableHeight / height));
     }
 
+    // A phone panel's height: the shape of the room it has, between these limits. In landscape the
+    // panel is shorter and its list scrolls, so FitScale doesn't shrink its text and buttons as much.
+    public static float PhonePanelHeight(float width, float availableWidth, float availableHeight, float min, float max)
+    {
+        if (availableWidth <= 0f || availableHeight <= 0f) return max;
+        return System.Math.Max(min, System.Math.Min(max, availableHeight * width / availableWidth));
+    }
+
     // The safe area (in pixels, from the bottom-left) as anchors from 0 to 1, for a full-screen
     // rect to keep its content clear of notches and rounded corners. A broken safe area (empty, or
     // a screen of no size) gives the whole screen.

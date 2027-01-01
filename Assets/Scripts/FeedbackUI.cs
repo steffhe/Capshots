@@ -1281,6 +1281,9 @@ public class FeedbackUI : MonoBehaviour
     private const float CalloutHeight = 90f;
     // Where the XP popup's space starts, below any mode HUD under the score strip (TopClearance)
     public static float CalloutBottom => CalloutTop + TopClearance + CalloutHeight;
+    // A callout or the countdown is using the space above that
+    internal static bool TopCardShowing => Instance != null && (Instance.calloutRoutine != null
+        || (Instance.countdownCard != null && Instance.countdownCard.gameObject.activeSelf));
 
     // Room taken under the score strip by the mode's own HUD (Domination's A/B/C chips): the callouts,
     // countdown and XP popup move down by it (Manager.TopHudClearance, followed in Update)

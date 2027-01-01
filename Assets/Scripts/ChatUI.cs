@@ -8,7 +8,8 @@ using UnityEngine.UI;
 // In-match text chat. Press the Chat key (T or Enter by default) to type, Enter to send,
 // Escape to cancel. Messages go to everyone in the room through the Manager.
 // Built at runtime, so no scene or prefab changes are needed. Bots' lines are hidden (and retired)
-// while the end-of-match replays and awards play (HideBotLines, set by the Manager).
+// while the end-of-match replays and awards play (HideBotLines, set by the Manager). Sits with the HUD:
+// in from the edge on ultrawide screens and notched phones, and above the stick with touch controls.
 public class ChatUI : MonoBehaviour
 {
     public static ChatUI Instance { get; private set; }
@@ -25,6 +26,8 @@ public class ChatUI : MonoBehaviour
 
     [Header("Chat")]
     public int maxMessages = 8;
+    // Fewer with touch controls, where the log sits above the stick
+    private const int TouchMessages = 4;
     // Seconds a message stays on screen before fading out (all show again while typing)
     public float messageTime = 30f;
 
@@ -69,6 +72,8 @@ public class ChatUI : MonoBehaviour
         IsTyping = false;
     }
 
+    private const float Left = 20f;
+
     private void Build()
     {
         RectTransform root = (RectTransform)transform;
@@ -81,7 +86,7 @@ public class ChatUI : MonoBehaviour
         log = (RectTransform)logObject.transform;
         log.SetParent(root, false);
         log.anchorMin = log.anchorMax = log.pivot = Vector2.zero;
-        log.anchoredPosition = new Vector2(20f, 230f);
+        log.anchoredPosition = new Vector2(Left, 230f);
         log.sizeDelta = new Vector2(600f, 200f);
 
         // Input box under the log
@@ -89,7 +94,7 @@ public class ChatUI : MonoBehaviour
         RectTransform inputRect = (RectTransform)inputObject.transform;
         inputRect.SetParent(root, false);
         inputRect.anchorMin = inputRect.anchorMax = inputRect.pivot = Vector2.zero;
-        inputRect.anchoredPosition = new Vector2(20f, 192f);
+        inputRect.anchoredPosition = new Vector2(Left, 192f);
         inputRect.sizeDelta = new Vector2(600f, 32f);
         inputObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
 
@@ -115,14 +120,17 @@ public class ChatUI : MonoBehaviour
     {
         if (log == null || input == null) return;
         HudFeedback hud = HudFeedback.Instance;
-        float clearance = Mathf.Max(hud != null ? hud.ChatClearance((RectTransform)transform) : 0f, FeedbackUI.DeathCardClearance((RectTransform)transform));
+        RectTransform root = (RectTransform)transform;
+        float clearance = Mathf.Max(hud != null ? hud.ChatClearance(root) : 0f, FeedbackUI.DeathCardClearance(root), TouchControls.StickClearance(root));
+        HudRules.EdgeInsets(root.rect.width, root.rect.height, Screen.width, Screen.height, Screen.safeArea, out float inset, out _, out _, out _);
+        float x = Left + inset;
         RectTransform box = (RectTransform)input.transform;
         float y = Mathf.Max(192f, clearance);
-        if (!Mathf.Approximately(box.anchoredPosition.y, y))
-            box.anchoredPosition = new Vector2(20f, y);
+        Vector2 boxPosition = new Vector2(x, y);
+        if (box.anchoredPosition != boxPosition) box.anchoredPosition = boxPosition;
         float bottom = Mathf.Max(230f, box.gameObject.activeSelf ? y + box.rect.height + 6f : clearance);
-        if (!Mathf.Approximately(log.anchoredPosition.y, bottom))
-            log.anchoredPosition = new Vector2(20f, bottom);
+        Vector2 logPosition = new Vector2(x, bottom);
+        if (log.anchoredPosition != logPosition) log.anchoredPosition = logPosition;
     }
 
     private void Update()
@@ -206,7 +214,8 @@ public class ChatUI : MonoBehaviour
         group.blocksRaycasts = false;
 
         chat.entries.Add(new Entry { text = line, group = group, time = Time.time, bot = bot });
-        while (chat.entries.Count > chat.maxMessages)
+        int most = TouchControls.UsingTouch ? Mathf.Min(TouchMessages, chat.maxMessages) : chat.maxMessages;
+        while (chat.entries.Count > most)
         {
             Destroy(chat.entries[0].text.gameObject);
             chat.entries.RemoveAt(0);
