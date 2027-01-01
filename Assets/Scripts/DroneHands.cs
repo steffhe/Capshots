@@ -3,7 +3,8 @@ using UnityEngine;
 
 // Two little floating hand-orbs that hold the player's gun: one on the grip, the other under the barrel
 // (or beside the grip on a pistol). The drones have no arms, so the orbs simply hover there, riding
-// the gun wherever it moves and bobbing gently on it. They wear the drone's skin and team tint (RefreshShells).
+// the gun wherever it moves and bobbing gently on it. While the gun changes form they ride the grip and
+// support parts as those slide into the new shape. They wear the drone's skin and team tint (RefreshShells).
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
 // glowing cell and pushes it in (the gun jolts), then taps the top of the gun as it comes back up ready.
@@ -42,6 +43,11 @@ public class DroneHands : MonoBehaviour
     private Vector3[] positions = new Vector3[2];  // smoothed, in the gun model's space
     private GameObject shownGun;
     private Transform gunDesign;
+    // While the gun changes form (GunMorph) the hands ride the parts they hold as those slide into place:
+    // each hand's part, and where it sits in the finished shape (gun model's space)
+    private GunMorph morph;
+    private Transform[] heldParts = new Transform[2];
+    private Vector3[] heldPartRest = new Vector3[2];
     private bool placed;
     private float phase;
     private Color color = Color.white;
@@ -423,7 +429,7 @@ public class DroneHands : MonoBehaviour
         if (gunDesign == null) return;
 
         // Measured on the finished shape, even while the gun is still transforming into it
-        GunMorph morph = gun.GetComponent<GunMorph>();
+        morph = gun.GetComponent<GunMorph>();
         if (morph != null) morph.ShowFinalShape(true);
 
         // The part named Body (else the biggest part) is the gun's body, and Grip its handle
@@ -447,6 +453,8 @@ public class DroneHands : MonoBehaviour
                 if (volume > biggest) { biggest = volume; body = b; }
             }
         }
+        heldParts[0] = handle != null ? handle : bodyPart;
+        heldParts[1] = bodyPart;
         if (biggest < 0f)
         {
             if (morph != null) morph.ShowFinalShape(false);
@@ -476,6 +484,7 @@ public class DroneHands : MonoBehaviour
             // Compact rotary form: the support orb grips the shortened foregrip.
             Vector3 support = compactSupport.localPosition;
             gunGrips[1] = support + new Vector3(-0.025f, -0.035f, 0f);
+            heldParts[1] = compactSupport;
         }
         else if (body.size.z > 0.9f)
         {
@@ -487,7 +496,10 @@ public class DroneHands : MonoBehaviour
         {
             // A pistol: two-handed, the other hand cupped beside the grip
             gunGrips[1] = grip + new Vector3(-0.09f, -0.09f, 0.03f);
+            heldParts[1] = heldParts[0];
         }
+        for (int i = 0; i < 2; i++)
+            heldPartRest[i] = heldParts[i] != null ? gunDesign.InverseTransformPoint(heldParts[i].position) : Vector3.zero;
         // Unarmed: no gun to hold, so both fists float apart in the lower middle of the view, ready to
         // grab: placed from the eye (the camera, as seen from the gun's mount), not from the gun
         Vector3 eye = EyeFromMount();
@@ -554,7 +566,14 @@ public class DroneHands : MonoBehaviour
             unarmedReach = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedReach));
             unarmedShow = gunDesign.InverseTransformPoint(mount.TransformPoint(eye + UnarmedShow));
         }
-        else System.Array.Copy(gunGrips, localGrips, 2);
+        else
+        {
+            System.Array.Copy(gunGrips, localGrips, 2);
+            // Mid-change of form: follow the held parts from the old shape into the new one
+            if (morph != null)
+                for (int i = 0; i < 2; i++)
+                    if (heldParts[i] != null) localGrips[i] += gunDesign.InverseTransformPoint(heldParts[i].position) - heldPartRest[i];
+        }
         float reload = weapon != null ? weapon.ReloadProgress : ReplayClock != null ? ReplayClock.Reload : -1f;
         PoseGun(reload);
         float throwing = weapon != null ? weapon.ThrowProgress : ReplayClock != null ? ReplayClock.Throw : -1f;
