@@ -92,8 +92,9 @@ public partial class Player
             return false;
         }
 
-        // The range target takes capshots and plasma blasts only; a snatch takes its cap like anywhere else
-        if (IsBot && manager != null && manager.InRange && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
+        // In the range's lessons the target takes capshots and plasma blasts only; a snatch takes its cap like
+        // anywhere else. In free practice every hit does what it does in a match.
+        if (IsBot && manager != null && manager.RangeLessonActive && attacker == Runner.LocalPlayer && weaponName != Manager.SnatchWeaponName)
         {
             if (weaponName == Manager.PlasmaWeaponName)
             {
@@ -118,6 +119,8 @@ public partial class Player
         appliedDamage = Mathf.Min(Health, damage);
         Health = Mathf.Max(0, Health - damage);
         manager?.RecordPvPDamage(Owner, attacker, appliedDamage);
+        if (IsBot && manager != null && manager.FreeRange && attacker == Runner.LocalPlayer)
+            manager.RangeTargetHit(weaponName, appliedDamage, Health, maxHealth, headshot);
 
         Player attackerPlayer = FindPlayer(attacker);
         if (manager != null && manager.RecordsWeaponBalance)
