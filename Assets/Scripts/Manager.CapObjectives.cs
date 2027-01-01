@@ -975,6 +975,8 @@ public partial class Manager
     }
 
     private readonly Text[] capScoreLabels = new Text[2];
+    private readonly Image[] capScorePlates = new Image[2];
+    // Where each cap is, under the goal line. A stolen one's plate fills with its team's colour.
     private void UpdateObjectiveScoreStatus(int team)
     {
         if (!IsCapHeist || team < 0 || team > 1 || scoreGoal == null) return;
@@ -982,17 +984,25 @@ public partial class Manager
         {
             if (capScoreLabels[i] == null)
             {
-                var panel = UITheme.StyleCombatPanel(UITheme.NewAnnounceCard("Cap state", scoreGoal.transform.parent, TeamColors[i]));
+                var panel = UITheme.NewAnnounceCard("Cap state", scoreGoal.transform.parent, TeamColors[i]);
+                panel.raycastTarget = false;
+                capScorePlates[i] = panel;
                 UITheme.Place(panel.rectTransform, new Vector2(.5f, 1f), new Vector2(i == 0 ? -104f : 104f, -(UITheme.ScoreStripHeight + 34f)), new Vector2(198f, 27f));
-                capScoreLabels[i] = UITheme.CreateHudLabel(panel.transform,"State","", UITheme.HudCaptionSize, TeamColors[i], TextAnchor.MiddleCenter);
-                UITheme.Stretch(capScoreLabels[i].rectTransform);
+                capScoreLabels[i] = UITheme.CreateHudLabel(panel.transform,"State","", UITheme.ScoreGoalSize, UITheme.HudText, TextAnchor.MiddleCenter);
+                UITheme.Inset(capScoreLabels[i].rectTransform, 8f, 8f);
+                capScoreLabels[i].horizontalOverflow = HorizontalWrapMode.Wrap;
+                capScoreLabels[i].resizeTextForBestFit = true;
+                capScoreLabels[i].resizeTextMinSize = 12;
+                capScoreLabels[i].resizeTextMaxSize = UITheme.ScoreGoalSize;
                 UITheme.SetFont(capScoreLabels[i], UITheme.FontRole.Data);
             }
             capScoreLabels[i].transform.parent.gameObject.SetActive(true);
-            string stateText = ObjectiveHome(i)?"AT BASE":ObjectiveCarriers[i] != 0?"STOLEN":"DROPPED";
-            string status = (i == team?"YOUR CAP":"ENEMY CAP") +"  /  "+stateText;
+            bool stolen = !ObjectiveHome(i) && ObjectiveCarriers[i] != 0;
+            string stateText = stolen?"STOLEN":ObjectiveHome(i)?"AT BASE":"DROPPED";
+            string status = (i == team?"YOUR CAP":"ENEMY CAP") +" / "+stateText;
             if (capScoreLabels[i].text != status) capScoreLabels[i].text = status;
-            capScoreLabels[i].color = TeamColors[i];
+            capScoreLabels[i].color = stolen ? UITheme.AccentInk : UITheme.HudText;
+            capScorePlates[i].color = stolen ? TeamColors[i] : UITheme.HudTextPlate;
         }
     }
 }
