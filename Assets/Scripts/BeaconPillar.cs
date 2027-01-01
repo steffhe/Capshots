@@ -20,6 +20,7 @@ public class BeaconPillar : MonoBehaviour
     private MaterialPropertyBlock block;
     private Color color = Color.white;
     private float strength = 1f;
+    private float fade = 1f;
     private float height, radius;
     private float rise = 1f;
     private float phase;
@@ -66,6 +67,9 @@ public class BeaconPillar : MonoBehaviour
         Apply(1f);
     }
 
+    // 0..1: how much of it shows, without changing its colour (a capture point fades it near the camera)
+    public void SetFade(float fade) => this.fade = Mathf.Clamp01(fade);
+
     // 0..1: how far it has risen out of the floor (it grows up and out as it appears)
     public void SetRise(float rise)
     {
@@ -86,13 +90,13 @@ public class BeaconPillar : MonoBehaviour
         if (block == null || core == null) return;
         // HDR: over 1 so the bloom picks it up
         Color glow = color * (2.2f * strength * breath);
-        glow.a = Mathf.Clamp01(color.a * Mathf.Max(0.35f, strength));
+        glow.a = Mathf.Clamp01(color.a * Mathf.Max(0.35f, strength)) * fade;
         block.SetColor(ColorId, glow);
         block.SetFloat(SoftnessId, 2.6f);
         core.SetPropertyBlock(block);
 
         Color soft = color * (1.4f * strength * breath);
-        soft.a = Mathf.Clamp01(color.a * HazeStrength * Mathf.Max(0.35f, strength));
+        soft.a = Mathf.Clamp01(color.a * HazeStrength * Mathf.Max(0.35f, strength)) * fade;
         block.SetColor(ColorId, soft);
         block.SetFloat(SoftnessId, 1.1f);
         haze.SetPropertyBlock(block);

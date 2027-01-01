@@ -10,9 +10,9 @@ using UnityEngine.SceneManagement;
 // Owns the Fusion NetworkRunner: the session lobby, hosting and joining matches, sending the
 // local player's input and leaving. Lives across scene loads; there is at most one runner at a time.
 // Quick play prefers matches hosted on Windows (QuickPlayRules), and a match lost to a dropped
-// connection can be rejoined from the menu for a few minutes (PendingRejoin). Every connection after
-// the first uses the region the first one picked (or a friend's room's, joined from the friends list),
-// so matches, the room list and room codes agree.
+// connection, a page refresh or a restart can be rejoined from the menu for a few minutes
+// (PendingRejoin). Every connection after the first uses the region the first one picked (or a friend's
+// room's, joined from the friends list), so matches, the room list and room codes agree.
 public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
 {
     public const int MenuScene = 0;
@@ -202,8 +202,72 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
     private static float autoRejoinAt;
     private static float rejoinUntil;
     public const float RejoinWindow = 300f;
-    public static string PendingRejoin => rejoinRoom != null && Time.realtimeSinceStartup < rejoinUntil ? rejoinRoom : null;
-    public static void ClearRejoin() { rejoinRoom = null; autoRejoinPending = autoRejoinFromMobilePause = false; }
+    public static string PendingRejoin
+    {
+        get
+        {
+            RestoreRejoin();
+            return rejoinRoom != null && Time.realtimeSinceStartup < rejoinUntil ? rejoinRoom : null;
+        }
+    }
+    public static void ClearRejoin()
+    {
+        rejoinRoom = rejoinRegion = null;
+        autoRejoinPending = autoRejoinFromMobilePause = false;
+        ForgetSavedRoom();
+    }
+
+    // The room is also saved while playing with others, renewed every minute, so a refreshed page or a
+    // restarted game can offer it too. Leaving on purpose or being removed forgets it. The region goes
+    // with it, as the new launch may pick another one.
+    private const string SavedRoomKey = "rejoin.room";
+    private const float SaveRoomEvery = 60f, SaveRoomRetry = 5f;
+    private static bool savedRoomRead;
+    private static float saveRoomAt;
+    private static string rejoinRegion;
+    public static string RejoinRegion => rejoinRegion;
+    public static bool RejoinAfterRestart { get; private set; }
+
+    // Once per launch: the room this player was in when the last one ended
+    private static void RestoreRejoin()
+    {
+        if (savedRoomRead) return;
+        savedRoomRead = true;
+        if (rejoinRoom != null || currentRoom != null) return;
+        string room = RoomCodes.ReadRejoin(PlayerPrefs.GetString(SavedRoomKey, ""), DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            (int)RejoinWindow, out string savedRegion, out int secondsLeft);
+        if (room == null) return;
+        rejoinRoom = room;
+        rejoinRegion = savedRegion;
+        rejoinUntil = Time.realtimeSinceStartup + secondsLeft;
+        RejoinAfterRestart = true;
+    }
+
+    private void SaveRoom()
+    {
+        if (currentRoom == null || Time.realtimeSinceStartup < saveRoomAt) return;
+        int people = 0;
+        foreach (PlayerRef player in runner.ActivePlayers) if (player.IsRealPlayer) people++;
+        // A room with nobody else in it closes as this player goes
+        if (people < 2)
+        {
+            saveRoomAt = Time.realtimeSinceStartup + SaveRoomRetry;
+            ForgetSavedRoom();
+            return;
+        }
+        saveRoomAt = Time.realtimeSinceStartup + SaveRoomEvery;
+        savedRoomRead = true;
+        PlayerPrefs.SetString(SavedRoomKey, RoomCodes.PackRejoin(currentRoom, runner.SessionInfo.Region, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        PlayerPrefs.Save();
+    }
+
+    private static void ForgetSavedRoom()
+    {
+        if (!PlayerPrefs.HasKey(SavedRoomKey)) return;
+        PlayerPrefs.DeleteKey(SavedRoomKey);
+        PlayerPrefs.Save();
+    }
+
     // One automatic retry for Outbreak, or after a phone was away for at most MobileRejoinPause.
     // Never auto-create a room or retry forever. A phone waits until it is back in the foreground.
     private const float MobileRejoinPause = 30f;
@@ -226,6 +290,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             instance.mobileBackgroundAt = instance.mobileSuspended ? Time.realtimeSinceStartup : -1000f;
             instance.mobileResumedAt = -1000f;
         }
+        if (room != currentRoom) saveRoomAt = 0f;
         currentRoom = room;
     }
 
@@ -919,6 +984,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
         { RecoverMenu("SCENE LOAD TIMED OUT"); return; }
         if (leaving || migrating || runner == null || loadingRunner == runner || !runner.IsRunning || !runner.SessionInfo.IsValid)
         { lobbyEntryRunner = null; return; }
+        SaveRoom();
         bool owns = LobbyRoom.Current != null && LobbyRoom.Current.Owns(runner);
         bool waiting = SceneManager.GetActiveScene().buildIndex == MenuScene &&
             (LobbyRoom.IsScene || ExpectsMenuParty(runner));
@@ -1001,6 +1067,8 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             ((lobbyConnection && !Manager.RemovedByHost) || (Manager.Instance != null && !Manager.Instance.MatchOver && !Manager.KickedForIdle && !Manager.RemovedByHost)))
         {
             rejoinRoom = currentRoom;
+            rejoinRegion = null;
+            RejoinAfterRestart = false;
             rejoinUntil = Time.realtimeSinceStartup + RejoinWindow;
             bool outbreakRetry = !lobbyConnection && Manager.Instance != null && Manager.Instance.IsCoop;
             // Dropped while the phone was away, or just after it came back from a short absence
@@ -1010,6 +1078,7 @@ public partial class NetworkSession : MonoBehaviour, INetworkRunnerCallbacks
             autoRejoinFromMobilePause = mobileSuspended && !outbreakRetry;
             autoRejoinAt = Time.realtimeSinceStartup + 4f;
         }
+        else if (Manager.KickedForIdle || Manager.RemovedByHost) ClearRejoin();
         currentRoom = null;
 
         bool showDisconnect = !leaving && Manager.Instance != null && Manager.Instance.ShowDisconnected(reason);

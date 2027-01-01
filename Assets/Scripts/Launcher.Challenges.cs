@@ -5,7 +5,8 @@ using UnityEngine.UI;
 // NEW badge the first time a day's set is shown): how
 // many are done, today's three daily challenges and this week's one with their progress and XP,
 // when they reset. Lifetime stats live in the career panel.
-// Also the REJOIN card at the top of the column after a dropped connection (NetworkSession.PendingRejoin).
+// Also the REJOIN card at the top of the column after a dropped connection, a refresh or a restart
+// (NetworkSession.PendingRejoin).
 // Menu only; the progress is counted in a match by Manager.Challenges.cs.
 public partial class Launcher
 {
@@ -133,12 +134,12 @@ public partial class Launcher
 
     }
 
-    // After a dropped connection: back into the same match, while it's still on
+    // After a dropped connection, a refreshed page or a restart: back into the same match, while it's still on
     private void AddRejoinCard(Transform anchor, ref int index)
     {
         string code = NetworkSession.PendingRejoin;
         if (code == null) return;
-        rejoinButton = HomeCard(anchor, ref index, "Rejoin Match", $"Connection lost  ·  back into {code}", UITheme.ButtonStyle.Secondary, () => Rejoin(code), HomeCardHeight, UITheme.MenuHeadingSize, true);
+        rejoinButton = HomeCard(anchor, ref index, "Rejoin Match", $"{(NetworkSession.RejoinAfterRestart ? "Your last match" : "Connection lost")}  ·  back into {code}", UITheme.ButtonStyle.Secondary, () => Rejoin(code), HomeCardHeight, UITheme.MenuHeadingSize, true);
     }
 
     private async void Rejoin(string code, bool automatic = false)
@@ -149,12 +150,17 @@ public partial class Launcher
         PrepareProfile();
         LoadingScreen.Show((automatic ? "RECONNECTING TO MATCH " : "REJOINING ") + code);
         Fusion.StartGameResult result;
-        try { result = await NetworkSession.JoinByCode(code); }
+        bool joined = false;
+        NetworkSession.UseRegion(NetworkSession.RejoinRegion);
+        try { result = await NetworkSession.JoinByCode(code, false); joined = result.Ok; }
         catch (System.OperationCanceledException) { return; }
         catch (System.Exception error) { Debug.LogException(error); NetworkSession.CancelPendingMenuConnection("RECONNECT FAILED"); return; }
+        finally { NetworkSession.EndFriendJoin(joined); }
         starting = false;
         if (!result.Ok)
         {
+            // Back in this player's own region, so the room list fills in again
+            NetworkSession.JoinLobby();
             Debug.LogWarning($"Couldn't rejoin {code}: {result.ShutdownReason}");
             Telemetry.ConnectFailed("rejoin", result.ShutdownReason);
             if (NetworkSession.PendingRejoin != null && rejoinButton != null)

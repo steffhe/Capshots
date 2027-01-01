@@ -21,7 +21,7 @@ Pick a username, then **Quick play**, create a room, join one from the list, typ
 
 ## Features
 
-- **Online multiplayer** (Photon Fusion, Host mode): room list, quick play (starts a room with bots if none is open), room codes and invite links, a ready-up lobby for created rooms, host migration so a match survives the host leaving, and a Rejoin button if your connection drops mid-match.
+- **Online multiplayer** (Photon Fusion, Host mode): room list, quick play (starts a room with bots if none is open), room codes and invite links, a ready-up lobby for created rooms, host migration so a match survives the host leaving, and a Rejoin button if your connection drops or you refresh the page mid-match.
 - **Eight competitive modes:** Free For All, Team Deathmatch, Cap Grab (a kill drops the victim's cap; grab it to score), Team Cap Grab, Domination (teams hold points A, B and C to score), Gun Game (climb through the gun forms, two kills each), Golden Cap (hold the one golden cap to score) and Cap Heist (steal the enemy team's cap and bring it home).
 - **Co-op / Outbreak:** take on 13 objectives in Operation Patient Zero on Containment 09, or survive ten waves or go Endless on Test Site 07 and Office. Play solo, with bot squadmates or with up to four people online. [Mode details](docs/gameplay/match-and-modes.md#outbreak-foundation).
 - **Friends:** add a friend by tag, see their activity and join an available room from the Friends tab.
