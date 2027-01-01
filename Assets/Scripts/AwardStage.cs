@@ -82,6 +82,9 @@ public class AwardStage : MonoBehaviour
         public bool winner;
         public string award;
         public Transform weapon, head, prop, body, pedestal, spot, backGlow;
+        // Gives a thumbs-up once it has landed; your own drone's stops for good at your first move
+        public DroneHands hands;
+        public bool thumbDone;
         public float podiumHeight;
         public Vector3 spotOffset;
         public Gun form;
@@ -840,7 +843,7 @@ public class AwardStage : MonoBehaviour
                 if (drone.muzzle == null) drone.muzzle = line;
                 line.enabled = false;
             }
-            DroneHands.AttachToDisplay(drone.root, gun, entry.color);
+            drone.hands = DroneHands.AttachToDisplay(drone.root, gun, entry.color);
             GunSatellites satellites = GunSatellites.AttachToDisplay(drone.root, gun, form, entry.color);
             if (satellites != null)
             {
@@ -1359,6 +1362,11 @@ public class AwardStage : MonoBehaviour
                     drone.grenade.SampleReplay(drone.prop.position,Vector3.zero,3f,0f,-1f,1f);
             }
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
+            if (drone.hands != null)
+            {
+                float thumb = (age - PopTime) / HandMoves.CelebrateTime;
+                drone.hands.CelebrateProgress = !drone.thumbDone && !GameSettings.ReducedMotion && thumb >= 0f && thumb < 1f ? thumb : -1f;
+            }
         }
     }
 
@@ -1409,6 +1417,7 @@ public class AwardStage : MonoBehaviour
         bool jump = !GameInput.Blocked && (touchJump || GameInput.Pressed(GameInput.Jump));
         bool crouch = !GameInput.Blocked && (touchCrouch || GameInput.Pressed(GameInput.Crouch));
         touchJump = touchCrouch = false;
+        if (jump || crouch) myDrone.thumbDone = true;
         if (jump && myHeight <= 0f && myRise <= 0f)
         {
             myRise = JumpSpeed;myJumpAge=0f;
@@ -1486,6 +1495,7 @@ public class AwardStage : MonoBehaviour
         if (!GameInput.Blocked && (TouchControls.UsingTouch ? touchFire || touchFireHeld : GameInput.Pressed(GameInput.Fire) || GameInput.Held(GameInput.Fire)) && Time.unscaledTime >= nextStageShot && myDrone.form != null)
         {
             nextStageShot = Time.unscaledTime + LobbyShowcaseRules.ShotInterval(myDrone.form.fireRate);
+            myDrone.thumbDone = true;
             myDrone.satellites?.FireDisplayShot();
             FireStageTracers();
             myDrone.sounds?.PlayShot(myDrone.form);

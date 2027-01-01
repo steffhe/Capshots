@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 // Fixed-camera art review in offline Play Mode. The preview owns its props and physics scene.
 public class VisualPreviewWindow : EditorWindow
 {
-    private enum Action { Stance, Slide, Morph, Capshot }
+    private enum Action { Stance, Slide, Morph, Capshot, Reload, Snatch, Shove, Miss, Cook, Throw, Fists, ThumbsUp }
     private Action action;
     private int hat, face, form, seed = 71, distanceIndex = 1;
     private static readonly int[] Distances = { 3, 10, 18, 25 };
@@ -149,6 +149,7 @@ public class VisualPreviewWindow : EditorWindow
             pos.x = view.transform.position.x - 1.5f + 3f * Mathf.SmoothStep(0f, 1f, t / 0.75f);
             actor.transform.position = pos;
         }
+        PlayHands(t);
         if (!triggered && t >= 0.35f)
         {
             triggered = true;
@@ -181,6 +182,27 @@ public class VisualPreviewWindow : EditorWindow
                 physicsTime += 0.02f;
             }
         Repaint();
+    }
+
+    // The hands' actions, through the same clock a kill replay drives them with
+    private void PlayHands(float t)
+    {
+        if (action < Action.Reload || hands == null) return;
+        if (hands.ReplayClock == null) hands.ReplayClock = new ReplayGunClock();
+        if (satellites != null) satellites.ReplayClock = hands.ReplayClock;
+        ReplayGunClock clock = hands.ReplayClock;
+        clock.Time = t;
+        clock.Delta = Time.deltaTime;
+        float acted = t - 0.35f;
+        float Through(float seconds) => acted >= 0f && acted < seconds ? acted / seconds : -1f;
+        clock.Reload = action == Action.Reload ? Through(clock.CellSwapTime) : -1f;
+        clock.Cook = action == Action.Cook ? Through(2f) : -1f;
+        clock.Throw = action == Action.Throw ? Through(PlasmaGrenadeRules.ThrowTime) : -1f;
+        hands.ReplayUnarmed = action == Action.Fists;
+        hands.CelebrateProgress = action == Action.ThumbsUp ? Through(HandMoves.CelebrateTime) : -1f;
+        if (triggered || acted < 0f || action < Action.Snatch || action > Action.Miss) return;
+        hands.Grab(action == Action.Snatch ? DroneHands.GrabKind.Snatch : action == Action.Shove ? DroneHands.GrabKind.Shove : DroneHands.GrabKind.Miss,
+            true, hat, PlayerCap.LogoColor);
     }
 
     private void Stop()
