@@ -64,6 +64,32 @@ public static class SurfacePrint
         return outline;
     }
 
+    // A line of points from left to right, w thick, with round ends
+    public static List<Vector2> Ribbon(List<Vector2> line, float w)
+    {
+        const int pointsPerEnd = 8;
+        float radius = w * 0.5f;
+        var outline = new List<Vector2>(line.Count * 2 + pointsPerEnd * 2);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            // Along the under side, then back along the upper side, each with the round end it runs into
+            int way = pass == 0 ? 1 : -1, last = pass == 0 ? line.Count - 1 : 0;
+            Vector2 across = Vector2.zero;
+            for (int k = line.Count - 1 - last; k >= 0 && k < line.Count; k += way)
+            {
+                Vector2 along = line[Mathf.Min(k + 1, line.Count - 1)] - line[Mathf.Max(k - 1, 0)];
+                across = new Vector2(along.y, -along.x).normalized * (radius * way);
+                outline.Add(line[k] + across);
+            }
+            for (int k = 1; k < pointsPerEnd; k++)
+            {
+                float a = Mathf.PI * k / pointsPerEnd, cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+                outline.Add(line[last] + new Vector2(across.x * cos - across.y * sin, across.x * sin + across.y * cos));
+            }
+        }
+        return outline;
+    }
+
     // Turned by roll degrees (x towards y) and moved to x, y
     public static List<Vector2> Turned(List<Vector2> outline, float x, float y, float roll = 0f)
     {
@@ -78,8 +104,8 @@ public static class SurfacePrint
 
     #endregion
 
-    // Fills an outline (anticlockwise, and every edge seen from its middle, like any convex shape or a
-    // star) with points no further apart than step: the outline cut into short edges, and rings of them
+    // Fills an outline (anticlockwise; a bent one whose edges can't all be seen from its middle, like a
+    // ribbon, goes to FillBent) with points no further apart than step: the outline cut into short edges, and rings of them
     // in towards the middle. Triangles go anticlockwise across, like the outline.
     public static void Fill(List<Vector2> outline, float step, out Vector2[] points, out int[] triangles)
     {
@@ -93,6 +119,14 @@ public static class SurfacePrint
         Vector2 middle = Vector2.zero;
         foreach (Vector2 p in outline) middle += p;
         middle /= outline.Count;
+        for (int k = 0; k < edge.Count; k++)
+        {
+            Vector2 a = edge[k] - middle, b = edge[(k + 1) % edge.Count] - middle;
+            if (a.x * b.y - a.y * b.x >= -1e-9f) continue;
+            points = edge.ToArray();
+            triangles = FillBent(edge);
+            return;
+        }
         float reach = 0f;
         foreach (Vector2 p in edge) reach = Mathf.Max(reach, Vector2.Distance(p, middle));
         int rings = Mathf.Clamp(Mathf.CeilToInt(reach / step), 1, 12);
@@ -121,6 +155,47 @@ public static class SurfacePrint
             }
         }
         triangles = list.ToArray();
+    }
+
+    // Triangles between an outline's own points, cutting off one corner at a time. Nothing is added
+    // inside it, so it's for thin shapes, which bend enough along their edges.
+    private static int[] FillBent(List<Vector2> edge)
+    {
+        var left = new List<int>(edge.Count);
+        for (int k = 0; k < edge.Count; k++) left.Add(k);
+        var list = new List<int>(edge.Count * 3);
+        float Side(Vector2 a, Vector2 b, Vector2 c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        while (left.Count > 2)
+        {
+            // The corner whose triangle is the best shaped, with no other point inside it
+            int best = -1;
+            float bestScore = 0f;
+            for (int k = 0; k < left.Count; k++)
+            {
+                int before = left[(k + left.Count - 1) % left.Count], at = left[k], after = left[(k + 1) % left.Count];
+                Vector2 a = edge[before], b = edge[at], c = edge[after];
+                float area = Side(a, b, c);
+                if (area <= 0f) continue;
+                float score = area / ((b - a).sqrMagnitude + (c - b).sqrMagnitude + (a - c).sqrMagnitude);
+                if (score <= bestScore) continue;
+                bool clear = true;
+                foreach (int other in left)
+                {
+                    if (other == before || other == at || other == after) continue;
+                    Vector2 p = edge[other];
+                    if (Side(a, b, p) >= 0f && Side(b, c, p) >= 0f && Side(c, a, p) >= 0f) { clear = false; break; }
+                }
+                if (!clear) continue;
+                best = k;
+                bestScore = score;
+            }
+            if (best < 0) break;
+            list.Add(left[(best + left.Count - 1) % left.Count]);
+            list.Add(left[best]);
+            list.Add(left[(best + 1) % left.Count]);
+            left.RemoveAt(best);
+        }
+        return list.ToArray();
     }
 
     // A mesh of an outline on a surface, lift out from it, with its vertices measured from where its
