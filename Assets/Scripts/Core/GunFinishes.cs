@@ -31,8 +31,8 @@ public static class GunFinishes
         new Coat { Pattern = Pattern.Patina, InkRgb = 0x4FAF9C, Ink2Rgb = 0x2F6F66, Seed = 2, Tiling = 3.2f, Roles = 1 },
         // Arctic: splinters of ice
         new Coat { Pattern = Pattern.Frost, InkRgb = 0x3F7FA6, Ink2Rgb = 0xB9E0F0, Seed = 4, Tiling = 3.6f, Roles = 1 },
-        // Gold: engraved scrollwork
-        new Coat { Pattern = Pattern.Engraved, InkRgb = 0x4F300A, Ink2Rgb = 0xE8B347, Seed = 1, Tiling = 2.8f, InkMetal = 1f, Roles = 5 },
+        // Gold: engraved scrollwork on every part
+        new Coat { Pattern = Pattern.Engraved, InkRgb = 0x8A5A18, Ink2Rgb = 0xF2C25A, Seed = 1, Tiling = 2.8f, InkMetal = 1f, Roles = 31 },
         // Afterburn: flames
         new Coat { Pattern = Pattern.Licks, InkRgb = 0xFFC93C, Ink2Rgb = 0xFF7A1A, Tiling = 3.6f, Roles = 1 },
         new Coat { Pattern = Pattern.Nebula, InkRgb = 0xEAFBFF, Ink2Rgb = 0xC93BB4, Seed = 4, Tiling = 2.6f, InkGlow = .35f, Film = .75f, Roles = 5 },

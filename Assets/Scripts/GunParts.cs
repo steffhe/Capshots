@@ -32,8 +32,8 @@ public static class GunParts
         { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x3a221a, 0f, .46f) },
         // Arctic: frosted ice-blue alloy, white panels, deep glacier blue grips
         { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x2a5580, .10f, .34f) },
-        // Gold: polished gold body, mirror gold mechanisms and accents, ivory grips
-        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0xefe3ca, 0f, .52f) },
+        // Gold: the same polished, engraved gold on every part, grips too
+        { new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f) },
         // Afterburn: vermilion enamel, smoked steel, porcelain panels and amber rails
         { new Surface(0xe33721, .12f, .90f), new Surface(0x45252a, .85f, .78f), new Surface(0xfff1dd, 0f, .88f), new Surface(0xff981f, .82f, .92f), new Surface(0x281f24, 0f, .30f) },
         // Supernova, Black Ice and Kintsugi: the same patterns as the drone skins (GunFinishes.Coats)
@@ -76,8 +76,10 @@ public static class GunParts
         int role = Role(finish);
         Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
         float metallic = surface.metallic, smoothness = surface.smoothness;
-        // Keep the skin's hue on the overmould but separate it from the polished chassis.
-        if (finish == GunDesign.Finish.Rubber)
+        // Keep the skin's hue on the overmould but separate it from the polished chassis, unless the pattern covers it too
+        GunFinishes.Coat coat = GunFinishes.CoatOf(skin);
+        bool coated = role >= 0 && (coat.Roles & 1 << role) != 0;
+        if (finish == GunDesign.Finish.Rubber && !coated)
         {
             metallic *= .22f;
             smoothness = Mathf.Min(smoothness, .32f);
@@ -93,11 +95,10 @@ public static class GunParts
         material.SetColor("_BaseColor", FinishColor(finish, skin));
         if (supported)
         {
-            GunFinishes.Coat coat = GunFinishes.CoatOf(skin);
-            if (role >= 0 && (coat.Roles & 1 << role) != 0)
+            if (coated)
                 Lay(material, FinishPattern(skin), coat.Tiling, false, coat.InkMetal, coat.InkGlow, coat.Film);
             material.SetFloat("_Brush", metallic * Brush[skin]);
-            material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber ? 1f : 0f);
+            material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber && !coated ? 1f : 0f);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
             material.SetFloat("_Merged", merged ? 1f : 0f);
         }
