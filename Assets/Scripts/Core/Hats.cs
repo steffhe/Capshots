@@ -14,7 +14,7 @@ public static class Hats
         MilitaryBeret = 11, PropellerBeanie = 12, BirthdayCake = 13, CowboyHat = 14, Siren = 15, TopHat = 16,
         RadarDish = 17, Sombrero = 18, JesterHat = 19, VikingHelmet = 20, PirateHat = 21,
         PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
-        AstronautHelmet = 30, Samurai = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36,
+        AstronautHelmet = 30, Samurai = 31, PartyHat = 32, KnightHelm = 33, RubberDuck = 34, StormCloud = 35, GoldenCap = 36,
         PatientZeroCrown = 37, ArchiveCap = 38, EvacuationCap = 39, NightmareCap = 40,
         VikingStriker = 41, Shark = 42, SolarSystem = 43;
 
@@ -28,7 +28,7 @@ public static class Hats
         "MILITARY BERET", "PROPELLER BEANIE", "BIRTHDAY CAKE", "COWBOY HAT", "SIREN", "TOP HAT",
         "RADAR DISH", "SOMBRERO", "JESTER HAT", "VIKING HELMET", "PIRATE HAT",
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
-        "ASTRONAUT HELMET", "SAMURAI", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
+        "ASTRONAUT HELMET", "SAMURAI", "PARTY HAT", "KNIGHT HELM", "RUBBER DUCK", "STORM CLOUD", "GOLDEN CAP",
         "PATIENT ZERO CROWN", "ARCHIVIST", "EVACUATION COMMANDER", "NIGHTMARE SENTINEL",
         "VIKING STRIKER", "SHARK", "SOLAR SYSTEM",
     };
