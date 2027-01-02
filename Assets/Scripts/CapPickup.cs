@@ -582,12 +582,7 @@ public class CapPickup : MonoBehaviour
         part.transform.SetParent(transform, false);
         LineRenderer line = part.AddComponent<LineRenderer>();
         line.useWorldSpace = false;
-        if (markerMaterial == null)
-        {
-            markerMaterial = new Material(HoverVisuals.GlowMaterial()) { name = "Cap pickup light" };
-            markerMaterial.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
-            markerMaterial.EnableKeyword("_EMISSION");
-        }
+        if (markerMaterial == null) markerMaterial = HoverVisuals.BrightLineMaterial("Cap pickup light");
         line.sharedMaterial = markerMaterial;
         line.generateLightingData = true;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

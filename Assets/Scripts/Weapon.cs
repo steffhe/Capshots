@@ -115,6 +115,12 @@ public class Weapon : NetworkBehaviour
     public float CellSwapTime => cellSwapTime * StationRules.ChargeTimeScale(CoopMods);
     public bool RevealedOnMinimap => Object != null && Object.IsValid && !MinimapReveal.ExpiredOrNotRunning(Runner);
 
+    // The ticks the action under way ends on (0: none), the same in every client's game. They pick the hands' variations.
+    internal int ReloadEndTick => EndTick(ReloadTimer);
+    internal int CookEndTick => EndTick(CookTimer);
+    internal int MorphEndTick => EndTick(MorphTimer);
+    private int EndTick(TickTimer timer) => Object != null && Object.IsValid && timer.TargetTick.HasValue ? timer.TargetTick.Value : 0;
+
     // How far through a reload this player is (0 to 1), or -1 when not reloading. For the reload animation.
     public float ReloadProgress
     {
@@ -1120,7 +1126,7 @@ public class Weapon : NetworkBehaviour
         // Grabbing gives up spawn protection, like shooting
         player.EndSpawnProtection();
         if (!Runner.IsForward) return;
-        if (HasInputAuthority) PlayGrab(DroneHands.GrabKind.Miss, true, Hats.Cap, Color.white);
+        if (HasInputAuthority) PlayGrab(DroneHands.GrabKind.Miss, true, Hats.Cap, Color.white, Runner.Tick.Raw);
         Manager manager = Manager.Instance;
         if (!HasStateAuthority || manager == null) return;
 
@@ -1171,10 +1177,12 @@ public class Weapon : NetworkBehaviour
         direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : transform.forward;
         bool behind = SnatchRules.FromBehind(transform.position, bestPose.Position, bestPose.Yaw);
         int victim = best.ActorId;
+        // A golden cap's carrier loses that one, and the hand celebrates it
+        int hat = manager.IsGoldenCarrier(victim) ? Hats.GoldenCap : manager.GetPlayerHat(victim);
         Vector3 contact = bestPose.Position + (best.EyePosition - best.transform.position) + (behind ? Vector3.up * 0.25f : -direction * 0.3f);
         manager.RecordReplayFx(KillReplayClip.FxGrab, player.ActorId, contact,
-            new Vector3((int)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, manager.GetPlayerHat(victim)), Runner.Tick.Raw);
-        RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, (byte)manager.GetPlayerHat(victim), contact);
+            new Vector3((int)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, hat), Runner.Tick.Raw);
+        RPC_Grab((byte)(behind ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove), victim, (byte)hat, contact);
 
         // The range's drill target: a shove only pushes it; a snatch takes its cap like anywhere else
         bool drill = manager.IsRangeTarget(victim);
@@ -1197,11 +1205,11 @@ public class Weapon : NetworkBehaviour
     // A grab's looks and sound, on every client: the swing (restarted unless this is the grabber's own,
     // already swinging), the snatched cap in the hand, and on the one grabbed a spark and a jolt of the view
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
-    private void RPC_Grab(byte kind, int victimActor, byte hat, Vector3 contact)
+    private void RPC_Grab(byte kind, int victimActor, byte hat, Vector3 contact, RpcInfo info = default)
     {
         DroneHands.GrabKind grab = (DroneHands.GrabKind)kind;
         Color capColor = victimActor >= 0 ? PlayerCap.ColorFor(victimActor) : Color.white;
-        PlayGrab(grab, !HasInputAuthority, hat, capColor);
+        PlayGrab(grab, !HasInputAuthority, hat, capColor, info.Tick.Raw);
         if (grab == DroneHands.GrabKind.Miss) return;
 
         Vector3 push = contact - player.EyePosition;
@@ -1217,10 +1225,10 @@ public class Weapon : NetworkBehaviour
         }
     }
 
-    void PlayGrab(DroneHands.GrabKind kind, bool swing, int hat, Color capColor)
+    void PlayGrab(DroneHands.GrabKind kind, bool swing, int hat, Color capColor, int tick)
     {
         DroneHands hands = player != null ? player.Hands : null;
-        if (hands != null) hands.Grab(kind, swing, hat, capColor);
+        if (hands != null) hands.Grab(kind, swing, hat, capColor, tick);
         PlayerSounds sounds = Sounds;
         if (sounds == null) return;
         if (swing) sounds.PlaySwipe();

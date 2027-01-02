@@ -26,6 +26,7 @@ Conventions observed in `Assets/Scripts/`. Match the surrounding code; don't ref
 - Don't hand-edit `.unity`, `.prefab`, `.asset` or `.meta` YAML unless the change is trivial and certain; never change GUIDs.
 - Local effects that need the player's view (distance, facing, culling, field of view) use `Manager.ViewCamera`: the local drone's own camera, or the death camera, kill replay, winner shot, awards stage or map camera while that is what shows, and the scene's main camera in the menus. Don't use `Camera.main` in a match: only the map and menu cameras carry the MainCamera tag, so it is null for most of one.
 - Physics layers are in `Layers` (`MatchTypes.cs`) and must match Project Settings → Tags and Layers.
+- Builds keep only the shader variants that saved materials use, so a keyword combination or GPU instancing switched on only from code works in the Editor and silently fails in a build. Save a material with those settings in `Resources` (`GlowLine.mat`, `MapGlow.mat`, `GlassShard.mat`).
 
 ## Networking rules
 

@@ -1003,6 +1003,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             SetLaunchEffects(slot, thrust, launchAge - stagger, Mathf.Max(.02f, shrink));
 
             if (slot.gun != null) slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
+            UpdateGestures(slot, i, now, reduced || deploymentAt >= 0f || (previewing && slot.local));
         }
         if (cameraLeading && leadProgress >= 1f)
         {

@@ -484,6 +484,14 @@ public class HoverVisuals : MonoBehaviour
         return glowMaterial;
     }
 
+    // See-through and glowing on its own, seen from both sides. A saved material, as builds drop the
+    // shader variant with both when only code turns it on.
+    internal static Material BrightLineMaterial(string name)
+    {
+        Material saved = Resources.Load<Material>("GlowLine");
+        return saved != null ? new Material(saved) { name = name } : null;
+    }
+
     private void RefreshColor()
     {
         colorVersion = Manager.TeamsVersion;

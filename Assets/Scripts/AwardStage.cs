@@ -63,11 +63,13 @@ public class AwardStage : MonoBehaviour
     private const float PopTime = 0.4f;
 
     // 0 nod, 1 spin, 2 double hop, the same for an award every time
-    private static int AwardStyle(string award)
+    private static int AwardStyle(string award) => AwardSum(award) % 3;
+
+    private static int AwardSum(string award)
     {
         int sum = 0;
         if (award != null) foreach (char c in award) sum += c;
-        return sum % 3;
+        return sum;
     }
 
     private class Drone
@@ -82,7 +84,7 @@ public class AwardStage : MonoBehaviour
         public bool winner;
         public string award;
         public Transform weapon, head, prop, body, pedestal, spot, backGlow;
-        // Gives a thumbs-up once it has landed; your own drone's stops for good at your first move
+        // Gestures once it has landed and every few seconds after; your own drone's stop for good at your first move
         public DroneHands hands;
         public bool thumbDone;
         public float podiumHeight;
@@ -1364,7 +1366,13 @@ public class AwardStage : MonoBehaviour
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
             if (drone.hands != null)
             {
-                float thumb = (age - PopTime) / HandMoves.CelebrateTime;
+                // A different gesture each time, in an order of its award's own
+                float since = age - PopTime, every = 6.5f + Mathf.Repeat(drone.phase, 2f);
+                int turnNow = Mathf.Max(0, Mathf.FloorToInt(since / every)), order = AwardSum(drone.award) + drones.IndexOf(drone) * 31;
+                float thumb = (since - turnNow * every) / HandMoves.CelebrateTime;
+                drone.hands.Gesture = HandVariants.GestureAt(order, turnNow);
+                drone.hands.GestureSeed = order + turnNow;
+                drone.hands.GestureHead = drone.head;
                 drone.hands.CelebrateProgress = !drone.thumbDone && !GameSettings.ReducedMotion && thumb >= 0f && thumb < 1f ? thumb : -1f;
             }
         }

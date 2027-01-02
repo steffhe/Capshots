@@ -200,6 +200,7 @@ public partial class Manager
             Shots = System.Array.Empty<Vector4>()
         };
         context.Frames = new Vector3[context.BaseLength];
+        context.SetEndTick(tick);
         context.Frames[context.BaseLength - 2] = new Vector3(clip.StartSample * KillReplayClip.SampleTicks, 0f, 0f);
         for (int i = 0; i < count; i++)
         {

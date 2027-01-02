@@ -71,7 +71,7 @@ public static class HandRig
     // The space a hand's props and movements are laid out by, about the unscaled fist's width: the diameter of the floating orb it grew out of
     public const float Size = 0.13f;
     // How much bigger than the measurements here and in HandShape the hand is. What it holds keeps its size.
-    public const float Scale = 1.35f;
+    public const float Scale = 1.5f;
     public const int Fingers = 3;
     // Palm, then knuckle and tip of each finger from the thumb's side outwards, then the thumb's two
     public const int Palm = 0, ThumbBase = 7, ThumbTip = 8, Bones = 9;

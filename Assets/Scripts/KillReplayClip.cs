@@ -264,11 +264,14 @@ internal sealed class KillReplayClip
     public Vector3 LaunchPosition => Frames[LaunchOffset + 4];
     public float LaunchYaw => Frames[LaunchOffset + 5].x;
     public int LaunchSeed => (int)Frames[LaunchOffset + 5].y;
+    // The match tick the clip starts on, sent in a spare number. Picks the same hand variations as live (HandVariants).
+    internal int StartTick => (int)Frames[LaunchOffset + 5].z - Ticks;
+    internal void SetEndTick(int tick) => Frames[LaunchOffset + 5].z = tick;
 
     public void SetLaunchPose(Vector3 position, float yaw, int seed)
     {
         Frames[LaunchOffset + 4] = position;
-        Frames[LaunchOffset + 5] = new Vector3(yaw, seed, 0f);
+        Frames[LaunchOffset + 5] = new Vector3(yaw, seed, Frames[LaunchOffset + 5].z);
     }
 
     public Vector3 Impact;
@@ -560,6 +563,7 @@ internal sealed class KillReplayClip
             Grenade = grenade
         };
 
+        clip.SetEndTick(tick);
         int windowStart = tick - clip.Ticks;
         clip.Frames[clip.TimelineOffset] = new Vector3(
             Mathf.Clamp(history.FirstTick(tick) - windowStart, 0, clip.Ticks),

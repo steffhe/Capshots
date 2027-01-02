@@ -4,7 +4,7 @@ using UnityEngine;
 // Two little floating robotic hands that hold the player's gun: one on the grip, the other under the barrel
 // (or beside the grip on a pistol). The drones have no arms, so the hands simply hover there, riding
 // the gun wherever it moves and bobbing gently on it. This file moves each hand's tracked point; the fingers
-// are posed in DroneHands.Fingers.cs (HandMoves) and drawn by DroneHand. While the gun changes form they ride the grip and
+// are posed in DroneHands.Fingers.cs (HandMoves) and drawn by DroneHand; DroneHands.Variants.cs picks between variations. While the gun changes form they ride the grip and
 // support parts as those slide into the new shape. They wear the drone's skin and team tint (RefreshShells).
 // Also animates reloading, in time with the reload sounds (PlayerSounds): the gun tips over, the free
 // hand yanks the spent energy cell out of the bottom of the handle and flicks it away, fetches a fresh
@@ -588,12 +588,15 @@ public partial class DroneHands : MonoBehaviour
         Transform root = player != null ? player.transform : owner;
         float grab = GrabProgress();
         UpdateHeldCap();
+        PickVariants(reload, cooking);
+        RunGesture();
 
         // Keep the grip on the socket during extraction and insertion, even in a replay.
         float contact = reload < 0f ? 0f : Ease(0f, ReachSlot, reload) * (1f - Ease(Tap, 1f, reload));
         float follow = 1f - (1f - contact) * Mathf.Exp(-dt * 30f);
         float lastShot = weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : -1f;
         RefreshDetail(grab >= 0f || reload >= 0f || cooking >= 0f || throwing >= 0f);
+        float idling = IdleProgress(grab >= 0f || reload >= 0f || cooking >= 0f || throwing >= 0f, time, dt, lastShot);
         for (int i = 0; i < 2; i++)
         {
             // In the gun's space, so the hands tip over with it
@@ -604,15 +607,20 @@ public partial class DroneHands : MonoBehaviour
             else if (i == 1 && reload >= 0f) { act = Act.Reload; p = reload; local = ReloadHand(reload); }
             else if (i == 1 && cooking >= 0f) { act = Act.Cook; p = cooking; local = CookHand(cooking); }
             else if (i == 1 && throwing >= 0f) { act = Act.Throw; p = throwing; local = ThrowHand(throwing); }
-            else if (i == 1 && CelebrateProgress >= 0f && !unarmed)
+            else if (CelebrateProgress >= 0f && !unarmed && (i == 1 || HandMoves.TwoHanded(ShownGesture)))
             {
                 act = Act.Celebrate;
                 p = CelebrateProgress;
-                local += HandMoves.CelebrateAt * HandMoves.CelebrateRaise(p);
+                local = GesturePlace(i, p);
             }
+            else if (i == 1 && idling >= 0f) { act = Act.Idle; p = idling; local = HandMoves.IdlePlace(idle, p, local, CoreSide); }
+            // Empty fists keep their guard moving, one forward as the other draws back
+            else if (unarmed && !GameSettings.ReducedMotion) local += new Vector3(0f, 0.008f, 0.03f) * Mathf.Sin(time * 1.9f + phase + i * Mathf.PI);
             // Eased in the gun's own space, so the orbs ride every movement of the gun (flying, strafing,
             // landing, kick) exactly and only their own moves on it (reload, grab, throw) float a little
-            positions[i] = placed ? Vector3.Lerp(positions[i], local, follow) : local;
+            // (a grab or a throw is quick, and is followed closely)
+            float keep = act == Act.Grab || act == Act.Throw || act == Act.Celebrate ? Mathf.Max(follow, 1f - Mathf.Exp(-dt * 75f)) : follow;
+            positions[i] = placed ? Vector3.Lerp(positions[i], local, keep) : local;
             // A gentle bob, each hand slightly out of step
             float bob = Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact);
             hands[i].position = gunDesign.TransformPoint(positions[i]) + root.up * bob;
@@ -652,23 +660,25 @@ public partial class DroneHands : MonoBehaviour
         bool reduced = GameSettings.ReducedMotion;
         float tip = Ease(0f, ReachSlot, p) * (1f - Ease(Back, 1f, p));
         float open = Ease(ReachSlot, PulledOut, p) * (1f - Ease(Fetched, Inserted, p));
-        float click = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Inserted, Inserted + .09f, p));
-        float tap = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Tap, .98f, p));
+        float click = reduced ? 0f : HandMoves.SeatForce(reloadVariant, shownForm) * Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Inserted, Inserted + .09f, p));
+        Vector3 give = reduced ? Vector3.zero : HandMoves.GunGive(p, reloadVariant, shownForm);
         float travel = reduced ? .35f : 1f;
-        Quaternion rotation = Quaternion.Euler((-12f * tip + 3f * open) * travel - 4f * click + 2f * tap,
-            -5f * open * travel, (26f * tip + 5f * open) * travel);
+        Quaternion rotation = Quaternion.Euler((-12f * tip + 3f * open) * travel - 4f * click + give.x,
+            -5f * open * travel, (26f * tip + 5f * open) * travel + give.z);
         Vector3 pivot = localGrips[0];
-        Vector3 offset = new Vector3(0f, -.04f * tip - .012f * open, -.035f * open) * travel;
+        Vector3 offset = new Vector3(0f, -.04f * tip - .012f * open, -.035f * open) * travel + Vector3.up * (.014f * Mathf.Max(0f, click - 1f));
         gunDesign.localRotation = rotation;
         gunDesign.localPosition = pivot - rotation * pivot + offset;
     }
+
+    private static readonly Vector3 WindUp = new Vector3(-0.1f, 0.12f, -0.24f);
 
     // Where the free hand is while cooking a plasma grenade, in the gun's space: drawn back and up off
     // the gun, ready to throw, shaking a little more as the fuse runs down
     private Vector3 CookHand(float p)
     {
         Vector3 rest = localGrips[1];
-        Vector3 windUp = rest + new Vector3(-0.1f, 0.1f, -0.14f);
+        Vector3 windUp = rest + WindUp;
         Vector3 shake = Random.insideUnitSphere * (0.004f * p);
         return Vector3.Lerp(rest, windUp, Ease(0f, 0.06f, p)) + shake;
     }
@@ -688,15 +698,19 @@ public partial class DroneHands : MonoBehaviour
         heldGrenade.localScale = Vector3.one * (1f + 0.25f * cooking * cooking + 0.08f * pulse);
     }
 
-    // Where the free hand is while throwing a plasma grenade, in the gun's space: it was let go as the
-    // throw began, so the hand follows through: a lunge forward and up, then back to the gun
+    // Where the free hand is while throwing a plasma grenade, in the gun's space: a lunge forward
+    // and up, which the grenade leaves from (PlasmaGrenade.LeaveHand), then back to the gun
     private Vector3 ThrowHand(float p)
     {
         Vector3 rest = localGrips[1];
         Vector3 reach = rest + new Vector3(-0.12f, 0.12f, 0.45f);
-        if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
+        // Straight on from where it was held back, fastest as the grenade goes
+        if (p < 0.35f) return Vector3.Lerp(rest + WindUp, reach, Ease(0f, 0.22f, p));
         return Vector3.Lerp(reach, rest, Ease(0.35f, 1f, p));
     }
+
+    // Where the held grenade is, for the thrown one to leave from
+    internal Vector3 GrenadePoint => hands[1].TransformPoint(HandMoves.GrenadeAt);
 
     #region Grab animation
 
@@ -733,8 +747,11 @@ public partial class DroneHands : MonoBehaviour
     // A grab (Weapon.Snatch). restart starts the swing again; otherwise a swing already under way (the
     // grabber's own, predicted) just takes on the outcome the host decided. A snatch puts the taken
     // cap (hat, in its owner's colour) in the hand.
-    public void Grab(GrabKind kind, bool restart, int hat, Color capColor)
+    // tick: the one it was made on, which picks the variation.
+    public void Grab(GrabKind kind, bool restart, int hat, Color capColor, int tick)
     {
+        bool begins = restart || kind != grabKind || GrabProgress() < 0f;
+        if (begins) PickGrab(kind, hat, tick);
         if (restart || GrabProgress() < 0f) grabStart = GrabClock;
         // A new swing, or the host's verdict on one under way: blend from where the fingers are
         if (restart || kind != grabKind) acts[1] = Act.Rest;
@@ -749,6 +766,7 @@ public partial class DroneHands : MonoBehaviour
         heldCap.localScale = Vector3.one * HeldCapScale;
         PlayerCap.Attach(heldCap, capColor, false, hat);
         MeasureCapHold();
+        if (snatchVariant == HandVariants.Snatch.Golden) LightSparks();
         heldCap.localScale = Vector3.zero;
         int layer = shells[1].gameObject.layer;
         foreach (Transform t in heldCap.GetComponentsInChildren<Transform>(true))
@@ -764,8 +782,7 @@ public partial class DroneHands : MonoBehaviour
     // Snatch timeline, as fractions of SnatchTime
     // When the reaching hand gets to the snatched cap (seconds after the grab starts)
     public const float SnatchReach = SnatchOut * SnatchTime;
-    private const float SnatchOut = HandMoves.SnatchOut, SnatchHold = HandMoves.SnatchHold, FlipStart = HandMoves.FlipStart,
-        FlipEnd = HandMoves.FlipEnd, SnatchBack = HandMoves.SnatchBack;
+    private const float SnatchOut = HandMoves.SnatchOut, SnatchHold = HandMoves.SnatchHold, SnatchBack = HandMoves.SnatchBack;
 
     // The snatched cap: pops in at the fingertips that pinch its edge, is pulled in over the hand, thrown up and
     // caught after one flip, then shrinks away as the hand goes back to the gun
@@ -782,22 +799,23 @@ public partial class DroneHands : MonoBehaviour
         }
         // In the hand once it gets to the cap, not on the way out
         float grow = Mathf.SmoothStep(0f, 1f, (p - SnatchOut * 0.8f) / 0.08f);
-        float shrink = 1f - Ease(SnatchBack, 0.97f, p);
+        float shrink = 1f - HandMoves.CapGone(p, snatchVariant);
         float size = HeldScale * grow * shrink;
         heldCap.localScale = Vector3.one * size;
-        float yaw = HandMoves.CapYaw(p);
         // Until the flip its held edge stays between the fingers, however big it has grown and wherever they are
         float toss = GameSettings.ReducedMotion ? 0.15f : unarmed ? UnarmedToss : CapToss;
-        heldCap.localPosition = HandMoves.CapAt(p, CapRest, capHold * HeldScale, size / HeldScale, toss, ThrowLift);
-        // A full flip end over end, turning on the way so the peak faces the camera after
-        heldCap.localRotation = Quaternion.Euler(HandMoves.CapPitch(p), yaw, 0f) * Quaternion.Euler(0f, -capHoldAngle * (1f - Ease(FlipStart, FlipEnd, p)), 0f);
+        heldCap.localPosition = HandMoves.CapAt(p, CapRest, capHold * HeldScale, size / HeldScale, toss, ThrowLift, snatchVariant, capTop * HeldScale);
+        heldCap.localRotation = HandMoves.CapTurn(p, snatchVariant, capHoldAngle);
+        UpdateSparks(p);
     }
 
     // Put away (a replay's shelved gun, a borrowed menu model): nothing left in the hand, and no pose to blend from
     private void OnDisable()
     {
         placed = posed = false;
-        CelebrateProgress = -1f;
+        CelebrateProgress = gestureStart = -1f;
+        lastReload = lastCook = lastSwitch = -1f;
+        still = 0f;
         grabStart = -10f;
         if (heldCap != null) Destroy(heldCap.gameObject);
         heldCap = null;
@@ -814,8 +832,10 @@ public partial class DroneHands : MonoBehaviour
         if (grabKind == GrabKind.Shove)
         {
             Vector3 punch = rest + new Vector3(-0.06f, 0.02f, 0.7f);
-            if (p < HandMoves.ShoveOut) return Vector3.Lerp(rest, punch, Ease(0f, HandMoves.ShoveOut, p));
-            return Vector3.Lerp(punch, rest, Ease(HandMoves.ShoveHold * 0.6f, 1f, p));
+            // Speeds up all the way into the blow, stops dead for a moment, and snaps back
+            float thrust = Mathf.Clamp01(p / HandMoves.ShoveOut);
+            if (p < HandMoves.ShoveHold) return Vector3.Lerp(rest, punch, thrust * thrust) + HandMoves.ShoveShift(p, shoveVariant);
+            return Vector3.Lerp(punch, rest, Ease(HandMoves.ShoveHold, HandMoves.ShoveBack, p));
         }
         Vector3 reach = unarmed ? unarmedReach : rest + new Vector3(-0.14f, 0.2f, 0.65f);
         if (grabKind != GrabKind.Snatch)
@@ -835,7 +855,7 @@ public partial class DroneHands : MonoBehaviour
             return Vector3.Lerp(reach, show, pull) + arc;
         }
         // Winds up, throws the cap, and dips as it catches it
-        show += Vector3.up * (ThrowLift * HandMoves.SnatchLift(p));
+        show += Vector3.up * (ThrowLift * HandMoves.SnatchLift(p, snatchVariant));
         if (p < SnatchBack) return show + Vector3.up * (Mathf.Sin((p - SnatchHold) * 9f) * 0.008f);
         return Vector3.Lerp(show, rest, Ease(SnatchBack, 1f, p));
     }
@@ -869,36 +889,17 @@ public partial class DroneHands : MonoBehaviour
 
     #endregion
 
-    // How far out the free hand swings on its way to the tap
-    private const float TapArc = 0.2f;
-
     // Where the free hand is during a reload, in the gun's space
-    private Vector3 ReloadHand(float p)
-    {
-        Vector3 rest = localGrips[1];
-        Vector3 atSlot = slot + Vector3.down * (Size * 0.5f + 0.02f);
-        Vector3 pulled = atSlot + new Vector3(0f, -0.2f, -0.04f);
-        Vector3 fetch = atSlot + new Vector3(-0.1f, -0.28f, 0.02f);
-        Vector3 tapTop = top + Vector3.up * 0.02f;
-
-        if (p < ReachSlot) return Vector3.Lerp(rest, atSlot, Ease(0f, ReachSlot, p));
-        if (p < PulledOut) return Vector3.Lerp(atSlot, pulled, Ease(ReachSlot, PulledOut, p));
-        if (p < Fetched) return Vector3.Lerp(pulled, fetch, Ease(PulledOut, Fetched, p));
-        // Align below the socket before the final straight push.
-        const float aligned = Inserted - .045f;
-        Vector3 guide = atSlot + Vector3.down * .12f;
-        if (p < aligned) return Vector3.Lerp(fetch, guide, Ease(Fetched, aligned, p));
-        if (p < Inserted) return Vector3.Lerp(guide, atSlot, Ease(aligned, Inserted, p));
-        if (p < Back) return Vector3.Lerp(atSlot, rest, Ease(Inserted + 0.04f, Back, p));
-        // Round the gun's left side to its top and back, not through it
-        float over = p < Tap ? Ease(Back, Tap, p) : 1f - Ease(Tap, 1f, p);
-        return Vector3.Lerp(rest, tapTop, over) + Vector3.left * (TapArc * Mathf.Sin(Mathf.PI * over));
-    }
+    private Vector3 ReloadHand(float p) => HandMoves.ReloadPath(p, reloadVariant, localGrips[1], slot + Vector3.down * (Size * 0.5f + 0.02f), top + Vector3.up * 0.02f, CoreSide);
 
     // The energy cell: dim and spent coming out, then flicked away; bright and fresh going in
     private void UpdateCell(float p)
     {
         bool visible = p >= ReachSlot && p < Inserted;
+        float actual = p;
+        p = HandMoves.SwapTime(p, reloadVariant);
+        // When the spent cell leaves the hand, on the reload's own clock
+        float released = HandMoves.SwapMoment(Flick, reloadVariant);
         if (cell.gameObject.activeSelf != visible) cell.gameObject.SetActive(visible);
         if (!visible) return;
 
@@ -915,12 +916,13 @@ public partial class DroneHands : MonoBehaviour
             // Derive release from the authored pose. There may be no preceding sample,
             // e.g. on a slow frame or when a killcam starts during ejection.
             float seconds = weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f;
-            float t = (p - Flick) * seconds;
-            Vector3 origin = gunDesign.TransformPoint(ReloadHand(Flick)) + hand.up * (Size * .5f + .03f);
-            Vector3 velocity = -hand.right * 1.2f + Vector3.down * .4f + hand.forward * .3f;
+            float t = (actual - released) * seconds;
+            Vector3 origin = gunDesign.TransformPoint(ReloadHand(released)) + hand.up * (Size * .5f + .03f);
+            bool flicked = reloadVariant == HandVariants.Reload.Flick;
+            Vector3 velocity = flicked ? -hand.right * 3.2f + hand.up * .7f : -hand.right * 1.2f + Vector3.down * .4f + hand.forward * .3f;
             bool reduced = GameSettings.ReducedMotion;
             cell.position = origin + (velocity * t + Vector3.down * (4.9f * t * t)) * (reduced ? .35f : 1f);
-            if (!reduced) cell.rotation *= Quaternion.Euler(t * 900f, 0f, t * 400f);
+            if (!reduced) cell.rotation *= Quaternion.Euler(flicked ? 0f : t * 900f, 0f, t * (flicked ? 2400f : 400f));
             scale = 1f - Ease(Flick, Fetched, p);
         }
         else
@@ -929,7 +931,9 @@ public partial class DroneHands : MonoBehaviour
             scale = Ease(Fetched, Fetched + .025f, p);
             float push = Ease(Inserted - .04f, Inserted, p);
             Vector3 inSlot = gunDesign.TransformPoint(slot + Vector3.up * (GunDesign.CoreDiameter * .5f + .03f));
-            cell.position = Vector3.Lerp(held, inSlot, push);
+            HandMoves.CellTrick(actual, reloadVariant, out Vector3 trick, out Quaternion turned);
+            cell.position = Vector3.Lerp(held + hand.rotation * trick, inSlot, push);
+            cell.rotation *= HandMoves.CellLean(actual, reloadVariant) * turned;
         }
 
         cell.localScale = Vector3.one * Mathf.Max(0.001f, scale);

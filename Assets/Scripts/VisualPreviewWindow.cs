@@ -192,6 +192,11 @@ public class VisualPreviewWindow : EditorWindow
         if (satellites != null) satellites.ReplayClock = hands.ReplayClock;
         ReplayGunClock clock = hands.ReplayClock;
         clock.Time = t;
+        // The shot seed steps through the variations and the gestures
+        clock.FirstTick = seed * 100f;
+        hands.Gesture = (HandVariants.Gesture)((seed & 0x7fffffff) % HandVariants.Gestures);
+        hands.GestureSeed = seed;
+        hands.GestureHead = head;
         clock.Delta = Time.deltaTime;
         float acted = t - 0.35f;
         float Through(float seconds) => acted >= 0f && acted < seconds ? acted / seconds : -1f;
@@ -202,7 +207,7 @@ public class VisualPreviewWindow : EditorWindow
         hands.CelebrateProgress = action == Action.ThumbsUp ? Through(HandMoves.CelebrateTime) : -1f;
         if (triggered || acted < 0f || action < Action.Snatch || action > Action.Miss) return;
         hands.Grab(action == Action.Snatch ? DroneHands.GrabKind.Snatch : action == Action.Shove ? DroneHands.GrabKind.Shove : DroneHands.GrabKind.Miss,
-            true, hat, PlayerCap.LogoColor);
+            true, hat, PlayerCap.LogoColor, seed * 100);
     }
 
     private void Stop()

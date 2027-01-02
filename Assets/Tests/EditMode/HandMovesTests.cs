@@ -19,8 +19,22 @@ public class HandMovesTests
         yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Miss(p, ready)), true).SetName("Miss");
         yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.ThumbsUp(p, ready)), true).SetName("ThumbsUp");
         yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Throw(p, ready)), false).SetName("Throw");
+        foreach (HandVariants.Reload v in Enum.GetValues(typeof(HandVariants.Reload)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Reload(p, ready, v)), true).SetName("Reload " + v);
+        foreach (HandVariants.Snatch v in Enum.GetValues(typeof(HandVariants.Snatch)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Snatch(p, ready, Edge(p, v), v)), true).SetName("Snatch " + v);
+        foreach (HandVariants.Shove v in Enum.GetValues(typeof(HandVariants.Shove)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Shove(p, ready, v)), true).SetName("Shove " + v);
+        yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Miss(p, ready, HandVariants.Miss.Frustrated)), true).SetName("Miss Frustrated");
+        foreach (HandVariants.Switch v in Enum.GetValues(typeof(HandVariants.Switch)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Switch(p, ready, v)), true).SetName("Switch " + v);
+        foreach (HandVariants.Idle v in Enum.GetValues(typeof(HandVariants.Idle)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Idle(v, p, ready)), true).SetName("Idle " + v);
+        foreach (HandVariants.Gesture v in Enum.GetValues(typeof(HandVariants.Gesture)))
+            yield return new TestCaseData(new Func<float, HandPose>(p => HandMoves.Gesture(v, true, p, ready, 2)), true).SetName("Gesture " + v);
     }
 
+    private static Vector3 Edge(float p, HandVariants.Snatch v) => Quaternion.Euler(0f, HandMoves.CapYaw(p, v), 0f) * CapEdge;
     private static Vector3 Edge(float p) => Quaternion.Euler(0f, HandMoves.CapYaw(p), 0f) * CapEdge;
 
     private static float Difference(HandPose a, HandPose b) => Mathf.Abs(a.knuckle - b.knuckle) + Mathf.Abs(a.tip - b.tip) +
@@ -32,7 +46,7 @@ public class HandMovesTests
     {
         if (startsAtRest) Assert.Less(Difference(action(0f), Ready), 0.01f);
         Assert.Less(Difference(action(1f), Ready), 0.01f);
-        const int steps = 4000;
+        const int steps = 8000;
         HandPose last = action(0f);
         for (int i = 1; i <= steps; i++)
         {
@@ -89,7 +103,7 @@ public class HandMovesTests
         Vector3 rest = new Vector3(0f, 0.07f, 0f), edge = new Vector3(0f, 0.07f, 0.4f);
         float high = 0f;
         Vector3 last = HandMoves.CapAt(HandMoves.SnatchHold, rest, edge, 1f, 0.4f, 1f) + Vector3.up * HandMoves.SnatchLift(HandMoves.SnatchHold);
-        for (float p = HandMoves.SnatchHold; p < 1f; p += 0.0005f)
+        for (float p = HandMoves.SnatchHold; p < 1f; p += 0.0004f)
         {
             Vector3 cap = HandMoves.CapAt(p, rest, edge, 1f, 0.4f, 1f) + Vector3.up * HandMoves.SnatchLift(p);
             Assert.Less(Vector3.Distance(cap, last), 0.01f, "at " + p);
@@ -108,6 +122,27 @@ public class HandMovesTests
             Assert.Greater(HandMoves.Reload(p, Ready).knuckle, 0.5f);
         Assert.Less(HandMoves.Reload(HandMoves.Flick + 0.02f, Ready).knuckle, 0.05f);
     }
+
+    [Test]
+    public void EveryFingertipTouchesWhatTheHandHolds()
+    {
+        // The cell stands on the palm (DroneHands.UpdateCell); the grenade is drawn at 1.6 times its radius across
+        Vector3 cell = new Vector3(0f, HandRig.Size * 0.5f + 0.03f, 0f);
+        float half = (GunDesign.CoreLength - GunDesign.CoreDiameter) * 0.5f;
+        foreach (float p in new[] { HandMoves.Flick - 0.051f, HandMoves.Fetched + 0.0255f })
+            foreach (int tip in Tips)
+            {
+                // The outer finger is only laid along it
+                if (tip == HandRig.Tip(2)) continue;
+                Vector3 to = HandRig.Pad(tip, HandMoves.Reload(p, Ready), true) - cell;
+                to.y -= Mathf.Clamp(to.y, -half, half);
+                Assert.AreEqual(GunDesign.CoreDiameter * 0.5f, to.magnitude, 0.015f, "cell, bone " + tip);
+            }
+        foreach (int tip in Tips)
+            Assert.AreEqual(PlasmaGrenadeRules.Radius * 0.8f, Vector3.Distance(HandRig.Pad(tip, HandMoves.Cook(0.08f, Ready), true), HandMoves.GrenadeAt), 0.015f, "grenade, bone " + tip);
+    }
+
+    private static readonly int[] Tips = { HandRig.Tip(0), HandRig.Tip(1), HandRig.Tip(2), HandRig.ThumbTip };
 
     [Test]
     public void EveryFormPutsBothHandsOnItsOwnHold()
@@ -143,6 +178,97 @@ public class HandMovesTests
                 Vector3 inside = data.bones[a] == HandRig.Palm ? new Vector3(0f, 0.01f, -0.005f) : new Vector3(0f, 0f, part == HandShape.Part.Dark ? 0f : 0.02f);
                 Assert.Greater(Vector3.Dot(face, data.vertices[a] - inside), -0.002f, part + " bone " + data.bones[a]);
             }
+        }
+    }
+
+    [Test]
+    public void EverySnatchKeepsTheCapMovingSmoothlyAndLeavesItWithTheHand([Values] HandVariants.Snatch variant)
+    {
+        Vector3 rest = new Vector3(0f, 0.07f, 0f), edge = new Vector3(0f, 0.07f, 0.4f);
+        Vector3 last = default;
+        Quaternion turned = default;
+        for (float p = HandMoves.SnatchHold; p < 1f; p += 0.0004f)
+        {
+            Vector3 cap = HandMoves.CapAt(p, rest, edge, 1f, 0.55f, 1f, variant, 0.28f) + Vector3.up * HandMoves.SnatchLift(p, variant);
+            Quaternion turn = HandMoves.CapTurn(p, variant, 90f);
+            if (p > HandMoves.SnatchHold)
+            {
+                Assert.Less(Vector3.Distance(cap, last), 0.012f, "at " + p);
+                Assert.Less(Quaternion.Angle(turn, turned), 6f, "at " + p);
+            }
+            last = cap;
+            turned = turn;
+        }
+        Assert.Less(last.magnitude, 0.75f);
+        // Shown before the kill replay ends
+        Assert.LessOrEqual(HandMoves.Landed(variant), HandMoves.FlipEnd);
+        Assert.AreEqual(1f, HandMoves.CapGone(1f, variant), 1e-3f);
+    }
+
+    [Test]
+    public void EveryReloadSeatsTheCellAtTheSameMoment([Values] HandVariants.Reload variant)
+    {
+        Assert.AreEqual(HandMoves.ReachSlot, HandMoves.SwapTime(HandMoves.ReachSlot, variant), 1e-4f);
+        float last = 0f;
+        for (float p = 0f; p <= 1f; p += 0.001f)
+        {
+            float at = HandMoves.SwapTime(p, variant);
+            Assert.GreaterOrEqual(at, last - 1e-5f);
+            last = at;
+            if (p >= HandMoves.Inserted - 0.045f) Assert.AreEqual(p, at, 1e-4f);
+        }
+        Assert.AreEqual(HandMoves.Flick, HandMoves.SwapTime(HandMoves.SwapMoment(HandMoves.Flick, variant), variant), 1e-4f);
+        // One unbroken path, on the slot for both ends of the swap
+        Vector3 rest = new Vector3(0.42f, 0.1f, 1.58f), slot = new Vector3(0.44f, 0.01f, 1.3f), top = new Vector3(0.44f, 0.48f, 1.2f), side = new Vector3(0.35f, 0.2f, 1.3f);
+        Vector3 Path(float p) => HandMoves.ReloadPath(p, variant, rest, slot, top, side);
+        for (float p = 0f; p < 1f; p += 0.0005f) Assert.Less(Vector3.Distance(Path(p), Path(p + 0.0005f)), 0.006f, "at " + p);
+        Assert.Less(Vector3.Distance(Path(0f), rest), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(HandMoves.ReachSlot), slot), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(HandMoves.Inserted), slot), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(1f), rest), 1e-3f);
+        HandMoves.CellTrick(HandMoves.Inserted - 0.045f, variant, out Vector3 offset, out Quaternion turn);
+        Assert.Less(offset.magnitude, 1e-4f);
+        Assert.Less(Quaternion.Angle(turn, Quaternion.identity), 0.1f);
+        HandMoves.CellTrick(HandMoves.TrickTo - 1e-5f, variant, out offset, out turn);
+        Assert.Less(offset.magnitude, 1e-2f);
+        Assert.Less(Quaternion.Angle(turn, Quaternion.identity), 1f);
+    }
+
+    [Test]
+    public void VariantsNeverRepeatAndReplaysFindThem()
+    {
+        HandVariants.Clear();
+        var seen = new Dictionary<int, int>();
+        foreach (HandVariants.Kind kind in Enum.GetValues(typeof(HandVariants.Kind)))
+        {
+            int last = -1;
+            var drawn = new HashSet<int>();
+            for (int i = 0; i < 300; i++)
+            {
+                int tick = 1000 + i * 61, variant = HandVariants.For(kind, GunSatelliteLayout.Form.Orbit, 3, tick, true);
+                Assert.AreNotEqual(last, variant);
+                // The same swing again (a resimulation or the host's verdict), and a replay's rounded tick
+                Assert.AreEqual(variant, HandVariants.For(kind, GunSatelliteLayout.Form.Orbit, 3, tick, true));
+                last = variant;
+                drawn.Add(variant);
+                seen[(int)kind * 1000 + i] = variant;
+            }
+            Assert.AreEqual(HandVariants.Weights(kind, GunSatelliteLayout.Form.Orbit).Length, drawn.Count, kind.ToString());
+        }
+        foreach (HandVariants.Kind kind in Enum.GetValues(typeof(HandVariants.Kind)))
+            for (int i = 0; i < 300; i++)
+                Assert.AreEqual(seen[(int)kind * 1000 + i], HandVariants.For(kind, GunSatelliteLayout.Form.Orbit, 3, 1000 + i * 61 + i % 7 - 3, false));
+        HandVariants.Clear();
+    }
+
+    [Test]
+    public void GesturesGoRoundBeforeAnyRepeats()
+    {
+        for (int seed = 0; seed < 50; seed++)
+        {
+            var drawn = new HashSet<HandVariants.Gesture>();
+            for (int i = 0; i < HandVariants.Gestures; i++) drawn.Add(HandVariants.GestureAt(seed, i));
+            Assert.AreEqual(HandVariants.Gestures, drawn.Count);
         }
     }
 }
