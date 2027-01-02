@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// The lobby drones' hand gestures (DroneHands.Perform): a wave on arriving, something cheerful on readying up or
+// The lobby drones' hand gestures (DroneHands.Perform): a wave on arriving, each at its own moment, something cheerful on readying up or
 // cheering, and one now and then while they wait. Stops at a shot, a launch or a close-up. Local looks only;
 // which one comes next follows from who the drone is, so nothing is sent.
 public partial class LobbyShowcase
@@ -17,6 +17,11 @@ public partial class LobbyShowcase
 
     private readonly GestureState[] gestures = new GestureState[LobbyShowcaseRules.PageSize];
 
+    // Drones that arrive together don't wave as one: each place has its own turn, out of row order, and each
+    // drone is a little early or late on it
+    private static float WaveDelay(int index, int actor) =>
+        index * 7 % LobbyShowcaseRules.PageSize * .28f + HandVariants.Seed(actor, 13, 0) % 100 * .002f;
+
     private void UpdateGestures(Slot slot, int index, float now, bool stopped)
     {
         GestureState state = gestures[index] ?? (gestures[index] = new GestureState());
@@ -28,7 +33,7 @@ public partial class LobbyShowcase
         state.ready = slot.ready;
         state.cheered = slot.cheerAt;
         if (slot.hands == null) return;
-        if (arrived) state.next = now + ArrivalDuration + .2f;
+        if (arrived) state.next = now + ArrivalDuration + .2f + WaveDelay(index, slot.actor);
         if (stopped || now - slot.shotAt < 1.5f)
         {
             slot.hands.StopGesture();
