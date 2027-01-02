@@ -217,6 +217,15 @@ public class HandMovesTests
             last = at;
             if (p >= HandMoves.Inserted - 0.045f) Assert.AreEqual(p, at, 1e-4f);
         }
+        Assert.AreEqual(HandMoves.Flick, HandMoves.SwapTime(HandMoves.SwapMoment(HandMoves.Flick, variant), variant), 1e-4f);
+        // One unbroken path, on the slot for both ends of the swap
+        Vector3 rest = new Vector3(0.42f, 0.1f, 1.58f), slot = new Vector3(0.44f, 0.01f, 1.3f), top = new Vector3(0.44f, 0.48f, 1.2f), side = new Vector3(0.35f, 0.2f, 1.3f);
+        Vector3 Path(float p) => HandMoves.ReloadPath(p, variant, rest, slot, top, side);
+        for (float p = 0f; p < 1f; p += 0.0005f) Assert.Less(Vector3.Distance(Path(p), Path(p + 0.0005f)), 0.006f, "at " + p);
+        Assert.Less(Vector3.Distance(Path(0f), rest), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(HandMoves.ReachSlot), slot), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(HandMoves.Inserted), slot), 1e-3f);
+        Assert.Less(Vector3.Distance(Path(1f), rest), 1e-3f);
         HandMoves.CellTrick(HandMoves.Inserted - 0.045f, variant, out Vector3 offset, out Quaternion turn);
         Assert.Less(offset.magnitude, 1e-4f);
         Assert.Less(Quaternion.Angle(turn, Quaternion.identity), 0.1f);

@@ -19,18 +19,11 @@ public static partial class HandMoves
         return at + turn * (Vector3.forward * (HandRig.TipLength(0) * HandRig.Scale));
     }
 
-    private static HandPose Mirrored(HandPose pose, bool mirror)
-    {
-        pose.turn = HandRig.Mirror(pose.turn, mirror);
-        pose.offset = HandRig.Mirror(pose.offset, mirror);
-        return pose;
-    }
-
     #region Reload tricks
 
     // The tricks with the fresh cell take their time from a quicker extraction: between these two it is held below
     // the gun, and from Inserted - 0.045 on every reload is the same again
-    public const float TrickFrom = 0.375f, TrickTo = 0.52f;
+    public const float TrickFrom = 0.35f, TrickTo = 0.49f;
     private const float Poised = Fetched + 0.025f;
 
     // Where in the plain reload the hand and the cell are
@@ -41,6 +34,9 @@ public static partial class HandMoves
         if (p < TrickFrom) return Mathf.Lerp(ReachSlot, Poised, Mathf.InverseLerp(ReachSlot, TrickFrom, p));
         return p < TrickTo ? Poised : Mathf.Lerp(Poised, aligned, Mathf.InverseLerp(TrickTo, aligned, p));
     }
+
+    // The other way: when a moment of the plain extraction comes
+    public static float SwapMoment(float at, V.Reload variant) => variant < V.Reload.Spin ? at : Mathf.Lerp(ReachSlot, TrickFrom, Mathf.InverseLerp(ReachSlot, Poised, at));
 
     private static float Trick(float p) => Mathf.InverseLerp(TrickFrom, TrickTo, p);
 
@@ -64,8 +60,76 @@ public static partial class HandMoves
         }
     }
 
-    // How far the hand strays from the plain reload's path
-    public static Vector3 ReloadShift(float p, V.Reload variant)
+    // Where the free hand goes through a reload, in the gun's space. rest: its hold on the gun; slot: under the cell's
+    // slot, palm up; top and side: on top of the gun and by its near side, for the last contact.
+    public static Vector3 ReloadPath(float p, V.Reload variant, Vector3 rest, Vector3 slot, Vector3 top, Vector3 side)
+    {
+        float at = SwapTime(p, variant);
+        return SwapPath(at, variant, rest, slot, top, side) + ReloadShift(p, variant);
+    }
+
+    private static Vector3 SwapPath(float p, V.Reload variant, Vector3 rest, Vector3 slot, Vector3 top, Vector3 side)
+    {
+        Vector3 pulled = slot + new Vector3(-0.02f, -0.22f, -0.04f), fetch = slot + new Vector3(-0.15f, -0.38f, -0.05f), guide = slot + Vector3.down * 0.12f;
+        const float free = ReachSlot + 0.035f, aligned = Inserted - 0.045f, let = Inserted + 0.045f;
+        // Swings in from below rather than along the gun
+        if (p < ReachSlot) return Vector3.Lerp(rest, slot, Ease(0f, ReachSlot, p)) + Vector3.down * (0.05f * Bump(0f, ReachSlot, p));
+        // Takes hold with a little push, then yanks: all the speed at the start, easing out at the bottom
+        if (p < free) return slot + Vector3.up * (0.012f * Bump(ReachSlot, free, p));
+        if (p < PulledOut)
+        {
+            float left = 1f - Mathf.InverseLerp(free, PulledOut, p);
+            return Vector3.Lerp(pulled, slot, left * left * left);
+        }
+        // Drawn back to the right a little before the throw
+        if (p < Flick) return pulled + new Vector3(0.025f, 0.01f, 0f) * Ease(PulledOut, Flick, p);
+        // One sweep: out with the spent cell, down for a fresh one, and up again under the slot
+        Vector3 wound = pulled + new Vector3(0.025f, 0.01f, 0f);
+        if (p < Fetched) return Vector3.Lerp(wound, fetch, Ease(Flick, Fetched, p)) + Vector3.left * (0.09f * Bump(Flick, Fetched, p));
+        if (p < aligned) return Vector3.Lerp(fetch, guide, Ease(Fetched, aligned, p)) + new Vector3(-0.05f, 0f, 0f) * Bump(Fetched, aligned, p);
+        // Straight in, faster all the way to the click
+        if (p < Inserted) { float t = Mathf.InverseLerp(aligned, Inserted, p); return Vector3.Lerp(guide, slot, t * (0.4f + 0.6f * t)); }
+        // Stays on the cell for a moment, drops off it, and swings back to its hold
+        if (p < let) return slot + Vector3.up * (0.014f * Bump(Inserted, let, p));
+        if (p < Back) return Vector3.Lerp(slot, rest, Ease(let, Back, p)) + Vector3.down * (0.07f * Bump(let, Back, p));
+        float over = p < Tap ? Ease(Back, Tap, p) : 1f - Ease(Tap, 1f, p), swing = Mathf.Sin(Mathf.PI * over);
+        switch (variant)
+        {
+            case V.Reload.Flick: return Vector3.Lerp(rest, side, over) + Vector3.left * (0.07f * swing);
+            // Two pats on the bottom of the handle
+            case V.Reload.Spin:
+            {
+                const float first = Tap - 0.07f;
+                if (p < first) return Vector3.Lerp(rest, slot, Ease(Back, first, p)) + Vector3.down * (0.05f * Bump(Back, first, p));
+                return Vector3.Lerp(rest, slot, p < Tap ? 1f : over) + Vector3.down * (0.05f * Bump(first, Tap, p));
+            }
+            // Round the gun's near side to its top and back, not through it; a slam from higher up
+            case V.Reload.Slam:
+                return Vector3.Lerp(rest, top, over) + Vector3.left * (0.2f * swing) + Vector3.up * (0.1f * Bump(Back + 0.03f, Tap, p));
+            default: return Vector3.Lerp(rest, top, over) + Vector3.left * (0.2f * swing);
+        }
+    }
+
+    // How the cell leans in the hand: tipped back as it is fetched, straight before it goes in
+    public static Quaternion CellLean(float p, V.Reload variant)
+    {
+        float at = SwapTime(p, variant);
+        return at < Fetched || variant == V.Reload.Spin || variant == V.Reload.Toss ? Quaternion.identity
+            : Quaternion.Euler(-10f * (1f - Ease(Fetched + 0.03f, Inserted - 0.05f, at)), 0f, 22f * (1f - Ease(Fetched + 0.03f, Inserted - 0.05f, at)));
+    }
+
+    // How the gun gives at the yank and the last contact, in degrees (pitch, 0, roll)
+    public static Vector3 GunGive(float p, V.Reload variant, GunSatelliteLayout.Form form)
+    {
+        float at = SwapTime(p, variant), weight = form == GunSatelliteLayout.Form.Fan ? 1.3f : form == GunSatelliteLayout.Form.Rail ? 0.6f : 1f;
+        float yank = Bump(ReachSlot + 0.03f, ReachSlot + 0.13f, at), hit = Settle(Tap, 1f, p);
+        Vector3 end = variant == V.Reload.Flick ? new Vector3(0f, 0f, -5f) : variant == V.Reload.Spin ? new Vector3(-2.5f, 0f, 0f)
+            : variant == V.Reload.Slam ? new Vector3(6f, 0f, 0f) : new Vector3(2.5f, 0f, 0f);
+        return (new Vector3(4f, 0f, 2f) * yank + end * hit) * weight;
+    }
+
+    // How far the hand strays from that path for a trick
+    private static Vector3 ReloadShift(float p, V.Reload variant)
     {
         float q = Trick(p), bump = Mathf.Sin(Mathf.PI * q);
         switch (variant)
@@ -88,6 +152,21 @@ public static partial class HandMoves
     {
         HandPose pose = Reload(SwapTime(p, variant), ready);
         float q = Trick(p);
+        if (p >= Back && variant == V.Reload.Flick)
+        {
+            // Two fingers flicked against the gun's side
+            HandPose poke = twoFingers.At(Facing(new Vector3(0f, -1f, 0.2f), new Vector3(1f, 0f, 0.1f)), Vector3.zero);
+            poke.offset = -Fingertip(poke, true);
+            HandPose cocked = poke;
+            cocked.knuckle = 0.5f;
+            cocked.offset += Vector3.left * 0.05f;
+            return Finish(p, ready, cocked, poke);
+        }
+        if (p >= Back && variant == V.Reload.Spin)
+        {
+            HandPose pat = Flat.At(underCell, Vector3.zero);
+            return p < Tap ? HandPose.Lerp(ready, pat, Ease(Back, Tap - 0.07f, p)) : HandPose.Lerp(pat, ready, Ease(Tap + 0.01f, 1f, p));
+        }
         switch (variant)
         {
             case V.Reload.Flick:
@@ -287,23 +366,23 @@ public static partial class HandMoves
 
     #region Gestures
 
-    public static bool TwoHanded(V.Gesture gesture) => gesture == V.Gesture.DoubleThumbs || gesture == V.Gesture.SlowClap;
+    // The gripping hand joins in without letting go of the gun
+    public static bool TwoHanded(V.Gesture gesture) => gesture == V.Gesture.DoubleThumbs;
 
     private static float Claps(float p) => Mathf.Abs(Mathf.Sin(3f * Mathf.PI * Mathf.InverseLerp(0.2f, 0.78f, p)));
 
-    // Where the hand goes. rest: its own place on the gun; free: the free hand's; head: the middle of the drone's head, all in the gun's space.
+    // Where the free hand goes. rest: its place on the gun; grip: the gripping hand's; head: the middle of the drone's head, all in the gun's space.
     // headSize: across.
-    public static Vector3 GesturePlace(V.Gesture gesture, bool left, float p, Vector3 rest, Vector3 free, Vector3 head, float headSize)
+    public static Vector3 GesturePlace(V.Gesture gesture, float p, Vector3 rest, Vector3 grip, Vector3 head, float headSize)
     {
         float raise = CelebrateRaise(p);
-        Vector3 to = free + CelebrateAt;
+        Vector3 to = rest + CelebrateAt;
         switch (gesture)
         {
-            case V.Gesture.DoubleThumbs: if (!left) to = rest + new Vector3(0.3f, 0.2f, 0.1f); break;
-            case V.Gesture.SlowClap:
-                // In front of the chest, between head and gun
-                to = new Vector3(head.x, free.y, free.z - 0.1f) + Vector3.right * ((left ? -1f : 1f) * (0.055f + 0.16f * (1f - Claps(p))));
-                break;
+            // The gun hides most of the gripping thumb, so the free one is pumped twice
+            case V.Gesture.DoubleThumbs: to += Vector3.up * (0.1f * Mathf.Abs(Mathf.Sin(2f * Mathf.PI * Mathf.InverseLerp(0.22f, 0.7f, p)))); break;
+            // Against the hand that holds the gun
+            case V.Gesture.SlowClap: to = grip + new Vector3(-0.13f - 0.26f * (1f - Claps(p)), -0.02f, 0.05f); break;
             case V.Gesture.FistBump: to += Vector3.forward * (0.35f * Settle(0.3f, 0.8f, p) - 0.1f * Bump(0.15f, 0.34f, p)); break;
             case V.Gesture.Wave: to += new Vector3(0.05f * Mathf.Sin(p * 26f), 0.16f, 0f); break;
             case V.Gesture.Salute:
@@ -324,7 +403,17 @@ public static partial class HandMoves
     public static HandPose Gesture(V.Gesture gesture, bool left, float p, in HandPose ready, int seed)
     {
         if (gesture == V.Gesture.ThumbsUp) return ThumbsUp(p, ready);
-        if (gesture == V.Gesture.DoubleThumbs) return left ? ThumbsUp(p, ready) : Mirrored(ThumbsUp(p, Mirrored(ready, true)), true);
+        if (gesture == V.Gesture.DoubleThumbs)
+        {
+            if (left) return ThumbsUp(p, ready);
+            // Its fingers stay round the handle; only the thumb goes up
+            HandPose up = ready;
+            float raise = CelebrateRaise(p);
+            up.oppose = Mathf.Lerp(ready.oppose, -0.35f, raise);
+            up.thumb = Mathf.Lerp(ready.thumb, -0.05f, raise);
+            up.back = Mathf.Lerp(ready.back, 0f, raise);
+            return up;
+        }
         HandPose shown;
         switch (gesture)
         {
@@ -342,7 +431,7 @@ public static partial class HandMoves
                 shown = Open.At(Quaternion.Euler(0f, 0f, 24f * Mathf.Sin(p * 26f)) * Facing(Vector3.forward, Vector3.up), Vector3.zero);
                 break;
             case V.Gesture.SlowClap:
-                shown = Mirrored(Flat.At(Facing(Vector3.right, new Vector3(0f, 0.8f, 0.6f)), Vector3.zero), !left);
+                shown = Flat.At(Facing(Vector3.right, new Vector3(0f, 0.5f, 0.85f)), Vector3.zero);
                 break;
             case V.Gesture.FistBump: shown = Fist.At(Facing(new Vector3(0.2f, -1f, 0f), Vector3.forward), Vector3.zero); break;
             case V.Gesture.Salute:

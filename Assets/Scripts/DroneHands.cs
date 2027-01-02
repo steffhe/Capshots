@@ -661,10 +661,10 @@ public partial class DroneHands : MonoBehaviour
         float tip = Ease(0f, ReachSlot, p) * (1f - Ease(Back, 1f, p));
         float open = Ease(ReachSlot, PulledOut, p) * (1f - Ease(Fetched, Inserted, p));
         float click = reduced ? 0f : HandMoves.SeatForce(reloadVariant, shownForm) * Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Inserted, Inserted + .09f, p));
-        float tap = reduced ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Tap, .98f, p));
+        Vector3 give = reduced ? Vector3.zero : HandMoves.GunGive(p, reloadVariant, shownForm);
         float travel = reduced ? .35f : 1f;
-        Quaternion rotation = Quaternion.Euler((-12f * tip + 3f * open) * travel - 4f * click + 2f * tap,
-            -5f * open * travel, (26f * tip + 5f * open) * travel);
+        Quaternion rotation = Quaternion.Euler((-12f * tip + 3f * open) * travel - 4f * click + give.x,
+            -5f * open * travel, (26f * tip + 5f * open) * travel + give.z);
         Vector3 pivot = localGrips[0];
         Vector3 offset = new Vector3(0f, -.04f * tip - .012f * open, -.035f * open) * travel + Vector3.up * (.014f * Mathf.Max(0f, click - 1f));
         gunDesign.localRotation = rotation;
@@ -889,33 +889,8 @@ public partial class DroneHands : MonoBehaviour
 
     #endregion
 
-    // How far out the free hand swings on its way to the tap
-    private const float TapArc = 0.2f;
-
     // Where the free hand is during a reload, in the gun's space
-    private Vector3 ReloadHand(float p) => SwapHand(HandMoves.SwapTime(p, reloadVariant)) + HandMoves.ReloadShift(p, reloadVariant);
-
-    private Vector3 SwapHand(float p)
-    {
-        Vector3 rest = localGrips[1];
-        Vector3 atSlot = slot + Vector3.down * (Size * 0.5f + 0.02f);
-        Vector3 pulled = atSlot + new Vector3(0f, -0.2f, -0.04f);
-        Vector3 fetch = atSlot + new Vector3(-0.1f, -0.28f, 0.02f);
-        Vector3 tapTop = top + Vector3.up * 0.02f;
-
-        if (p < ReachSlot) return Vector3.Lerp(rest, atSlot, Ease(0f, ReachSlot, p));
-        if (p < PulledOut) return Vector3.Lerp(atSlot, pulled, Ease(ReachSlot, PulledOut, p));
-        if (p < Fetched) return Vector3.Lerp(pulled, fetch, Ease(PulledOut, Fetched, p));
-        // Align below the socket before the final straight push.
-        const float aligned = Inserted - .045f;
-        Vector3 guide = atSlot + Vector3.down * .12f;
-        if (p < aligned) return Vector3.Lerp(fetch, guide, Ease(Fetched, aligned, p));
-        if (p < Inserted) return Vector3.Lerp(guide, atSlot, Ease(aligned, Inserted, p));
-        if (p < Back) return Vector3.Lerp(atSlot, rest, Ease(Inserted + 0.04f, Back, p));
-        // Round the gun's left side to its top and back, not through it
-        float over = p < Tap ? Ease(Back, Tap, p) : 1f - Ease(Tap, 1f, p);
-        return Vector3.Lerp(rest, tapTop, over) + Vector3.left * (TapArc * Mathf.Sin(Mathf.PI * over));
-    }
+    private Vector3 ReloadHand(float p) => HandMoves.ReloadPath(p, reloadVariant, localGrips[1], slot + Vector3.down * (Size * 0.5f + 0.02f), top + Vector3.up * 0.02f, CoreSide);
 
     // The energy cell: dim and spent coming out, then flicked away; bright and fresh going in
     private void UpdateCell(float p)
@@ -923,6 +898,8 @@ public partial class DroneHands : MonoBehaviour
         bool visible = p >= ReachSlot && p < Inserted;
         float actual = p;
         p = HandMoves.SwapTime(p, reloadVariant);
+        // When the spent cell leaves the hand, on the reload's own clock
+        float released = HandMoves.SwapMoment(Flick, reloadVariant);
         if (cell.gameObject.activeSelf != visible) cell.gameObject.SetActive(visible);
         if (!visible) return;
 
@@ -939,8 +916,8 @@ public partial class DroneHands : MonoBehaviour
             // Derive release from the authored pose. There may be no preceding sample,
             // e.g. on a slow frame or when a killcam starts during ejection.
             float seconds = weapon != null ? weapon.CellSwapTime : ReplayClock != null ? ReplayClock.CellSwapTime : 1.5f;
-            float t = (p - Flick) * seconds;
-            Vector3 origin = gunDesign.TransformPoint(SwapHand(Flick)) + hand.up * (Size * .5f + .03f);
+            float t = (actual - released) * seconds;
+            Vector3 origin = gunDesign.TransformPoint(ReloadHand(released)) + hand.up * (Size * .5f + .03f);
             bool flicked = reloadVariant == HandVariants.Reload.Flick;
             Vector3 velocity = flicked ? -hand.right * 3.2f + hand.up * .7f : -hand.right * 1.2f + Vector3.down * .4f + hand.forward * .3f;
             bool reduced = GameSettings.ReducedMotion;
@@ -956,7 +933,7 @@ public partial class DroneHands : MonoBehaviour
             Vector3 inSlot = gunDesign.TransformPoint(slot + Vector3.up * (GunDesign.CoreDiameter * .5f + .03f));
             HandMoves.CellTrick(actual, reloadVariant, out Vector3 trick, out Quaternion turned);
             cell.position = Vector3.Lerp(held + hand.rotation * trick, inSlot, push);
-            cell.rotation *= turned;
+            cell.rotation *= HandMoves.CellLean(actual, reloadVariant) * turned;
         }
 
         cell.localScale = Vector3.one * Mathf.Max(0.001f, scale);

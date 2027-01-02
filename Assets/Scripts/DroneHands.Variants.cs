@@ -127,11 +127,12 @@ public partial class DroneHands
         else StopGesture();
     }
 
-    private HandVariants.Gesture ShownGesture => GestureHead == null && (Gesture == HandVariants.Gesture.Salute || Gesture == HandVariants.Gesture.AdjustCap ||
-        Gesture == HandVariants.Gesture.SlowClap) ? HandVariants.Gesture.ThumbsUp : Gesture;
+    private HandVariants.Gesture ShownGesture => GestureHead == null && (Gesture == HandVariants.Gesture.Salute || Gesture == HandVariants.Gesture.AdjustCap) ? HandVariants.Gesture.ThumbsUp : Gesture;
 
     private Vector3 GesturePlace(int i, float p)
     {
+        // The gripping hand never leaves the gun
+        if (i == 0) return localGrips[0];
         Vector3 head = Vector3.zero;
         float size = 0f;
         if (GestureHead != null)
@@ -139,7 +140,7 @@ public partial class DroneHands
             head = gunDesign.InverseTransformPoint(GestureHead.position);
             size = GestureHead.lossyScale.x / Mathf.Max(0.0001f, Mathf.Abs(gunDesign.lossyScale.x));
         }
-        return HandMoves.GesturePlace(ShownGesture, i == 1, p, localGrips[i], localGrips[1], head, size);
+        return HandMoves.GesturePlace(ShownGesture, p, localGrips[1], localGrips[0], head, size);
     }
 
     #endregion

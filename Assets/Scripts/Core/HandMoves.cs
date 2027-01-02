@@ -8,7 +8,7 @@ public static partial class HandMoves
 {
     // The reload, as fractions of the reload time. The spent cell comes out with the first sound (0),
     // the fresh one goes in with the second (0.55), and the hand taps the gun with the ready chirp (0.9).
-    public const float ReachSlot = 0.16f, PulledOut = 0.36f, Flick = 0.42f, Fetched = 0.48f,
+    public const float ReachSlot = 0.16f, PulledOut = 0.3f, Flick = 0.35f, Fetched = 0.43f,
         Inserted = 0.58f, Back = 0.78f, Tap = 0.9f;
     // The snatch, as fractions of its time: at the cap, cap held out, lowest before the
     // throw, the cap in the air (FlipStart to FlipEnd), and back to the gun
@@ -217,10 +217,16 @@ public static partial class HandMoves
         // Comes over the gun with the fingers raised, then slaps them down on it
         HandPose raised = Tipped(tap.With(Fan), -26f);
         raised.offset += Vector3.up * 0.02f;
-        const float slap = Tap - 0.035f;
-        if (p < slap) return HandPose.Lerp(ready, raised, Ease(Back, slap, p));
-        if (p < Tap) return HandPose.Lerp(raised, tap, Ease(slap, Tap, p));
-        return HandPose.Lerp(tap, ready, Ease(Tap + 0.01f, 1f, p));
+        return Finish(p, ready, raised, tap);
+    }
+
+    // The last contact, with the ready chirp: cocked, down on the gun, and back to its hold
+    private static HandPose Finish(float p, in HandPose ready, in HandPose cocked, in HandPose down)
+    {
+        const float strike = Tap - 0.035f;
+        if (p < strike) return HandPose.Lerp(ready, cocked, Ease(Back, strike, p));
+        if (p < Tap) return HandPose.Lerp(cocked, down, Ease(strike, Tap, p));
+        return HandPose.Lerp(down, ready, Ease(Tap + 0.01f, 1f, p));
     }
 
     // Whether the fingers are round a cell
