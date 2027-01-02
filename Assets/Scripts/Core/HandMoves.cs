@@ -3,8 +3,8 @@ using UnityEngine;
 // What the floating hands do with their fingers: the pose for each moment of the actions DroneHands plays, from
 // the same progress numbers that move the hands. No clocks of its own, no scene access. Cosmetic only.
 // Poses are in the tracked hand point's space, which is turned like the gun: +z out of the muzzle, +y up.
-// The grip hand is a right hand, the support (free) hand a left one.
-public static class HandMoves
+// The grip hand is a right hand, the support (free) hand a left one. The variations are in HandMoves.Tricks.cs.
+public static partial class HandMoves
 {
     // The reload, as fractions of the reload time. The spent cell comes out with the first sound (0),
     // the fresh one goes in with the second (0.55), and the hand taps the gun with the ready chirp (0.9).
@@ -300,9 +300,13 @@ public static class HandMoves
 
     // Which way the held part of the snatched cap points, in degrees round the hand: towards the player at the
     // contact, turned to the side as it is pulled back, and on to its old end point with the flip
-    public static float CapYaw(float p) => p < FlipStart
-        ? Mathf.Lerp(180f, 100f, Ease(SnatchOut, SnatchHold, p))
+    // (held up for a look: one side, then the other)
+    public static float CapYaw(float p, HandVariants.Snatch variant = HandVariants.Snatch.Flip) =>
+        variant == HandVariants.Snatch.Inspect && p >= SnatchHold ? 100f - 45f * Smooth(0.22f, 0.48f, p) + 28f * Smooth(0.46f, 0.72f, p)
+        : p < FlipStart ? Mathf.Lerp(180f, 100f, Ease(SnatchOut, SnatchHold, p))
         : Mathf.Lerp(100f, 60f, Ease(FlipStart, FlipEnd, p));
+
+    private static float Smooth(float from, float to, float t) { float b = Bump(from, to, t); return b * b; }
 
     // How far the cap has moved from hanging at the fingers (0) to its place over the hand (1). The fingers
     // stay on it all the way: what the cap doesn't do, the hand does.
@@ -310,10 +314,11 @@ public static class HandMoves
 
     // How far the throw carries the hand up from where it shows the cap (metres): down to wind up, up with the cap,
     // back down while the cap is in the air, and a dip as it lands
-    public static float SnatchLift(float p)
+    public static float SnatchLift(float p, HandVariants.Snatch variant = HandVariants.Snatch.Flip)
     {
         const float dip = -0.12f, high = 0.16f;
         if (p < SnatchHold) return 0f;
+        if (variant == HandVariants.Snatch.Inspect) return 0.08f * Window(SnatchHold, 0.32f, 0.62f, SnatchBack, p);
         if (p < SnatchDip) return dip * Ease(SnatchHold, SnatchDip, p);
         if (p < FlipStart)
         {
@@ -321,39 +326,48 @@ public static class HandMoves
             float t = Mathf.InverseLerp(SnatchDip, FlipStart, p);
             return Mathf.Lerp(dip, high, t * (0.3f + 0.7f * t));
         }
-        if (p < FlipEnd) return high * (1f - Ease(FlipStart + 0.03f, FlipStart + 0.2f, p));
+        float down = high * (1f - Ease(FlipStart + 0.03f, FlipStart + 0.2f, p));
+        if (Perched(variant)) return p < Landed(variant) ? down : down - 0.12f * Settle(Landed(variant), 0.8f, p);
+        if (p < FlipEnd) return down;
         return -0.21f * Settle(FlipEnd, 1f, p);
     }
 
     // How far the thrown cap's tip-up has got (degrees): cocked back with the hand, flicked up, once right round in the air
-    public static float CapPitch(float p)
+    public static float CapPitch(float p, HandVariants.Snatch variant = HandVariants.Snatch.Flip)
     {
         const float cocked = 16f, flicked = -34f;
+        if (variant == HandVariants.Snatch.Inspect) return -38f * Smooth(0.22f, 0.5f, p) + 24f * Smooth(0.46f, 0.72f, p);
         if (p < SnatchDip) return cocked * Ease(SnatchHold, SnatchDip, p);
         if (p < FlipStart) { float t = Mathf.InverseLerp(SnatchDip, FlipStart, p); return Mathf.Lerp(cocked, flicked, t * t); }
-        return Mathf.Lerp(flicked, -360f, Mathf.InverseLerp(FlipStart, FlipEnd, p));
+        float over = variant == HandVariants.Snatch.DoubleFlip ? -720f : variant == HandVariants.Snatch.BrimFlick ? 0f
+            : variant == HandVariants.Snatch.FingerSpin ? -180f : Perched(variant) ? -540f : -360f;
+        return Mathf.Lerp(flicked, over, Mathf.InverseLerp(FlipStart, Landed(variant), p));
     }
 
     // Where the snatched cap is from the hand's tracked point. rest: its place over the hand; edge: from its middle to
     // the edge the fingers hold, full size and facing +z; size: how much of that size it has; toss: how high it flies;
     // lift: how much of SnatchLift the hand does. In the air it follows its own arc, whatever the hand does.
-    public static Vector3 CapAt(float p, Vector3 rest, Vector3 edge, float size, float toss, float lift)
+    // top: from its middle to the top of its crown, full size, which is what stands on a raised finger.
+    public static Vector3 CapAt(float p, Vector3 rest, Vector3 edge, float size, float toss, float lift, HandVariants.Snatch variant = HandVariants.Snatch.Flip, float top = 0f)
     {
-        Quaternion yaw = Quaternion.Euler(0f, CapYaw(p), 0f);
-        if (p < FlipStart) return (rest + yaw * edge) * CapSettled(p) - yaw * Quaternion.Euler(CapPitch(p), 0f, 0f) * (edge * size);
-        float air = Mathf.InverseLerp(FlipStart, FlipEnd, p);
-        Vector3 thrown = yaw * (edge - Quaternion.Euler(CapPitch(FlipStart), 0f, 0f) * edge) * (1f - air);
-        float own = p < FlipEnd ? Mathf.Lerp(SnatchLift(FlipStart), 0f, air) - SnatchLift(p) : 0f;
-        return rest + thrown + Vector3.up * (toss * 4f * air * (1f - air) + lift * own);
+        Quaternion yaw = Quaternion.Euler(0f, CapYaw(p, variant), 0f);
+        if (p < FlipStart || variant == HandVariants.Snatch.Inspect)
+            return (rest + yaw * edge) * CapSettled(p) - yaw * Quaternion.Euler(CapPitch(p, variant), 0f, 0f) * (edge * size);
+        float end = Landed(variant), air = Mathf.InverseLerp(FlipStart, end, p);
+        Vector3 from = rest + yaw * (edge - Quaternion.Euler(CapPitch(FlipStart), 0f, 0f) * edge);
+        Vector3 to = Perched(variant) ? Fingertip(Perch(p, variant), true) - CapTurn(p, variant, 0f) * Vector3.up * (top * size) : rest;
+        float own = p < end ? Mathf.Lerp(SnatchLift(FlipStart, variant), SnatchLift(end, variant), air) - SnatchLift(p, variant) : 0f;
+        return Vector3.Lerp(from, to, air) + Vector3.up * (toss * TossHeight(variant) * 4f * air * (1f - air) + lift * own);
     }
 
     // The snatch. hold: the edge the fingers hold, from the tracked point with the cap in its usual place over
     // the hand and turned by CapYaw.
-    public static HandPose Snatch(float p, in HandPose ready, Vector3 hold)
+    public static HandPose Snatch(float p, in HandPose ready, Vector3 hold, HandVariants.Snatch variant = HandVariants.Snatch.Flip)
     {
         HandPose cup = cupped.At(Facing(Vector3.up, new Vector3(-0.4f, 0f, 1f)), new Vector3(0.11f, 0f, -0.2f));
         // Turns with the cap it holds
-        Quaternion turn = Quaternion.Euler(0f, CapYaw(p), 0f) * Quaternion.Euler(CapPitch(Mathf.Min(p, FlipStart)), 180f, 0f) * Facing(Vector3.down, Vector3.forward);
+        bool kept = variant == HandVariants.Snatch.Inspect;
+        Quaternion turn = Quaternion.Euler(0f, CapYaw(p, variant), 0f) * Quaternion.Euler(CapPitch(kept ? p : Mathf.Min(p, FlipStart), variant), 180f, 0f) * Facing(Vector3.down, Vector3.forward);
         HandPose pinch = HandRig.PinchAt(Pinched, turn, hold * CapSettled(p), true);
         // Turns once on the way out with the fingers open, and shuts them on the edge
         if (p < SnatchOut)
@@ -362,6 +376,7 @@ public static class HandMoves
             HandPose fingers = p < shuts ? HandPose.Lerp(ready, Open, Ease(0f, shuts, p)) : HandPose.Lerp(Open, Pinched, Ease(shuts, SnatchOut, p));
             return HandPose.Lerp(ready, pinch, Ease(0f, SnatchOut, p)).With(fingers);
         }
+        if (kept && p >= FlipStart) return HandPose.Lerp(pinch, ready, Ease(SnatchBack, 1f, p));
         if (p < FlipStart)
         {
             // Clamps down hard on the edge, then eases to a firm hold
@@ -372,9 +387,12 @@ public static class HandMoves
             return HandRig.PinchAt(firm, turn, hold * CapSettled(p), true);
         }
         // Every finger flung open after the cap, then palm up under it, waiting
-        HandPose let = Tipped(Fan.At(pinch.turn, pinch.offset + new Vector3(0.05f, -0.06f, 0f)), -40f);
+        // (or flicked off two of them)
+        HandPose let = Tipped((variant == HandVariants.Snatch.BrimFlick ? twoFingers : Fan).At(pinch.turn, pinch.offset + new Vector3(0.05f, -0.06f, 0f)), -40f);
         const float clear = FlipStart + 0.05f;
         if (p < clear) return HandPose.Lerp(pinch, let, Ease(FlipStart, clear, p));
+        if (Perched(variant)) return p < SnatchBack ? HandPose.Lerp(let, Perch(p, variant), Ease(clear, Landed(variant) - 0.01f, p))
+            : HandPose.Lerp(Perch(p, variant), ready, Ease(SnatchBack, 1f, p));
         // Waits well under the turning cap and comes up to meet it
         HandPose wait = cup.With(Open);
         wait.offset += Vector3.down * 0.15f;

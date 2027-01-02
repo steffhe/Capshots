@@ -4,7 +4,7 @@ using UnityEngine;
 // between actions, swaps in the still mesh far away, and finds the edge a snatched cap is held by. Cosmetic only.
 public partial class DroneHands
 {
-    private enum Act { Rest, Grab, Reload, Cook, Throw, Celebrate }
+    private enum Act { Rest, Grab, Reload, Cook, Throw, Celebrate, Idle }
 
     // Seconds to blend from whatever the hand was doing into another action
     private const float ActFade = 0.06f;
@@ -22,13 +22,14 @@ public partial class DroneHands
     // Seconds since each hand last took hold of the gun (HandMoves.Regrip)
     private readonly float[] gripped = { 10f, 10f };
 
-    // Set by the awards screen from its own clock: 0 to 1 through a thumbs-up, or -1. Any other action wins.
+    // Set by the awards screen from its own clock: 0 to 1 through a gesture (DroneHands.Variants.cs), or -1. Any other action wins.
     internal float CelebrateProgress { get; set; } = -1f;
 
     // How the hands rest on the gun just fitted. Keeps the old poses, which the change of form blends from.
     private void FitFingers(GameObject gun)
     {
         GunModel model = gun.GetComponent<GunModel>();
+        if (model != null) shownForm = model.Form;
         for (int i = 0; i < 2; i++)
         {
             readyPoses[i] = model != null ? HandMoves.Ready(model.Form, i == 1, gunGrips[i]) : HandMoves.Plain(i == 1);
@@ -43,13 +44,14 @@ public partial class DroneHands
         switch (act)
         {
             case Act.Grab:
-                pose = grabKind == GrabKind.Shove ? HandMoves.Shove(p, rest)
-                    : grabKind == GrabKind.Snatch ? HandMoves.Snatch(p, rest, CapHoldPoint(p)) : HandMoves.Miss(p, rest);
+                pose = grabKind == GrabKind.Shove ? HandMoves.Shove(p, rest, shoveVariant)
+                    : grabKind == GrabKind.Snatch ? HandMoves.Snatch(p, rest, CapHoldPoint(p), snatchVariant) : HandMoves.Miss(p, rest, missVariant);
                 break;
-            case Act.Reload: pose = HandMoves.Reload(p, rest); break;
-            case Act.Cook: pose = HandMoves.Cook(p, rest); break;
+            case Act.Reload: pose = HandMoves.Reload(p, rest, reloadVariant); break;
+            case Act.Cook: pose = HandMoves.Cook(p, rest, grenadeVariant); break;
             case Act.Throw: pose = HandMoves.Throw(p, rest); break;
-            case Act.Celebrate: pose = HandMoves.ThumbsUp(p, rest); break;
+            case Act.Celebrate: pose = HandMoves.Gesture(ShownGesture, i == 1, p, rest, GestureSeed); break;
+            case Act.Idle: pose = HandMoves.Idle(idle, p, rest); break;
             default: pose = rest; break;
         }
         // Actions start and end at rest, so this only shows when one is cut short or cuts in
@@ -81,7 +83,7 @@ public partial class DroneHands
             // Lets go a little while the gun changes under it, and settles on the new hold
             float change = morph.Progress;
             pose = HandPose.Lerp(morphFrom[i], pose, HandMoves.Ease(0.2f, 0.85f, change));
-            return HandMoves.Loosen(pose, Mathf.Sin(Mathf.PI * change) * (i == 1 ? 0.9f : 0.2f));
+            return i == 1 ? HandMoves.Switch(change, pose, switchVariant) : HandMoves.Loosen(pose, Mathf.Sin(Mathf.PI * change) * 0.2f);
         }
         float shot = lastShot >= 0f ? time - lastShot : 100f;
         // The trigger finger pulls; the rest of the grip stays planted
@@ -130,12 +132,23 @@ public partial class DroneHands
     // that side faces on the cap (degrees)
     private Vector3 capHold;
     private float capHoldAngle;
+    // The top of its crown, which stands on a raised finger
+    private float capTop;
 
     // The tip of a cap's visor, else the edge of a hat's brim, else the lower rim of whatever it is
     private void MeasureCapHold()
     {
         capHoldAngle = 0f;
         capHold = new Vector3(0f, 0.06f, 0.5f);
+        capTop = 0.5f;
+        foreach (Renderer r in heldCap.GetComponentsInChildren<Renderer>(true))
+        {
+            Bounds b = r.localBounds;
+            for (int i = 0; i < 8; i++)
+                capTop = Mathf.Max(capTop, heldCap.InverseTransformPoint(r.transform.TransformPoint(b.center + Vector3.Scale(b.extents,
+                    new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)))).y);
+        }
+        capTop = Mathf.Min(capTop, 1.1f);
         foreach (Renderer r in heldCap.GetComponentsInChildren<Renderer>(true))
         {
             if (r.name != "Brim" && r.name != "Peak") continue;
@@ -159,7 +172,7 @@ public partial class DroneHands
     private static readonly Vector3 CapRest = new Vector3(0f, Size * 0.55f, 0f);
 
     // That edge from the hand's tracked point, with the cap full size in its place over the hand
-    private Vector3 CapHoldPoint(float p) => CapRest + Quaternion.Euler(0f, HandMoves.CapYaw(p), 0f) * (capHold * HeldScale);
+    private Vector3 CapHoldPoint(float p) => CapRest + Quaternion.Euler(0f, HandMoves.CapYaw(p, snatchVariant), 0f) * (capHold * HeldScale);
 
     #endregion
 }

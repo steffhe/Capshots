@@ -20,6 +20,9 @@ internal static class ReplayEffectRegistry
 internal sealed class ReplayGunClock
 {
     public float Time, Delta;
+    // Whose gun it is and the match tick the clip starts on, which pick the hands' variations (HandVariants)
+    public int Actor = -1;
+    public float FirstTick;
     public float LastShot = -1f;
     public bool Aiming;
     public float Cook = -1f, Throw = -1f;
@@ -423,6 +426,8 @@ internal sealed class KillReplayView : MonoBehaviour
         defender.Finish = clip.FinishAt(0, true);
         attacker.Unarmed = clip.Unarmed;
         defender.Unarmed = Manager.Instance != null && Manager.Instance.GunGameUnarmed(clip.Victim);
+        attacker.Clock.Actor = clip.Killer;
+        defender.Clock.Actor = clip.Victim;
         if (weapon != null) attacker.Clock.CellSwapTime = defender.Clock.CellSwapTime = weapon.CellSwapTime;
         if (playerTemplate != null && weapon != null && weapon.weaponParent != null)
         {
@@ -712,6 +717,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Gun.Finish = clip.ExtraFinish(e, 0);
         extra.Gun.Mount.localPosition = victimMountPosition;
         extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
+        extra.Gun.Clock.Actor = clip.ExtraActor(e);
         if (forms != null) extra.Gun.Clock.CellSwapTime = defender.Clock.CellSwapTime;
         Equip(extra.Gun, clip.ExtraGunForm(e));
         extra.Root.gameObject.SetActive(false);
@@ -1119,7 +1125,7 @@ internal sealed class KillReplayView : MonoBehaviour
                     { held = extra.Gun; sounds = extra.Sounds; break; }
                 var grab = (DroneHands.GrabKind)(int)data.x;
                 Color color = data.y >= 0f ? PlayerCap.ColorFor((int)data.y) : Color.white;
-                if (held != null && held.Hands != null) held.Hands.Grab(grab, true, (int)data.z, color);
+                if (held != null && held.Hands != null) held.Hands.Grab(grab, true, (int)data.z, color, clip.StartTick + (int)h.y);
                 if (!initial && sounds != null) { sounds.PlaySwipe(); sounds.PlayGrabImpact((int)grab); }
                 if (grab != DroneHands.GrabKind.Miss)
                 {
@@ -1486,6 +1492,7 @@ internal sealed class KillReplayView : MonoBehaviour
             parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         }
         held.Hands.Wear(held.Skin, held.Teams);
+        held.Clock.FirstTick = clip.StartTick;
         held.Hands.ReplayClock = held.Clock;
         parts.demoShots = false;
         parts.ReplayClock = held.Clock;
@@ -2210,7 +2217,7 @@ internal sealed class KillReplayView : MonoBehaviour
         if (clip.Grabbed && !grabPlayed && elapsed >= clip.LeadSeconds - GrabLead && attacker.Hands != null)
         {
             grabPlayed = true;
-            attacker.Hands.Grab(clip.Snatched ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove, true, victimHat, PlayerCap.ColorFor(clip.Victim));
+            attacker.Hands.Grab(clip.Snatched ? DroneHands.GrabKind.Snatch : DroneHands.GrabKind.Shove, true, clip.GoldenVictim ? Hats.GoldenCap : victimHat, PlayerCap.ColorFor(clip.Victim), clip.StartTick + clip.Ticks);
             if (gunSounds != null) gunSounds.PlaySwipe();
         }
         if (clip.Grabbed && !grabImpactPlayed && elapsed >= clip.LeadSeconds && gunSounds != null)
