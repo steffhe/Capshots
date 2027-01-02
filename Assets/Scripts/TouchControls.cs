@@ -153,7 +153,7 @@ public class TouchControls : MonoBehaviour
     // grenade dot is under the touch buttons, so it's hidden while they show)
     private TouchButton grenadeButton;
     // Outbreak and team modes: marks what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
-    private TouchButton pingButton, interactButton, readyButton, toolsButton, startButton, pauseButton, scoreButton;
+    private TouchButton pingButton, emoteButton, interactButton, readyButton, toolsButton, startButton, pauseButton, scoreButton;
     private CanvasGroup controlOpacity;
     private Rect layoutSafe;
     private float layoutUnit, layoutSize;
@@ -331,6 +331,7 @@ public class TouchControls : MonoBehaviour
             case "NADE": home = new Vector2(-280f, 560f); radius = 50f; return true;
             case "GRAB": home = new Vector2(-470f, 135f); radius = 50f; return true;
             case "PING": home = new Vector2(-120f, 680f); radius = 45f; return true;
+            case "EMOTE": home = new Vector2(-275f, 695f); radius = 42f; return true;
             default: home = Vector2.zero; radius = 0f; return false;
         }
     }
@@ -494,6 +495,8 @@ public class TouchControls : MonoBehaviour
         grabButton = AddEditableButton("GRAB", new[] { GameInput.Snatch });
         pingButton = AddEditableButton("PING", new[] { GameInput.Ping });
         pingButton.image.gameObject.SetActive(false);
+        // Opens the wheel of hand gestures (EmoteWheel); gone in a fight
+        emoteButton = AddEditableButton("EMOTE", new[] { GameInput.MatchEmote });
 
         // Top middle, either side of the score strip (HudRules.TopButtonOffset), clear of the kill feed
         // (top right) and the player card (top left)
@@ -679,6 +682,10 @@ public class TouchControls : MonoBehaviour
         bool minimal = GameSettings.TouchContext && GameSettings.TouchProfile == 0;
         ShowContext(pingButton, pingButton.held || (ping && !(minimal && Manager.Instance.TouchRadarVisible)), "PING",
             QuietOpacity());
+        // Out of the way while there's shooting to do
+        float lastShot = body != null && body.OwnWeapon != null ? body.OwnWeapon.LastShotTime : -1f;
+        ShowContext(emoteButton, emoteButton.held || (body != null && !body.IsDead && !body.IsDowned && !fighting && (lastShot < 0f || Time.time - lastShot > 3f)),
+            "EMOTE", QuietOpacity());
 
         float unit = Screen.height / ReferenceHeight;  // Screen pixels per layout unit
         seen.Clear();

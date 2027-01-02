@@ -7,7 +7,6 @@ using UnityEngine.Rendering;
 // Props hang on the tracked point (Root), never on the fingers. No colliders; cosmetic only.
 public sealed class DroneHand
 {
-    private static readonly Color DarkColor = new Color(0.055f, 0.06f, 0.08f);
     private static readonly Mesh[] meshes = new Mesh[6], stillMeshes = new Mesh[2];
     private static Matrix4x4[] bindPoses;
 
@@ -34,11 +33,17 @@ public sealed class DroneHand
             bones[i].localPosition = HandRig.JointPosition(i, left);
         }
         Shell = Skinned("Shell", HandShape.Part.Shell, DroneBody.ShellMaterial, true);
-        dark = Skinned("Joints", HandShape.Part.Dark, DroneBody.Steady(DroneBody.ShellMaterial, DarkColor), false);
+        dark = Skinned("Joints", HandShape.Part.Dark, DroneBody.Steady(DroneBody.ShellMaterial, DroneBody.SkinColor(HandStyles.PlainInnerRgb)), false);
         Strip = Plain("Lights", SharedMesh(HandShape.Part.Strip, left), DroneBody.GlowMaterial, false);
         StillShell = Plain("Distant Shell", StillMesh(left), DroneBody.ShellMaterial, true);
         StillShell.enabled = false;
         Pose(HandMoves.Plain(left));
+    }
+
+    // The colour of the joints and the palm's inside; not while they are see-through (spawn protection)
+    internal void PaintInner(Color color)
+    {
+        if (dark.sharedMaterial == null || dark.sharedMaterial.renderQueue < 3000) dark.sharedMaterial = DroneBody.Steady(DroneBody.ShellMaterial, color);
     }
 
     // Poses the joints. A distant hand only turns as a whole.

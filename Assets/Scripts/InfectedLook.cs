@@ -198,7 +198,7 @@ public class InfectedLook : MonoBehaviour
             {
                 eyestalk = new GameObject("Hanging Eye") { layer = layer }.transform;
                 eyestalk.SetParent(headParts, false);
-                eyestalk.localPosition = new Vector3(-0.3f * headRadius, (FaceDesigns.ScreenCentre.y - 0.2f) * headRadius, (FaceDesigns.ScreenCentre.z + FaceDesigns.ScreenRadii.z * 0.8f) * headRadius);
+                eyestalk.localPosition = DroneShape.OnScreen(new Vector2(-0.3f, FaceDesigns.ScreenCentre.y - 0.2f), out _) * headRadius;
                 float length = Rand(0.12f, 0.24f);
                 Transform wire = Part(eyestalk, "Optic Wire", GunParts.MeshOf(GunDesign.Shape.Cylinder), rubber, false).transform;
                 wire.localPosition = new Vector3(0f, -length * 0.5f, 0f);
@@ -489,13 +489,17 @@ public class InfectedLook : MonoBehaviour
         var dangleGlow = new Pieces();
         var sparks = new List<Vector3>();
 
-        // The shell is a capsule (radius 0.5 x scale.x, half-height scale.y) round the frame's origin
+        // The shell (radius 0.5 x scale.x, half-height scale.y) stands round the frame's origin, narrowing to its tip (DroneShape)
         float rx = 0.5f * shellScale.x, rz = 0.5f * shellScale.z, hy = shellScale.y;
         float side = Mathf.Max(0.05f, hy - Mathf.Min(rx, rz) * 0.7f);
         float s = (rx + rz) / 0.6f;
         bool boss = kind == InfectedKind.PatientZero;
 
-        Vector3 Surface(float angle, float y) => new Vector3(Mathf.Sin(angle) * rx, y, Mathf.Cos(angle) * rz);
+        Vector3 Surface(float angle, float y)
+        {
+            float width = DroneShape.Width(Mathf.InverseLerp(-hy + 0.12f, hy - 0.06f, y));
+            return new Vector3(Mathf.Sin(angle) * rx * width, y, Mathf.Cos(angle) * rz * width);
+        }
         Vector3 Normal(float angle) => new Vector3(Mathf.Sin(angle) / rx, 0f, Mathf.Cos(angle) / rz).normalized;
 
         int wounds = kind == InfectedKind.Brute ? 4 : boss ? 7 : kind == InfectedKind.Rusher ? 2 : 3;
@@ -683,15 +687,13 @@ public class InfectedLook : MonoBehaviour
 
         // The visor: cracked across, one eye blacked out by a dark shard
         float hr = headRadius;
-        Vector3 c = FaceDesigns.ScreenCentre * hr;
-        Vector3 radii = FaceDesigns.ScreenRadii * hr;
-        Vector3 OnScreen(float x, float y, float lift)
+        Vector2 c = FaceDesigns.ScreenCentre * hr;
+        Vector3 OnScreen(float x, float y, float lift) => DroneShape.OnScreen(new Vector2(x, y) / hr, out Vector3 normal) * hr + normal * lift;
+        Vector3 ScreenNormal(Vector3 p)
         {
-            float u = (x - c.x) / radii.x, v = (y - c.y) / radii.y;
-            float z = c.z + radii.z * Mathf.Sqrt(Mathf.Max(0f, 1f - u * u - v * v));
-            return new Vector3(x, y, z + lift);
+            DroneShape.OnScreen(new Vector2(Mathf.Atan2(p.x, p.z), p.y / hr), out Vector3 normal);
+            return normal;
         }
-        Vector3 ScreenNormal(Vector3 p) => new Vector3((p.x - c.x) / (radii.x * radii.x), (p.y - c.y) / (radii.y * radii.y), (p.z - c.z) / (radii.z * radii.z)).normalized;
 
         Vector3 eye = OnScreen(-0.3f * hr, c.y + 0.03f * hr, 0.012f);
         headMetal.Box(eye, Quaternion.LookRotation(ScreenNormal(eye)) * Quaternion.Euler(0f, 0f, 14f), new Vector3(0.36f * hr, 0.26f * hr, 0.02f));

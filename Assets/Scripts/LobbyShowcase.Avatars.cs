@@ -277,7 +277,11 @@ public sealed partial class LobbyShowcase
                     SetLayer(slot.cap.transform);
                 }
             }
-            if (slot.shell != null) slot.shell.SetSkin(local ? CustomizeMenu.DisplaySkin : DroneSkins.Valid(member.droneSkin));
+            if (slot.shell != null)
+            {
+                slot.shell.SetSkin(local ? CustomizeMenu.DisplaySkin : DroneSkins.Valid(member.droneSkin));
+                slot.shell.HandStyle = local ? CustomizeMenu.DisplayHands : HandStyles.Valid(member.handStyle);
+            }
             if (slot.face != face || slot.faceLocked != lockedFace)
             {
                 slot.shell.SetFace(face, lockedFace);
@@ -400,7 +404,7 @@ public sealed partial class LobbyShowcase
             Gun held = HeldForm(slot);
             if (!replaying || held == null || now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
         }
-        if ((changes & 4) != 0) PlayPose(slot, LobbyShowcaseRules.Cheer);
+        if ((changes & 4) != 0) PlayPose(slot, member.emote >= 0 ? LobbyShowcaseRules.EmoteBase + member.emote : LobbyShowcaseRules.Cheer);
     }
 
     public void RefreshPose(LobbyRoom.Roster state)
@@ -594,6 +598,19 @@ public sealed partial class LobbyShowcase
         visualDirty = true;
     }
 
+    // Customize: your drone shows the gesture just picked
+    internal void PreviewGesture(int gesture)
+    {
+        if (!previewing) return;
+        foreach (Slot slot in slots)
+            if (slot != null && slot.local && slot.hands != null)
+            {
+                slot.hands.Perform((HandVariants.Gesture)gesture, Random.Range(0, 1000), slot.head);
+                gesturePreviewUntil = Time.unscaledTime + HandMoves.CelebrateTime;
+            }
+        visualDirty = true;
+    }
+
     internal void StopPreviewFire()
     {
         if (!previewing) return;
@@ -741,6 +758,7 @@ public sealed partial class LobbyShowcase
         slot.body.localRotation = slot.bodyRotation;
         slot.head.localPosition = slot.headPosition;
         slot.head.localScale = slot.headScale;
+        slot.head.localRotation = slot.headRotation;
         if (slot.gun != null)
         {
             slot.gun.localPosition = slot.gunPosition;
@@ -800,6 +818,7 @@ public sealed partial class LobbyShowcase
             slot.bodyRotation = slot.body.localRotation;
             slot.headPosition = slot.head.localPosition;
             slot.headScale = slot.head.localScale;
+            slot.headRotation = slot.head.localRotation;
             if (slot.gun != null)
             {
                 slot.gunPosition = slot.gun.localPosition;
@@ -835,6 +854,7 @@ public sealed partial class LobbyShowcase
         slot.bodyRotation = slot.body.localRotation;
         slot.headPosition = slot.head.localPosition;
         slot.headScale = slot.head.localScale;
+        slot.headRotation = slot.head.localRotation;
 
         if (displayForm != null && displayForm.prefab != null)
         {
@@ -896,6 +916,7 @@ public sealed partial class LobbyShowcase
         {
             slot.head.localPosition = slot.headPosition;
             slot.head.localScale = slot.headScale;
+            slot.head.localRotation = slot.headRotation;
             if (slot.cap == null || slot.cap.Hat != GameSettings.Hat || slot.hatLocked)
             {
                 if (slot.cap != null)
@@ -913,6 +934,7 @@ public sealed partial class LobbyShowcase
             slot.shell.SetColor(PlayerCap.LogoColor, false);
             slot.shell.SetFace(GameSettings.Face);
             slot.shell.SetSkin(GameSettings.DroneSkin);
+            slot.shell.HandStyle = GameSettings.HandStyle;
             slot.shell.ResetDisplayReaction();
         }
         if (slot.gun != null)

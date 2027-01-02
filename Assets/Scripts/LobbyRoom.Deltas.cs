@@ -29,9 +29,9 @@ public sealed partial class LobbyRoom
 
     private static bool SameMember(Member a, Member b) =>
         a.actor == b.actor && a.connection == b.connection && a.name == b.name && a.level == b.level && a.hat == b.hat &&
-        a.face == b.face && a.gunFinish == b.gunFinish && a.droneSkin == b.droneSkin && a.registered == b.registered && a.ready == b.ready &&
+        a.face == b.face && a.gunFinish == b.gunFinish && a.droneSkin == b.droneSkin && a.handStyle == b.handStyle && a.registered == b.registered && a.ready == b.ready &&
         a.host == b.host && a.poseRevision == b.poseRevision && a.poseAction == b.poseAction &&
-        a.jumpRevision == b.jumpRevision && a.fireRevision == b.fireRevision && a.cheerRevision == b.cheerRevision && a.stanceRevision == b.stanceRevision &&
+        a.jumpRevision == b.jumpRevision && a.fireRevision == b.fireRevision && a.cheerRevision == b.cheerRevision && a.emote == b.emote && a.stanceRevision == b.stanceRevision &&
         a.aimX == b.aimX && a.aimY == b.aimY && a.crouched == b.crouched && a.teamPreference == b.teamPreference && a.team == b.team && a.card == b.card;
 
     private static bool SameMembership(Roster a, Roster b)

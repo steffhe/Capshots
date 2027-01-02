@@ -523,9 +523,12 @@ public partial class Player
             foreach (DroneBody drone in drones) if (drone != null) drone.Hit();
             if (!IsLocal)
             {
-                // The body rocks with the hit (the shell only: hitboxes barely move with the lean)
-                if (hoverVisuals != null) hoverVisuals.Jolt(Random.insideUnitCircle.normalized, Mathf.Clamp01((shownHealth - health) / 40f));
-                Vector3 at = transform.position + Vector3.up * Random.Range(0f, 0.6f) + Random.insideUnitSphere * 0.2f;
+                // The body is knocked away from where the hit came from (the shell only: the hitboxes stay put)
+                bool known = HitDirection.Unpack(HitFrom, out Vector3 from);
+                Vector3 local = transform.InverseTransformDirection(from);
+                Vector2 side = known ? new Vector2(local.x, local.z) : Random.insideUnitCircle.normalized;
+                if (hoverVisuals != null) hoverVisuals.Jolt(side, Mathf.Clamp01((shownHealth - health) / 40f));
+                Vector3 at = transform.position + Vector3.up * Random.Range(0f, 0.6f) + (known ? from * 0.25f : Vector3.zero) + Random.insideUnitSphere * 0.15f;
                 KillSpark.SpawnSmall(at, Random.onUnitSphere, Color.white, 4);
             }
         }

@@ -57,7 +57,7 @@ public class HatsTests
     public void NextUnlock_IsTheFirstLockedHat()
     {
         Assert.AreEqual(Hats.BackwardsCap, Hats.NextUnlock(0));
-        Assert.AreEqual(Hats.ChefHat, Hats.NextUnlock(12));
+        Assert.AreEqual(Hats.Samurai, Hats.NextUnlock(12));
         Assert.AreEqual(-1, Hats.NextUnlock(Hats.UnlockLevel(Hats.GoldenCap)));
     }
 

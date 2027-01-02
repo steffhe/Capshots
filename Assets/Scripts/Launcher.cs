@@ -227,6 +227,7 @@ public partial class Launcher : MonoBehaviour
         // ...in your drone skin
         DressMenuSkin();
         GameSettings.DroneSkinChanged += DressMenuSkin;
+        GameSettings.HandStyleChanged += DressMenuSkin;
         ShowWordmark();
         ApplyStyle();
         BuildHome();
@@ -353,6 +354,7 @@ public partial class Launcher : MonoBehaviour
         GameSettings.HatChanged-=menu.DressMenuModel;
         GameSettings.FaceChanged-=menu.DressMenuFace;
         GameSettings.DroneSkinChanged-=menu.DressMenuSkin;
+        GameSettings.HandStyleChanged-=menu.DressMenuSkin;
         Canvas canvas=menu.tabMain!=null?menu.tabMain.GetComponentInParent<Canvas>():null;
         menu.enabled=false;
         if(canvas!=null) canvas.gameObject.SetActive(false);
@@ -376,7 +378,9 @@ public partial class Launcher : MonoBehaviour
         GameSettings.FaceChanged-=menu.DressMenuFace;
         GameSettings.FaceChanged+=menu.DressMenuFace;
         GameSettings.DroneSkinChanged-=menu.DressMenuSkin;
+        GameSettings.HandStyleChanged-=menu.DressMenuSkin;
         GameSettings.DroneSkinChanged+=menu.DressMenuSkin;
+        GameSettings.HandStyleChanged+=menu.DressMenuSkin;
         menu.DressMenuSkin();
         menu.TabOpenMain();
         LoadingScreen.Hide();
@@ -391,6 +395,7 @@ public partial class Launcher : MonoBehaviour
         GameSettings.HatChanged -= DressMenuModel;
         GameSettings.FaceChanged -= DressMenuFace;
         GameSettings.DroneSkinChanged -= DressMenuSkin;
+        GameSettings.HandStyleChanged -= DressMenuSkin;
     }
 
     // Puts the hat picked in Customize on the menu's player model
@@ -415,16 +420,18 @@ public partial class Launcher : MonoBehaviour
         }
     }
 
-    private void DressMenuSkin() => PreviewSkin(GameSettings.DroneSkin);
+    private void DressMenuSkin() => PreviewSkin(GameSettings.DroneSkin, GameSettings.HandStyle);
 
-    // Puts a drone skin on the menu's player model: the one worn, or one being looked at in Customize
-    public static void PreviewSkin(int skin)
+    // Puts a drone skin and hands on the menu's player model: the one worn, or one being looked at in Customize
+    public static void PreviewSkin(int skin, int handStyle)
     {
         foreach (Transform t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             if (!t.CompareTag("Head") || t.GetComponent<MeshFilter>() == null || t.parent == null) continue;
             DroneBody drone = t.parent.GetComponent<DroneBody>();
-            if (drone != null) drone.SetSkin(skin);
+            if (drone == null) continue;
+            drone.SetSkin(skin);
+            drone.HandStyle = handStyle;
         }
     }
 

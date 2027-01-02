@@ -149,6 +149,22 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     private DroneHands hands;
     // The hand orbs, for the grab animation (Weapon.Snatch)
     internal DroneHands Hands => hands;
+    // For a hand raised to the head; the crouched body's while crouched
+    internal Transform GestureHead
+    {
+        get
+        {
+            Transform any = null;
+            if (drones == null) return null;
+            foreach (DroneBody drone in drones)
+            {
+                if (drone == null || drone.Head == null) continue;
+                if (drone.gameObject.activeInHierarchy) return drone.Head;
+                any = drone.Head;
+            }
+            return any;
+        }
+    }
     private GunSatellites satellites;
     private UpgradeLook upgradeLook;
     private HoverVisuals hoverVisuals;
@@ -214,6 +230,8 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     #region Networked state
 
     [Networked] public int Health { get; set; }
+    // Where the last hit came from (HitDirection), for how the body rocks: looks only
+    [Networked] private byte HitFrom { get; set; }
     [Networked] private NetworkBool Crouched { get; set; }
     [Networked] private NetworkBool Sliding { get; set; }
     [Networked] private TickTimer SlideTimer { get; set; }
@@ -953,6 +971,12 @@ public partial class Player : NetworkBehaviour, IDamageTarget
     }
 
     // The drone skin this player wears: your own pick, or the one the host has for everyone else
+    internal int WornHands()
+    {
+        if (IsLocal && !IsBot) return GameSettings.HandStyle;
+        return manager != null ? manager.GetHandStyle(ActorId) : 0;
+    }
+
     internal int WornSkin()
     {
         if (IsLocal && !IsBot) return GameSettings.DroneSkin;

@@ -12,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 // Each is made the first time it's asked for and kept for the session. Local presentation only.
 public static class CosmeticIcons
 {
-    private const int FaceWidth = 128, FaceHeight = 80, HatSize = 128;
+    private const int FaceWidth = 128, FaceHeight = 64, HatSize = 128;
     // The face screen's ellipse (FaceDesigns), a touch of margin round it
     private const float FaceMargin = 1.06f;
     private static readonly Color Visor = new Color(0.04f, 0.05f, 0.08f, 1f);
@@ -184,7 +184,7 @@ public static class CosmeticIcons
                         float u = (x + 0.25f + sx * 0.5f) / FaceWidth * 2f - 1f, v = (y + 0.25f + sy * 0.5f) / FaceHeight * 2f - 1f;
                         // Seen from the front: the screen's x (towards the drone's left) is the picture's right
                         Vector2 p = centre + new Vector2(u * radii.x, v * radii.y);
-                        float edge = u * u + v * v;
+                        float edge = Mathf.Pow(Mathf.Abs(u), 2.3f) + Mathf.Pow(Mathf.Abs(v), 2.3f);
                         if (edge > 1f) continue;
                         Color c = Visor;
                         foreach (Flat shape in shapes)

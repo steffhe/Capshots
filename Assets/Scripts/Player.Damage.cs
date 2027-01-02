@@ -117,6 +117,7 @@ public partial class Player
         RegenDelayTimer = TickTimer.CreateFromSeconds(Runner, regenDelay * StationRules.RegenDelayScale(Mods));
         RegenBuffer = 0f;
         appliedDamage = Mathf.Min(Health, damage);
+        HitFrom = HitDirection.Pack(damageSource.HasValue ? damageSource.Value - transform.position : -bulletDirection);
         Health = Mathf.Max(0, Health - damage);
         manager?.RecordPvPDamage(Owner, attacker, appliedDamage);
         if (IsBot && manager != null && manager.FreeRange && attacker == Runner.LocalPlayer)

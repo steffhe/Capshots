@@ -206,11 +206,13 @@ public partial class Manager
             AwardStage.Entry entry = new AwardStage.Entry
             {
                 name = first.name,
+                actor = first.actor,
                 color = PlayerCap.ColorFor(first.actor),
                 hat = IsGoldenCap && group.Exists(a => a.title == "ROYAL REIGN" || a.title == "CROWN KEEPER") ? Hats.GoldenCap : GetPlayerHat(first.actor),
                 face = GetPlayerFace(first.actor),
                 gunFinish = GetGunFinish(first.actor),
                 droneSkin = GetDroneSkin(first.actor),
+                handStyle = GetHandStyle(first.actor),
                 weapon = weapon,
                 teamMode = IsTeamMode,
                 mine = first.actor == me,

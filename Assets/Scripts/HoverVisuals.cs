@@ -615,14 +615,20 @@ public class HoverVisuals : MonoBehaviour
     // How far the body is pushed down (negative) or up by the hover cushion right now, in metres
     public float Suspension => cushion;
 
-    // A hit rocks the body: a kick to the lean's spring, away from 'direction' (x right, y forward, in
-    // the body's frame), up to about 6 degrees at full strength, then it settles as usual
+    // Knocked sideways by a hit: metres in the body's frame (x right, y forward), and how fast. A few centimetres at
+    // most, because the hitboxes stay where they are.
+    private Vector2 shove, shoveSpeed;
+    private const float ShoveMost = 0.04f, ShoveFrequency = 22f;
+
+    // A hit rocks the body: a kick to the lean's spring, away from 'direction' (where it came from: x right, y forward, in
+    // the body's frame), up to about 6 degrees at full strength, and a small shove the same way, then it settles as usual
     public void Jolt(Vector2 direction, float strength)
     {
         if (GameSettings.ReducedMotion) strength *= 0.5f;
         float kick = 140f * Mathf.Clamp01(0.3f + strength);
         leanSpeed.x -= direction.y * kick;
         leanSpeed.y += direction.x * kick;
+        shoveSpeed -= direction * (1.5f * Mathf.Clamp01(0.3f + strength) * (GameSettings.ReducedMotion ? 0.5f : 1f));
     }
 
     private void LateUpdate()
@@ -647,7 +653,7 @@ public class HoverVisuals : MonoBehaviour
         {
             airborneTime = fallSpeed = LandingPulse = 0f;
             cushion = cushionSpeed = 0f;
-            lean = leanSpeed = Vector2.zero;
+            lean = leanSpeed = shove = shoveSpeed = Vector2.zero;
             verticalSpeed = 0f;
         }
         else if (!grounded)
@@ -720,6 +726,9 @@ public class HoverVisuals : MonoBehaviour
 
             Spring(ref lean.x, ref leanSpeed.x, target.x, leanFrequency, leanDamping, dt);
             Spring(ref lean.y, ref leanSpeed.y, target.y, leanFrequency, leanDamping, dt);
+            Spring(ref shove.x, ref shoveSpeed.x, 0f, ShoveFrequency, 0.55f, dt);
+            Spring(ref shove.y, ref shoveSpeed.y, 0f, ShoveFrequency, 0.55f, dt);
+            shove = Vector2.ClampMagnitude(shove, ShoveMost);
             lean.x = Mathf.Clamp(lean.x, -maxLean * 1.25f, maxLean * 1.25f);
             lean.y = Mathf.Clamp(lean.y, -maxLean * 1.25f, maxLean * 1.25f);
             Quaternion upright = Quaternion.Euler(lean.x, 0f, lean.y);
@@ -737,7 +746,7 @@ public class HoverVisuals : MonoBehaviour
                 hover = Vector3.Lerp(hover, Vector3.up * (sputter - DownedDrop), slump);
             }
             body.localRotation = bodyRotation * Quaternion.Euler(0f, twist, 0f) * upright;
-            body.localPosition = bodyPosition + hover;
+            body.localPosition = bodyPosition + hover + new Vector3(shove.x, 0f, shove.y);
 
             // The head (and its cap) keeps facing the look direction
             if (head == null && drones != null && drones.Length > 0 && drones[0] != null && drones[0].Head != null)

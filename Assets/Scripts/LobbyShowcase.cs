@@ -85,12 +85,14 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
+        // The gesture of the last cheer (-1: any), and the seed that makes it look the same to everyone
+        public int emote = -1, emoteSeed;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         // Another player's held trigger, replayed at their gun's rate (LobbyShowcaseRules.HeldFireWindow).
         public float fireSeenAt = -100, autoFireUntil = -1;
         public Vector3 home, bodyPosition, bodyScale, headPosition, headScale, gunPosition;
-        public Quaternion bodyRotation, gunRotation;
+        public Quaternion bodyRotation, headRotation, gunRotation;
         // Another player's aim arrives quantized and a few times a second; the gun follows a
         // smoothed copy so it glides between updates instead of stepping.
         public Vector2 shownAim, shownAimVelocity;
@@ -739,7 +741,11 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Refresh(room.StageState, previousFirst, room.Capacity);
         // Your drone follows the skin picked or previewed in Customize at once
         foreach (Slot slot in slots)
-            if (slot.local && slot.shell != null) slot.shell.SetSkin(CustomizeMenu.DisplaySkin);
+            if (slot.local && slot.shell != null)
+            {
+                slot.shell.SetSkin(CustomizeMenu.DisplaySkin);
+                slot.shell.HandStyle = CustomizeMenu.DisplayHands;
+            }
         float now = Time.unscaledTime;
         for (int i = 0; i < stageBeams.Length; i++)
             if (stageBeams[i] != null && stageBeams[i].Line.enabled && stageBeams[i].SampleAge(now - stageBeamTimes[i])) stageBeams[i].Line.enabled = false;
@@ -926,6 +932,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             Slot slot = slots[i];
             if (slot.contactShadow != null) slot.contactShadow.enabled = false;
             if (!slot.pad.gameObject.activeSelf || slot.pendingArrival) continue;
+            if (slot.actor < 0 || slot.departingAt >= 0) company.Leave(i);
             if (slot.actor < 0)
             {
                 slot.displayHome = cameraLeading ? Vector3.Lerp(slot.leadFromHome, slot.home, leadProgress) : reduced ? slot.home
@@ -983,6 +990,7 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             float cheer = !reduced && cheerAge >= 0 && cheerAge <= 1 ? Mathf.Sin(cheerAge * Mathf.PI) * Mathf.Sin(cheerAge * Mathf.PI * 4) * 12f : 0f;
             float yaw = deploymentAt >= 0 ? 0 : Mathf.Clamp(slot.displayHome.x * 6f, -22, 22) + (reduced ? 0 : Mathf.Sin(now * .8f + i) * 3f);
             if (previewing && slot.local) yaw = inspectionPart == 2 ? previewYaw : yaw + previewYaw;
+            yaw += company.BodyYaw(i);
             slot.avatar.localRotation = Quaternion.Euler(0, yaw, cheer) * avatarAngle;
             PoseContactShadow(slot);
             PoseCapEquip(slot, now);
@@ -1003,8 +1011,9 @@ public sealed partial class LobbyShowcase : MonoBehaviour
             SetLaunchEffects(slot, thrust, launchAge - stagger, Mathf.Max(.02f, shrink));
 
             if (slot.gun != null) slot.gun.localPosition = slot.gunPosition + Vector3.down * (.25f * blend);
-            UpdateGestures(slot, i, now, reduced || deploymentAt >= 0f || (previewing && slot.local));
+            UpdateGestures(slot, i, now, dt, reduced || deploymentAt >= 0f || (previewing && slot.local));
         }
+        company.Tick(now);
         if (cameraLeading && leadProgress >= 1f)
         {
             FinishCameraLead();

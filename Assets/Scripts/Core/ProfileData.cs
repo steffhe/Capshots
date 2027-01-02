@@ -17,7 +17,11 @@ public class ProfileData
     public int gunFinish;
     // The drone skin picked (see DroneSkins). Worn only while unlocked at this level, otherwise Ceramic.
     public int droneSkin;
-    // When the name, cap, face, finish, skin or sensitivity last changed (UTC ticks), so the newest change wins between devices
+    // The hand style picked (see HandStyles). Worn only while unlocked at this level, otherwise Matching.
+    public int handStyle;
+    // The favourite hand gesture (HandVariants.Gesture): the emote key plays it, and the awards screen opens with it
+    public int emote;
+    // When the name, cap, face, finish, skin, hands, emote or sensitivity last changed (UTC ticks), so the newest change wins between devices
     public long picksUtc;
     public bool completedRangeDrill;
     // Completed the optional close-combat drill (shove, then snatch a cap from behind) without skipping a step

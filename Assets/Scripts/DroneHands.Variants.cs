@@ -100,10 +100,21 @@ public partial class DroneHands
     internal Transform GestureHead { get; set; }
     private float gestureStart = -1f;
 
+    // In a match: nothing else for the hands to do. Anything else drops a gesture on the same frame.
+    internal bool FreeToGesture => !unarmed && morph == null && !AimingNow() && GrabProgress() < 0f && player != null && !player.IsDead && !player.IsDowned
+        && weapon != null && !weapon.Unarmed && weapon.ReloadProgress < 0f && weapon.CookProgress < 0f && weapon.ThrowProgress < 0f;
+    private float gestureShot;
+    private int gestureHealth;
+    private bool OwnView => player != null && player.IsLocal;
+    // In your own view, from the eye: low left, clear of the crosshair
+    private static readonly Vector3 OwnGestureAt = new Vector3(-0.27f, -0.17f, 0.62f);
+
     // Plays one by itself, on the menus' clock
     internal void Perform(HandVariants.Gesture gesture, int seed, Transform head)
     {
-        if (GameSettings.ReducedMotion) return;
+        if (GameSettings.ReducedMotion || (player != null && !FreeToGesture)) return;
+        gestureShot = weapon != null ? weapon.LastShotTime : -1f;
+        gestureHealth = player != null ? player.Health : 0;
         Gesture = gesture;
         GestureSeed = seed;
         GestureHead = head;
@@ -122,17 +133,32 @@ public partial class DroneHands
     private void RunGesture()
     {
         if (gestureStart < 0f) return;
+        if (player != null)
+        {
+            if (!FreeToGesture || weapon.LastShotTime != gestureShot || player.Health < gestureHealth)
+            {
+                StopGesture();
+                return;
+            }
+            gestureHealth = player.Health;
+        }
         float p = (Time.unscaledTime - gestureStart) / HandMoves.CelebrateTime;
         if (p < 1f) CelebrateProgress = p;
         else StopGesture();
     }
 
-    private HandVariants.Gesture ShownGesture => GestureHead == null && (Gesture == HandVariants.Gesture.Salute || Gesture == HandVariants.Gesture.AdjustCap) ? HandVariants.Gesture.ThumbsUp : Gesture;
+    private HandVariants.Gesture ShownGesture => GestureHead == null && !OwnView && (Gesture == HandVariants.Gesture.Salute || Gesture == HandVariants.Gesture.AdjustCap) ? HandVariants.Gesture.ThumbsUp : Gesture;
 
     private Vector3 GesturePlace(int i, float p)
     {
         // The gripping hand never leaves the gun
         if (i == 0) return localGrips[0];
+        if (OwnView)
+        {
+            Transform mount = shownGun != null && shownGun.transform.parent != null ? shownGun.transform.parent : gunDesign;
+            Vector3 show = gunDesign.InverseTransformPoint(mount.TransformPoint(EyeFromMount() + OwnGestureAt));
+            return HandMoves.OwnGesturePlace(ShownGesture, p, localGrips[1], localGrips[0], show);
+        }
         Vector3 head = Vector3.zero;
         float size = 0f;
         if (GestureHead != null)

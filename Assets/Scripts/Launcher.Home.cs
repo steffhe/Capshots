@@ -640,7 +640,7 @@ public partial class Launcher
         UITheme.Inset(unlockText.rectTransform, 42f, 14f);
     }
 
-    // Every reward that unlocks at a level, as (kind, name): caps, faces, gun finishes and drone skins
+    // Every reward that unlocks at a level, as (kind, name): caps, faces, gun finishes, drone skins and hands
     private static List<(string kind, string name)> RewardsAt(int level)
     {
         var rewards = new List<(string, string)>();
@@ -652,6 +652,8 @@ public partial class Launcher
             if (GunFinishes.UnlockLevel(finish) == level) rewards.Add(("FINISH", GunFinishes.Name(finish)));
         for (int skin = 1; skin < DroneSkins.Count; skin++)
             if (DroneSkins.UnlockLevel(skin) == level) rewards.Add(("SKIN", DroneSkins.Name(skin)));
+        for (int style = 1; style < HandStyles.Count; style++)
+            if (HandStyles.UnlockLevel(style) == level) rewards.Add(("HANDS", HandStyles.Name(style)));
         return rewards;
     }
 

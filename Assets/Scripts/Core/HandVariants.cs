@@ -14,6 +14,7 @@ public static class HandVariants
     public enum Grenade { Steady, Roll, Adjust }
     public enum Switch { Regrip, Flourish, Catch }
     public enum Idle { None, Drum, Adjust, Stretch, TapCore, InspectHand }
+    // Saved as the favourite emote and sent to the others: append only
     public enum Gesture { ThumbsUp, DoubleThumbs, Peace, FingerGun, Wave, SlowClap, FistBump, Salute, AdjustCap, Point, RockPaperScissors }
     public const int Idles = 6, Gestures = 11;
 
@@ -90,6 +91,59 @@ public static class HandVariants
         int variant = Pick(Weights(kind, form), Seed(actor, (int)kind, tick), live ? last : -1);
         if (live) log[written++ % log.Length] = new Played { actor = actor, kind = (int)kind, tick = tick, variant = variant };
         return variant;
+    }
+
+    private static readonly string[] gestureNames =
+        { "THUMBS UP", "DOUBLE THUMBS", "PEACE", "FINGER GUN", "WAVE", "SLOW CLAP", "FIST BUMP", "SALUTE", "ADJUST CAP", "POINT", "ROCK PAPER SCISSORS" };
+
+    public static string GestureName(int gesture) => gestureNames[ValidGesture(gesture)];
+
+    // A saved or received gesture number, or the thumbs-up if there's no such gesture
+    public static int ValidGesture(int gesture) => gesture >= 0 && gesture < Gestures ? gesture : 0;
+
+    // What another drone answers a gesture with, and how long after it starts
+    public static bool Answer(Gesture gesture, out Gesture answer, out float delay)
+    {
+        answer = gesture;
+        delay = 0.75f;
+        switch (gesture)
+        {
+            case Gesture.Wave:
+            case Gesture.Peace:
+            case Gesture.Salute:
+            case Gesture.ThumbsUp:
+                return true;
+            // Together: both fists out, both hands shaken
+            case Gesture.FistBump:
+            case Gesture.RockPaperScissors:
+                delay = 0.12f;
+                return true;
+            case Gesture.DoubleThumbs:
+                answer = Gesture.ThumbsUp;
+                return true;
+            case Gesture.Point:
+                answer = Gesture.Wave;
+                return true;
+            case Gesture.FingerGun:
+                answer = Gesture.FingerGun;
+                delay = 1f;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // What a seed throws: 0 rock, 1 paper, 2 scissors
+    public static int Throw(int seed) => (seed & 0x7fffffff) % 3;
+
+    // The other player's throw in a round begun with this seed, the same on every screen
+    public static int AnswerThrow(int seed) => (int)(Seed(seed, 17, 0) % 255);
+
+    // 1: a's throw beats b's, -1: the other way round, 0: a draw
+    public static int Beats(int a, int b)
+    {
+        int by = (Throw(a) - Throw(b) + 3) % 3;
+        return by == 0 ? 0 : by == 1 ? 1 : -1;
     }
 
     // The gestures one after another in an order of this seed's own, each once before any comes again

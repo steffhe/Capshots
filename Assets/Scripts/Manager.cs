@@ -183,7 +183,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
         // Tell the host our name and level for the scoreboard, and the hat everyone sees us in. After
         // a host migration, also who we were before, so the new host can give us our score back.
-        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, GameSettings.GunFinish, GameSettings.DroneSkin, migrated != null ? migrated.localActor : -1, PlayerKey);
+        RPC_Register(Launcher.myProfile.username, Launcher.myProfile.level, GameSettings.Hat, GameSettings.Face, GameSettings.GunFinish, GameSettings.DroneSkin, GameSettings.HandStyle, migrated != null ? migrated.localActor : -1, PlayerKey);
         SendCard();
         NetworkSession.RememberRoom(Runner);
         GameSettings.HatChanged += SendHat;
@@ -191,6 +191,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GameSettings.FaceChanged += SendFace;
         GameSettings.GunFinishChanged += SendGunFinish;
         GameSettings.DroneSkinChanged += SendDroneSkin;
+        GameSettings.HandStyleChanged += SendHandStyle;
         GameSettings.ColoursChanged += OnColoursChanged;
 
         state = State;
@@ -223,6 +224,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         GameSettings.FaceChanged -= SendFace;
         GameSettings.GunFinishChanged -= SendGunFinish;
         GameSettings.DroneSkinChanged -= SendDroneSkin;
+        GameSettings.HandStyleChanged -= SendHandStyle;
         GameSettings.ColoursChanged -= OnColoursChanged;
         ready = false;
         if (lobbyPanel != null) Destroy(lobbyPanel.gameObject);
@@ -335,6 +337,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         UpdateScoreStripMotion();
         UpdateCoopHud();
         UpdateTeamPings();
+        UpdateMatchEmotes();
         UpdateModeTips();
         UpdateHeldPopups();
         UpdateSkipVote();
@@ -549,7 +552,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             PlayerStats s = entry.Value;
             if (p.profile.username != s.Username.ToString() || p.profile.level != s.Level ||
                 p.kills != s.Kills || p.deaths != s.Deaths || p.team != s.Team || p.ping != s.Ping ||
-                p.hat != s.Hat || p.face != s.Face || p.gunFinish != s.GunFinish || p.droneSkin != s.DroneSkin || p.ready != (bool)s.Ready ||
+                p.hat != s.Hat || p.face != s.Face || p.gunFinish != s.GunFinish || p.droneSkin != s.DroneSkin || p.handStyle != s.HandStyle || p.ready != (bool)s.Ready ||
                 p.capshots != s.Capshots || p.assists != s.Assists || p.snatches != s.Snatches ||
                 p.denies != s.Denies || p.captures != s.Captures || p.zoneSeconds != s.ZoneSeconds ||
                 p.scrap != s.Scrap || p.upgrades != s.Upgrades || p.upgradeWave != s.UpgradeWave ||
@@ -577,6 +580,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
             p.face = s.Face;
             p.gunFinish = s.GunFinish;
             p.droneSkin = s.DroneSkin;
+            p.handStyle = s.HandStyle;
             p.ready = s.Ready;
             p.capshots = s.Capshots;
             p.assists = s.Assists;
@@ -762,6 +766,27 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         Stats.Set(player, stats);
     }
 
+    // The hands a player wears (see HandStyles); Matching for anyone not on the list
+    internal int GetHandStyle(int actor)
+    {
+        int index = FindPlayerIndex(actor);
+        return index >= 0 ? HandStyles.Valid(playerInfo[index].handStyle) : 0;
+    }
+
+    private void SendHandStyle()
+    {
+        if (Object != null && Object.IsValid) RPC_SetHandStyle(GameSettings.HandStyle);
+    }
+
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    private void RPC_SetHandStyle(int id, RpcInfo info = default)
+    {
+        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        if (!Stats.TryGet(player, out PlayerStats stats) || HandStyles.Wearable(id, stats.Level) != id) return;
+        stats.HandStyle = (byte)id;
+        Stats.Set(player, stats);
+    }
+
     private void SendFace()
     {
         if (Object != null && Object.IsValid) RPC_SetFace(GameSettings.Face);
@@ -779,7 +804,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
 
     // Each player tells the host its name, level, hat and face once it has joined
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
-    private void RPC_Register(string username, int level, int hat, int face, int gunFinish, int droneSkin, int oldActor, int playerKey, RpcInfo info = default)
+    private void RPC_Register(string username, int level, int hat, int face, int gunFinish, int droneSkin, int handStyle, int oldActor, int playerKey, RpcInfo info = default)
     {
         PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
         // Removed from this room by the host (Manager.Moderation.cs): sent away again
@@ -797,6 +822,7 @@ public partial class Manager : NetworkBehaviour, IPlayerJoined, IPlayerLeft
         stats.Face = (byte)Faces.Wearable(face, level, Faces.IsExclusive(face));
         stats.GunFinish = (byte)GunFinishes.Wearable(gunFinish, stats.Level);
         stats.DroneSkin = (byte)DroneSkins.Wearable(droneSkin, stats.Level);
+        stats.HandStyle = (byte)HandStyles.Wearable(handStyle, stats.Level);
         RestoreReturningPlayer(ref stats, oldActor, player);
         if (oldActor < 0) RestoreDeparted(player, ref stats, playerKey);
         else if (playerKey != 0) playerKeys[player] = playerKey;

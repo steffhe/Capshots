@@ -437,6 +437,17 @@ public class MenuScenery : MonoBehaviour
             preview.satellites.PlayPreviewBurst();
     }
 
+    // Customize: the menu drone shows the gesture just picked
+    internal static void PreviewGesture(int gesture)
+    {
+        MenuScenery scenery = activeScenery;
+        if (scenery == null || scenery.heldForm == null || !scenery.previewModels.TryGetValue(scenery.heldForm, out PreviewModel preview) || preview.hands == null) return;
+        Transform head = null;
+        foreach (Transform child in scenery.model.GetComponentsInChildren<Transform>())
+            if (child.CompareTag("Head") && child.GetComponent<MeshFilter>() != null) { head = child; break; }
+        preview.hands.Perform((HandVariants.Gesture)gesture, Random.Range(0, 1000), head);
+    }
+
     private void ShowWeapon(int previewSlot)
     {
         if (gunHolder == null || TearingDown) return;

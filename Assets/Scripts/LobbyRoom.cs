@@ -27,11 +27,13 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         public int actor, connection;
         public string name;
-        public int level, hat, face, gunFinish, droneSkin;
+        public int level, hat, face, gunFinish, droneSkin, handStyle;
         public bool registered, ready, host;
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
+        // The last chosen gesture (HandVariants.Gesture), or -1 for a plain cheer
+        public int emote = -1;
         public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
@@ -225,6 +227,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         GameSettings.FaceChanged += ProfileChanged;
         GameSettings.GunFinishChanged += ProfileChanged;
         GameSettings.DroneSkinChanged += ProfileChanged;
+        GameSettings.HandStyleChanged += ProfileChanged;
         localCard = PlayerCardRules.Clean(PlayerCardRules.FromProfile(Launcher.myProfile, Friends.MyTag));
         Friends.Changed += FriendsChanged;
         Cursor.lockState = CursorLockMode.None;
@@ -271,6 +274,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
             face = GameSettings.Face,
             gunFinish = GameSettings.GunFinish,
             droneSkin = GameSettings.DroneSkin,
+            handStyle = GameSettings.HandStyle,
             teamPreference = NetworkSession.LobbyPreference(runner),
             card = localCard,
         };
@@ -511,13 +515,15 @@ public sealed partial class LobbyRoom : MonoBehaviour
         int hat = Hats.Wearable(request.hat, member.level, Hats.IsExclusive(request.hat));
         int gunFinish = GunFinishes.Wearable(request.gunFinish, member.level);
         int droneSkin = DroneSkins.Wearable(request.droneSkin, member.level);
+        int handStyle = HandStyles.Wearable(request.handStyle, member.level);
         int face = Faces.Wearable(request.face, member.level, Faces.IsExclusive(request.face));
         string card = PlayerCardRules.Clean(request.card);
-        if (!joining && member.hat == hat && member.face == face && member.gunFinish == gunFinish && member.droneSkin == droneSkin && member.card == card) return;
+        if (!joining && member.hat == hat && member.face == face && member.gunFinish == gunFinish && member.droneSkin == droneSkin && member.handStyle == handStyle && member.card == card) return;
         member.hat = hat;
         member.face = face;
         member.gunFinish = gunFinish;
         member.droneSkin = droneSkin;
+        member.handStyle = handStyle;
         member.card = card;
         member.registered = true;
         if (joining && member.host) member.ready = true; // initial host readiness only; later edits still reset it
@@ -533,7 +539,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
     {
         foreach (Member member in roster.members)
             if (member.actor == LocalActor)
-                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face && member.gunFinish == GameSettings.GunFinish && member.droneSkin == GameSettings.DroneSkin && member.card == localCard;
+                return member.registered && member.hat == GameSettings.Hat && member.face == GameSettings.Face && member.gunFinish == GameSettings.GunFinish && member.droneSkin == GameSettings.DroneSkin && member.handStyle == GameSettings.HandStyle && member.card == localCard;
         return false;
     }
 
@@ -625,7 +631,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         member.poseRevision++;
         if(action==LobbyShowcaseRules.Jump) member.jumpRevision++;
         if(action==LobbyShowcaseRules.Fire) member.fireRevision++;
-        if(action==LobbyShowcaseRules.Cheer) member.cheerRevision++;
+        if(action==LobbyShowcaseRules.Cheer||LobbyShowcaseRules.IsEmote(action))
+        {
+            member.emote=action==LobbyShowcaseRules.Cheer?-1:action-LobbyShowcaseRules.EmoteBase;
+            member.cheerRevision++;
+        }
         if(action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch) member.stanceRevision++;
         member.crouched = LobbyShowcaseRules.NextCrouch(member.crouched, action);
         dirty = true;
@@ -1009,6 +1019,7 @@ public sealed partial class LobbyRoom : MonoBehaviour
         GameSettings.FaceChanged -= ProfileChanged;
         GameSettings.GunFinishChanged -= ProfileChanged;
         GameSettings.DroneSkinChanged -= ProfileChanged;
+        GameSettings.HandStyleChanged -= ProfileChanged;
         Friends.Changed -= FriendsChanged;
         if (Current == this) Current = null;
     }

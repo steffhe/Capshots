@@ -71,7 +71,7 @@ public partial class Manager
             UpdatePingWheel();
             return;
         }
-        if (MenuDialog.IsOpen || Pause.paused || GameInput.Blocked) { pingPressedAt = -1f; return; }
+        if (MenuDialog.IsOpen || Pause.paused || GameInput.Blocked || EmoteWheel.IsOpen) { pingPressedAt = -1f; return; }
         if (GameInput.Pressed(GameInput.Ping)) pingPressedAt = Time.unscaledTime;
         if (pingPressedAt < 0f) return;
         if (GameInput.Held(GameInput.Ping))

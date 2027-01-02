@@ -4,6 +4,17 @@ using UnityEngine;
 // together around the head. Local presentation only, like the rest of PlayerCap.
 public partial class PlayerCap
 {
+    // How far up the head a hat sits above where its builder puts it, in head radii, so the low ones leave the eyes clear
+    private static float Lift(int hat) => hat switch
+    {
+        Hats.BucketHat => 0.15f,
+        Hats.Beanie or Hats.HardHat or Hats.EvacuationCap => 0.13f,
+        Hats.NightmareCap => 0.11f,
+        Hats.Cap or Hats.GoldenCap or Hats.BackwardsCap or Hats.PropellerBeanie or Hats.VikingHelmet or Hats.JesterHat or Hats.ArchiveCap => 0.09f,
+        Hats.CowboyHat => 0.05f,
+        _ => 0f
+    };
+
     // The hat's parts, around the centre of a head of radius r (metres). +z is the way the head faces.
     private void Build(int hat, float r)
     {
@@ -40,10 +51,10 @@ public partial class PlayerCap
             case Hats.PlasmaGlobe: BuildPlasmaGlobe(r); break;
             case Hats.Ufo: BuildUfo(r); break;
             case Hats.Atom: BuildAtom(r); break;
-            case Hats.EclipseHelmet: BuildEclipseHelmet(r); break;
+            case Hats.Shark: BuildShark(r); break;
             case Hats.SolarSystem: BuildSolarSystem(r); break;
             case Hats.AstronautHelmet: BuildAstronautHelmet(r); break;
-            case Hats.ChefHat: BuildChefHat(r); break;
+            case Hats.Samurai: BuildSamurai(r); break;
             case Hats.PartyHat: BuildPartyHat(r); break;
             case Hats.KnightHelm: BuildKnightHelm(r); break;
             case Hats.Satellite: BuildSatellite(r); break;
@@ -56,21 +67,6 @@ public partial class PlayerCap
             case Hats.VikingStriker: BuildVikingStriker(r); break;
             default: BuildCap(r, 1f); break;
         }
-    }
-
-    // An astronaut's helmet: a shell in the player's colour over the head with a light trim round
-    // its rim, a gold sun visor raised up over the forehead, a metal ring round the neck, a round
-    // ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
-    private void BuildEclipseHelmet(float r)
-    {
-        BuildAstronautHelmet(r);
-        Vector3 centre = new Vector3(0f, -.13f, .64f) * r;
-        surface = Surface.Glass;
-        Primitive("Tinted bubble", PrimitiveType.Sphere, Shade.Main, centre,
-            new Vector3(2.09f, 1.32f, 1.21f) * r, Vector3.zero, false);
-        surface = Surface.Metal;
-        Generated("Polished visor seal", Torus(.044f), Shade.Steel, centre + Vector3.forward * (.25f * r),
-            new Vector3(.96f, .8f, .61f) * r, new Vector3(90f, 0f, 0f), false);
     }
 
     private void BuildSolarSystem(float r)
@@ -94,13 +90,15 @@ public partial class PlayerCap
         StillBox(centre, new Vector3(1.85f, .61f, 1.85f) * r);
     }
 
+    // An astronaut's helmet: a shell in the player's colour over the head with a light trim round
+    // its rim, tinted glass with a polished seal in its opening, a gold sun visor raised up over the
+    // forehead, a metal ring round the neck, a round ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
     private void BuildAstronautHelmet(float r)
     {
         surface = Surface.Plastic;
         Mesh helmet = SculptedShell("EVA Shell", (a, t) =>
         {
-            float opening = Mathf.SmoothStep(0f, 1f, (Mathf.Cos(a) + 0.15f) / 0.9f);
-            float latitude = Mathf.Lerp(Mathf.Lerp(-0.55f, 0.31f, opening), Mathf.PI * 0.5f, t);
+            float latitude = Mathf.Lerp(OpeningLatitude(a), Mathf.PI * 0.5f, t);
             float radius = 1.16f * Mathf.Cos(latitude);
             return new Vector3(radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
         });
@@ -110,8 +108,22 @@ public partial class PlayerCap
         for (int vent = -1; vent <= 1; vent++)
             Primitive("Exhaust Slot", PrimitiveType.Cube, Shade.Charcoal, new Vector3(0f, (-0.16f + vent * 0.11f) * r, (-1.205f - vent * 0.02f) * r),
                 new Vector3(0.56f * r, 0.04f * r, 0.035f * r), new Vector3(-10f, 0f, 0f), false);
+        // A tinted visor filling the helmet's opening down to the neck ring, and a polished seal round the opening
+        surface = Surface.Glass;
+        Generated("Tinted Visor", SculptedShell("EVA Visor", (a, t) =>
+        {
+            float down = Mathf.Min(1f, t / 0.875f), closing = Mathf.InverseLerp(0.875f, 1f, t);
+            float latitude = Mathf.Lerp(OpeningLatitude(a), -0.6f, down), radius = 1.175f * Mathf.Cos(latitude) * (1f - closing);
+            return new Vector3(-radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
+        }), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Metal;
+        Generated("Polished Visor Seal", Tube("EVA Visor Seal", a =>
+        {
+            float latitude = OpeningLatitude(a), radius = 1.165f * Mathf.Cos(latitude);
+            return new Vector3(radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
+        }, 0.035f), Shade.Steel, Vector3.zero, Vector3.one * r, Vector3.zero, false);
         // Fit a raised sun shield to the forehead. The shell stays continuous around the ears,
-        // and the drone's own face screen remains visible through the opening.
+        // and the drone's own face screen remains visible through the glass.
         surface = Surface.Metal;
         Vector3 shell = new Vector3(1.16f, 1.2f, 1.16f) * r;
         SurfacePrint.Map brow = OnEllipsoid(Vector3.zero, shell, new Vector3(0f, 0.92f, 0.66f));
@@ -136,41 +148,110 @@ public partial class PlayerCap
         HatMotion.Add(tip.gameObject, HatMotion.Kind.Blink, Vector3.up, 0.9f, 0.25f);
     }
 
-    // A chef's toque: a crisp folded band round the head, a tall pleated column that widens as it
-    // rises, and a soft puffed top that billows out over the column's edge in rounded lobes. The
-    // band is the light shade; the column and puff are the player's colour, with darker pleats.
-    private void BuildChefHat(float r)
+    // The edge of the astronaut helmet's shell, a radians round from the front: high over the face, low behind
+    private static float OpeningLatitude(float a) => Mathf.Lerp(-0.55f, 0.31f, Mathf.SmoothStep(0f, 1f, (Mathf.Cos(a) + 0.15f) / 0.9f));
+
+    // A whole shark with the drone's face in its open jaws: a coloured back running into a wagging
+    // tail, a white belly and lower jaw under the chin, red gums with teeth above and below, small
+    // black eyes and gills each side, and fins on top and at the sides
+    private void BuildShark(float r)
     {
-        const float sit = 0.25f, band = 0.38f, radius = 1.03f, column = 0.9f, widen = 1.16f;
-        surface = Surface.Twill;
-        Line(Generated("Band", Frustum(1f, false), Shade.Light, new Vector3(0f, sit * r, 0f), new Vector3(radius * r, band * r, radius * r), Vector3.zero, true), Frustum(1f, false, true));
-        Generated("Band Fold", Torus(0.08f), Shade.Light, new Vector3(0f, (sit + band) * r, 0f), Vector3.one * (radius * 1.01f * r), Vector3.zero, false);
-        float columnBase = sit + band;
-        Line(Generated("Column", Frustum(widen, false), Shade.Main, new Vector3(0f, columnBase * r, 0f), new Vector3(radius * 0.98f * r, column * r, radius * 0.98f * r), Vector3.zero, true), Frustum(widen, false, true));
-        Ribs("Pleat", Shade.Dark, columnBase * r, radius * 0.99f * r, widen, column * r, 14, 0.045f * r, null, true);
-        // A ragdoll's puff stays put: its colliders can't move inside the falling hat
-        Transform puff = transform;
-        Vector3 at = new Vector3(0f, (columnBase + column) * r, 0f);
-        if (!solid)
+        surface = Surface.Felt;
+        Generated("Back", SculptedShell("Shark Back", (a, t) => SharkSkin(a, Mathf.Lerp(SharkJaw(a, true), Mathf.PI * 0.5f, t))), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, true);
+        // Mirrored round, as it's built downwards
+        Generated("Belly", SculptedShell("Shark Belly", (a, t) => SharkSkin(-a, Mathf.Lerp(SharkJaw(-a, false), -Mathf.PI * 0.5f, t))), Shade.White, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Satin;
+        Generated("Gums", Tube("Shark Gums", turn =>
         {
-            puff = Pivot("Puff", at);
-            HatDangle.Add(puff.gameObject, Vector3.up, 0.7f * r, 1100f, 0f, 8f);
-            at = Vector3.zero;
-        }
-        float top = radius * widen;
-        Primitive("Puff", PrimitiveType.Sphere, Shade.Main, at + Vector3.up * (0.12f * r), new Vector3(2.2f * top * r, 0.8f * r, 2.2f * top * r), Vector3.zero, true, puff);
-        const int lobes = 7;
-        for (int i = 0; i < lobes; i++)
+            // Round the mouth: along the upper jaw, then back along the lower one
+            float a = SharkMouth * Mathf.Cos(turn);
+            return SharkSkin(a, SharkJaw(a, Mathf.Sin(turn) > 0f)) * 0.995f;
+        }, 0.05f), Shade.Ember, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Plastic;
+        Generated("Teeth", SharkTeeth(), Shade.White, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        Mesh fin = SculptedShell("Shark Fin", (a, t) =>
+            new Vector3(0.08f * (1f - t) * Mathf.Sin(a), 0.72f * t, 0.42f * (1f - t) * Mathf.Cos(a) - 0.5f * t * t));
+        for (int side = -1; side <= 1; side += 2)
         {
-            float a = 2f * Mathf.PI * (i + 0.5f) / lobes;
-            Primitive("Puff Lobe", PrimitiveType.Sphere, Shade.Main, at + new Vector3(Mathf.Cos(a) * 0.78f * top * r, 0.16f * r, Mathf.Sin(a) * 0.78f * top * r), new Vector3(0.82f * r, 0.62f * r, 0.82f * r), Vector3.zero, false, puff);
+            surface = Surface.Plastic;
+            Vector3 eye = SharkSkin(side * 0.82f, 0.62f) * r;
+            Primitive("Eye", PrimitiveType.Sphere, Shade.Charcoal, eye, new Vector3(0.24f, 0.24f, 0.24f) * r, Vector3.zero, false);
+            Primitive("Eye Glint", PrimitiveType.Sphere, Shade.White, eye + new Vector3(side * 0.07f, 0.06f, 0.075f) * r, Vector3.one * (0.06f * r), Vector3.zero, false);
+            surface = Surface.Felt;
+            for (int gill = 0; gill < 4; gill++)
+            {
+                Vector3 at = SharkSkin(side * (1.5f + 0.15f * gill), 0.12f);
+                Primitive("Gill", PrimitiveType.Sphere, Shade.Dark, at * r, new Vector3(0.05f, 0.4f - 0.04f * gill, 0.055f) * r, new Vector3(-16f, 0f, 0f), false);
+            }
+            Generated("Side Fin", fin, Shade.Main, new Vector3(side * 1.02f, -0.22f, -0.35f) * r, new Vector3(1f, 1.15f, 1f) * r, new Vector3(0f, 0f, -side * 112f), false);
         }
-        for (int i = 0; i < 3; i++)
+        Generated("Dorsal Fin", fin, Shade.Main, new Vector3(0f, 1.0f, -0.2f) * r, new Vector3(1f, 1.05f, 1.1f) * r, Vector3.zero, true);
+        Transform tail = Pivot("Tail", new Vector3(0f, 0.1f, -1.55f) * r);
+        if (!solid) HatMotion.Add(tail.gameObject, HatMotion.Kind.Sweep, Vector3.up, 0.7f, 16f);
+        Generated("Tail Root", SculptedShell("Shark Tail", (a, t) =>
         {
-            float a = 2f * Mathf.PI * i / 3f + 0.4f;
-            Primitive("Puff Crown", PrimitiveType.Sphere, Shade.Main, at + new Vector3(Mathf.Cos(a) * 0.38f * r, 0.42f * r, Mathf.Sin(a) * 0.38f * r), new Vector3(0.9f * r, 0.6f * r, 0.9f * r), Vector3.zero, false, puff);
+            float width = 0.34f * Mathf.Sqrt(1f - t) * (1f - 0.55f * t);
+            return new Vector3(0.8f * width * Mathf.Sin(a), 1.1f * width * Mathf.Cos(a), -0.8f * t);
+        }), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, false, tail);
+        Generated("Tail Fin", fin, Shade.Main, new Vector3(0f, 0.02f, -0.6f) * r, new Vector3(0.8f, 1.05f, 0.55f) * r, new Vector3(-28f, 0f, 0f), false, tail);
+        Generated("Tail Fin", fin, Shade.Main, new Vector3(0f, -0.02f, -0.6f) * r, new Vector3(0.8f, 0.7f, 0.55f) * r, new Vector3(-28f, 0f, 180f), false, tail);
+    }
+
+    // How far round from the front the shark's mouth reaches, in radians
+    private const float SharkMouth = 1.22f;
+
+    // The latitude its upper or lower jaw reaches, a radians round from the front; behind the mouth, the line between back and belly
+    private static float SharkJaw(float a, bool upper)
+    {
+        a = Mathf.Repeat(a + Mathf.PI, 2f * Mathf.PI) - Mathf.PI;
+        float open = Mathf.Sqrt(Mathf.Max(0f, 1f - a * a / (SharkMouth * SharkMouth)));
+        return -0.17f + (upper ? 0.55f : -0.5f) * open;
+    }
+
+    // A point on the shark's skin in head radii: a radians round from the front, at a latitude. A
+    // ball round the head, drawn out into a snout in front and narrowing towards the tail behind.
+    private static Vector3 SharkSkin(float a, float latitude)
+    {
+        float front = Mathf.Max(0f, Mathf.Cos(a)), back = Mathf.Max(0f, -Mathf.Cos(a)), level = Mathf.Cos(latitude);
+        float snout = latitude > 0f ? 0.72f * front * front * front * Mathf.Pow(level, 5f) : 0.2f * front * front * level;
+        float rear = 0.62f * back * back * level * level;
+        return new Vector3(1.13f * level * Mathf.Sin(a) * (1f - 0.12f * front), (latitude > 0f ? 1.17f : 0.88f) * Mathf.Sin(latitude) + 0.12f * snout * Mathf.Max(0f, latitude) + 0.12f * rear,
+            1.13f * level * Mathf.Cos(a) + snout - rear);
+    }
+
+    // A samurai's helmet: a ridged bowl with a small peak, a neck guard of three flaring rows with
+    // gold edges round the back and sides, turned-back ear plates, and a golden crescent on the brow
+    private void BuildSamurai(float r)
+    {
+        surface = Surface.Metal;
+        Crown(new Vector3(1.1f, 1.12f, 1.1f) * r);
+        Seams(r, 1.1f, 6, Shade.Dark, 1.12f / 1.1f, 0.035f, 15f);
+        Primitive("Top Ring", PrimitiveType.Cylinder, Shade.Gold, new Vector3(0f, 1.13f, 0f) * r, new Vector3(0.32f, 0.03f, 0.32f) * r, Vector3.zero, false);
+        Primitive("Top Knob", PrimitiveType.Sphere, Shade.Gold, new Vector3(0f, 1.18f, 0f) * r, new Vector3(0.17f, 0.14f, 0.17f) * r, Vector3.zero, false);
+        Generated("Peak", BrimMesh(new BrimShape { innerX = 0.95f, innerZ = 0.95f, outerX = 1.15f, outerZ = 1.42f, sideCurl = 0f, frontCurl = -0.05f, power = 2f, thickness = 0.05f }),
+            Shade.Dark, new Vector3(0f, 0.3f, 0f) * r, Vector3.one * r, Vector3.zero, true);
+        Generated("Rim", Torus(0.07f), Shade.Gold, new Vector3(0f, 0.33f, 0f) * r, Vector3.one * (1.09f * r), Vector3.zero, false);
+        for (int row = 0; row < 3; row++)
+        {
+            float top = 0.3f - 0.22f * row, inner = 1.1f + 0.09f * row;
+            Generated("Neck Guard", NeckGuard(top, inner, 0f, 1f), row == 1 ? Shade.Dark : Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, row == 2);
+            Generated("Neck Guard Edge", NeckGuard(top, inner + 0.012f, 0.86f, 1.04f), Shade.Gold, Vector3.zero, Vector3.one * r, Vector3.zero, false);
         }
-        Primitive("Puff Top", PrimitiveType.Sphere, Shade.Light, at + Vector3.up * (0.56f * r), new Vector3(0.55f * r, 0.32f * r, 0.55f * r), Vector3.zero, false, puff);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float s = side;
+            Primitive("Ear Plate", PrimitiveType.Cylinder, Shade.Main, new Vector3(side * 1.19f, 0.3f, 0.52f) * r, new Vector3(0.46f, 0.025f, 0.46f) * r, new Vector3(90f, side * 35f, 0f), false);
+            Primitive("Ear Plate Crest", PrimitiveType.Cylinder, Shade.Gold, new Vector3(side * 1.205f, 0.3f, 0.54f) * r, new Vector3(0.24f, 0.03f, 0.24f) * r, new Vector3(90f, side * 35f, 0f), false);
+            // Half the crescent: a flat blade sweeping out and up to a point
+            Generated("Crescent", SculptedShell("Samurai Crescent " + side, (a, t) =>
+            {
+                float turn = 2.05f * t, wide = 0.15f * (1f - t * t);
+                Vector3 outward = new Vector3(s * Mathf.Sin(turn), -Mathf.Cos(turn), 0f);
+                return outward * (0.66f + wide * Mathf.Cos(a)) + new Vector3(0f, 0.66f, 0.035f * (1f - t) * Mathf.Sin(a) * s);
+            }), Shade.Gold, new Vector3(0f, 0.62f, 1.12f) * r, Vector3.one * r, new Vector3(-8f, 0f, 0f), false);
+        }
+        Primitive("Crest", PrimitiveType.Cylinder, Shade.Gold, new Vector3(0f, 0.62f, 1.1f) * r, new Vector3(0.38f, 0.06f, 0.38f) * r, new Vector3(82f, 0f, 0f), false);
+        Primitive("Crest Sun", PrimitiveType.Cylinder, Shade.Ember, new Vector3(0f, 0.625f, 1.13f) * r, new Vector3(0.24f, 0.06f, 0.24f) * r, new Vector3(82f, 0f, 0f), false);
     }
 
     // A party hat: a striped cone worn at a jaunty angle, with confetti dots that twinkle and a
@@ -525,13 +606,13 @@ public partial class PlayerCap
     {
         surface = Surface.Twill;
         Line(Generated("Crown", Frustum(0.82f, true), Shade.Main, new Vector3(0f, 0.18f * r, 0f), new Vector3(1.08f * r, 0.92f * r, 1.08f * r), Vector3.zero, true), Frustum(0.82f, true, true));
-        Generated("Band", Frustum(0.96f, false), Shade.Dark, new Vector3(0f, 0.24f * r, 0f), new Vector3(1.09f * r, 0.16f * r, 1.09f * r), Vector3.zero, false);
-        Line(Generated("Brim", Frustum(0.735f, false), Shade.Dark, new Vector3(0f, 0.02f * r, 0f), new Vector3(1.48f * r, 0.22f * r, 1.48f * r), Vector3.zero, true), Frustum(0.735f, false, true));
+        Generated("Band", Frustum(0.96f, false), Shade.Dark, new Vector3(0f, 0.3f * r, 0f), new Vector3(1.085f * r, 0.16f * r, 1.085f * r), Vector3.zero, false);
+        Line(Generated("Brim", Frustum(0.735f, false), Shade.Dark, new Vector3(0f, 0.09f * r, 0f), new Vector3(1.48f * r, 0.22f * r, 1.48f * r), Vector3.zero, true), Frustum(0.735f, false, true));
         // Stitching: rings sitting on the sloping brim, and two round the top of the crown
         float[] rows = { 0.18f, 0.62f };
         foreach (float f in rows)
         {
-            Generated("Stitching", Torus(0.012f), Shade.Main, new Vector3(0f, (0.02f + 0.22f * f + 0.012f) * r, 0f), Vector3.one * (1.48f * (1f - 0.265f * f) * r), Vector3.zero, false);
+            Generated("Stitching", Torus(0.012f), Shade.Main, new Vector3(0f, (0.09f + 0.22f * f + 0.012f) * r, 0f), Vector3.one * (1.48f * (1f - 0.265f * f) * r), Vector3.zero, false);
         }
         Generated("Stitching", Torus(0.012f), Shade.Light, new Vector3(0f, (0.18f + 0.8f) * r, 0f), Vector3.one * (1.08f * (1f - 0.18f * 0.8f / 0.92f) * 1.01f * r), Vector3.zero, false);
         Generated("Top Stitching", Torus(0.016f), Shade.Light, new Vector3(0f, 1.105f * r, 0f), Vector3.one * (0.6f * r), Vector3.zero, false);
@@ -827,7 +908,8 @@ public partial class PlayerCap
         Line(Generated("Band", Frustum(1.02f, false), Shade.Charcoal, new Vector3(0f, bandBottom * r, 0f), new Vector3(1.03f * r, bandHeight * r, 1.03f * r), Vector3.zero, true), Frustum(1.02f, false, true));
         Line(Generated("Crown", Frustum(flare, false), Shade.Main, new Vector3(0f, crownBottom * r, 0f), new Vector3(1.05f * r, crownHeight * r, 1.05f * r), Vector3.zero, true), Frustum(flare, false, true));
         Ribs("Crown Seam", Shade.Dark, crownBottom * r, 1.055f * r, flare, crownHeight * r, 8, 0.018f * r);
-        Primitive("Top", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, topY, 0f), new Vector3(2.48f * r, 0.2f * r, 2.44f * r), Vector3.zero, true);
+        // Domed enough to clear the top of the head
+        Primitive("Top", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, topY, 0f), new Vector3(2.48f * r, 0.54f * r, 2.44f * r), Vector3.zero, true);
         Generated("Piping", Torus(0.035f), Shade.Light, new Vector3(0f, topY, 0f), Vector3.one * (1.235f * r), Vector3.zero, false);
         Generated("Band Edge", Torus(0.03f), Shade.Main, new Vector3(0f, crownBottom * r, 0f), Vector3.one * (1.05f * r), Vector3.zero, false);
 
@@ -885,20 +967,20 @@ public partial class PlayerCap
         surface = Surface.Plastic;
         for (int s = -1; s <= 1; s += 2)
         {
-            Primitive("Ear Cup", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(s * 1.04f * r, -0.02f * r, 0f), new Vector3(0.42f * r, 0.08f * r, 0.42f * r), new Vector3(0f, 0f, 90f), true);
-            Primitive("Ear Cup Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(s * 1.09f * r, -0.02f * r, 0f), new Vector3(0.3f * r, 0.03f * r, 0.3f * r), new Vector3(0f, 0f, 90f), false);
+            Primitive("Ear Cup", PrimitiveType.Cylinder, Shade.Charcoal, new Vector3(s * 1.06f * r, -0.05f * r, -0.05f * r), new Vector3(0.68f * r, 0.09f * r, 0.68f * r), new Vector3(0f, 0f, 90f), true);
+            Primitive("Ear Cup Ring", PrimitiveType.Cylinder, Shade.Main, new Vector3(s * 1.15f * r, -0.05f * r, -0.05f * r), new Vector3(0.44f * r, 0.03f * r, 0.44f * r), new Vector3(0f, 0f, 90f), false);
         }
         surface = Surface.Metal;
         Vector3 bend = new Vector3(-0.98f * r, -0.42f * r, 0.5f * r);
-        Rod("Mic Boom", Shade.Dark, new Vector3(-1.08f * r, -0.08f * r, 0.08f * r), bend, 0.03f * r);
+        Rod("Mic Boom", Shade.Dark, new Vector3(-1.12f * r, -0.18f * r, 0.12f * r), bend, 0.03f * r);
         Rod("Mic Boom", Shade.Dark, bend, new Vector3(-0.56f * r, -0.62f * r, 0.84f * r), 0.03f * r);
         surface = Surface.Knit;
         Primitive("Mic", PrimitiveType.Sphere, Shade.Charcoal, new Vector3(-0.54f * r, -0.63f * r, 0.86f * r), new Vector3(0.11f * r, 0.09f * r, 0.13f * r), Vector3.zero, false);
         surface = Surface.Metal;
-        Primitive("Strobe Housing", PrimitiveType.Cylinder, Shade.Dark, new Vector3(1.14f * r, 0.2f * r, -0.05f * r), new Vector3(0.09f * r, 0.05f * r, 0.09f * r), Vector3.zero, false);
+        Primitive("Strobe Housing", PrimitiveType.Cylinder, Shade.Dark, new Vector3(1.1f * r, 0.2f * r, -0.28f * r), new Vector3(0.09f * r, 0.05f * r, 0.09f * r), Vector3.zero, false);
         surface = Surface.Glow;
         glowBoost = 1.6f;
-        Renderer strobe = Primitive("Strobe", PrimitiveType.Sphere, Shade.White, new Vector3(1.14f * r, 0.27f * r, -0.05f * r), new Vector3(0.08f * r, 0.07f * r, 0.08f * r), Vector3.zero, false);
+        Renderer strobe = Primitive("Strobe", PrimitiveType.Sphere, Shade.White, new Vector3(1.1f * r, 0.27f * r, -0.28f * r), new Vector3(0.08f * r, 0.07f * r, 0.08f * r), Vector3.zero, false);
         HatMotion.Add(strobe.gameObject, HatMotion.Kind.Blink, Vector3.up, 1.2f, 0.12f);
     }
 
@@ -912,8 +994,9 @@ public partial class PlayerCap
         surface = Surface.Hammered;
         Crown(skull, Shade.Charcoal);
         surface = Surface.Metal;
-        Generated("Rim", Torus(0.08f), Shade.Main, new Vector3(0f, 0.03f * r, 0f), Vector3.one * (1.1f * r), Vector3.zero, false);
-        Primitive("Crest", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, 1.06f * r, -0.1f * r), new Vector3(0.09f * r, 0.42f * r, 1.6f * r), new Vector3(-8f, 0f, 0f), true);
+        // Round the helmet's own edge
+        Generated("Rim", Torus(0.08f), Shade.Main, new Vector3(0f, 0.235f * r, 0f), Vector3.one * (1.075f * r), Vector3.zero, false);
+        Primitive("Crest", PrimitiveType.Sphere, Shade.Main, new Vector3(0f, 0.72f * r, -0.14f * r), new Vector3(0.09f * r, 1.06f * r, 1.9f * r), new Vector3(-4f, 0f, 0f), true);
         for (int i = 0; i < 3; i++)
         {
             Generated("Crest Spine", Frustum(0.1f, false), Shade.Charcoal, new Vector3(0f, (1.12f - 0.08f * i) * r, (-0.15f - 0.3f * i) * r),
@@ -1636,21 +1719,23 @@ public partial class PlayerCap
         if (!solid) HatDangle.Add(sway.gameObject, Vector3.up, lower * r, 260f, 0f, 4f);
         Transform body = Pivot("Cone", new Vector3(0f, -sit * r, 0f), Vector3.zero, sway);
         Line(Generated("Cone", Frustum(narrow, false), Shade.Main, new Vector3(0f, sit * r, 0f), new Vector3(radius * r, lower * r, radius * r), Vector3.zero, true, body), Frustum(narrow, false, true));
+        // The tip carries on from just inside the cone at the cone's own width and taper, so no step shows, bending back to a point
+        const float overlap = 0.06f;
         Mesh curledTip = SculptedShell("Bent Felt Tip", (a, t) =>
         {
-            float ring = radius * narrow * (1f - t);
-            Vector3 tangent = new Vector3(0f, 1.45f - 1.75f * t, -1.3f * t).normalized;
-            return new Vector3(0f, 1.45f * t - 0.875f * t * t, -0.65f * t * t)
+            float ring = radius * (1f - (1f - narrow) * (lower - overlap) / lower) * (1f - t);
+            Vector3 tangent = new Vector3(0f, 0.89f - 0.2f * t, -1.5f * t * t).normalized;
+            return new Vector3(0f, 0.89f * t - 0.1f * t * t, -0.5f * t * t * t)
                 + ring * (Vector3.right * Mathf.Sin(a) + Vector3.Cross(Vector3.right, tangent) * Mathf.Cos(a));
         });
         Vector3 tipWay = Quaternion.Euler(-25f, 0f, 0f) * Vector3.up;
-        Transform tip = Pivot("Tip", Vector3.up * ((sit + lower - 0.06f) * r), Vector3.zero, body);
+        Transform tip = Pivot("Tip", Vector3.up * ((sit + lower - overlap) * r), Vector3.zero, body);
         if (!solid) HatDangle.Add(tip.gameObject, tipWay, 0.9f * r, 360f, 0.1f, 6f);
         Generated("Curled Tip", curledTip, Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, true, tip);
         surface = Surface.Satin;
         Stripe("Band", Shade.Light, sit * r, radius * r, narrow, lower * r, 0.03f * r, 0.18f * r, 1f, body);
         surface = Surface.Metal;
-        Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.575f * r, -0.65f * r), Vector3.one * (0.11f * r), Vector3.zero, false, tip);
+        Primitive("Bauble", PrimitiveType.Sphere, Shade.Light, new Vector3(0f, 0.79f * r, -0.5f * r), Vector3.one * (0.12f * r), Vector3.zero, false, tip);
 
         // The cone's surface leans in this far from upright
         float lean = Mathf.Atan2(radius * (1f - narrow), lower) * Mathf.Rad2Deg;
