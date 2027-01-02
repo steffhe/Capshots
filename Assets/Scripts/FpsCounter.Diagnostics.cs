@@ -279,6 +279,7 @@ public partial class FpsCounter
         previousTouch = TouchControls.UsingTouch;
         touchSwitches = 0;
         draws.Begin(ProfilerCategory.Render, "Draw Calls Count");
+        ResetDrawSources();
         passes.Begin(ProfilerCategory.Render, "SetPass Calls Count");
         mainThread.Begin(ProfilerCategory.Internal, "Main Thread");
         materials.Begin(ProfilerCategory.Memory, "Material Count");
@@ -407,6 +408,7 @@ public partial class FpsCounter
 
     private string CounterReport() =>
         $"\nMean/peak where available | draws {draws.Result()} | SetPass {passes.Result()} | materials {materials.Result()} | main thread ms {mainThread.Result(1e6)} | GC allocation KiB {gcBytes.Result(1024)}" +
+        DrawSourceReport() +
         $"\nMemory MiB start>end where available | textures {textureBytes.Growth()} | meshes {meshBytes.Growth()} | graphics {graphicsBytes.Growth()} | audio {audioBytes.Growth()} | physics {physicsBytes.Growth()} | profiler {profilerBytes.Growth()} | objects {objects.Growth(1d)}" +
         SystemReport() +
         $"\nTouch mode: {touchFrames.frames} frames, {touchSwitches} switches | controller activity: {controllerFrames.frames} frames" +
@@ -417,4 +419,131 @@ public partial class FpsCounter
         $"\nShared warmup {GamePrewarmer.SharedWarmupSeconds:0.00}s | skipped steps this session {GamePrewarmer.WarmupFailures}" +
         (benchmarkManager == null ? "" : $" | map {GamePrewarmer.MapWarmupSeconds:0.00}s, {GamePrewarmer.MapWarmupBatches} batches, {GamePrewarmer.LiveMapSlices} live slices, peak slice {GamePrewarmer.PeakMapSliceMs:0.00} ms") +
         (workloadChanged ? "\nRole, participants or touch mode changed. Excluded from comparison history." : "");
+}
+
+// Draws by source, estimated: every 3 s of a benchmark outside replays, the visible renderers of the drones' bodies,
+// hands, guns and caps (and their other parts: rims, trails, glows) times the passes they're drawn in: one per
+// material, one per shadow cascade if they cast, and the cel shading's ink or coloured lines if their material has
+// them. Unity's own draw count that frame, less those, is the map, effects, UI and everything else. isVisible also
+// counts a renderer seen only by a shadow, so these lean high. Reads only; cosmetic state is untouched.
+public partial class FpsCounter
+{
+    private const int DrawSourceKinds = 5;
+    private static readonly string[] drawSourceNames = { "drone bodies", "hands", "guns", "caps", "other drone parts" };
+    private readonly double[] sourceMain = new double[DrawSourceKinds], sourceShadow = new double[DrawSourceKinds], sourceInk = new double[DrawSourceKinds];
+    private readonly int[] busiestMain = new int[DrawSourceKinds], busiestShadow = new int[DrawSourceKinds], busiestInk = new int[DrawSourceKinds];
+    private readonly int[] frameMain = new int[DrawSourceKinds], frameShadow = new int[DrawSourceKinds], frameInk = new int[DrawSourceKinds];
+    private double sourceTotal;
+    private int sourceSamples, busiestTotal, busiestDrones;
+    private float nextSourceSample;
+    private static readonly List<Renderer> sourceScan = new List<Renderer>();
+    private static readonly List<Material> sourceMaterials = new List<Material>();
+    private static readonly Dictionary<Material, bool> inkMaterials = new Dictionary<Material, bool>();
+    private static readonly ShaderTagId LightModeTag = new ShaderTagId("LightMode"), InkTag = new ShaderTagId(ToonInkPass.LightMode);
+
+    private void ResetDrawSources()
+    {
+        System.Array.Clear(sourceMain, 0, DrawSourceKinds);
+        System.Array.Clear(sourceShadow, 0, DrawSourceKinds);
+        System.Array.Clear(sourceInk, 0, DrawSourceKinds);
+        sourceTotal = 0d;
+        sourceSamples = busiestTotal = busiestDrones = 0;
+        nextSourceSample = 0f;
+    }
+
+    private static bool HasInk(Material material)
+    {
+        if (inkMaterials.TryGetValue(material, out bool ink)) return ink;
+        ink = false;
+        Shader shader = material.shader;
+        if (shader != null)
+            for (int i = 0; i < shader.passCount && !ink; i++)
+                ink = shader.FindPassTagValue(i, LightModeTag) == InkTag;
+        inkMaterials[material] = ink;
+        return ink;
+    }
+
+    private static int SourceKind(Renderer r)
+    {
+        if (r.GetComponentInParent<PlayerCap>(true) != null) return 3;
+        if (r.GetComponentInParent<DroneHands>(true) != null) return 1;
+        if (r.GetComponentInParent<GunModel>(true) != null || r.GetComponentInParent<GunSatellites>(true) != null) return 2;
+        if (r.GetComponentInParent<DroneBody>(true) != null) return 0;
+        return 4;
+    }
+
+    private void SampleDrawSources(float now)
+    {
+        if (now < nextSourceSample || draws.Last <= 0) return;
+        if (benchmarkManager != null && (benchmarkManager.ShowingReplay || benchmarkManager.ShowingAwards)) return;
+        nextSourceSample = now + 3f;
+        var asset = UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
+        int cascades = asset != null && asset.supportsMainLightShadows && asset.shadowDistance > 0f && BrowserGraphics.EffectiveShadows >= 0
+            ? Mathf.Max(1, asset.shadowCascadeCount) : 0;
+        bool inked = ToonLook.Inked;
+        System.Array.Clear(frameMain, 0, DrawSourceKinds);
+        System.Array.Clear(frameShadow, 0, DrawSourceKinds);
+        System.Array.Clear(frameInk, 0, DrawSourceKinds);
+        foreach (Player player in Player.All)
+        {
+            if (player == null) continue;
+            player.GetComponentsInChildren(false, sourceScan);
+            foreach (Renderer r in sourceScan)
+            {
+                if (!r.enabled || r.forceRenderingOff || !r.isVisible) continue;
+                r.GetSharedMaterials(sourceMaterials);
+                int kind = SourceKind(r);
+                bool castsOnly = r.shadowCastingMode == ShadowCastingMode.ShadowsOnly;
+                bool casts = cascades > 0 && r.shadowCastingMode != ShadowCastingMode.Off;
+                foreach (Material material in sourceMaterials)
+                {
+                    if (material == null) continue;
+                    if (!castsOnly) frameMain[kind]++;
+                    if (casts) frameShadow[kind] += cascades;
+                    if (inked && !castsOnly && HasInk(material) && material.GetShaderPassEnabled(ToonInkPass.LightMode)
+                        && (material.renderQueue > 2500 || (r.renderingLayerMask & ToonInkPass.NearInk) != 0))
+                        frameInk[kind]++;
+                }
+                sourceMaterials.Clear();
+            }
+            sourceScan.Clear();
+        }
+        int drones = 0;
+        for (int i = 0; i < DrawSourceKinds; i++)
+        {
+            sourceMain[i] += frameMain[i];
+            sourceShadow[i] += frameShadow[i];
+            sourceInk[i] += frameInk[i];
+            drones += frameMain[i] + frameShadow[i] + frameInk[i];
+        }
+        sourceTotal += draws.Last;
+        sourceSamples++;
+        if (draws.Last > busiestTotal)
+        {
+            busiestTotal = (int)draws.Last;
+            busiestDrones = drones;
+            System.Array.Copy(frameMain, busiestMain, DrawSourceKinds);
+            System.Array.Copy(frameShadow, busiestShadow, DrawSourceKinds);
+            System.Array.Copy(frameInk, busiestInk, DrawSourceKinds);
+        }
+    }
+
+    private string DrawSourceReport()
+    {
+        if (sourceSamples == 0) return "";
+        var text = new System.Text.StringBuilder($"\nDraw sources, estimated ({sourceSamples} samples outside replays, mean: main + shadow + ink):");
+        double drones = 0d;
+        for (int i = 0; i < DrawSourceKinds; i++)
+        {
+            double main = sourceMain[i] / sourceSamples, shadow = sourceShadow[i] / sourceSamples, ink = sourceInk[i] / sourceSamples;
+            drones += main + shadow + ink;
+            text.Append($" {drawSourceNames[i]} {main:0}+{shadow:0}+{ink:0} |");
+        }
+        text.Append($" rest of the frame (map, effects, UI) {System.Math.Max(0d, sourceTotal / sourceSamples - drones):0} of {sourceTotal / sourceSamples:0}");
+        text.Append($"\nBusiest sample, {busiestTotal} draws:");
+        for (int i = 0; i < DrawSourceKinds; i++)
+            text.Append($" {drawSourceNames[i]} {busiestMain[i]}+{busiestShadow[i]}+{busiestInk[i]} |");
+        text.Append($" rest {System.Math.Max(0, busiestTotal - busiestDrones)}");
+        return text.ToString();
+    }
 }

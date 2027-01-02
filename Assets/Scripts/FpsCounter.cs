@@ -251,6 +251,7 @@ public partial class FpsCounter : MonoBehaviour
             return;
         }
         draws.Read();
+        SampleDrawSources(Time.unscaledTime);
         passes.Read();
         materials.Read();
         mainThread.Read();
