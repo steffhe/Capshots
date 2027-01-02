@@ -2,6 +2,8 @@
 // (ToonLook.FollowGlass swaps the shader on their materials). The tint lies flat, and at full strength slanted
 // streaks of light are drawn across the panes, sliding a little as you walk past. The streaks are faint and
 // fade with distance, so they never hide a drone. Reads Lit's own properties; cosmetic.
+// Shards are drawn instanced (OfficeGlass), and a build drops a shader's instanced version unless a saved
+// material asks for it: Resources/GlassShard.mat is there for that, or the shards are invisible in builds.
 Shader "Capshots/Toon Glass"
 {
     Properties
