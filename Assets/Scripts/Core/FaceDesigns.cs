@@ -48,9 +48,11 @@ public struct FaceShape
 // (shades to monocle) are drawn whole by their own methods.
 public static class FaceDesigns
 {
-    // The face screen, an ellipsoid bulging out of the front of the head: its centre and radii
-    public static readonly Vector3 ScreenCentre = new Vector3(0f, -0.14f, 0.6f);
-    public static readonly Vector3 ScreenRadii = new Vector3(0.88f, 0.506f, 0.47f);
+    // The face screen's middle and half its size (DroneShape.OnScreen): across as an angle round the head, and up
+    public static readonly Vector2 ScreenCentre = DroneShape.ScreenCentre, ScreenRadii = DroneShape.ScreenSize;
+    // The faces are drawn round this point; on the screen they're centred and this much bigger
+    private static readonly Vector2 DrawnCentre = new Vector2(0f, -0.14f);
+    private const float FeatureScale = 1.07f;
     // How far the first layer of shapes is off the screen, and each next layer off the last
     public const float Lift = 0.008f, LayerStep = 0.006f;
     // How far the eyes move at most when looking round: across and up
@@ -76,19 +78,17 @@ public static class FaceDesigns
         // A shape at x, y from the group's middle, turned by roll degrees
         public void Add(List<Vector2> outline, float x, float y, FaceInk ink, int layer, float roll = 0f, float look = -1f)
         {
-            const float featureScale = 1.1f;
             List<Vector2> points = SurfacePrint.Turned(outline, anchor.x + x, anchor.y + y, roll);
-            Vector2 centre = ScreenCentre;
-            for (int i = 0; i < points.Count; i++) points[i] = centre + (points[i] - centre) * featureScale;
+            for (int i = 0; i < points.Count; i++) points[i] = ScreenCentre + (points[i] - DrawnCentre) * FeatureScale;
             shapes.Add(new FaceShape
             {
                 outline = points,
-                anchor = centre + (anchor - centre) * featureScale,
+                anchor = ScreenCentre + (anchor - DrawnCentre) * FeatureScale,
                 layer = layer,
                 ink = ink,
                 blinks = blinks,
                 look = look >= 0f ? look : this.look,
-                pivot = new Vector2(x, y) * featureScale,
+                pivot = new Vector2(x, y) * FeatureScale,
             });
         }
 
@@ -523,7 +523,7 @@ public static class FaceDesigns
     {
         // Towards the middle of the face, from this eye
         float inner = -side;
-        float x = side * (face == Faces.Dots ? 0.2f : EyeX);
+        float x = side * (face == Faces.Dots ? 0.2f : face == Faces.Angry || face == Faces.Stars ? EyeX : 0.28f);
         if (mood != FaceMood.Normal && (face == Faces.Wink || face == Faces.Sleepy || face == Faces.Sparkle
             || face == Faces.Happy || face == Faces.Dots))
         {
@@ -813,8 +813,8 @@ public static class FaceDesigns
                 break;
             default:
                 // Classic and Blushing: the two big ovals
-                b.Group(x, -0.06f, true);
-                b.Oval(0f, 0f, 0.2f, 0.3f);
+                b.Group(side * EyeX, -0.07f, true);
+                b.Oval(0f, 0f, 0.21f, 0.31f);
                 break;
         }
     }
