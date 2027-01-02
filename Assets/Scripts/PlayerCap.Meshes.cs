@@ -460,6 +460,39 @@ public partial class PlayerCap
         return mesh;
     }
 
+    // A tube round a closed loop (path: 0 to 2 pi), in head radii
+    private static Mesh Tube(string key, System.Func<float, Vector3> path, float thickness)
+    {
+        if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
+        const int segments = 64, sides = 8, stride = sides + 1;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var normals = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        for (int i = 0; i <= segments; i++)
+        {
+            float a = i % segments * (2f * Mathf.PI / segments);
+            Vector3 along = path(a + 0.01f) - path(a - 0.01f), at = path(a);
+            Vector3 across = Vector3.Cross(along * 100f, at).normalized, outward = Vector3.Cross(across, along * 100f).normalized;
+            for (int j = 0; j <= sides; j++)
+            {
+                float turn = j % sides * (2f * Mathf.PI / sides);
+                Vector3 normal = outward * Mathf.Cos(turn) + across * Mathf.Sin(turn);
+                vertices.Add(at + normal * thickness);
+                normals.Add(normal);
+                uvs.Add(new Vector2((float)i / segments, (float)j / sides));
+                if (i == 0 || j == 0) continue;
+                int k = i * stride + j;
+                Quad(vertices, normals, triangles, k - stride - 1, k - stride, k - 1, k);
+            }
+        }
+        mesh = FinishMesh(key, vertices, normals, uvs, triangles);
+        meshes[key] = mesh;
+        return mesh;
+    }
+
     // A tapered fabric point folded over a quadratic arch. All three share the mesh.
     private static Mesh JesterTip()
     {

@@ -93,6 +93,7 @@ public partial class PlayerCap : MonoBehaviour
         cap.Hat = hat;
         cap.solid = solid;
         cap.Build(hat, r);
+        root.transform.localPosition = Vector3.up * (Lift(hat) * r / lossy.y);
         cap.renderers = cap.parts.ToArray();
         cap.shades = cap.partShades.ToArray();
         cap.surfaces = cap.partSurfaces.ToArray();
