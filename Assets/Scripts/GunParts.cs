@@ -22,24 +22,24 @@ public static class GunParts
     {
         // Titanium: bead-blasted grey alloy, polished titanium accents
         { new Surface(0x4a5361, .85f, .80f), new Surface(0x6f7d8f, .95f, .78f), new Surface(0xbcc8d4, 0f, .70f), new Surface(0xa7b4c2, 1f, .86f), new Surface(0x24262b, 0f, .22f) },
-        // Onyx: polished black stone, dark chrome
-        { new Surface(0x15161b, .10f, .97f), new Surface(0x3d4450, .95f, .84f), new Surface(0x2a2e38, .05f, .90f), new Surface(0x5d6470, 1f, .92f), new Surface(0x121317, 0f, .32f) },
+        // Onyx: polished black stone, dark chrome mechanisms, gold accents like its veins
+        { new Surface(0x15161b, .10f, .97f), new Surface(0x3d4450, .95f, .84f), new Surface(0x3a3f4c, .05f, .90f), new Surface(0xd9b26a, 1f, .92f), new Surface(0x121317, 0f, .32f) },
         // Ceramic: white glaze, chrome mechanisms, matte bisque grips
         { new Surface(0xe6e9ec, 0f, .97f), new Surface(0x9aa3ad, 1f, .90f), new Surface(0xb5bfc9, 0f, .92f), new Surface(0xd4dbe2, 1f, .94f), new Surface(0xcfd3d8, 0f, .45f) },
         // Midnight: blue anodized aluminium
         { new Surface(0x233968, .85f, .90f), new Surface(0x41609a, .95f, .82f), new Surface(0xb1c4dc, 0f, .72f), new Surface(0x8299c2, 1f, .88f), new Surface(0x1a2442, .20f, .32f) },
-        // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
-        { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
-        // Arctic: frosted ice-blue alloy, white panels
-        { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
-        // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
-        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) },
+        // Copper: satin copper body, polished copper mechanisms and accents, walnut grips
+        { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x3a221a, 0f, .46f) },
+        // Arctic: frosted ice-blue alloy, white panels, deep glacier blue grips
+        { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x2a5580, .10f, .34f) },
+        // Gold: polished gold body, mirror gold mechanisms and accents, ivory grips
+        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0xefe3ca, 0f, .52f) },
         // Afterburn: vermilion enamel, smoked steel, porcelain panels and amber rails
         { new Surface(0xe33721, .12f, .90f), new Surface(0x45252a, .85f, .78f), new Surface(0xfff1dd, 0f, .88f), new Surface(0xff981f, .82f, .92f), new Surface(0x281f24, 0f, .30f) },
         // Supernova, Black Ice and Kintsugi: the same patterns as the drone skins (GunFinishes.Coats)
-        { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x271932,0f,.3f) },
-        { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x121b24,0f,.28f) },
-        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0x574637,.8f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0xc8912f,1f,.5f) }
+        { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x3f2a80,0f,.3f) },
+        { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x1f4358,0f,.28f) },
+        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0xa8742c,1f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0xc8912f,1f,.5f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
