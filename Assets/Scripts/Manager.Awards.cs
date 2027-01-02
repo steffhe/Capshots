@@ -212,6 +212,7 @@ public partial class Manager
                 face = GetPlayerFace(first.actor),
                 gunFinish = GetGunFinish(first.actor),
                 droneSkin = GetDroneSkin(first.actor),
+                handStyle = GetHandStyle(first.actor),
                 weapon = weapon,
                 teamMode = IsTeamMode,
                 mine = first.actor == me,
@@ -226,43 +227,4 @@ public partial class Manager
         }
         return entries;
     }
-
-    #region Emotes
-
-    // Everyone: the latest gesture each player picked for their drone on the awards screen (AwardStage plays them)
-    private readonly Dictionary<int, AwardStage.Emote> awardEmotes = new Dictionary<int, AwardStage.Emote>();
-    // Host: when each player's last one was let through
-    private readonly Dictionary<PlayerRef, float> lastAwardEmote = new Dictionary<PlayerRef, float>();
-
-    private void SendAwardEmote(int gesture)
-    {
-        if (Object == null || !Object.IsValid) return;
-        // Your own plays at once. The seed goes along, so everyone sees the same throw.
-        int seed = Random.Range(0, 256);
-        ShowAwardEmote(LocalActor, gesture, seed);
-        RPC_RequestAwardEmote((byte)gesture, (byte)seed);
-    }
-
-    private void ShowAwardEmote(int actor, int gesture, int seed) =>
-        awardEmotes[actor] = new AwardStage.Emote { gesture = HandVariants.ValidGesture(gesture), seed = seed, at = Time.unscaledTime };
-
-    [Rpc(RpcSources.All, RpcTargets.StateAuthority, TickAligned = false)]
-    private void RPC_RequestAwardEmote(byte gesture, byte seed, RpcInfo info = default)
-    {
-        PlayerRef player = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
-        int actor = player.PlayerId;
-        if (gesture >= HandVariants.Gestures || awards == null || !awards.Exists(award => award.actor == actor)) return;
-        float now = Time.unscaledTime;
-        if (lastAwardEmote.TryGetValue(player, out float at) && now - at < EmoteWheel.Cooldown * 0.6f) return;
-        lastAwardEmote[player] = now;
-        RPC_ShowAwardEmote(actor, gesture, seed);
-    }
-
-    [Rpc(RpcSources.StateAuthority, RpcTargets.All, TickAligned = false)]
-    private void RPC_ShowAwardEmote(int actor, byte gesture, byte seed)
-    {
-        if (actor != LocalActor) ShowAwardEmote(actor, gesture, seed);
-    }
-
-    #endregion
 }

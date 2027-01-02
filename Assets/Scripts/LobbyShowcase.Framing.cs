@@ -24,6 +24,7 @@ public sealed partial class LobbyShowcase
         Vector3 originalScale = slot.avatar.localScale;
         Vector3 bodyPos = slot.body.localPosition, bodyScale = slot.body.localScale;
         Vector3 headPos = slot.head.localPosition, headScale = slot.head.localScale;
+        Quaternion headRot = slot.head.localRotation;
         Vector3 gunPos = slot.gun != null ? slot.gun.localPosition : Vector3.zero;
         Quaternion gunRot = slot.gun != null ? slot.gun.localRotation : Quaternion.identity;
         try
@@ -35,6 +36,7 @@ public sealed partial class LobbyShowcase
             slot.body.localRotation = slot.bodyRotation;
             slot.head.localPosition = slot.headPosition;
             slot.head.localScale = slot.headScale;
+            slot.head.localRotation = slot.headRotation;
             if (slot.gun != null)
             {
                 slot.gun.localPosition = slot.gunPosition;
@@ -169,6 +171,7 @@ public sealed partial class LobbyShowcase
             slot.body.localRotation = bodyRot;
             slot.head.localPosition = headPos;
             slot.head.localScale = headScale;
+            slot.head.localRotation = headRot;
             if (slot.gun != null)
             {
                 slot.gun.localPosition = gunPos;

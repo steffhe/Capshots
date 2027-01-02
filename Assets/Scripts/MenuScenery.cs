@@ -832,7 +832,7 @@ public class MenuScenery : MonoBehaviour
                 continue;
             if (part == 1 && !renderer.gameObject.activeInHierarchy) continue;
             if (part == 2 && renderer.transform.name != "Face") continue;
-            Bounds b = renderer.localBounds;
+            Bounds b = part == 2 ? DroneBody.ScreenBounds(renderer.transform) : renderer.localBounds;
             Matrix4x4 world = renderer.localToWorldMatrix;
             Matrix4x4 toModel = worldToModel * world;
             bool gun = gunHolder != null && renderer.transform.IsChildOf(gunHolder);

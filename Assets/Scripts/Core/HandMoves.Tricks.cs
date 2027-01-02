@@ -396,6 +396,16 @@ public static partial class HandMoves
         return Vector3.Lerp(rest, to, raise);
     }
 
+    // The same gesture in your own view: shown low on the left (show, in the gun's space) instead of out by the head, with
+    // the same movement, smaller. The clap is already down by the grip.
+    public static Vector3 OwnGesturePlace(V.Gesture gesture, float p, Vector3 rest, Vector3 grip, Vector3 show)
+    {
+        if (gesture == V.Gesture.SlowClap) return GesturePlace(gesture, p, rest, grip, Vector3.zero, 0f);
+        float raise = CelebrateRaise(p);
+        Vector3 movement = GesturePlace(gesture, p, rest, grip, rest + CelebrateAt, 0f) - rest - CelebrateAt * raise;
+        return Vector3.Lerp(rest, show, raise) + movement * 0.45f;
+    }
+
     private const float Shown = 0.5f;
     private static float Shakes(float p) => p < Shown ? Mathf.Abs(Mathf.Sin(3f * Mathf.PI * Mathf.InverseLerp(0.14f, Shown, p))) : 0f;
 
@@ -446,7 +456,7 @@ public static partial class HandMoves
             default:
             {
                 HandPose fist = Fist.At(Facing(Vector3.right, Vector3.forward), Vector3.zero);
-                int thrown = (seed & 0x7fffffff) % 3;
+                int thrown = V.Throw(seed);
                 shown = HandPose.Lerp(fist, fist.With(thrown == 0 ? Fist : thrown == 1 ? Flat : twoFingers), Ease(Shown - 0.03f, Shown + 0.03f, p));
                 // Shaken on its side, then held up palm out
                 shown.turn = Quaternion.Slerp(Quaternion.Euler(-22f * Shakes(p), 0f, 0f) * fist.turn, Facing(Vector3.forward, Vector3.up), Ease(Shown - 0.04f, Shown + 0.04f, p));

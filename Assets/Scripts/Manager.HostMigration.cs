@@ -344,6 +344,7 @@ public partial class Manager
             Face = (byte)p.face,
             GunFinish = (byte)GunFinishes.Valid(p.gunFinish),
             DroneSkin = (byte)DroneSkins.Valid(p.droneSkin),
+            HandStyle = (byte)HandStyles.Valid(p.handStyle),
         };
         Stats.Set(bot, stats);
         bots.Add(bot);

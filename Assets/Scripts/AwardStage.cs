@@ -34,6 +34,8 @@ public class AwardStage : MonoBehaviour
         public int gunFinish;
         // Drone skin (see DroneSkins)
         public int droneSkin;
+        // Hands (see HandStyles)
+        public int handStyle;
         public bool teamMode, mine;
         // Won the match itself: beams (FaceMood.Win) rather than just looking pleased
         public bool won;
@@ -116,6 +118,7 @@ public class AwardStage : MonoBehaviour
     internal System.Action<int> SendEmote;
 
     private readonly List<Drone> drones = new List<Drone>();
+    private readonly DroneCompany company = new DroneCompany(MatchAwards.MaxShowcasedPlayers);
     private readonly List<CanvasGroup> cards = new List<CanvasGroup>();
     private readonly List<RectTransform> cardRects = new List<RectTransform>();
     private Camera cam;
@@ -823,6 +826,7 @@ public class AwardStage : MonoBehaviour
             out Transform body, out Transform head);
         dressed.showSparks = true;
         dressed.SetSkin(entry.droneSkin);
+        dressed.HandStyle = entry.handStyle;
         drone.shell = dressed;
         // The punching bag has taken a beating: its lights flicker and its collar sparks
         if (dressed != null && entry.titles.Contains("PUNCHING BAG")) dressed.SetHealth(0.2f);
@@ -1373,6 +1377,7 @@ public class AwardStage : MonoBehaviour
                 drone.weapon.localRotation = drone.weaponRest * Quaternion.Euler(5f - 8f * awardFlourish, 0f, 7f * awardFlourish);
             if (drone.head != null && drone != myDrone)
                 drone.head.localRotation = drone.headRest * Quaternion.Euler(-7f*awardFlourish,0f,0f);
+            turn += LookRound(drone, time, age >= PopTime);
             if (drone.prop != null)
             {
                 drone.prop.localPosition = new Vector3(.62f,.40f+.24f*awardFlourish,-.15f);
@@ -1383,6 +1388,7 @@ public class AwardStage : MonoBehaviour
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
             if (drone.hands != null) PlayGestures(drone, time);
         }
+        company.Tick(time);
     }
 
     // Opens with the player's favourite, then whatever they pick. In between, one of the drone's own every few
@@ -1402,12 +1408,16 @@ public class AwardStage : MonoBehaviour
             if (Emotes != null && Emotes.TryGetValue(drone.actor, out Emote emote) && emote.at != drone.emoteAt)
             {
                 drone.emoteAt = emote.at;
-                if (time - emote.at < 8f) StartGesture(drone, emote.gesture, emote.seed, time);
+                if (time - emote.at < 8f) StartGesture(drone, emote.gesture, emote.seed, time, true);
+            }
+            else if (company.TakeReply(drones.IndexOf(drone), time, out HandVariants.Gesture answer, out int answerSeed))
+            {
+                if (!drone.thumbDone) StartGesture(drone, (int)answer, answerSeed, time, false);
             }
             else if (!drone.thumbDone && time >= drone.nextGesture)
             {
                 int order = AwardSum(drone.award) + drones.IndexOf(drone) * 31;
-                StartGesture(drone, (int)HandVariants.GestureAt(order, drone.gestureTurn), order + drone.gestureTurn, time);
+                StartGesture(drone, (int)HandVariants.GestureAt(order, drone.gestureTurn), order + drone.gestureTurn, time, drone.gestureTurn > 0);
                 drone.gestureTurn++;
             }
         }
@@ -1418,8 +1428,21 @@ public class AwardStage : MonoBehaviour
         drone.hands.CelebrateProgress = !GameSettings.ReducedMotion && p < 1f ? p : -1f;
     }
 
-    private static void StartGesture(Drone drone, int gesture, int seed, float time)
+    // The others turn to whoever plays something (DroneCompany); your own head keeps to your aim. Returns how far the body turns.
+    private float LookRound(Drone drone, float time, bool landed)
     {
+        int index = drones.IndexOf(drone);
+        if (drone.head == null || index >= MatchAwards.MaxShowcasedPlayers) return 0f;
+        company.Stand(index, drone.head, drone.shell, drone.home.x, !landed || (drone.gestureAt >= 0f && time - drone.gestureAt < HandMoves.CelebrateTime));
+        if (drone == myDrone) return 0f;
+        Quaternion nod = drone.head.localRotation;
+        drone.head.localRotation = company.Turn(index, nod, GameSettings.ReducedMotion || !landed, time, Time.unscaledDeltaTime);
+        return company.BodyYaw(index);
+    }
+
+    private void StartGesture(Drone drone, int gesture, int seed, float time, bool answered)
+    {
+        company.Played(drones.IndexOf(drone), (HandVariants.Gesture)gesture, seed, answered, time);
         drone.gesture = gesture;
         drone.gestureSeed = seed;
         drone.gestureAt = time;

@@ -277,7 +277,11 @@ public sealed partial class LobbyShowcase
                     SetLayer(slot.cap.transform);
                 }
             }
-            if (slot.shell != null) slot.shell.SetSkin(local ? CustomizeMenu.DisplaySkin : DroneSkins.Valid(member.droneSkin));
+            if (slot.shell != null)
+            {
+                slot.shell.SetSkin(local ? CustomizeMenu.DisplaySkin : DroneSkins.Valid(member.droneSkin));
+                slot.shell.HandStyle = local ? CustomizeMenu.DisplayHands : HandStyles.Valid(member.handStyle);
+            }
             if (slot.face != face || slot.faceLocked != lockedFace)
             {
                 slot.shell.SetFace(face, lockedFace);
@@ -754,6 +758,7 @@ public sealed partial class LobbyShowcase
         slot.body.localRotation = slot.bodyRotation;
         slot.head.localPosition = slot.headPosition;
         slot.head.localScale = slot.headScale;
+        slot.head.localRotation = slot.headRotation;
         if (slot.gun != null)
         {
             slot.gun.localPosition = slot.gunPosition;
@@ -813,6 +818,7 @@ public sealed partial class LobbyShowcase
             slot.bodyRotation = slot.body.localRotation;
             slot.headPosition = slot.head.localPosition;
             slot.headScale = slot.head.localScale;
+            slot.headRotation = slot.head.localRotation;
             if (slot.gun != null)
             {
                 slot.gunPosition = slot.gun.localPosition;
@@ -848,6 +854,7 @@ public sealed partial class LobbyShowcase
         slot.bodyRotation = slot.body.localRotation;
         slot.headPosition = slot.head.localPosition;
         slot.headScale = slot.head.localScale;
+        slot.headRotation = slot.head.localRotation;
 
         if (displayForm != null && displayForm.prefab != null)
         {
@@ -909,6 +916,7 @@ public sealed partial class LobbyShowcase
         {
             slot.head.localPosition = slot.headPosition;
             slot.head.localScale = slot.headScale;
+            slot.head.localRotation = slot.headRotation;
             if (slot.cap == null || slot.cap.Hat != GameSettings.Hat || slot.hatLocked)
             {
                 if (slot.cap != null)
@@ -926,6 +934,7 @@ public sealed partial class LobbyShowcase
             slot.shell.SetColor(PlayerCap.LogoColor, false);
             slot.shell.SetFace(GameSettings.Face);
             slot.shell.SetSkin(GameSettings.DroneSkin);
+            slot.shell.HandStyle = GameSettings.HandStyle;
             slot.shell.ResetDisplayReaction();
         }
         if (slot.gun != null)

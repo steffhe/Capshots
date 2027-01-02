@@ -77,6 +77,14 @@ public class CustomizeMenu : MenuPanel
     private readonly List<Card> skinCards = new List<Card>();
     private static int previewSkin = -1;
     private int pinnedSkin = -1, newSkins, displayedSkins;
+    // The Drone tab's second page: the hands (HandStyles), previewed the same way
+    private bool handPage;
+    private readonly List<Card> handCards = new List<Card>();
+    private static int previewHands = -1;
+    private int pinnedHands = -1, newHands, displayedHands;
+    private UITheme.Tabs droneTabs;
+    private Image handsNew;
+    internal static int DisplayHands => previewHands >= 0 ? previewHands : GameSettings.HandStyle;
     internal static int DisplaySkin => previewSkin >= 0 ? previewSkin : GameSettings.DroneSkin;
 
     // The hat shown on the main menu's player model (-1: the hat worn), and the locked one last
@@ -226,12 +234,17 @@ public class CustomizeMenu : MenuPanel
         foreach (Card card in faceCards) if (GameSettings.IsNewFace(card.index)) newFaces.Add(card.index);
         newFinishes = GameSettings.NewFinishes;
         newSkins = GameSettings.NewSkins;
+        newHands = GameSettings.NewHands;
         if (newFinishes != 0)
         {
             currentTab = WeaponTab;
             finishes = true;
         }
-        else if (newSkins != 0) currentTab = DroneTab;
+        else if (newSkins != 0 || newHands != 0)
+        {
+            currentTab = DroneTab;
+            handPage = newSkins == 0;
+        }
         else if (newHats.Count > 0) currentTab = HatsTab;
         else if (newFaces.Count > 0) currentTab = FacesTab;
         ShowTab(currentTab);
@@ -248,6 +261,12 @@ public class CustomizeMenu : MenuPanel
         if (viewport == null || viewport.rect.height <= 0f) return;
         if (currentTab == DroneTab)
         {
+            if (handPage)
+            {
+                foreach (Card card in handCards)
+                    if (InView(card, viewport, 0f)) displayedHands |= (1 << card.index) & newHands;
+                return;
+            }
             foreach (Card card in skinCards)
                 if (InView(card, viewport, 0f)) displayedSkins |= (1 << card.index) & newSkins;
             return;
@@ -313,6 +332,11 @@ public class CustomizeMenu : MenuPanel
             GameSettings.SeenSkins |= displayedSkins;
             displayedSkins = 0;
         }
+        if (displayedHands != 0)
+        {
+            GameSettings.SeenHands |= displayedHands;
+            displayedHands = 0;
+        }
         if (displayedFinishes == 0) return;
         GameSettings.SeenFinishes |= displayedFinishes;
         displayedFinishes = 0;
@@ -361,7 +385,7 @@ public class CustomizeMenu : MenuPanel
         ClearSweep();
         SaveDisplayedCosmetics();
         previewFinish = pinnedFinish = -1;
-        previewSkin = pinnedSkin = -1;
+        previewSkin = pinnedSkin = previewHands = pinnedHands = -1;
         if (lobbyPreviewEnded) return;
         lobbyPreviewEnded=true;
         try
@@ -1012,7 +1036,7 @@ public class CustomizeMenu : MenuPanel
             return pick;
         }
         hoveredLook = lastLook = pinned = pinnedFace = previewedFace = previewing = previewedWeapon = -1;
-        previewFinish = pinnedFinish = previewSkin = pinnedSkin = -1;
+        previewFinish = pinnedFinish = previewSkin = pinnedSkin = previewHands = pinnedHands = -1;
         GameSettings.Hat = Pick(0, Hats.Count, IsUnlocked);
         GameSettings.Face = Pick(1, Faces.Count, IsFaceUnlocked);
         GameSettings.GunFinish = Pick(2, GunFinishes.Count, id => level >= GunFinishes.UnlockLevel(id));
@@ -1037,7 +1061,7 @@ public class CustomizeMenu : MenuPanel
         {
             PlayerCap.AttachToSceneHeads(PlayerCap.LogoColor, GameSettings.Hat);
             Launcher.PreviewFace(GameSettings.Face);
-            Launcher.PreviewSkin(GameSettings.DroneSkin);
+            Launcher.PreviewSkin(GameSettings.DroneSkin, GameSettings.HandStyle);
             MenuScenery.PreviewWeapon(-1);
         }
         Refresh();
@@ -1133,7 +1157,7 @@ public class CustomizeMenu : MenuPanel
 
     private void UpdateComparison()
     {
-        if (!HasLivePreview || currentTab == EmoteTab) return;
+        if (!HasLivePreview || currentTab == EmoteTab || (currentTab == DroneTab && handPage)) return;
         var pad = Gamepad.current;
         bool held = Application.isFocused && !OptionPicker.Showing && (pointerCompare ||
             (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) ||
@@ -1236,6 +1260,11 @@ public class CustomizeMenu : MenuPanel
         weaponTabs.Root.offsetMin = new Vector2(Margin - UITheme.Space4, weaponTabs.Root.offsetMin.y);
         weaponTabs.Root.offsetMax = new Vector2(-Margin, weaponTabs.Root.offsetMax.y);
         finishesNew = NewBadge(weaponTabs.Buttons[1]);
+        droneTabs = UITheme.NewTabs(rect, new[] { "SKINS", "HANDS" }, SwitchDronePage, false, UITheme.MenuLabelSize);
+        UITheme.Row(droneTabs.Root, 138f, 44f);
+        droneTabs.Root.offsetMin = new Vector2(Margin - UITheme.Space4, droneTabs.Root.offsetMin.y);
+        droneTabs.Root.offsetMax = new Vector2(-Margin, droneTabs.Root.offsetMax.y);
+        handsNew = NewBadge(droneTabs.Buttons[1]);
 
         RectTransform hats = NewGrid(NewPage(area, "Hats"), 3, CardHeight);
         foreach (int i in Hats.DisplayOrder()) AddHatCard(hats, i);
@@ -1259,6 +1288,7 @@ public class CustomizeMenu : MenuPanel
         RectTransform skins = NewGrid(NewPage(area, "Drone"), 1, GunCardHeight);
         skinGrid = skins.GetComponent<GridLayoutGroup>();
         foreach (int i in Enumerable.Range(0, DroneSkins.Count).OrderBy(DroneSkins.UnlockLevel)) AddSkinCard(skins, i);
+        for (int i = 0; i < HandStyles.Count; i++) AddHandCard(skins, i);
 
         RectTransform emotes = NewGrid(NewPage(area, "Emotes"), 1, EmoteCardHeight);
         emoteGrid = emotes.GetComponent<GridLayoutGroup>();
@@ -1441,6 +1471,22 @@ public class CustomizeMenu : MenuPanel
         if (MenuNavigation.UsingGamepad) FocusEquipped();
     }
 
+    private void SwitchDronePage(int index)
+    {
+        if (currentTab != DroneTab) return;
+        EndCompare();
+        hoveredLook = lastLook = -1;
+        handPage = index == 1;
+        ShowSkinPreview(-1, -1);
+        ShowHandPreview(-1, -1);
+        Refresh();
+        ScrollRect page = pageScrolls[DroneTab];
+        page.StopMovement();
+        Canvas.ForceUpdateCanvases();
+        page.verticalNormalizedPosition = 1f;
+        if (MenuNavigation.UsingGamepad) FocusEquipped();
+    }
+
     private void HoverFinish(int id)
     {
         if (!HasLivePreview || !CanChangeSelection || !IsOpen || currentTab != WeaponTab || !finishes) return;
@@ -1574,6 +1620,62 @@ public class CustomizeMenu : MenuPanel
         card.rarityRail.raycastTarget = false;
     }
 
+    // A hand style's card: its shell and inner colours, its name and rarity
+    private void AddHandCard(RectTransform grid, int id)
+    {
+        Card card = NewCosmeticCard(grid, handCards, id, HandStyles.Name(id).ToUpperInvariant(), GunCardHeight, null, () =>
+        {
+            if (!CanChangeSelection) return;
+            if (Launcher.myProfile.level >= HandStyles.UnlockLevel(id))
+            {
+                ShowHandPreview(-1, -1);
+                GameSettings.HandStyle = id;
+            }
+            else if (HasLivePreview)
+            {
+                int pin = pinnedHands == id ? -1 : id;
+                ShowHandPreview(pin, pin);
+            }
+            Refresh();
+        });
+        if (HasLivePreview) PointerHover.Add(card.button.gameObject, () => HoverHands(id), () => HoverHands(-1));
+        HandStyles.Look look = HandStyles.LookOf(id);
+        card.gunImage = new GameObject("Shell swatch", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        card.gunImage.transform.SetParent(card.button.transform, false);
+        card.gunImage.raycastTarget = false;
+        card.gunImage.texture = Texture2D.whiteTexture;
+        UITheme.Place(card.gunImage.rectTransform, new Vector2(0f, .5f), new Vector2(14f, 0f), new Vector2(84f, 76f));
+        Image inner = UITheme.NewImage("Inner swatch", card.button.transform, DroneBody.SkinColor(look.InnerRgb), 0f);
+        inner.raycastTarget = false;
+        UITheme.Place(inner.rectTransform, new Vector2(0f, .5f), new Vector2(102f, 0f), new Vector2(18f, 76f));
+        foreach (Text label in new[] { card.title, card.description })
+        {
+            label.rectTransform.offsetMin = new Vector2(136f, label.rectTransform.offsetMin.y);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 12;
+            label.resizeTextMaxSize = label.fontSize;
+        }
+        card.rarityRail = UITheme.NewImage("Hands rarity", card.button.transform, UITheme.MutedText, 1f);
+        UITheme.Place(card.rarityRail.rectTransform, new Vector2(0f, .5f), new Vector2(4f, 0f), new Vector2(3f, 78f));
+        card.rarityRail.raycastTarget = false;
+    }
+
+    private void HoverHands(int id)
+    {
+        if (!HasLivePreview || !CanChangeSelection || !IsOpen || currentTab != DroneTab || !handPage) return;
+        ShowHandPreview(id < 0 ? pinnedHands : id, pinnedHands);
+        Refresh();
+    }
+
+    private void ShowHandPreview(int shown, int pin)
+    {
+        pinnedHands = pin;
+        if (shown == GameSettings.HandStyle) shown = -1;
+        if (shown == previewHands) return;
+        previewHands = shown;
+        if (inMainMenu) Launcher.PreviewSkin(DisplaySkin, DisplayHands);
+    }
+
     // Every emote is free. Picking one makes it the favourite and plays it on the model.
     private void AddEmoteCard(RectTransform grid, int id)
     {
@@ -1602,7 +1704,7 @@ public class CustomizeMenu : MenuPanel
         if (shown == previewSkin) return;
         if (!comparing && shown >= 0) lastLook = shown;
         previewSkin = shown;
-        if (inMainMenu) Launcher.PreviewSkin(DisplaySkin);
+        if (inMainMenu) Launcher.PreviewSkin(DisplaySkin, DisplayHands);
     }
 
     private void AddGunCard(RectTransform grid, int slot, Gun gun)
@@ -1661,7 +1763,11 @@ public class CustomizeMenu : MenuPanel
             if (lobbyStage != null) lobbyStage.StopPreviewFire();
             else if (inMainMenu) MenuScenery.StopWeaponPreview();
         }
-        if (currentTab == DroneTab && nextTab != DroneTab) ShowSkinPreview(-1, -1);
+        if (currentTab == DroneTab && nextTab != DroneTab)
+        {
+            ShowSkinPreview(-1, -1);
+            ShowHandPreview(-1, -1);
+        }
         currentTab = nextTab;
         if (lobbyModal != null) ResetLobbyCosmeticPreview();
         RefreshInspection();
@@ -1673,7 +1779,6 @@ public class CustomizeMenu : MenuPanel
         }
         for (int i = 0; i < pages.Count; i++) pages[i].SetActive(i == currentTab);
         tabs.Select(currentTab, false);
-        if (compareButton != null) compareButton.gameObject.SetActive(currentTab != EmoteTab);
         // The skin covers the whole drone and an emote needs it in view: no close-up of one part
         if (inspectButton != null && panel != null && panel.activeSelf) inspectButton.gameObject.SetActive(currentTab < DroneTab);
         if (inMainMenu) MenuScenery.CosmeticTabSelected = currentTab == HatsTab || currentTab == FacesTab;
@@ -1711,15 +1816,15 @@ public class CustomizeMenu : MenuPanel
 
     private void FocusEquipped()
     {
-        List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : currentTab == DroneTab ? skinCards : currentTab == EmoteTab ? emoteCards : finishes ? finishCards : gunCards;
-        int equipped = currentTab == HatsTab ? GameSettings.Hat : currentTab == FacesTab ? GameSettings.Face : currentTab == DroneTab ? GameSettings.DroneSkin : currentTab == EmoteTab ? GameSettings.Emote : finishes ? GameSettings.GunFinish : StartingSlot();
+        List<Card> cards = currentTab == HatsTab ? hatCards : currentTab == FacesTab ? faceCards : currentTab == DroneTab ? handPage ? handCards : skinCards : currentTab == EmoteTab ? emoteCards : finishes ? finishCards : gunCards;
+        int equipped = currentTab == HatsTab ? GameSettings.Hat : currentTab == FacesTab ? GameSettings.Face : currentTab == DroneTab ? handPage ? GameSettings.HandStyle : GameSettings.DroneSkin : currentTab == EmoteTab ? GameSettings.Emote : finishes ? GameSettings.GunFinish : StartingSlot();
         // Keep filtered-out items unread. On reopening, move to the next visible unlock.
         for (int i = cards.Count - 1; i >= 0; i--)
         {
             Card card = cards[i];
             bool fresh = currentTab == HatsTab ? newHats.Contains(card.index) :
                 currentTab == FacesTab ? newFaces.Contains(card.index) :
-                currentTab == DroneTab ? (newSkins & (1 << card.index)) != 0 :
+                currentTab == DroneTab ? ((handPage ? newHands : newSkins) & (1 << card.index)) != 0 :
                 currentTab == WeaponTab && finishes && (newFinishes & (1 << card.index)) != 0;
             if (!fresh || !card.button.gameObject.activeInHierarchy || !card.button.interactable) continue;
             ScrollRect page = pageScrolls[currentTab];
@@ -1841,6 +1946,7 @@ public class CustomizeMenu : MenuPanel
         GameSettings.FaceChanged += Refresh;
         GameSettings.GunFinishChanged += Refresh;
         GameSettings.DroneSkinChanged += Refresh;
+        GameSettings.HandStyleChanged += Refresh;
     }
 
     private void OnDisable()
@@ -1857,7 +1963,8 @@ public class CustomizeMenu : MenuPanel
         GameSettings.FaceChanged -= Refresh;
         GameSettings.GunFinishChanged -= Refresh;
         GameSettings.DroneSkinChanged -= Refresh;
-        if (HasLivePreview) previewFinish = pinnedFinish = previewSkin = pinnedSkin = -1;
+        GameSettings.HandStyleChanged -= Refresh;
+        if (HasLivePreview) previewFinish = pinnedFinish = previewSkin = pinnedSkin = previewHands = pinnedHands = -1;
     }
 
     #endregion
@@ -1876,17 +1983,35 @@ public class CustomizeMenu : MenuPanel
             filterButton.gameObject.SetActive(currentTab < WeaponTab);
             weaponTabs.Root.gameObject.SetActive(currentTab == WeaponTab);
             weaponTabs.Select(finishes ? 1 : 0, false);
+            droneTabs.Root.gameObject.SetActive(currentTab == DroneTab);
+            droneTabs.Select(handPage ? 1 : 0, false);
             string[] filterNames = { "ALL", "OWNED", "LOCKED", "NEW", "EXCLUSIVE", "RARE AND ABOVE" };
             UITheme.SetLabel(filterButton, "SHOW: " + filterNames[cosmeticFilter] + "  \u25BE");
         }
+        if (compareButton != null) compareButton.gameObject.SetActive(currentTab != EmoteTab && !(currentTab == DroneTab && handPage));
         bool fresh = newFinishes != 0;
         weaponsNew.gameObject.SetActive(fresh);
         finishesNew.gameObject.SetActive(fresh);
         hatsNew.gameObject.SetActive(newHats.Count > 0);
         facesNew.gameObject.SetActive(newFaces.Count > 0);
-        skinsNew.gameObject.SetActive(newSkins != 0);
+        skinsNew.gameObject.SetActive(newSkins != 0 || newHands != 0);
+        handsNew.gameObject.SetActive(newHands != 0);
+        foreach (Card card in handCards)
+        {
+            card.button.gameObject.SetActive(handPage);
+            if (!handPage) continue;
+            int unlock = HandStyles.UnlockLevel(card.index);
+            bool available = level >= unlock;
+            ShowState(card, available, GameSettings.HandStyle == card.index, previewHands == card.index, (newHands & (1 << card.index)) != 0, unlock);
+            card.rarityRail.color = UITheme.CosmeticRarityColor(unlock);
+            Color shell = DroneBody.SkinColor(card.index == 0 ? DroneSkins.LookOf(GameSettings.DroneSkin).ShellRgb : HandStyles.LookOf(card.index).ShellRgb);
+            card.gunImage.color = available || previewHands == card.index ? shell : new Color(shell.r, shell.g, shell.b, .55f);
+            card.description.text = card.index == 0 ? "Follows your drone's skin" : MenuRules.RarityName(unlock) + (available ? "  ·  HANDS" : "  ·  LVL " + unlock);
+        }
         foreach (Card card in skinCards)
         {
+            card.button.gameObject.SetActive(!handPage);
+            if (handPage) continue;
             int unlock = DroneSkins.UnlockLevel(card.index);
             bool available = level >= unlock;
             ShowState(card, available, GameSettings.DroneSkin == card.index, previewSkin == card.index,
@@ -1958,6 +2083,13 @@ public class CustomizeMenu : MenuPanel
             int next = NextFace(level);
             infoText.text = next >= 0 ? $"NEXT FACE  <color={gold}>LVL {Faces.UnlockLevel(next)}</color>  {Faces.Name(next).ToUpperInvariant()}" : "EVERY FACE UNLOCKED";
         }
+        else if (currentTab == DroneTab && handPage)
+        {
+            int next = -1;
+            for (int id = 1; id < HandStyles.Count && next < 0; id++) if (HandStyles.UnlockLevel(id) > level) next = id;
+            infoText.text = previewHands >= 0 && level < HandStyles.UnlockLevel(previewHands) ? "PREVIEW  ·  UNLOCKS AT LEVEL " + HandStyles.UnlockLevel(previewHands)
+                : next >= 0 ? $"NEXT HANDS  <color={gold}>LVL {HandStyles.UnlockLevel(next)}</color>  {HandStyles.Name(next).ToUpperInvariant()}" : "ALL HANDS UNLOCKED";
+        }
         else if (currentTab == DroneTab)
         {
             int next = -1;
@@ -1967,8 +2099,8 @@ public class CustomizeMenu : MenuPanel
                 : next >= 0 ? $"NEXT SKIN  <color={gold}>LVL {DroneSkins.UnlockLevel(next)}</color>  {DroneSkins.Name(next).ToUpperInvariant()}" : "EVERY SKIN UNLOCKED";
         }
         else if (currentTab == EmoteTab)
-            infoText.text = TouchControls.UsingTouch ? "PLAY THEM IN THE LOBBY AND ON THE AWARDS SCREEN"
-                : $"IN THE LOBBY AND AWARDS  ·  TAP {Manager.KeyFor(GameInput.Emote)} TO PLAY IT, HOLD FOR ALL";
+            infoText.text = TouchControls.UsingTouch ? "PLAY THEM WITH THE EMOTE BUTTON, IN MATCHES TOO"
+                : $"IN THE LOBBY AND MATCHES  ·  TAP {Manager.KeyFor(GameInput.Emote)} TO PLAY IT, HOLD FOR ALL";
         else if (finishes)
             infoText.text = previewFinish >= 0 && level < GunFinishes.UnlockLevel(previewFinish) ? "PREVIEW  ·  UNLOCKS AT LEVEL " + GunFinishes.UnlockLevel(previewFinish)
                 : "ONE FINISH FOR ALL FOUR FORMS";
@@ -1994,6 +2126,9 @@ public class CustomizeMenu : MenuPanel
                 int shown = previewedFace >= 0 ? previewedFace : face;
                 previewLabel.text = Faces.Name(shown) + PreviewState(shown == face, IsFaceUnlocked(shown), Faces.UnlockLevel(shown));
             }
+            else if (currentTab == DroneTab && handPage)
+                previewLabel.text = HandStyles.Name(DisplayHands).ToUpperInvariant() + " HANDS" + PreviewState(previewHands < 0,
+                    level >= HandStyles.UnlockLevel(DisplayHands), HandStyles.UnlockLevel(DisplayHands));
             else if (currentTab == DroneTab)
                 previewLabel.text = DroneSkins.Name(DisplaySkin).ToUpperInvariant() + PreviewState(previewSkin < 0,
                     level >= DroneSkins.UnlockLevel(DisplaySkin), DroneSkins.UnlockLevel(DisplaySkin));

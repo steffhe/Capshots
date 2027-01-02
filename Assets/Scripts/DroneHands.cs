@@ -56,7 +56,7 @@ public partial class DroneHands : MonoBehaviour
     private MaterialPropertyBlock block;
     // The orbs' look: the skin and colour they wear now (-1: none yet), and where it comes from: the
     // player, the drone of a display model, or a skin given for a model with neither (Wear)
-    private int shownSkin = -1, givenSkin = -1;
+    private int shownSkin = -1, givenSkin = -1, shownStyle = -1, givenStyle;
     private Color shownShell;
     private bool teamTinted;
     private DroneBody drone;
@@ -139,9 +139,10 @@ public partial class DroneHands : MonoBehaviour
     }
 
     // For hands whose drone isn't theirs to find (a kill replay's guns)
-    internal void Wear(int skin, bool teamMode)
+    internal void Wear(int skin, int handStyle, bool teamMode)
     {
         givenSkin = skin;
+        givenStyle = handStyle;
         teamTinted = teamMode;
         RefreshShells();
     }
@@ -149,20 +150,30 @@ public partial class DroneHands : MonoBehaviour
     // Gives the hands the shell material and colour of the drone they belong to, whenever those change
     internal void RefreshShells()
     {
-        int skin;
+        int skin, style;
         Color shell;
+        bool teams = teamTinted;
         if (player == null && givenSkin < 0)
         {
             if (drone == null && owner != null) drone = owner.GetComponentInChildren<DroneBody>(true);
             skin = drone != null ? drone.Skin : 0;
+            style = drone != null ? drone.HandStyle : 0;
+            if (drone != null) teams = drone.TeamTinted;
             shell = drone != null ? drone.ShellColor : DroneBody.ShellPaint(0, color, false);
         }
         else
         {
             skin = player != null ? player.WornSkin() : givenSkin;
+            style = player != null ? player.WornHands() : givenStyle;
             shell = DroneBody.ShellPaint(skin, color, teamTinted);
         }
-        if (skin == shownSkin && shell == shownShell) return;
+        HandStyles.Look look = HandStyles.LookOf(style);
+        if (style != 0)
+        {
+            skin = look.Surface;
+            shell = DroneBody.ShellPaint(DroneBody.SkinColor(look.ShellRgb), color, teams);
+        }
+        if (skin == shownSkin && style == shownStyle && shell == shownShell) return;
 
         bool seeThrough = false;
         foreach (Renderer orb in shells)
@@ -182,7 +193,9 @@ public partial class DroneHands : MonoBehaviour
             orb.SetPropertyBlock(null);
         }
         if (seeThrough) return;
+        foreach (DroneHand hand in drawn) hand.PaintInner(DroneBody.SkinColor(look.InnerRgb));
         shownSkin = skin;
+        shownStyle = style;
         shownShell = shell;
     }
 
@@ -595,7 +608,7 @@ public partial class DroneHands : MonoBehaviour
         float contact = reload < 0f ? 0f : Ease(0f, ReachSlot, reload) * (1f - Ease(Tap, 1f, reload));
         float follow = 1f - (1f - contact) * Mathf.Exp(-dt * 30f);
         float lastShot = weapon != null ? weapon.LastShotTime : ReplayClock != null ? ReplayClock.LastShot : -1f;
-        RefreshDetail(grab >= 0f || reload >= 0f || cooking >= 0f || throwing >= 0f);
+        RefreshDetail((player != null && Performing) || grab >= 0f || reload >= 0f || cooking >= 0f || throwing >= 0f);
         float idling = IdleProgress(grab >= 0f || reload >= 0f || cooking >= 0f || throwing >= 0f, time, dt, lastShot);
         for (int i = 0; i < 2; i++)
         {

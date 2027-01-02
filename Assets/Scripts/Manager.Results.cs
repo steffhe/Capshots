@@ -675,23 +675,29 @@ public partial class Manager
             finishRewards?.Invoke();
         }, 87f);
         int finalLevel = Launcher.myProfile.level;
-        var unlocks = new List<(bool Hat, bool Finish, int Id, int Level, bool Skin)>();
+        var unlocks = new List<(bool Hat, bool Finish, int Id, int Level, bool Skin, bool Hands)>();
         foreach (int hat in Hats.UnlockedBetween(xpStartLevel, finalLevel))
-            unlocks.Add((true, false, hat, Hats.UnlockLevel(hat), false));
+            unlocks.Add((true, false, hat, Hats.UnlockLevel(hat), false, false));
         foreach (int face in Faces.DisplayOrder())
             if (!Faces.IsExclusive(face) && Faces.UnlockLevel(face) > xpStartLevel && Faces.UnlockLevel(face) <= finalLevel)
-                unlocks.Add((false, false, face, Faces.UnlockLevel(face), false));
+                unlocks.Add((false, false, face, Faces.UnlockLevel(face), false, false));
         for (int id = 1; id < GunFinishes.Count; id++)
         {
             int threshold = GunFinishes.UnlockLevel(id);
             if (threshold > xpStartLevel && threshold <= finalLevel)
-                unlocks.Add((false, true, id, threshold, false));
+                unlocks.Add((false, true, id, threshold, false, false));
         }
         for (int id = 1; id < DroneSkins.Count; id++)
         {
             int threshold = DroneSkins.UnlockLevel(id);
             if (threshold > xpStartLevel && threshold <= finalLevel)
-                unlocks.Add((false, false, id, threshold, true));
+                unlocks.Add((false, false, id, threshold, true, false));
+        }
+        for (int id = 1; id < HandStyles.Count; id++)
+        {
+            int threshold = HandStyles.UnlockLevel(id);
+            if (threshold > xpStartLevel && threshold <= finalLevel)
+                unlocks.Add((false, false, id, threshold, false, true));
         }
         unlocks.Sort((a, b) => a.Level != b.Level ? a.Level.CompareTo(b.Level) : b.Hat.CompareTo(a.Hat));
         Text rewardTitle = ResultText(rewards, "Rewards Heading", "COSMETIC REWARDS", 23, UITheme.AccentText, 8f, 34f);
@@ -717,7 +723,8 @@ public partial class Manager
         equip = ResultsAction(rewards, "EQUIP", 395f, 104f, () =>
         {
             var unlocked = unlocks[rewardIndex];
-            if (unlocked.Skin) GameSettings.DroneSkin = unlocked.Id;
+            if (unlocked.Hands) GameSettings.HandStyle = unlocked.Id;
+            else if (unlocked.Skin) GameSettings.DroneSkin = unlocked.Id;
             else if (unlocked.Finish) GameSettings.GunFinish = unlocked.Id;
             else if (unlocked.Hat) GameSettings.Hat = unlocked.Id;
             else GameSettings.Face = unlocked.Id;
@@ -755,7 +762,7 @@ public partial class Manager
         void UpdateEquipButton()
         {
             var unlocked = unlocks[rewardIndex];
-            bool equipped = unlocked.Skin ? GameSettings.DroneSkin == unlocked.Id : unlocked.Finish ? GameSettings.GunFinish == unlocked.Id :
+            bool equipped = unlocked.Hands ? GameSettings.HandStyle == unlocked.Id : unlocked.Skin ? GameSettings.DroneSkin == unlocked.Id : unlocked.Finish ? GameSettings.GunFinish == unlocked.Id :
                 unlocked.Hat ? GameSettings.Hat == unlocked.Id : GameSettings.Face == unlocked.Id;
             equip.interactable = !equipped;
             equip.GetComponentInChildren<Text>().text = equipped ? "EQUIPPED" : "EQUIP";
@@ -772,7 +779,14 @@ public partial class Manager
             rewardTitle.resizeTextForBestFit = true;
             rewardTitle.resizeTextMinSize = 14;
             rewardTitle.resizeTextMaxSize = 23;
-            if (unlocked.Skin)
+            if (unlocked.Hands)
+            {
+                // A swatch of the shell: the preview studio draws heads only
+                rewardName.text = HandStyles.Name(index) + " hands";
+                image.texture = Texture2D.whiteTexture;
+                image.color = DroneBody.SkinColor(HandStyles.LookOf(index).ShellRgb);
+            }
+            else if (unlocked.Skin)
             {
                 rewardName.text = DroneSkins.Name(index) + " drone skin";
                 if (cosmeticPreview == null) cosmeticPreview = resultsRoot.gameObject.AddComponent<ResultCosmeticPreview>();

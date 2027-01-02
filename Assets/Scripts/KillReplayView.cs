@@ -94,7 +94,7 @@ internal sealed class KillReplayView : MonoBehaviour
         public int Layer;
         public Color Color;
         // The hands' look: the drone's skin, and whether it's in its team's colour
-        public int Skin;
+        public int Skin, HandStyle;
         public bool Teams;
         public readonly ReplayGunClock Clock = new ReplayGunClock();
         public DroneHands Hands;
@@ -283,8 +283,8 @@ internal sealed class KillReplayView : MonoBehaviour
         view.contextOnly = true;
         view.clip = context;
         view.replayCamera = camera;
-        view.attacker = CreateMount(view.transform, 0, Color.white, 0, false);
-        view.defender = CreateMount(view.transform, 0, Color.white, 0, false);
+        view.attacker = CreateMount(view.transform, 0, Color.white, 0, 0, false);
+        view.defender = CreateMount(view.transform, 0, Color.white, 0, 0, false);
         GameObject prefab = Resources.Load<GameObject>(playerPrefab);
         Weapon weapon = prefab != null ? prefab.GetComponent<Weapon>() : null;
         view.playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
@@ -420,8 +420,8 @@ internal sealed class KillReplayView : MonoBehaviour
         forms = weapon != null ? weapon.loadout : null;
         if (weapon != null) aimingSwayMultiplier = weapon.aimingSwayMultiplier;
         playerTemplate = prefab != null ? prefab.GetComponent<Player>() : null;
-        attacker = CreateMount(transform, Layers.ReplayGun, killerColor, SkinOf(clip.Killer), teamMode);
-        defender = CreateMount(victim, 0, victimColor, SkinOf(clip.Victim), teamMode);
+        attacker = CreateMount(transform, Layers.ReplayGun, killerColor, SkinOf(clip.Killer), HandsOf(clip.Killer), teamMode);
+        defender = CreateMount(victim, 0, victimColor, SkinOf(clip.Victim), HandsOf(clip.Victim), teamMode);
         attacker.Finish = clip.FinishAt(0, false);
         defender.Finish = clip.FinishAt(0, true);
         attacker.Unarmed = clip.Unarmed;
@@ -464,6 +464,7 @@ internal sealed class KillReplayView : MonoBehaviour
     }
 
     // Replays show the skin the player wears now (clips don't record it)
+    private static int HandsOf(int actor) => Manager.Instance != null ? Manager.Instance.GetHandStyle(actor) : 0;
     private static int SkinOf(int actor) => Manager.Instance != null ? Manager.Instance.GetDroneSkin(actor) : 0;
 
     private Transform BuildDrone(string name, Color color, bool teamMode, int hat, int face, out Transform droneBody, out Transform droneHead)
@@ -713,7 +714,7 @@ internal sealed class KillReplayView : MonoBehaviour
         extra.Sounds.SpatializeReplayShots();
         while (extra.NextShot < clip.ExtraShotCount(e) &&
             KillReplayClip.ShotTick(clip.ExtraShot(e, extra.NextShot)) < clip.KillerStart) extra.NextShot++;
-        extra.Gun = CreateMount(extra.Root, 0, color, SkinOf(actor), teams);
+        extra.Gun = CreateMount(extra.Root, 0, color, SkinOf(actor), HandsOf(actor), teams);
         extra.Gun.Finish = clip.ExtraFinish(e, 0);
         extra.Gun.Mount.localPosition = victimMountPosition;
         extra.Gun.Unarmed = manager != null && manager.GunGameUnarmed(actor);
@@ -1392,11 +1393,11 @@ internal sealed class KillReplayView : MonoBehaviour
 
     private Gun Form(int index) => forms != null && index >= 0 && index < forms.Length ? forms[index] : null;
 
-    private static HeldGun CreateMount(Transform parent, int layer, Color color, int skin, bool teams)
+    private static HeldGun CreateMount(Transform parent, int layer, Color color, int skin, int handStyle, bool teams)
     {
         Transform mount = new GameObject("Replay Weapon Mount").transform;
         mount.SetParent(parent, false);
-        return new HeldGun { Mount = mount, Layer = layer, Color = color, Skin = skin, Teams = teams };
+        return new HeldGun { Mount = mount, Layer = layer, Color = color, Skin = skin, HandStyle = handStyle, Teams = teams };
     }
 
     private readonly List<Transform> modelTransforms = new List<Transform>();
@@ -1491,7 +1492,7 @@ internal sealed class KillReplayView : MonoBehaviour
             held.Hands = DroneHands.AttachToDisplay(held.Model, model, held.Color);
             parts = GunSatellites.AttachToDisplay(held.Model, model, form, held.Color);
         }
-        held.Hands.Wear(held.Skin, held.Teams);
+        held.Hands.Wear(held.Skin, held.HandStyle, held.Teams);
         held.Clock.FirstTick = clip.StartTick;
         held.Hands.ReplayClock = held.Clock;
         parts.demoShots = false;

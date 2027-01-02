@@ -20,7 +20,7 @@ public static class GameInput
 
     public static InputAction Move, Look, LookStick, Fire, Aim, Jump, AirDash, Sprint, Crouch, Slide, Reload, Grenade, Snatch;
     public static InputAction Weapon1, Weapon2, Weapon3, Weapon4, WeaponNext, WeaponPrev, WeaponScroll;
-    public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping, Emote;
+    public static InputAction Scoreboard, Chat, PauseMenu, Ready, Ping, Emote, MatchEmote;
 
     // Actions shown in the settings menu for rebinding, with their display names
     public static readonly List<KeyValuePair<string, InputAction>> Rebindable = new List<KeyValuePair<string, InputAction>>();
@@ -92,10 +92,10 @@ public static class GameInput
         // Outbreak and team modes: mark what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
-        // In the lobby hangar and on the awards screen: a hand gesture (EmoteWheel). Not match input.
-        // On a controller it shares the right stick press with Snatch (unused in both), as the
-        // d-pad also moves between the lobby's buttons.
+        // A hand gesture (EmoteWheel), looks only. On a controller the lobby and the awards screen use the
+        // right stick press (Snatch in a match), as the d-pad moves between the lobby's buttons; a match has its own.
         Emote = Button("Emote", "<Keyboard>/b", "<Gamepad>/rightStickPress");
+        MatchEmote = Button("MatchEmote", null, "<Gamepad>/dpad/down");
 
         Rebindable.Add(new KeyValuePair<string, InputAction>("FIRE", Fire));
         Rebindable.Add(new KeyValuePair<string, InputAction>("AIM", Aim));
@@ -114,12 +114,14 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
         Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("EMOTE (LOBBY / AWARDS)", Emote));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("EMOTE", Emote));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {
-            if (GamepadBindingIndex(entry.Value) >= 0) GamepadRebindable.Add(entry);
+            if (GamepadBindingIndex(entry.Value) >= 0)
+                GamepadRebindable.Add(entry.Value == Emote ? new KeyValuePair<string, InputAction>("EMOTE (LOBBY / AWARDS)", Emote) : entry);
         }
+        GamepadRebindable.Add(new KeyValuePair<string, InputAction>("EMOTE (IN MATCHES)", MatchEmote));
         GamepadRebindable.Add(new KeyValuePair<string, InputAction>("NEXT FORM", WeaponNext));
         GamepadRebindable.Add(new KeyValuePair<string, InputAction>("PREVIOUS FORM", WeaponPrev));
 
@@ -215,7 +217,7 @@ public static class GameInput
     }
 
     // The action's last press came from a controller rather than the keyboard
-    private static bool FromGamepad(InputAction action)
+    internal static bool FromGamepad(InputAction action)
     {
         InputControl control = action.activeControl;
         return control != null && control.device is Gamepad;

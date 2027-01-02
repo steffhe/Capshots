@@ -426,6 +426,7 @@ public partial class Manager
             teamMode = BestPlayTeam >= 0, hat = BestPlayHat, face = BestPlayFace,
             gunFinish = BestPlayFinish,
             droneSkin = GetDroneSkin(BestPlayActor),
+            handStyle = GetHandStyle(BestPlayActor),
             weapon = form, unarmed = BestPlayForm == -2, won = true, mine = BestPlayActor == LocalActor
         };
         string label = BestPlayLabel(FinalBestPlayReason);
@@ -433,7 +434,7 @@ public partial class Manager
         reason = separator >= 0 ? label.Substring(separator + 5) : "MATCH HIGHLIGHT";
         entry.titles.Add(reason);
         entry.details.Add("");
-        key = $"{BestPlayActor}|{entry.name}|{BestPlayTeam}|{entry.hat}|{entry.face}|{entry.gunFinish}|{entry.droneSkin}|{BestPlayForm}|{entry.mine}|{reason}";
+        key = $"{BestPlayActor}|{entry.name}|{BestPlayTeam}|{entry.hat}|{entry.face}|{entry.gunFinish}|{entry.droneSkin}|{entry.handStyle}|{BestPlayForm}|{entry.mine}|{reason}";
         return entry;
     }
 

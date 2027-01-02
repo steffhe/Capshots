@@ -69,6 +69,7 @@ public static class GameSettings
         FaceChanged?.Invoke();
         GunFinishChanged?.Invoke();
         DroneSkinChanged?.Invoke();
+        HandStyleChanged?.Invoke();
     }
 
     #endregion
@@ -229,6 +230,25 @@ public static class GameSettings
         }
     }
 
+    // The floating hands' style (HandStyles)
+    public static event System.Action HandStyleChanged;
+    public static int HandStyle
+    {
+        get
+        {
+            var profile = Launcher.myProfile;
+            return profile == null ? 0 : HandStyles.Wearable(profile.handStyle, profile.level);
+        }
+        set
+        {
+            var profile = Launcher.myProfile;
+            if (profile == null || HandStyles.Wearable(value, profile.level) != value || profile.handStyle == value) return;
+            profile.handStyle = value;
+            Data.SaveProfile(profile);
+            HandStyleChanged?.Invoke();
+        }
+    }
+
     // The favourite hand gesture (EmoteWheel), a HandVariants.Gesture number
     public static int Emote
     {
@@ -263,11 +283,19 @@ public static class GameSettings
 
     public static int NewSkins => DroneSkins.UnlockedMask(Launcher.myProfile.level) & ~SeenSkins;
 
+    public static int SeenHands
+    {
+        get => GetInt("drone.seenHandsMask", 0);
+        set { SetInt("drone.seenHandsMask", value); PlayerPrefs.Save(); }
+    }
+
+    public static int NewHands => HandStyles.UnlockedMask(Launcher.myProfile.level) & ~SeenHands;
+
     public static bool HasNewHats
     {
         get
         {
-            if (NewFinishes != 0 || NewSkins != 0) return true;
+            if (NewFinishes != 0 || NewSkins != 0 || NewHands != 0) return true;
             for (int i = 0; i < Hats.Count; i++) if (IsNewHat(i)) return true;
             for (int i = 0; i < Faces.Count; i++) if (IsNewFace(i)) return true;
             return false;
@@ -980,7 +1008,7 @@ public static class GameSettings
         set { SetFloat("settings.touchSize", Mathf.Clamp(value, MinTouchSize, MaxTouchSize)); PlayerPrefs.Save(); }
     }
     // Stable control IDs (never the changing contextual caption). Bounded offsets in touch units.
-    public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING", "LEFT FIRE" };
+    public static readonly string[] TouchLayoutControls = { "STICK", "FIRE", "AIM", "JUMP", "CROUCH", "RELOAD", "SWAP", "NADE", "GRAB", "PING", "EMOTE", "LEFT FIRE" };
     internal static int TouchLayoutRevision { get; private set; }
     public static Vector2 TouchOffset(string control) => new Vector2(
         Mathf.Clamp(GetFloat("settings.touch." + control + ".x", 0f), -100f, 100f),
