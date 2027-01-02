@@ -439,7 +439,7 @@ public partial class PlayerCap
     }
 
     // The Viking Striker: long blond hair slicked straight back in strands from a high hairline, shaved
-    // sides in pale stubble, and a red tie at the back of the crown with a short loose tail, which is a
+    // sides in pale stubble, and a tie in the player's colour at the back of the crown with a short loose tail, which is a
     // chain of HatDangle links, so it swings as the drone moves.
     private void BuildVikingStriker(float r)
     {
@@ -480,7 +480,7 @@ public partial class PlayerCap
         Vector3 knotTilt = Quaternion.FromToRotation(Vector3.up, knotWay).eulerAngles;
         Primitive("Gathered Hair", PrimitiveType.Sphere, Shade.Gold, knot, new Vector3(0.36f, 0.3f, 0.36f) * r, knotTilt, false);
         surface = Surface.Knit;
-        Generated("Hair Tie", Torus(0.5f), Shade.Ember, knot + knotWay * (0.13f * r), Vector3.one * (0.15f * r), knotTilt, false);
+        Generated("Hair Tie", Torus(0.5f), Shade.Main, knot + knotWay * (0.13f * r), Vector3.one * (0.15f * r), knotTilt, false);
 
         // The tail: each link hangs from the end of the last and swings on its own spring, so it bends
         // as a whole (cheap verlet points, nothing sent)
