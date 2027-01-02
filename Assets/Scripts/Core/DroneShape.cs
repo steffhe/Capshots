@@ -71,7 +71,9 @@ public static class DroneShape
     {
         float u = Mathf.Abs((yaw - ScreenCentre.x) / ScreenSize.x), v = Mathf.Abs((y - ScreenCentre.y) / ScreenSize.y);
         float out01 = Mathf.Pow(Mathf.Pow(u, ScreenCorners) + Mathf.Pow(v, ScreenCorners), 1f / ScreenCorners);
-        float reach = ScreenEdge + ScreenRise * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(out01, 2.6f)));
+        // Flatter towards the top, where caps come down over it
+        float rise = ScreenRise * (1f - 0.85f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.15f, 0.32f, y)));
+        float reach = ScreenEdge + rise * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(out01, 2.6f)));
         float pitch = y < 0f ? y / HeadSquash : y, round = Mathf.Sqrt(Mathf.Max(0f, 1f - pitch * pitch));
         return new Vector3(Mathf.Sin(yaw) * round, y, Mathf.Cos(yaw) * round) * reach;
     }
