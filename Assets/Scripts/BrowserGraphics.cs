@@ -16,21 +16,23 @@ using UnityEngine.SceneManagement;
 // the user-selected scale is its ceiling, or a fixed value when adaptive resolution is disabled.
 // Menus and the HUD are drawn at full resolution either way. If a lower resolution doesn't help
 // (the processor is the limit, not the graphics), it goes back up and stops trying for a while.
-// Raising counts stable windows (up to 5% late frames; windows with clear headroom count double)
+// Raising counts stable windows (6 s of them; up to 5% late frames; windows with clear headroom count double
+// and then raise a double step)
 // without resetting on GC or isolated-freeze windows (only irregular or slow windows reset), and a raise that turns out too much is undone exactly, never overshot by a
 // bigger drop, so failed raise attempts cannot ratchet the scale downward.
 //
 // The effects step down below the player's settings (post-processing, shadows, particles, then
 // shadows off; BrowserPerformanceRules), judged against 60 FPS at most so a 120 Hz screen doesn't cost
 // the shadows: between 60 and a higher goal the player chose only the resolution gives way. They come back one step at a
-// time, after the resolution, once frames are steady; a step that slows frames again is undone. Nothing is
+// time, after the resolution, once frames are steady (7.5 s a step); a step that slows frames again is undone. Nothing is
 // saved, and changing a video setting starts again from the player's own choices.
 public class BrowserGraphics : MonoBehaviour
 {
     public const float MinScale = 0.6f;
     private const float Window = .75f;
     private const float DownStep = .10f, UpStep = .05f;
-    private const int GoodWindowsToRaise = 16, ProbeWindows = 3;
+    // Stable windows before the resolution goes up a step (6 s), and before an effect comes back (7.5 s)
+    private const int GoodWindowsToRaise = 8, EffectWindowsToRaise = 10, ProbeWindows = 3;
     private const float RaiseTrial = 8f;
 
     // The resolution the world is drawn at, as a share of the screen's
@@ -515,7 +517,7 @@ public class BrowserGraphics : MonoBehaviour
         bool mayRecover = effectStep > 0 && now >= noEffectRaiseUntil && now >= noRaiseUntil;
         effectGoodWindows = BrowserPerformanceRules.EffectRecoveryWindows(effectGoodWindows,
             mayRecover && effectsStable, stable, atCeiling, dropBlocked);
-        if (effectGoodWindows >= GoodWindowsToRaise * 2)
+        if (effectGoodWindows >= EffectWindowsToRaise)
         {
             RestoreEffect(now);
             return;
@@ -571,12 +573,14 @@ public class BrowserGraphics : MonoBehaviour
                 goodWindows = 0;
                 return;
             }
-            goodWindows += BrowserPerformanceRules.HeadroomWindow(mean / budget, late, hitches, collected) ? 2 : 1;
+            bool headroom = BrowserPerformanceRules.HeadroomWindow(mean / budget, late, hitches, collected);
+            goodWindows += headroom ? 2 : 1;
             if (goodWindows < GoodWindowsToRaise) return;
             goodWindows = 0;
             lastRaise = now;
             scaleBeforeRaise = RenderScale;
-            SetScale(RenderScale + UpStep);
+            // Clear headroom right now: a double step (a raise that proves too much is still undone exactly)
+            SetScale(Mathf.Min(ceiling, RenderScale + (headroom ? UpStep * 2f : UpStep)));
             raises++;
             lastDecision = "stable recovery";
         }
