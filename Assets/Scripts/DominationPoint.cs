@@ -145,12 +145,7 @@ public class DominationPoint : MonoBehaviour
 
     private static Material SharedMaterial()
     {
-        if (material == null && HoverVisuals.GlowMaterial() != null)
-        {
-            material = new Material(HoverVisuals.GlowMaterial()) { name = "Control point light" };
-            material.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
-            material.EnableKeyword("_EMISSION");
-        }
+        if (material == null) material = HoverVisuals.BrightLineMaterial("Control point light");
         return material;
     }
 
