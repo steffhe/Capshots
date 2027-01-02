@@ -51,7 +51,7 @@ public partial class PlayerCap
             case Hats.PlasmaGlobe: BuildPlasmaGlobe(r); break;
             case Hats.Ufo: BuildUfo(r); break;
             case Hats.Atom: BuildAtom(r); break;
-            case Hats.EclipseHelmet: BuildEclipseHelmet(r); break;
+            case Hats.Shark: BuildShark(r); break;
             case Hats.SolarSystem: BuildSolarSystem(r); break;
             case Hats.AstronautHelmet: BuildAstronautHelmet(r); break;
             case Hats.ChefHat: BuildChefHat(r); break;
@@ -67,28 +67,6 @@ public partial class PlayerCap
             case Hats.VikingStriker: BuildVikingStriker(r); break;
             default: BuildCap(r, 1f); break;
         }
-    }
-
-    // An astronaut's helmet: a shell in the player's colour over the head with a light trim round
-    // its rim, a gold sun visor raised up over the forehead, a metal ring round the neck, a round
-    // ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
-    private void BuildEclipseHelmet(float r)
-    {
-        BuildAstronautHelmet(r);
-        // A tinted visor filling the helmet's opening down to the neck ring, and a polished seal round the opening
-        surface = Surface.Glass;
-        Generated("Tinted Visor", SculptedShell("EVA Visor", (a, t) =>
-        {
-            float down = Mathf.Min(1f, t / 0.875f), closing = Mathf.InverseLerp(0.875f, 1f, t);
-            float latitude = Mathf.Lerp(OpeningLatitude(a), -0.6f, down), radius = 1.175f * Mathf.Cos(latitude) * (1f - closing);
-            return new Vector3(-radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
-        }), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, false);
-        surface = Surface.Metal;
-        Generated("Polished Visor Seal", Tube("EVA Visor Seal", a =>
-        {
-            float latitude = OpeningLatitude(a), radius = 1.165f * Mathf.Cos(latitude);
-            return new Vector3(radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
-        }, 0.035f), Shade.Steel, Vector3.zero, Vector3.one * r, Vector3.zero, false);
     }
 
     private void BuildSolarSystem(float r)
@@ -112,6 +90,9 @@ public partial class PlayerCap
         StillBox(centre, new Vector3(1.85f, .61f, 1.85f) * r);
     }
 
+    // An astronaut's helmet: a shell in the player's colour over the head with a light trim round
+    // its rim, tinted glass with a polished seal in its opening, a gold sun visor raised up over the
+    // forehead, a metal ring round the neck, a round ear piece each side (a lamp on one, a short antenna with a blinking tip on the other)
     private void BuildAstronautHelmet(float r)
     {
         surface = Surface.Plastic;
@@ -127,8 +108,22 @@ public partial class PlayerCap
         for (int vent = -1; vent <= 1; vent++)
             Primitive("Exhaust Slot", PrimitiveType.Cube, Shade.Charcoal, new Vector3(0f, (-0.16f + vent * 0.11f) * r, (-1.205f - vent * 0.02f) * r),
                 new Vector3(0.56f * r, 0.04f * r, 0.035f * r), new Vector3(-10f, 0f, 0f), false);
+        // A tinted visor filling the helmet's opening down to the neck ring, and a polished seal round the opening
+        surface = Surface.Glass;
+        Generated("Tinted Visor", SculptedShell("EVA Visor", (a, t) =>
+        {
+            float down = Mathf.Min(1f, t / 0.875f), closing = Mathf.InverseLerp(0.875f, 1f, t);
+            float latitude = Mathf.Lerp(OpeningLatitude(a), -0.6f, down), radius = 1.175f * Mathf.Cos(latitude) * (1f - closing);
+            return new Vector3(-radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
+        }), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Metal;
+        Generated("Polished Visor Seal", Tube("EVA Visor Seal", a =>
+        {
+            float latitude = OpeningLatitude(a), radius = 1.165f * Mathf.Cos(latitude);
+            return new Vector3(radius * Mathf.Sin(a), 1.2f * Mathf.Sin(latitude), radius * Mathf.Cos(a));
+        }, 0.035f), Shade.Steel, Vector3.zero, Vector3.one * r, Vector3.zero, false);
         // Fit a raised sun shield to the forehead. The shell stays continuous around the ears,
-        // and the drone's own face screen remains visible through the opening.
+        // and the drone's own face screen remains visible through the glass.
         surface = Surface.Metal;
         Vector3 shell = new Vector3(1.16f, 1.2f, 1.16f) * r;
         SurfacePrint.Map brow = OnEllipsoid(Vector3.zero, shell, new Vector3(0f, 0.92f, 0.66f));
@@ -155,6 +150,54 @@ public partial class PlayerCap
 
     // The edge of the astronaut helmet's shell, a radians round from the front: high over the face, low behind
     private static float OpeningLatitude(float a) => Mathf.Lerp(-0.55f, 0.31f, Mathf.SmoothStep(0f, 1f, (Mathf.Cos(a) + 0.15f) / 0.9f));
+
+    // A shark that has bitten down over the head: its snout sticks out over the face with a row of
+    // teeth under it, an eye and gills each side, a fin on top and a tail wagging behind
+    private void BuildShark(float r)
+    {
+        surface = Surface.Felt;
+        Generated("Shark", SculptedShell("Shark Head", SharkSkin), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, true);
+        surface = Surface.Satin;
+        Generated("Gums", Tube("Shark Gums", a => SharkSkin(a, 0f), 0.045f), Shade.White, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        surface = Surface.Plastic;
+        Generated("Teeth", SharkTeeth(), Shade.White, Vector3.zero, Vector3.one * r, Vector3.zero, false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            surface = Surface.Plastic;
+            Vector3 way = new Vector3(side * 0.66f, 0.55f, 0.68f).normalized;
+            Vector3 eye = new Vector3(way.x * 1.12f, way.y * 1.16f, way.z * 1.22f) * r;
+            Primitive("Eye", PrimitiveType.Sphere, Shade.White, eye, Vector3.one * (0.34f * r), Vector3.zero, false);
+            Primitive("Pupil", PrimitiveType.Sphere, Shade.Charcoal, eye + new Vector3(side * 0.05f, 0f, 0.11f) * r, Vector3.one * (0.17f * r), Vector3.zero, false);
+            surface = Surface.Felt;
+            Primitive("Brow", PrimitiveType.Sphere, Shade.Dark, eye + new Vector3(0f, 0.125f, 0.01f) * r, new Vector3(0.4f, 0.1f, 0.38f) * r, new Vector3(12f, 0f, side * 20f), false);
+            for (int gill = 0; gill < 3; gill++)
+            {
+                float a = side * (1.5f + 0.17f * gill);
+                Primitive("Gill", PrimitiveType.Sphere, Shade.Dark, new Vector3(Mathf.Sin(a) * 1.11f, 0.24f - 0.03f * gill, Mathf.Cos(a) * 1.11f) * r,
+                    new Vector3(0.06f, 0.34f - 0.05f * gill, 0.05f) * r, new Vector3(-12f, 0f, 0f), false);
+            }
+        }
+        Mesh fin = SculptedShell("Shark Fin", (a, t) =>
+            new Vector3(0.075f * (1f - t) * Mathf.Sin(a), 0.68f * t, 0.36f * (1f - t) * Mathf.Cos(a) - 0.42f * t * t));
+        Generated("Dorsal Fin", fin, Shade.Main, new Vector3(0f, 1.03f, -0.1f) * r, Vector3.one * r, Vector3.zero, true);
+        Transform tail = Pivot("Tail", new Vector3(0f, 0.25f, -1.05f) * r);
+        if (!solid) HatMotion.Add(tail.gameObject, HatMotion.Kind.Sweep, Vector3.up, 0.7f, 14f);
+        Generated("Tail Root", SculptedShell("Shark Tail", (a, t) =>
+        {
+            float width = 0.3f * Mathf.Sqrt(1f - t) * (1f - 0.5f * t);
+            return new Vector3(width * Mathf.Sin(a), 1.15f * width * Mathf.Cos(a), -0.64f * t);
+        }), Shade.Main, Vector3.zero, Vector3.one * r, Vector3.zero, false, tail);
+        Generated("Tail Fin", fin, Shade.Main, new Vector3(0f, 0f, -0.46f) * r, new Vector3(0.9f, 0.85f, 0.6f) * r, new Vector3(-25f, 0f, 0f), false, tail);
+        Generated("Tail Fin", fin, Shade.Main, new Vector3(0f, 0f, -0.46f) * r, new Vector3(0.9f, 0.6f, 0.6f) * r, new Vector3(-155f, 0f, 0f), false, tail);
+    }
+
+    // The shark's skin in head radii, a radians round from the front, from its jaw (t 0: high over the face, low behind) to the top of its head
+    private static Vector3 SharkSkin(float a, float t)
+    {
+        float front = Mathf.Max(0f, Mathf.Cos(a)), jaw = Mathf.Lerp(-0.3f, 0.36f, Mathf.SmoothStep(0f, 1f, (Mathf.Cos(a) + 0.35f) / 1.05f));
+        float latitude = Mathf.Lerp(jaw, Mathf.PI * 0.5f, t), radius = 1.13f * Mathf.Cos(latitude), snout = 0.5f * front * front * front * (1f - t) * (1f - t);
+        return new Vector3(radius * Mathf.Sin(a) * (1f - 0.1f * front), 1.16f * Mathf.Sin(latitude) + 0.1f * snout, radius * Mathf.Cos(a) + snout);
+    }
 
     // A chef's toque: a crisp folded band round the head, a tall pleated column that widens as it
     // rises, and a soft puffed top that billows out over the column's edge in rounded lobes. The

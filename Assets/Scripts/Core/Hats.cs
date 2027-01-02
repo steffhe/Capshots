@@ -16,7 +16,7 @@ public static class Hats
         PlasmaGlobe = 22, Fishbowl = 23, Crown = 24, Ufo = 25, WizardHat = 26, DevilHorns = 27, Atom = 28, Halo = 29,
         AstronautHelmet = 30, ChefHat = 31, PartyHat = 32, KnightHelm = 33, Satellite = 34, RingedPlanet = 35, GoldenCap = 36,
         PatientZeroCrown = 37, ArchiveCap = 38, EvacuationCap = 39, NightmareCap = 40,
-        VikingStriker = 41, EclipseHelmet = 42, SolarSystem = 43;
+        VikingStriker = 41, Shark = 42, SolarSystem = 43;
 
     // The "unlock level" of an exclusive hat: never reached by levelling
     public const int Exclusive = int.MaxValue;
@@ -30,7 +30,7 @@ public static class Hats
         "PLASMA GLOBE", "FISHBOWL", "CROWN", "UFO", "WIZARD HAT", "DEVIL HORNS", "ATOM", "HALO",
         "ASTRONAUT HELMET", "CHEF HAT", "PARTY HAT", "KNIGHT HELM", "SATELLITE", "RINGED PLANET", "GOLDEN CAP",
         "PATIENT ZERO CROWN", "ARCHIVIST", "EVACUATION COMMANDER", "NIGHTMARE SENTINEL",
-        "VIKING STRIKER", "ECLIPSE EVA", "SOLAR SYSTEM",
+        "VIKING STRIKER", "SHARK", "SOLAR SYSTEM",
     };
 
     // Early hats come within the first few matches; later ones are long-term goals, the golden cap last

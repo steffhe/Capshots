@@ -493,6 +493,43 @@ public partial class PlayerCap
         return mesh;
     }
 
+    // The shark's upper teeth: cones of two sizes along its jaw, pointing down, in one mesh
+    private static Mesh SharkTeeth()
+    {
+        const string key = "Shark Teeth";
+        if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
+        const int each = 5, sides = 8;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var normals = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        for (int i = -each; i <= each; i++)
+        {
+            float round = i * 0.215f, length = i % 2 == 0 ? 0.2f : 0.15f;
+            Quaternion turn = Quaternion.Euler(0f, round * Mathf.Rad2Deg, 0f);
+            Vector3 root = SharkSkin(round, 0f);
+            int start = vertices.Count;
+            for (int j = 0; j <= sides; j++)
+            {
+                float a = j % sides * (2f * Mathf.PI / sides);
+                Vector3 way = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Vector3 normal = (turn * new Vector3(way.x, -0.4f, way.z)).normalized;
+                vertices.Add(root + turn * new Vector3(0.085f * way.x, 0f, 0.05f * way.z));
+                vertices.Add(root + Vector3.down * length);
+                normals.Add(normal);
+                normals.Add(normal);
+                uvs.Add(new Vector2((float)j / sides, 0f));
+                uvs.Add(new Vector2((float)j / sides, 1f));
+                if (j > 0) Triangle(vertices, normals, triangles, start + 2 * j - 2, start + 2 * j, start + 2 * j + 1);
+            }
+        }
+        mesh = FinishMesh(key, vertices, normals, uvs, triangles);
+        meshes[key] = mesh;
+        return mesh;
+    }
+
     // A tapered fabric point folded over a quadratic arch. All three share the mesh.
     private static Mesh JesterTip()
     {
