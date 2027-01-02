@@ -612,7 +612,9 @@ public partial class DroneHands : MonoBehaviour
             }
             // Eased in the gun's own space, so the orbs ride every movement of the gun (flying, strafing,
             // landing, kick) exactly and only their own moves on it (reload, grab, throw) float a little
-            positions[i] = placed ? Vector3.Lerp(positions[i], local, follow) : local;
+            // (a grab or a throw is quick, and is followed closely)
+            float keep = act == Act.Grab || act == Act.Throw ? Mathf.Max(follow, 1f - Mathf.Exp(-dt * 75f)) : follow;
+            positions[i] = placed ? Vector3.Lerp(positions[i], local, keep) : local;
             // A gentle bob, each hand slightly out of step
             float bob = Mathf.Sin(time * 2.4f + phase + i * 1.3f) * .008f * (1f - contact);
             hands[i].position = gunDesign.TransformPoint(positions[i]) + root.up * bob;
@@ -663,12 +665,14 @@ public partial class DroneHands : MonoBehaviour
         gunDesign.localPosition = pivot - rotation * pivot + offset;
     }
 
+    private static readonly Vector3 WindUp = new Vector3(-0.1f, 0.12f, -0.24f);
+
     // Where the free hand is while cooking a plasma grenade, in the gun's space: drawn back and up off
     // the gun, ready to throw, shaking a little more as the fuse runs down
     private Vector3 CookHand(float p)
     {
         Vector3 rest = localGrips[1];
-        Vector3 windUp = rest + new Vector3(-0.1f, 0.1f, -0.14f);
+        Vector3 windUp = rest + WindUp;
         Vector3 shake = Random.insideUnitSphere * (0.004f * p);
         return Vector3.Lerp(rest, windUp, Ease(0f, 0.06f, p)) + shake;
     }
@@ -688,15 +692,19 @@ public partial class DroneHands : MonoBehaviour
         heldGrenade.localScale = Vector3.one * (1f + 0.25f * cooking * cooking + 0.08f * pulse);
     }
 
-    // Where the free hand is while throwing a plasma grenade, in the gun's space: it was let go as the
-    // throw began, so the hand follows through: a lunge forward and up, then back to the gun
+    // Where the free hand is while throwing a plasma grenade, in the gun's space: a lunge forward
+    // and up, which the grenade leaves from (PlasmaGrenade.LeaveHand), then back to the gun
     private Vector3 ThrowHand(float p)
     {
         Vector3 rest = localGrips[1];
         Vector3 reach = rest + new Vector3(-0.12f, 0.12f, 0.45f);
-        if (p < 0.3f) return Vector3.Lerp(rest, reach, Ease(0f, 0.3f, p));
+        // Straight on from where it was held back, fastest as the grenade goes
+        if (p < 0.35f) return Vector3.Lerp(rest + WindUp, reach, Ease(0f, 0.22f, p));
         return Vector3.Lerp(reach, rest, Ease(0.35f, 1f, p));
     }
+
+    // Where the held grenade is, for the thrown one to leave from
+    internal Vector3 GrenadePoint => hands[1].TransformPoint(HandMoves.GrenadeAt);
 
     #region Grab animation
 
@@ -814,8 +822,10 @@ public partial class DroneHands : MonoBehaviour
         if (grabKind == GrabKind.Shove)
         {
             Vector3 punch = rest + new Vector3(-0.06f, 0.02f, 0.7f);
-            if (p < HandMoves.ShoveOut) return Vector3.Lerp(rest, punch, Ease(0f, HandMoves.ShoveOut, p));
-            return Vector3.Lerp(punch, rest, Ease(HandMoves.ShoveHold * 0.6f, 1f, p));
+            // Speeds up all the way into the blow, stops dead for a moment, and snaps back
+            float thrust = Mathf.Clamp01(p / HandMoves.ShoveOut);
+            if (p < HandMoves.ShoveHold) return Vector3.Lerp(rest, punch, thrust * thrust);
+            return Vector3.Lerp(punch, rest, Ease(HandMoves.ShoveHold, HandMoves.ShoveBack, p));
         }
         Vector3 reach = unarmed ? unarmedReach : rest + new Vector3(-0.14f, 0.2f, 0.65f);
         if (grabKind != GrabKind.Snatch)

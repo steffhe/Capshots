@@ -19,6 +19,8 @@ public partial class DroneHands
     private readonly float[] trail = new float[2];
     private readonly Act[] acts = new Act[2];
     private bool posed;
+    // Seconds since each hand last took hold of the gun (HandMoves.Regrip)
+    private readonly float[] gripped = { 10f, 10f };
 
     // Set by the awards screen from its own clock: 0 to 1 through a thumbs-up, or -1. Any other action wins.
     internal float CelebrateProgress { get; set; } = -1f;
@@ -36,6 +38,7 @@ public partial class DroneHands
 
     private void PoseFingers(int i, Act act, float p, float time, float dt, float lastShot)
     {
+        gripped[i] = morph != null && morph.Progress < 1f ? 0f : gripped[i] + dt;
         HandPose rest = unarmed ? Fists(i, act, time) : Resting(i, act, time, lastShot), pose;
         switch (act)
         {
@@ -53,6 +56,7 @@ public partial class DroneHands
         if (act != acts[i])
         {
             acts[i] = act;
+            if (act == Act.Rest) gripped[i] = 0f;
             fadeFrom[i] = drawn[i].Shown;
             fade[i] = posed ? 0f : 1f;
         }
@@ -82,16 +86,21 @@ public partial class DroneHands
         float shot = lastShot >= 0f ? time - lastShot : 100f;
         // The trigger finger pulls; the rest of the grip stays planted
         if (i == 0) pose.first += 0.2f * Mathf.Exp(-Mathf.Max(0f, shot) * 18f);
-        else if (act == Act.Rest && shot > 1.5f && !GameSettings.ReducedMotion && !AimingNow())
+        if (GameSettings.ReducedMotion || act != Act.Rest) return pose;
+        if (shot > 0.3f) pose = HandMoves.Lifted(pose, 0.3f * HandMoves.Regrip(gripped[i], 0), 0.3f * HandMoves.Regrip(gripped[i], 1), 0.3f * HandMoves.Regrip(gripped[i], 2));
+        if (shot < 1.5f || AimingNow()) return pose;
+        // Never quite still: each finger eases off and back in its own time
+        float t = time + phase + i * 2f;
+        pose = HandMoves.Lifted(pose, 0.05f * Mathf.Max(0f, Mathf.Sin(t * 1.7f)), 0.04f * Mathf.Max(0f, Mathf.Sin(t * 1.1f + 1f)), 0.06f * Mathf.Max(0f, Mathf.Sin(t * 1.4f + 2f)));
+        // The trigger finger stretches now and then
+        if (i == 0) pose.first -= 0.25f * HandMoves.Flex(time + phase + 3f);
+        else
         {
             // A ripple: the finger by the thumb follows the others
             float flex = HandMoves.Flex(time + phase);
             pose = HandMoves.Loosen(pose, 0.5f * flex);
             pose.first += 0.2f * (flex - HandMoves.Flex(time + phase - 0.16f));
-            float middle = 0.3f * HandMoves.Drum(time + phase, 1);
-            pose.knuckle -= middle;
-            pose.first += middle - 0.3f * HandMoves.Drum(time + phase, 0);
-            pose.outer += middle - 0.3f * HandMoves.Drum(time + phase, 2);
+            pose = HandMoves.Lifted(pose, 0.3f * HandMoves.Drum(time + phase, 0), 0.3f * HandMoves.Drum(time + phase, 1), 0.3f * HandMoves.Drum(time + phase, 2));
         }
         return pose;
     }

@@ -17,7 +17,7 @@ public static class HandShape
         public readonly List<int> bones = new List<int>();
     }
 
-    public const float DigitWidth = 0.0172f, DigitHeight = 0.0165f;
+    public const float DigitWidth = 0.0188f, DigitHeight = 0.0182f;
     // The back of the hand, measured from its middle: a low rounded shell rather than a ball
     private static readonly Vector3 back = new Vector3(0.06f, 0.036f, 0.049f);
     private const float BackRound = 2.5f;
@@ -26,7 +26,7 @@ public static class HandShape
     private static readonly Vector3 middle = new Vector3(0f, 0.006f, -0.006f);
     private static readonly Vector3 palmOut = new Vector3(0f, -1f, PalmSlope).normalized;
     // The pose whose ball the drone skins' patterns are laid on, like the old orb's
-    public static readonly HandPose Fist = new HandPose(1f, 1f, 0f, 0.9f, 0.85f);
+    public static readonly HandPose Fist = new HandPose(1f, 1f, 0f, 1.3f, 0.99f, 0f, 0f, 0.585f);
 
     // simple: fewer points, for a distant hand
     public static Data Build(Part part, bool left, bool simple)
@@ -38,11 +38,12 @@ public static class HandShape
             for (int finger = 0; finger < HandRig.Fingers; finger++)
             {
                 float width = finger == HandRig.Fingers - 1 ? 0.94f : 1f;
-                AddDigit(data, HandRig.Knuckle(finger), -0.002f, HandRig.KnuckleLength(finger) - 0.001f, width, 0.97f * width, simple);
-                AddDigit(data, HandRig.Tip(finger), 0.001f, HandRig.TipLength(finger), width, 0.86f * width, simple);
+                // The plates overlap at the joint, only a slim dark seam shows between them
+                AddDigit(data, HandRig.Knuckle(finger), -0.008f, HandRig.KnuckleLength(finger) + 0.003f, width, width, simple);
+                AddDigit(data, HandRig.Tip(finger), -0.004f, HandRig.TipLength(finger), 0.95f * width, 0.9f * width, simple);
             }
-            AddDigit(data, HandRig.ThumbBase, -0.002f, HandRig.ThumbBaseLength - 0.001f, 1.02f, 1.02f, simple);
-            AddDigit(data, HandRig.ThumbTip, 0.001f, HandRig.ThumbTipLength, 1.04f, 0.9f, simple);
+            AddDigit(data, HandRig.ThumbBase, -0.008f, HandRig.ThumbBaseLength + 0.003f, 1.04f, 1.04f, simple);
+            AddDigit(data, HandRig.ThumbTip, -0.004f, HandRig.ThumbTipLength, 0.97f, 0.94f, simple);
         }
         else if (part == Part.Dark)
         {
@@ -157,10 +158,10 @@ public static class HandShape
         {
             // Rings bunched at the ends, where it rounds off
             float turn = Mathf.Lerp(-Mathf.PI * 0.5f, Mathf.PI * 0.5f, (float)j / rings);
-            float z = Soft(Mathf.Sin(turn), 0.42f), size = Soft(Mathf.Max(0f, Mathf.Cos(turn)), 0.42f);
+            float z = Soft(Mathf.Sin(turn), 0.55f), size = Soft(Mathf.Max(0f, Mathf.Cos(turn)), 0.55f);
             float a = Mathf.PI * 2f * i / around, along = z * 0.5f + 0.5f;
             float width = Mathf.Lerp(startWidth, endWidth, along) * size;
-            data.vertices.Add(new Vector3(Soft(Mathf.Cos(a), 0.68f) * DigitWidth * width, Soft(Mathf.Sin(a), 0.68f) * DigitHeight * width, Mathf.Lerp(from, to, along)));
+            data.vertices.Add(new Vector3(Soft(Mathf.Cos(a), 0.82f) * DigitWidth * width, Soft(Mathf.Sin(a), 0.82f) * DigitHeight * width, Mathf.Lerp(from, to, along)));
             data.uvs.Add(Vector2.zero);
             data.bones.Add(bone);
         }
@@ -172,7 +173,7 @@ public static class HandShape
     private static void AddJoint(Data data, int bone, bool simple)
     {
         int around = simple ? 6 : 12, rings = simple ? 4 : 7;
-        float radius = DigitHeight * (bone == HandRig.ThumbBase ? 0.98f : 0.9f);
+        float radius = DigitHeight * 0.84f;
         int start = data.vertices.Count;
         for (int j = 0; j <= rings; j++)
         for (int i = 0; i <= around; i++)

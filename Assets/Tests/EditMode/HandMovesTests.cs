@@ -110,6 +110,27 @@ public class HandMovesTests
     }
 
     [Test]
+    public void EveryFingertipTouchesWhatTheHandHolds()
+    {
+        // The cell stands on the palm (DroneHands.UpdateCell); the grenade is drawn at 1.6 times its radius across
+        Vector3 cell = new Vector3(0f, HandRig.Size * 0.5f + 0.03f, 0f);
+        float half = (GunDesign.CoreLength - GunDesign.CoreDiameter) * 0.5f;
+        foreach (float p in new[] { HandMoves.Flick - 0.051f, HandMoves.Fetched + 0.0255f })
+            foreach (int tip in Tips)
+            {
+                // The outer finger is only laid along it
+                if (tip == HandRig.Tip(2)) continue;
+                Vector3 to = HandRig.Pad(tip, HandMoves.Reload(p, Ready), true) - cell;
+                to.y -= Mathf.Clamp(to.y, -half, half);
+                Assert.AreEqual(GunDesign.CoreDiameter * 0.5f, to.magnitude, 0.015f, "cell, bone " + tip);
+            }
+        foreach (int tip in Tips)
+            Assert.AreEqual(PlasmaGrenadeRules.Radius * 0.8f, Vector3.Distance(HandRig.Pad(tip, HandMoves.Cook(0.08f, Ready), true), HandMoves.GrenadeAt), 0.015f, "grenade, bone " + tip);
+    }
+
+    private static readonly int[] Tips = { HandRig.Tip(0), HandRig.Tip(1), HandRig.Tip(2), HandRig.ThumbTip };
+
+    [Test]
     public void EveryFormPutsBothHandsOnItsOwnHold()
     {
         foreach (GunSatelliteLayout.Form form in GunDesign.Forms)

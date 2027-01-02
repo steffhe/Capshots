@@ -22,6 +22,9 @@ public class PlasmaGrenade : MonoBehaviour
 
     private Vector3 position, velocity;
     private float stepTime, accumulator, age;
+    // The hand it is leaving: drawn from there onto its real path over LeaveTime seconds (looks only)
+    private DroneHands hand;
+    private const float LeaveTime = 0.12f;
     private Transform followed;
     private Vector3 followOffset;
     private bool stuck, wasStuck;
@@ -110,6 +113,7 @@ public class PlasmaGrenade : MonoBehaviour
         grenade.accumulator = grenade.age = grenade.stuckAge = grenade.stuckFuse = 0f;
         grenade.stuck = grenade.wasStuck = false;
         grenade.followed = null;
+        grenade.hand = null;
         grenade.followOffset = Vector3.zero;
         grenade.transform.SetPositionAndRotation(origin,Quaternion.identity);
         grenade.visual.localScale = Vector3.one;
@@ -159,12 +163,22 @@ public class PlasmaGrenade : MonoBehaviour
         }
     }
 
+    // Thrown from this hand: it goes with the swing instead of appearing ahead of it
+    internal void LeaveHand(DroneHands from)
+    {
+        if (from == null || velocity.sqrMagnitude < 1f) return;
+        hand = from;
+        transform.position = from.GrenadePoint;
+        ResetTail(transform.position);
+    }
+
     internal void Release()
     {
         if (!livePooled) { Destroy(gameObject); return; }
         if (!gameObject.activeSelf) return;
         hum.Stop();
         followed = null;
+        hand = null;
         gameObject.SetActive(false);
         if (idleGrenades.Count < IdleLimit) idleGrenades.Push(this);
         else Destroy(gameObject);
@@ -373,6 +387,8 @@ public class PlasmaGrenade : MonoBehaviour
 
         // Between steps, carry on along the velocity, so it moves smoothly at any frame rate
         Vector3 shown = stuck ? position : position + velocity * accumulator;
+        if (hand != null && (stuck || age >= LeaveTime || !hand.isActiveAndEnabled)) hand = null;
+        if (hand != null) shown = Vector3.Lerp(hand.GrenadePoint, shown, Mathf.SmoothStep(0f, 1f, age / LeaveTime));
         transform.position = shown;
         if (!stuck && velocity.sqrMagnitude > 0.5f) visual.rotation = Quaternion.LookRotation(velocity);
         else if (stuck && followed != null) visual.rotation = Quaternion.LookRotation((shown - followed.position).sqrMagnitude > 1e-4f ? shown - followed.position : Vector3.forward);

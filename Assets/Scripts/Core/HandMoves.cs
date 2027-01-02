@@ -14,7 +14,7 @@ public static class HandMoves
     // throw, the cap in the air (FlipStart to FlipEnd), and back to the gun
     public const float SnatchOut = 0.081f, SnatchHold = 0.2f, SnatchDip = 0.26f, FlipStart = 0.33f, FlipEnd = 0.68f, SnatchBack = 0.82f;
     // A shove or a miss, as fractions of its time: the arm's furthest point
-    public const float ShoveOut = 0.125f, ShoveHold = 0.36f, MissOut = 0.19f;
+    public const float ShoveOut = 0.15f, ShoveHold = 0.34f, ShoveBack = 0.85f, MissOut = 0.19f;
 
     public static float Ease(float from, float to, float t) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, t));
 
@@ -24,6 +24,8 @@ public static class HandMoves
         float s = Mathf.InverseLerp(from, to, t);
         return Mathf.Sin(s * 2.5f * Mathf.PI) * Mathf.Exp(-3f * s) * (1f - s) * 1.6f;
     }
+
+    private static float Bump(float from, float to, float t) => Mathf.Sin(Mathf.PI * Mathf.InverseLerp(from, to, t));
 
     // The outer finger trails the others as a hand opens or closes. lag is the curl it is still at, kept by the
     // hand; the two fingers that meet the thumb stay exactly where the pose has them.
@@ -48,13 +50,17 @@ public static class HandMoves
     public static readonly HandPose Flat = new HandPose(0.02f, 0f, 0.35f, 0.15f, 0f);
     public static readonly HandPose Fan = new HandPose(-0.05f, -0.05f, 1.15f, -0.1f, 0f);
     public static readonly HandPose Loose = new HandPose(0.4f, 0.35f, 0.3f, 0.45f, 0.25f, 0f, 0.08f);
-    public static readonly HandPose Pinched = new HandPose(0.6f, 0.34f, 0f, 0.86f, 0.24f, 0f, 0.1f);
+    public static readonly HandPose Pinched = new HandPose(0.715f, 0.308f, 0.1f, 1.013f, 0f, -0.079f, 0.109f, 0.004f);
     // Round the gun's handle or foregrip, and along the underside of a long gun
-    private static readonly HandPose wrapped = new HandPose(0.5f, 0.6f, 0.05f, 1f, 0.08f, 0f, 0.06f, 1.04f);
-    private static readonly HandPose under = new HandPose(0.36f, 0.42f, 0.2f, 0.25f, 0.85f, 0f, 0.06f);
-    private static readonly HandPose cellWide = new HandPose(0.3f, 0.42f, 0.25f, 0.45f, 0.35f);
-    private static readonly HandPose cellHeld = new HandPose(0.55f, 0.5f, 0.1f, 0.78f, 0.35f, 0f, 0.05f);
-    private static readonly HandPose cradle = new HandPose(0.18f, 0.36f, 0.75f, 0.32f, 0.3f, 0f, 0.04f);
+    // These holds and the two below are fitted to their parts' measurements: every pad touches, nothing sinks in
+    private static readonly HandPose grip = new HandPose(0.59f, 0f, 0.621f, 0.877f, 1f, -0.025f, -0.059f, 1.094f);
+    private static readonly HandPose foregrip = new HandPose(0.627f, 0.042f, 0f, 1.1f, 1f, -0.025f, 0.052f, 1.061f);
+    private static readonly HandPose cup = new HandPose(0.794f, 0.287f, 1.159f, 0f, 0f, -0.068f, -0.028f, -0.1f);
+    private static readonly HandPose pumpHold = new HandPose(0.248f, 0.737f, 0f, 0f, 0f, -0.096f, -0.115f, -0.1f);
+    private static readonly HandPose barrelHold = new HandPose(0.505f, 0.627f, 0f, 0.363f, 0.697f, 0.058f, -0.268f, -0.1f);
+    private static readonly HandPose cellWide = new HandPose(0.25f, 0.2f, 0.4f, 0.5f, 0.05f);
+    private static readonly HandPose cellHeld = new HandPose(0.626f, 0.426f, 0f, 0.92f, 0.14f, 0.07f, 0.163f, -0.025f);
+    private static readonly HandPose cradle = new HandPose(0.637f, 0f, 0.55f, 0.459f, 0.491f, 0.046f, 0.031f, -0.08f);
     private static readonly HandPose cupped = new HandPose(0.22f, 0.24f, 0.9f, 0.15f, 0.2f, 0f, 0.04f);
 
     #endregion
@@ -64,27 +70,26 @@ public static class HandMoves
 
     #region On the gun
 
-    // How far behind the side of a handle the palm sits (degrees): fingers wrap the front, the thumb the back
-    private const float WrapBehind = 36f;
-
     // Resting on the gun: where GunDesign has the handle, foregrip or underside of this form. tracked is the
     // hand's point in the gun's design space.
     public static HandPose Ready(GunSatelliteLayout.Form form, bool support, Vector3 tracked)
     {
-        if (!support) return Wrap(GunDesign.Find(form, "Grip"), 0.038f, false, tracked);
+        if (!support) return Wrap(GunDesign.Find(form, "Grip"), grip, 41.6f, 0f, 0.084f, 0.033f, false, tracked);
         switch (form)
         {
             case GunSatelliteLayout.Form.Orbit:
-                return Wrap(GunDesign.Find(form, "Foregrip"), -0.012f, true, tracked);
+                return Wrap(GunDesign.Find(form, "Foregrip"), foregrip, 44.9f, -0.039f, 0.072f, 0.031f, true, tracked);
             case GunSatelliteLayout.Form.Fan:
             {
                 GunDesign.Part pump = GunDesign.Find(form, "Foregrip");
-                return Under(pump.position.y - pump.size.y * 0.5f, pump.position.z - 0.06f, tracked);
+                return Under(pump.position.y - pump.size.y * 0.5f, pump.position.z - 0.06f, pumpHold,
+                    new Vector3(3.9f, 9.6f, 8.1f), new Vector2(-0.013f, -0.033f), tracked);
             }
             case GunSatelliteLayout.Form.Rail:
             {
                 GunDesign.Part receiver = GunDesign.Find(form, "Receiver Front");
-                return Under(receiver.position.y - receiver.size.y * 0.5f, tracked.z, tracked);
+                return Under(receiver.position.y - receiver.size.y * 0.5f, tracked.z, barrelHold,
+                    new Vector3(4f, 35f, -6.9f), new Vector2(-0.003f, -0.021f), tracked);
             }
             default:
                 return Cup(GunDesign.Find(form, "Grip"), tracked);
@@ -94,37 +99,29 @@ public static class HandMoves
     // For a gun without this design: a relaxed hold where the orb used to be
     public static HandPose Plain(bool support) => support
         ? Loose.At(Facing(Vector3.up, new Vector3(0.6f, 0f, 1f)), Vector3.zero)
-        : wrapped.At(Facing(Vector3.left, Vector3.forward), Vector3.zero);
+        : grip.At(Facing(Vector3.left, Vector3.forward), Vector3.zero);
 
-    private static HandPose Wrap(GunDesign.Part handle, float up, bool left, Vector3 tracked)
+    // behind: how far round the back of the handle the palm sits (degrees from its side). up, reach and along: from the
+    // handle's middle to the palm's, along the handle, out of the palm and back from the fingers.
+    private static HandPose Wrap(GunDesign.Part handle, in HandPose fingers, float behind, float up, float reach, float along, bool left, Vector3 tracked)
     {
-        float side = left ? -1f : 1f, a = WrapBehind * Mathf.Deg2Rad;
+        float side = left ? -1f : 1f, a = behind * Mathf.Deg2Rad;
         Quaternion rake = Quaternion.Euler(handle.rotation);
-        Vector3 palm = new Vector3(-side * Mathf.Cos(a), 0f, Mathf.Sin(a)), fingers = new Vector3(side * Mathf.Sin(a), 0f, Mathf.Cos(a));
-        float reach = handle.size.x * 0.5f + 0.014f * HandRig.Scale;
-        Vector3 at = handle.position + rake * (Vector3.up * up - palm * reach - fingers * ((left ? 0.014f : 0.034f) * HandRig.Scale));
-        HandPose pose = wrapped.At(rake * Facing(palm, fingers), at - tracked);
-        // The trigger finger lies straighter, along the guard
-        if (!left) pose.first = -0.16f;
-        return pose;
+        Vector3 palm = new Vector3(-side * Mathf.Cos(a), 0f, Mathf.Sin(a)), ahead = new Vector3(side * Mathf.Sin(a), 0f, Mathf.Cos(a));
+        return fingers.At(rake * Facing(palm, ahead), handle.position + rake * (Vector3.up * up - palm * reach - ahead * along) - tracked);
     }
 
-    // The pistol's free hand: over the grip hand's fingers from the left, low on the handle
+    // The pistol's free hand: round the grip hand's fingers from the left, low on the handle
     private static HandPose Cup(GunDesign.Part handle, Vector3 tracked)
     {
         Quaternion rake = Quaternion.Euler(handle.rotation);
-        Vector3 palm = new Vector3(0.94f, 0.3f, 0.1f).normalized, fingers = new Vector3(-0.1f, 0.15f, 1f);
-        Vector3 at = handle.position + rake * new Vector3(-handle.size.x * 0.5f - 0.014f * HandRig.Scale, 0.0f, 0.03f);
-        HandPose pose = new HandPose(0.48f, 0.5f, 0.1f, 0.2f, 0.3f, 0f, 0.05f);
-        return pose.At(rake * Facing(palm, fingers), at - tracked);
+        return cup.At(rake * Quaternion.Euler(-2.7f, 15.7f, -1.4f) * Facing(new Vector3(1f, 0.15f, 0.1f), new Vector3(-0.1f, 0.1f, 1f)),
+            handle.position + rake * new Vector3(-0.082f, -0.09f, 0.021f) - tracked);
     }
 
-    // Palm up under a long gun, fingers up its far side and the thumb up the near one
-    private static HandPose Under(float bottom, float z, Vector3 tracked)
-    {
-        Vector3 at = new Vector3(GunDesign.X - 0.022f * HandRig.Scale, bottom - 0.018f * HandRig.Scale, z);
-        return under.At(Facing(new Vector3(0.18f, 1f, 0f), new Vector3(0.55f, -0.1f, 0.85f)), at - tracked);
-    }
+    // Palm up under a long gun, fingers up its far side and the thumb up the near one. at: from the middle of its underside.
+    private static HandPose Under(float bottom, float z, in HandPose fingers, Vector3 turn, Vector2 at, Vector3 tracked) =>
+        fingers.At(Quaternion.Euler(turn) * Facing(Vector3.up, new Vector3(1f, 0f, 0.35f)), new Vector3(GunDesign.X + at.x, bottom + at.y, z) - tracked);
 
     // A relaxed hand flexes now and then: 0 most of the time
     public static float Flex(float time)
@@ -140,6 +137,23 @@ public static class HandMoves
         const float every = 17f, beat = 0.34f;
         float t = Mathf.Repeat(time - 4f, every) - (HandRig.Fingers - 1 - finger) * 0.07f;
         return t > 0f && t < beat * 3f ? Mathf.Sin(Mathf.PI * Mathf.Repeat(t, beat) / beat) : 0f;
+    }
+
+    // A hand that has just taken hold again, or whose gun has just changed, settles its fingers one by one: how far
+    // each is lifted, since that many seconds
+    public static float Regrip(float since, int finger)
+    {
+        float t = since - 0.05f - finger * 0.075f;
+        return t > 0f && t < 0.2f ? Mathf.Sin(Mathf.PI * t / 0.2f) : 0f;
+    }
+
+    // Each finger lifted from its hold by this much
+    public static HandPose Lifted(HandPose pose, float first, float middle, float outer)
+    {
+        pose.knuckle -= middle;
+        pose.first += middle - first;
+        pose.outer += middle - outer;
+        return pose;
     }
 
     // Loosened by this much (0 to 1), still in place
@@ -161,19 +175,26 @@ public static class HandMoves
     #region Reload
 
     // Under the cell, fingers reaching round its right side
-    private static readonly Quaternion underCell = Facing(Vector3.up, new Vector3(1f, 0f, 0.25f));
+    private static readonly Quaternion underCell = Quaternion.Euler(0f, 20f, 0f) * Facing(Vector3.up, new Vector3(1f, 0f, 0.25f));
 
     // The free hand through a cell swap. It carries the cell standing on its palm (DroneHands.UpdateCell).
     public static HandPose Reload(float p, in HandPose ready)
     {
         // A tug at the spent cell, the fresh one's weight landing in the hand, and the shove that seats it
         float tug = Settle(ReachSlot + 0.03f, PulledOut, p), weight = Settle(Fetched, Inserted, p), seat = Settle(Inserted, Back, p);
-        return Tipped(SwapCell(p, ready), 9f * weight - 14f * seat, 0f, 11f * tug);
+        HandPose pose = Tipped(SwapCell(p, ready), 9f * weight - 14f * seat, 0f, 11f * tug);
+        // The fingers bite as the cell comes free, and as the fresh one is lined up
+        float bite = Mathf.Max(Bump(ReachSlot + 0.05f, PulledOut, p), Bump(Fetched + 0.02f, Inserted - 0.03f, p));
+        pose.knuckle += 0.02f * bite;
+        pose.tip += 0.03f * bite;
+        pose.thumb += 0.05f * bite;
+        return pose;
     }
 
     private static HandPose SwapCell(float p, in HandPose ready)
     {
-        HandPose open = Open.At(underCell, Vector3.zero), wide = cellWide.At(underCell, Vector3.zero), held = cellHeld.At(underCell, Vector3.zero);
+        Vector3 under = new Vector3(-0.029f, 0.009f, 0f);
+        HandPose open = Open.At(underCell, Vector3.zero), wide = cellWide.At(underCell, under), held = cellHeld.At(underCell, under);
         // Turned over to the left as it lets the spent cell go
         HandPose flung = Fan.At(Facing(new Vector3(-0.6f, 1f, 0.1f), new Vector3(1f, 0.6f, 0.25f)), Vector3.zero);
         HandPose push = Flat.At(underCell, Vector3.zero);
@@ -218,7 +239,7 @@ public static class HandMoves
         get
         {
             Vector3 palm = new Vector3(0.12f, 0.9f, 0.42f).normalized;
-            float gap = PlasmaGrenadeRules.Radius * 0.8f + 0.013f * HandRig.Scale;
+            float gap = 0.123f;
             return cradle.At(Facing(palm, new Vector3(0.5f, -0.4f, 0.86f)), GrenadeAt - palm * gap);
         }
     }
@@ -237,11 +258,16 @@ public static class HandMoves
         return pose;
     }
 
-    // The grenade leaves the hand as the throw starts: open at once, follow through, back to the gun
+    // The grenade leaves during the swing forward (PlasmaGrenade.LeaveHand), then follow through and back to the gun
     public static HandPose Throw(float p, in HandPose ready)
     {
         HandPose let = Fan.At(Facing(new Vector3(0.15f, -0.25f, 1f), new Vector3(0.1f, 1f, 0.35f)), Vector3.zero);
-        if (p < 0.35f) return HandPose.Lerp(Cradle.With(Open), let, Ease(0f, 0.28f, p));
+        // Cradled as the arm starts forward, flung open as the grenade goes
+        if (p < 0.35f)
+        {
+            HandPose arm = HandPose.Lerp(Cradle, let, Ease(0.03f, 0.3f, p));
+            return arm.With(HandPose.Lerp(Cradle, Fan, Ease(0.04f, 0.16f, p)));
+        }
         return Tipped(HandPose.Lerp(let, ready, Ease(0.35f, 0.9f, p)), 24f * Settle(0.35f, 0.9f, p));
     }
 
@@ -267,7 +293,7 @@ public static class HandMoves
         Quaternion stop = Facing(new Vector3(0.1f, 0.05f, 1f), new Vector3(0.12f, 1f, 0f));
         HandPose palm = Flat.At(stop, Vector3.zero), hit = Fan.At(stop, Vector3.zero);
         if (p < ShoveOut) return HandPose.Lerp(ready, palm, Ease(0f, ShoveOut, p));
-        HandPose pose = p < ShoveHold ? HandPose.Lerp(palm, hit, Ease(ShoveOut, ShoveOut + 0.08f, p)) : HandPose.Lerp(hit, ready, Ease(ShoveHold, 1f, p));
+        HandPose pose = p < ShoveHold ? HandPose.Lerp(palm, hit, Ease(ShoveOut, ShoveOut + 0.08f, p)) : HandPose.Lerp(hit, ready, Ease(ShoveHold, ShoveBack, p));
         // The palm gives as it lands and springs back
         return Tipped(pose, -26f * Settle(ShoveOut, 0.75f, p));
     }
@@ -296,7 +322,7 @@ public static class HandMoves
             return Mathf.Lerp(dip, high, t * (0.3f + 0.7f * t));
         }
         if (p < FlipEnd) return high * (1f - Ease(FlipStart + 0.03f, FlipStart + 0.2f, p));
-        return -0.11f * Settle(FlipEnd, 1f, p);
+        return -0.21f * Settle(FlipEnd, 1f, p);
     }
 
     // How far the thrown cap's tip-up has got (degrees): cocked back with the hand, flicked up, once right round in the air
@@ -336,7 +362,15 @@ public static class HandMoves
             HandPose fingers = p < shuts ? HandPose.Lerp(ready, Open, Ease(0f, shuts, p)) : HandPose.Lerp(Open, Pinched, Ease(shuts, SnatchOut, p));
             return HandPose.Lerp(ready, pinch, Ease(0f, SnatchOut, p)).With(fingers);
         }
-        if (p < FlipStart) return pinch;
+        if (p < FlipStart)
+        {
+            // Clamps down hard on the edge, then eases to a firm hold
+            float clamp = Settle(SnatchOut, SnatchHold, p);
+            HandPose firm = Pinched;
+            firm.knuckle += 0.05f * clamp;
+            firm.outer += 0.25f * clamp;
+            return HandRig.PinchAt(firm, turn, hold * CapSettled(p), true);
+        }
         // Every finger flung open after the cap, then palm up under it, waiting
         HandPose let = Tipped(Fan.At(pinch.turn, pinch.offset + new Vector3(0.05f, -0.06f, 0f)), -40f);
         const float clear = FlipStart + 0.05f;
@@ -359,7 +393,8 @@ public static class HandMoves
 
     // Seconds, and where the free hand goes from its rest on the gun
     public const float CelebrateTime = 2.2f;
-    public static readonly Vector3 CelebrateAt = new Vector3(-0.2f, 0.06f, -0.02f);
+    // (out past the drone's other side: clear of both the gun and its face)
+    public static readonly Vector3 CelebrateAt = new Vector3(-0.95f, 0.12f, -0.6f);
 
     public static float CelebrateRaise(float p) => Ease(0f, 0.18f, p) * (1f - Ease(0.78f, 1f, p));
 
@@ -368,6 +403,8 @@ public static class HandMoves
     {
         HandPose up = new HandPose(1f, 1f, 0f, -0.35f, -0.05f).At(
             Quaternion.Euler(-38f - 26f * (Settle(0.14f, 0.5f, p) + 0.7f * Settle(0.42f, 0.78f, p)), 0f, 0f) * Facing(Vector3.right, Vector3.forward), Vector3.zero);
+        // Turned so that whoever stands in front sees the whole fist side on, thumb on top
+        up.turn = Quaternion.Euler(0f, 65f, 0f) * up.turn;
         HandPose pose = HandPose.Lerp(ready, up, CelebrateRaise(p));
         // The fist first, then the thumb pops up
         if (p < 0.5f) pose.oppose = Mathf.Lerp(Mathf.Lerp(ready.oppose, Fist.oppose, Ease(0f, 0.1f, p)), up.oppose, Ease(0.12f, 0.2f, p));

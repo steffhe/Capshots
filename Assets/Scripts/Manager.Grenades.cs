@@ -352,6 +352,13 @@ public partial class Manager
         visual.StickTo(target != null ? target.transform : null, offset, fuse);
     }
 
+    private static DroneHands ThrowingHand(int body)
+    {
+        foreach (Player p in Player.All)
+            if (p != null && p.Object != null && p.Object.IsValid && (int)p.Object.Id.Raw == body) return p.IsDead ? null : p.Hands;
+        return null;
+    }
+
     // The thrower's own game: shows the grenade straight away instead of waiting for the host
     public void PredictGrenade(int body, int number, int ownerActor, Vector3 origin, Vector3 velocity, float fuse)
     {
@@ -359,6 +366,7 @@ public partial class Manager
         long key = PlasmaGrenade.MakeKey(body, number);
         if (grenadeVisuals.TryGetValue(key,out PlasmaGrenade existing) && existing != null && existing.Key == key && existing.gameObject.activeSelf) return;
         grenadeVisuals[key] = PlasmaGrenade.Create(key, ownerActor, origin, velocity, Runner.DeltaTime, fuse);
+        grenadeVisuals[key].LeaveHand(ThrowingHand(body));
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -368,6 +376,7 @@ public partial class Manager
         // The thrower already has its own copy, a little ahead of the host's: leave it be
         if (grenadeVisuals.TryGetValue(key, out PlasmaGrenade existing) && existing != null && existing.Key == key && existing.gameObject.activeSelf) return;
         grenadeVisuals[key] = PlasmaGrenade.Create(key, ownerActor, origin, velocity, Runner.DeltaTime, fuse);
+        grenadeVisuals[key].LeaveHand(ThrowingHand(body));
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
