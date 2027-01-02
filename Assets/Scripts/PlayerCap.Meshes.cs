@@ -493,7 +493,7 @@ public partial class PlayerCap
         return mesh;
     }
 
-    // The shark's upper teeth: cones of two sizes along its jaw, pointing down, in one mesh
+    // The shark's teeth: cones along its upper jaw pointing down and smaller ones along the lower jaw pointing up, in one mesh
     private static Mesh SharkTeeth()
     {
         const string key = "Shark Teeth";
@@ -505,24 +505,64 @@ public partial class PlayerCap
         var normals = new System.Collections.Generic.List<Vector3>();
         var uvs = new System.Collections.Generic.List<Vector2>();
         var triangles = new System.Collections.Generic.List<int>();
-        for (int i = -each; i <= each; i++)
-        {
-            float round = i * 0.215f, length = i % 2 == 0 ? 0.2f : 0.15f;
-            Quaternion turn = Quaternion.Euler(0f, round * Mathf.Rad2Deg, 0f);
-            Vector3 root = SharkSkin(round, 0f);
-            int start = vertices.Count;
-            for (int j = 0; j <= sides; j++)
+        for (int jaw = 0; jaw < 2; jaw++)
+            for (int i = -each; i <= each; i++)
             {
-                float a = j % sides * (2f * Mathf.PI / sides);
-                Vector3 way = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                Vector3 normal = (turn * new Vector3(way.x, -0.4f, way.z)).normalized;
-                vertices.Add(root + turn * new Vector3(0.085f * way.x, 0f, 0.05f * way.z));
-                vertices.Add(root + Vector3.down * length);
-                normals.Add(normal);
-                normals.Add(normal);
-                uvs.Add(new Vector2((float)j / sides, 0f));
-                uvs.Add(new Vector2((float)j / sides, 1f));
-                if (j > 0) Triangle(vertices, normals, triangles, start + 2 * j - 2, start + 2 * j, start + 2 * j + 1);
+                bool upper = jaw == 0;
+                float round = i * 0.205f, length = (i % 2 == 0 ? 0.2f : 0.15f) * (upper ? 1f : -0.6f);
+                Quaternion turn = Quaternion.Euler(0f, round * Mathf.Rad2Deg, 0f);
+                Vector3 root = SharkSkin(round, SharkJaw(round, upper));
+                int start = vertices.Count;
+                for (int j = 0; j <= sides; j++)
+                {
+                    float a = j % sides * (2f * Mathf.PI / sides);
+                    Vector3 way = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                    Vector3 normal = (turn * new Vector3(way.x, upper ? -0.4f : 0.4f, way.z)).normalized;
+                    vertices.Add(root + turn * new Vector3(0.085f * way.x, 0f, 0.05f * way.z));
+                    vertices.Add(root - Vector3.up * length);
+                    normals.Add(normal);
+                    normals.Add(normal);
+                    uvs.Add(new Vector2((float)j / sides, 0f));
+                    uvs.Add(new Vector2((float)j / sides, 1f));
+                    if (j > 0) Triangle(vertices, normals, triangles, start + 2 * j - 2, start + 2 * j, start + 2 * j + 1);
+                }
+            }
+        mesh = FinishMesh(key, vertices, normals, uvs, triangles);
+        meshes[key] = mesh;
+        return mesh;
+    }
+
+    // A row of the samurai helmet's neck guard, open in front of the face: a band flaring out and
+    // down from top (a height) and inner (a radius), in head radii. from, to: the part of its way
+    // down that's made, for its gold edge. Seen from both sides.
+    private static Mesh NeckGuard(float top, float inner, float from, float to)
+    {
+        string key = System.FormattableString.Invariant($"Neck Guard {top:F3} {inner:F3} {from:F2} {to:F2}");
+        if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
+        const int columns = 32;
+        const float drop = 0.25f, flare = 0.15f, open = 62f;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var normals = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        for (int face = 0; face < 2; face++)
+        {
+            int start = vertices.Count;
+            for (int i = 0; i <= columns; i++)
+            {
+                float a = Mathf.Lerp(open, 360f - open, (float)i / columns) * Mathf.Deg2Rad;
+                Vector3 outward = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Vector3 normal = (outward * drop + Vector3.up * flare).normalized * (face == 0 ? 1f : -1f);
+                for (int j = 0; j < 2; j++)
+                {
+                    float down = j == 0 ? from : to;
+                    vertices.Add(outward * (inner + flare * down) + Vector3.up * (top - drop * down));
+                    normals.Add(normal);
+                    uvs.Add(new Vector2(4f * i / columns, down));
+                }
+                if (i > 0) Quad(vertices, normals, triangles, start + 2 * i - 2, start + 2 * i - 1, start + 2 * i, start + 2 * i + 1);
             }
         }
         mesh = FinishMesh(key, vertices, normals, uvs, triangles);
