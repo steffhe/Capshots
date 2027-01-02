@@ -734,31 +734,6 @@ public class DroneBody : MonoBehaviour
                 exposedCore[slot].enabled = false;
             }
         }
-        // Small hardware on the plates that never come off: bolts in the corners, slats on the front flanks, a spine at the back
-        foreach (int i in new[] { 1, 3, 5 })
-        {
-            float angle = i * 60f, upper = Mathf.Min(topCentre - 0.02f, high - 0.04f);
-            for (int corner = 0; corner < 4; corner++)
-            {
-                Quaternion turn = Quaternion.Euler(0f, angle + (corner % 2 == 0 ? -19f : 19f), 0f);
-                trim.Add(new Piece(SetDressing.PrimitiveMesh(PrimitiveType.Cylinder), turn * Vector3.forward * (r + 0.011f) + Vector3.up * (corner < 2 ? low + 0.035f : upper),
-                    turn * Quaternion.Euler(90f, 0f, 0f), new Vector3(0.018f, 0.003f, 0.018f)));
-            }
-            float middle = (low + upper) * 0.5f;
-            if (i == 3) trim.Add(new Piece(ArmorArc(r, bottom, topCentre, low + 0.03f, high - 0.03f, angle, 9f, 0.02f), Vector3.zero, Quaternion.identity, Vector3.one));
-            else
-                for (int slat = -1; slat <= 1; slat++)
-                    trim.Add(new Piece(ArmorArc(r, bottom, topCentre, middle + slat * 0.03f - 0.007f, middle + slat * 0.03f + 0.007f, angle, 20f, 0.0145f),
-                        Vector3.zero, Quaternion.identity, Vector3.one));
-        }
-        // Clamps in the gaps between the plates, holding the collar
-        for (int i = 0; i < 6; i++)
-        {
-            Quaternion turn = Quaternion.Euler(0f, i * 60f + 30f, 0f);
-            float y = headBottom - 0.012f;
-            trim.Add(new Piece(GunParts.MeshOf(GunDesign.Shape.Chamfer), turn * Vector3.forward * (BodyRadiusAt(y, r, topCentre, bottom + r) + 0.006f) + Vector3.up * y,
-                turn * Quaternion.Euler(-48f, 0f, 0f), new Vector3(0.034f, 0.07f, 0.024f)));
-        }
         if (ceramic.Count > 0) shells.Add(Merge(root, "Curved ceramic armor", ShellMaterial, ceramic, false));
     }
 
@@ -1372,48 +1347,6 @@ public class DroneBody : MonoBehaviour
 
     #endregion
 
-    // The face screen alone, in its renderer's space: its mesh also holds the joints round the back of the head
-    internal static Bounds ScreenBounds(Transform face)
-    {
-        float r = 0.5f / face.parent.localScale.x;
-        return new Bounds(FaceDesigns.ScreenCentre * r, FaceDesigns.ScreenRadii * (2f * r));
-    }
-
-    private static Mesh headMesh, headJoints;
-
-    private static Mesh MeshOf(DroneDetail.Surface surface, string name)
-    {
-        // Kept between scenes, like the other shared meshes
-        var mesh = new Mesh { name = name, hideFlags = HideFlags.DontUnloadUnusedAsset };
-        mesh.SetVertices(surface.vertices);
-        mesh.SetNormals(surface.normals);
-        mesh.SetUVs(0, surface.uvs);
-        mesh.SetTriangles(surface.triangles, 0);
-        mesh.RecalculateBounds();
-        return mesh;
-    }
-
-    // The head's sphere with its raised plates and the lip round the face screen (DroneDetail)
-    private static Mesh HeadMesh
-    {
-        get
-        {
-            if (headMesh != null) return headMesh;
-            Matrix4x4 half = Matrix4x4.Scale(Vector3.one * 0.5f);
-            headMesh = new Mesh { name = "Drone Head", hideFlags = HideFlags.DontUnloadUnusedAsset };
-            headMesh.CombineMeshes(new[]
-            {
-                new CombineInstance { mesh = OrbMesh, transform = Matrix4x4.identity },
-                new CombineInstance { mesh = MeshOf(DroneDetail.Plates(HeadPatternStart), "Head Plates"), transform = half },
-                new CombineInstance { mesh = MeshOf(DroneDetail.VisorLip(FaceDesigns.ScreenCentre, FaceDesigns.ScreenRadii, HeadPatternStart), "Visor Lip"), transform = half },
-            }, true, true);
-            headMesh.RecalculateBounds();
-            return headMesh;
-        }
-    }
-
-    private static Mesh HeadJoints => headJoints != null ? headJoints : (headJoints = MeshOf(DroneDetail.Joints(), "Head Joints"));
-
     private void BuildHead(Transform head, List<Renderer> shellList,
         List<Renderer> accentList, List<Renderer> lightList)
     {
@@ -1423,7 +1356,7 @@ public class DroneBody : MonoBehaviour
         {
             headRenderer.sharedMaterial = ShellMaterial;
             // The same sphere, with the skin patterns laid out as on the body
-            if (head.TryGetComponent(out MeshFilter headMesh)) headMesh.sharedMesh = HeadMesh;
+            if (head.TryGetComponent(out MeshFilter headMesh)) headMesh.sharedMesh = OrbMesh;
             shellList.Add(headRenderer);
         }
 
@@ -1433,11 +1366,7 @@ public class DroneBody : MonoBehaviour
         // Face screen: a dark glossy bulge on the front, a little below the middle (the cap's brim is above it)
         Vector3 visorCentre = FaceDesigns.ScreenCentre * r;
         Vector3 visorRadii = FaceDesigns.ScreenRadii * r;
-        Renderer visor = Merge(root, "Face", VisorMaterial, new List<Piece>
-        {
-            Shape(PrimitiveType.Sphere, visorCentre, visorRadii * 2f),
-            new Piece(HeadJoints, Vector3.zero, Quaternion.identity, Vector3.one * r),
-        }, true);
+        Renderer visor = Part(root, "Face", PrimitiveType.Sphere, VisorMaterial, visorCentre, visorRadii * 2f);
         PaintSteady(visor, VisorColor);
         faceScreen = visor;
         idleClockOffset = Random.Range(0f, 100f);
