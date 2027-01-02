@@ -39,7 +39,7 @@ public static class GunParts
         // Supernova, Black Ice and Kintsugi: the same patterns as the drone skins (GunFinishes.Coats)
         { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x271932,0f,.3f) },
         { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x121b24,0f,.28f) },
-        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0x574637,.8f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0x332a26,0f,.28f) }
+        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0x574637,.8f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0xc8912f,1f,.5f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
