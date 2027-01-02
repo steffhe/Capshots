@@ -1598,13 +1598,24 @@ public class CustomizeMenu : MenuPanel
         card.gunImage = new GameObject("Shell swatch", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         card.gunImage.transform.SetParent(card.button.transform, false);
         card.gunImage.raycastTarget = false;
-        Texture2D pattern = DroneBody.SkinPattern(id);
-        card.gunImage.texture = pattern != null ? pattern : Texture2D.whiteTexture;
-        // The part of the shell that faces the camera, at the shape it has on the drone
-        Vector2 scale = DroneBody.PatternScale(look);
-        card.gunImage.uvRect = pattern != null ? new Rect(-.165f * scale.x, .27f * scale.y, .33f * scale.x, .3f * scale.y) : new Rect(0f, 0f, 1f, 1f);
         card.gunImage.color = DroneBody.SkinColor(look.ShellRgb);
         UITheme.Place(card.gunImage.rectTransform, new Vector2(0f, .5f), new Vector2(14f, 0f), new Vector2(84f, 76f));
+        Texture2D pattern = DroneBody.SkinPattern(id);
+        if (pattern != null)
+        {
+            // Inks laid over the shell go on a picture of their own
+            RawImage inks = card.gunImage;
+            if (look.Cover)
+            {
+                inks = new GameObject("Shell pattern", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+                inks.transform.SetParent(card.gunImage.transform, false);
+                inks.raycastTarget = false;
+                UITheme.Stretch(inks.rectTransform);
+            }
+            inks.texture = pattern;
+            // The part of the shell that faces the camera, at the shape it has on the drone
+            inks.uvRect = new Rect(-.165f * look.Tiling, .27f * look.Tiling, .33f * look.Tiling, .3f * look.Tiling);
+        }
         Image trim = UITheme.NewImage("Trim swatch", card.button.transform, DroneBody.SkinColor(look.TrimRgb), 0f);
         trim.raycastTarget = false;
         UITheme.Place(trim.rectTransform, new Vector2(0f, .5f), new Vector2(102f, 0f), new Vector2(18f, 76f));
@@ -2019,7 +2030,9 @@ public class CustomizeMenu : MenuPanel
             card.rarityRail.color = UITheme.CosmeticRarityColor(unlock);
             card.description.text = MenuRules.RarityName(unlock) + (available ? "  ·  SHELL AND TRIM" : "  ·  LVL " + unlock);
             Color swatch = DroneBody.SkinColor(DroneSkins.LookOf(card.index).ShellRgb);
-            card.gunImage.color = available || previewSkin == card.index ? swatch : new Color(swatch.r, swatch.g, swatch.b, .55f);
+            float shown = available || previewSkin == card.index ? 1f : .55f;
+            card.gunImage.color = new Color(swatch.r, swatch.g, swatch.b, shown);
+            if (card.gunImage.transform.childCount > 0) card.gunImage.transform.GetChild(0).GetComponent<RawImage>().color = new Color(1f, 1f, 1f, shown);
         }
 
         foreach (Card card in emoteCards)

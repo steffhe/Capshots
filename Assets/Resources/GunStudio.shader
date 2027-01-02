@@ -8,12 +8,21 @@ Shader "Capshots/GunStudio"
         _Panel("Inset panel", Float) = 0
         _WorldGun("World lighting", Float) = 0
         [PerRendererData] _CapshotsPreviewSweep("Preview highlight", Float) = 0
-        _Coating("Decorative coating", Float) = 0
+        // A pattern laid over the paint: its inks and how much they cover (SurfacePatterns.Cover)
+        _Coating("Pattern on", Float) = 0
+        [NoScaleOffset] _Pattern("Pattern", 2D) = "black" {}
+        // Repeats per unit of uv (drones, _PatternUV 1) or per metre of gun, where it's laid on from the side each face is turned to
+        _PatternTiling("Pattern tiling", Float) = 1
+        _PatternUV("Pattern by uv", Float) = 0
+        _InkMetal("Ink metallic", Range(0,1)) = 0
+        _InkGlow("Ink glow", Float) = 0
+        // How strongly the paint turns from violet to cyan with the view
+        _Film("Colour film", Range(0,1)) = 0
         _Brush("Brushed finish", Float) = 0
         _Grip("Grip texture", Float) = 0
         // 0 on drones: their meshes have no recess data in uv3, and could get their ordinary uv instead
         _Recess("Recesses in uv3", Float) = 1
-        // GunParts.Merge: uv3 holds each point's place in its own part (xyz) and its recess (w)
+        // GunParts.Merge: uv3 holds each point's place in its own part (xyz) and its recess (w), uv2 the part's size
         _Merged("Merged parts", Float) = 0
         [NoScaleOffset] _Studio("Studio", Cube) = "" {}
         [HDR] _EmissionColor("Emission", Color) = (0,0,0,0)
@@ -41,15 +50,21 @@ Shader "Capshots/GunStudio"
                 half4 _BaseColor;
                 half4 _EmissionColor;
                 half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess, _Merged;
+                half _PatternUV, _InkMetal, _InkGlow, _Film;
+                float _PatternTiling;
                 float _CapshotsPreviewSweep;
             CBUFFER_END
             TEXTURECUBE(_Studio);
             SAMPLER(sampler_Studio);
+            TEXTURE2D(_Pattern);
+            SAMPLER(sampler_Pattern);
 
             struct Input
             {
                 float3 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                float3 partSize : TEXCOORD2;
                 float4 cavity : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -61,6 +76,7 @@ Shader "Capshots/GunStudio"
                 float4 local : TEXCOORD2;
                 half3 fill : TEXCOORD3;
                 float4 shadowCoord : TEXCOORD4;
+                float3 place : TEXCOORD5; // on the pattern
             };
             Output Vert(Input v)
             {
@@ -71,6 +87,11 @@ Shader "Capshots/GunStudio"
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.local = _Merged > 0.5h ? float4(v.cavity.xyz, saturate(v.cavity.w) * _Recess)
                     : float4(v.positionOS, saturate(v.cavity.x) * _Recess);
+                // In metres from the part's middle, the same whether it's drawn by itself (stretched by its transform) or merged
+                float4x4 model = GetObjectToWorldMatrix();
+                float3 stretch = float3(length(model._m00_m10_m20), length(model._m01_m11_m21), length(model._m02_m12_m22));
+                if (_Merged > 0.5h) stretch *= v.partSize;
+                o.place = (_PatternUV > 0.5h ? float3(v.uv, 0) : o.local.xyz * stretch) * _PatternTiling;
                 o.fill = max(0.0h, SampleSH(o.normalWS));
                 #if defined(_ADDITIONAL_LIGHTS_VERTEX)
                     o.fill += VertexLighting(o.positionWS, o.normalWS);
@@ -94,6 +115,29 @@ Shader "Capshots/GunStudio"
                     v = mul((float3x3)UNITY_MATRIX_V, v);
                 }
                 half3 r = reflect(-v, n);
+                half facing = saturate(dot(n, v));
+                half rim = 1.0h - facing;
+                half3 paint = _BaseColor.rgb;
+                half metallic = _Metallic;
+                half3 inkGlow = 0;
+                UNITY_BRANCH
+                if (_Coating > .5h)
+                {
+                    half turn = saturate(rim * 1.65h + r.y * .22h);
+                    paint = lerp(paint, lerp(half3(.42,.045,.58), half3(.025,.63,.86), turn), _Film * (.32h + .43h * rim));
+                    float2 uv = i.place.xy, dx = ddx(i.place.xy), dy = ddy(i.place.xy);
+                    if (_PatternUV < .5h)
+                    {
+                        // From the side this face is turned to. Its own flat direction, so a part's faces don't blend into each other.
+                        float3 px = ddx(i.place), py = ddy(i.place), side = abs(cross(px, py));
+                        if (side.x >= side.y && side.x >= side.z) { uv = i.place.zy; dx = px.zy; dy = py.zy; }
+                        else if (side.y >= side.z) { uv = i.place.zx; dx = px.zx; dy = py.zx; }
+                    }
+                    half4 ink = SAMPLE_TEXTURE2D_GRAD(_Pattern, sampler_Pattern, uv, dx, dy);
+                    paint = lerp(paint, ink.rgb, ink.a);
+                    metallic = lerp(metallic, _InkMetal, ink.a);
+                    inkGlow = ink.rgb * (ink.a * _InkGlow);
+                }
                 half3 studio = SAMPLE_TEXTURECUBE_LOD(_Studio, sampler_Studio, r, (1 - _Smoothness) * 2.0h).rgb;
                 // World guns receive scene shadows. A stable key keeps thumbnails, inspection
                 // and the camera gun readable even when the overlay has no usable shadow map.
@@ -133,44 +177,21 @@ Shader "Capshots/GunStudio"
                     illumination = .46h + .18h * n.y * (1.0h - .7h * ToonAmount()) + .42h * ToonRamp(saturate(dot(n, keyDirection)));
                 }
 
-                half facing = saturate(dot(n, v));
-                half rim = 1.0h - facing;
                 half fresnel = rim * rim * rim * rim * rim;
                 float grain = i.local.y * 360.0 + i.local.z * 7.0;
                 half brushed = 1.0h + _Brush * .045h * sin(grain) * saturate(1.0 - fwidth(grain) * .36);
-                half3 paint = _BaseColor.rgb;
-                UNITY_BRANCH
-                if (_Coating > .5h)
-                {
-                    if (_Coating < 1.5h)
-                    {
-                        half3 film = lerp(half3(.42,.045,.58), half3(.025,.63,.86), saturate(rim * 1.65h + r.y * .22h));
-                        paint = lerp(paint, film, .32h + .43h * rim);
-                    }
-                    else
-                    {
-                        // Two angular fault lines, narrowing to a hairline under minification.
-                        float2 p = (i.local.xy + i.local.z * float2(.63,-.74)) * 2.7;
-                        p += .42 * abs(frac(p.yx * 1.72 + .18) - .5);
-                        float2 seam = abs(frac(p + .28 * p.yx) - .5);
-                        float d = min(seam.x, seam.y);
-                        float aa = max(.001, fwidth(d));
-                        half vein = (1 - smoothstep(.006, .015 + aa, d)) * saturate(.024 / aa);
-                        paint = lerp(paint, _Coating < 2.5h ? half3(.04,.76,1) : half3(.92,.46,.055), vein);
-                    }
-                }
                 half3 diffuse = paint * illumination;
-                half3 spec = lerp(half3(.045h,.045h,.045h), paint, _Metallic);
+                half3 spec = lerp(half3(.045h,.045h,.045h), paint, metallic);
                 spec = lerp(spec, half3(.94h,.96h,1.0h), fresnel);
                 half3 reflectionLight = lerp(half3(1,1,1), max(0.35h, saturate(illumination * 1.5h)), _WorldGun);
-                half3 reflection = ToonReflection(studio, _Metallic) * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
+                half3 reflection = ToonReflection(studio, metallic) * reflectionLight * spec * (.50h + _Smoothness * 1.8h) * brushed;
                 // A tight key highlight tinted by the metal (white on glaze and stone) sells the material.
                 // Full precision: half pow() bands and sparkles at these exponents on mobile WebGL.
                 float3 h = normalize((float3)keyDirection + (float3)v);
                 float power = exp2(10.0 * _Smoothness + 1.0);
                 half highlight = (half)(pow(saturate(dot((float3)n, h)), power) * min((power + 8.0) * .035, 6.0)) * saturate(dot(n, keyDirection));
                 highlight = lerp(highlight, 1.2h * ToonHighlight(n, (half3)h, _Smoothness) * step(0.001h, dot(n, keyDirection)), ToonAmount());
-                half3 surface = diffuse * (1.0h - .85h * _Metallic) + reflection + spec * keyColor * highlight * brushed;
+                half3 surface = diffuse * (1.0h - .85h * metallic) + reflection + spec * keyColor * highlight * brushed;
 
                 if (_CapshotsPreviewSweep != 0)
                 {
@@ -194,7 +215,7 @@ Shader "Capshots/GunStudio"
                     half ridge = 1.0h - smoothstep(.06, .18 + footprint, abs(frac(tread) - .5));
                     surface *= 1.0h - .24h * ridge * saturate(1.0 - 2.5 * footprint);
                 }
-                return half4(surface + _EmissionColor.rgb, 1);
+                return half4(surface + inkGlow + _EmissionColor.rgb, 1);
             }
             ENDHLSL
         }
@@ -216,6 +237,8 @@ Shader "Capshots/GunStudio"
                 half4 _BaseColor;
                 half4 _EmissionColor;
                 half _Coating, _Metallic, _Smoothness, _Panel, _WorldGun, _Brush, _Grip, _Recess, _Merged;
+                half _PatternUV, _InkMetal, _InkGlow, _Film;
+                float _PatternTiling;
                 float _CapshotsPreviewSweep;
             CBUFFER_END
 

@@ -116,6 +116,13 @@ public sealed class GamePrewarmer : MonoBehaviour
             Step(() => GunParts.FinishMaterial(finish, GameSettings.GunFinish));
             yield return null;
         }
+        // Every gun finish's pattern texture is drawn on the CPU too
+        for (int skin = 0; skin < GunFinishes.Count; skin++)
+        {
+            int id = skin;
+            Step(() => GunParts.FinishMaterial(GunDesign.Finish.Graphite, id, true, true));
+            yield return null;
+        }
         // Drone skins: their pattern textures are drawn on the CPU, so not mid-match when a drone first wears one
         for (int skin = 1; skin < DroneSkins.Count; skin++)
         {
