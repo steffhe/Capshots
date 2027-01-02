@@ -400,7 +400,7 @@ public sealed partial class LobbyShowcase
             Gun held = HeldForm(slot);
             if (!replaying || held == null || now - slot.shotAt >= LobbyShowcaseRules.ShotInterval(held.fireRate)) PlayPose(slot, LobbyShowcaseRules.Fire);
         }
-        if ((changes & 4) != 0) PlayPose(slot, LobbyShowcaseRules.Cheer);
+        if ((changes & 4) != 0) PlayPose(slot, member.emote >= 0 ? LobbyShowcaseRules.EmoteBase + member.emote : LobbyShowcaseRules.Cheer);
     }
 
     public void RefreshPose(LobbyRoom.Roster state)
@@ -590,6 +590,19 @@ public sealed partial class LobbyShowcase
                 slot.satellites.PlayPreviewBurst();
                 slot.shotAt = Time.unscaledTime;
                 slot.recoil = LobbyShowcaseRules.RecoilDegrees;
+            }
+        visualDirty = true;
+    }
+
+    // Customize: your drone shows the gesture just picked
+    internal void PreviewGesture(int gesture)
+    {
+        if (!previewing) return;
+        foreach (Slot slot in slots)
+            if (slot != null && slot.local && slot.hands != null)
+            {
+                slot.hands.Perform((HandVariants.Gesture)gesture, Random.Range(0, 1000), slot.head);
+                gesturePreviewUntil = Time.unscaledTime + HandMoves.CelebrateTime;
             }
         visualDirty = true;
     }

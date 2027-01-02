@@ -92,8 +92,8 @@ public static class GameInput
         // Outbreak and team modes: mark what you're looking at for the squad or team (Manager.CoopPings.cs, Manager.TeamPings.cs)
         Ping = Button("Ping", "<Keyboard>/q", "<Gamepad>/dpad/left");
         Ping.AddBinding("<Mouse>/middleButton", groups: KeyboardMouseGroup);
-        // In the lobby hangar: the local drone cheers (LobbyShowcase). Local only, not match input.
-        // On a controller it shares the right stick press with Snatch (unused in the lobby), as the
+        // In the lobby hangar and on the awards screen: a hand gesture (EmoteWheel). Not match input.
+        // On a controller it shares the right stick press with Snatch (unused in both), as the
         // d-pad also moves between the lobby's buttons.
         Emote = Button("Emote", "<Keyboard>/b", "<Gamepad>/rightStickPress");
 
@@ -114,7 +114,7 @@ public static class GameInput
         Rebindable.Add(new KeyValuePair<string, InputAction>("CHAT", Chat));
         Rebindable.Add(new KeyValuePair<string, InputAction>("READY (LOBBY)", Ready));
         Rebindable.Add(new KeyValuePair<string, InputAction>("PING (OUTBREAK / TEAMS)", Ping));
-        Rebindable.Add(new KeyValuePair<string, InputAction>("CHEER (LOBBY)", Emote));
+        Rebindable.Add(new KeyValuePair<string, InputAction>("EMOTE (LOBBY / AWARDS)", Emote));
 
         foreach (KeyValuePair<string, InputAction> entry in Rebindable)
         {

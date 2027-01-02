@@ -4,6 +4,8 @@ public static class LobbyShowcaseRules
 {
     public const int PageSize = 9;
     public const int Jump = 1, Crouch = 2, Fire = 3, Cheer = 4;
+    // A chosen hand gesture: EmoteBase + its HandVariants.Gesture number
+    public const int EmoteBase = 5;
     public const float ActionInterval = .45f, AimInterval = .1f;
     // A held trigger repeats the fire action about every ActionInterval (the host allows 20% slack);
     // allow for the roster publish (.1-.2 s) and jitter.
@@ -127,7 +129,8 @@ public static class LobbyShowcaseRules
         => (jump>oldJump?1:0)|(fire>oldFire?2:0)|(cheer>oldCheer?4:0);
 
     public static int PageForActor(int index) => System.Math.Max(0,index)/PageSize;
-    public static bool ValidAction(int action) => action >= Jump && action <= Cheer;
+    public static bool ValidAction(int action) => action >= Jump && action < EmoteBase + HandVariants.Gestures;
+    public static bool IsEmote(int action) => action >= EmoteBase && action < EmoteBase + HandVariants.Gestures;
 
     public static bool NextCrouch(bool crouched, int action) =>
         action == Jump ? false : action == Crouch ? !crouched : crouched;

@@ -26,6 +26,7 @@ public class AwardStage : MonoBehaviour
     public class Entry
     {
         public string name;
+        public int actor = -1;
         public Gun weapon;
         public Color color;
         public int hat;
@@ -84,9 +85,12 @@ public class AwardStage : MonoBehaviour
         public bool winner;
         public string award;
         public Transform weapon, head, prop, body, pedestal, spot, backGlow;
-        // Gestures once it has landed and every few seconds after; your own drone's stop for good at your first move
+        // Gestures once it has landed and every few seconds after; your own drone's stop for good at your first move, except the ones you pick
         public DroneHands hands;
         public bool thumbDone;
+        // The gesture playing (gestureAt: when it began, or -1), and when the next one of its own comes
+        public int actor = -1, gesture, gestureSeed, gestureTurn;
+        public float gestureAt = -1f, nextGesture = -1f, emoteAt = -1f;
         public float podiumHeight;
         public Vector3 spotOffset;
         public Gun form;
@@ -100,6 +104,16 @@ public class AwardStage : MonoBehaviour
         public PlasmaGrenade grenade;
         public Quaternion headRest, weaponRest;
     }
+
+    // What the players' drones were last told to play, by player, kept by the Manager (it may hear of one before
+    // this stage exists), and how your own pick gets there. Null on the Play of the Game stage.
+    public struct Emote
+    {
+        public int gesture, seed;
+        public float at;
+    }
+    internal Dictionary<int, Emote> Emotes;
+    internal System.Action<int> SendEmote;
 
     private readonly List<Drone> drones = new List<Drone>();
     private readonly List<CanvasGroup> cards = new List<CanvasGroup>();
@@ -799,6 +813,7 @@ public class AwardStage : MonoBehaviour
     {
         Drone drone = new Drone { phase = index * 1.7f, winner = entry.won, award = entry.titles.Count > 0 ? entry.titles[0] : "" };
         drone.color = entry.color;
+        drone.actor = entry.actor;
         if (entry.mine) myDrone = drone;
         drone.root = new GameObject("Award Drone " + (index + 1)).transform;
         drone.root.SetParent(transform, false);
@@ -1314,6 +1329,8 @@ public class AwardStage : MonoBehaviour
         }
         Entrance();
         float time = Time.unscaledTime;
+        if (SendEmote != null && myDrone != null)
+            EmoteWheel.Listen(screen, SendEmote, !Skip && myDrone.shownAt >= 0f && time - myDrone.shownAt >= PopTime && !MenuDialog.IsOpen && !GameInput.Blocked);
         if (!GameSettings.ReducedMotion) FallConfetti(Time.unscaledDeltaTime, time);
         foreach (Drone drone in drones)
         {
@@ -1364,18 +1381,49 @@ public class AwardStage : MonoBehaviour
                     drone.grenade.SampleReplay(drone.prop.position,Vector3.zero,3f,0f,-1f,1f);
             }
             drone.root.rotation = Quaternion.Euler(0f, drone.yaw + turn, bank);
-            if (drone.hands != null)
+            if (drone.hands != null) PlayGestures(drone, time);
+        }
+    }
+
+    // Opens with the player's favourite, then whatever they pick. In between, one of the drone's own every few
+    // seconds, different each time, in an order of its award's own.
+    private void PlayGestures(Drone drone, float time)
+    {
+        float landed = drone.shownAt + PopTime;
+        if (time >= landed)
+        {
+            if (drone.nextGesture < 0f)
             {
-                // A different gesture each time, in an order of its award's own
-                float since = age - PopTime, every = 6.5f + Mathf.Repeat(drone.phase, 2f);
-                int turnNow = Mathf.Max(0, Mathf.FloorToInt(since / every)), order = AwardSum(drone.award) + drones.IndexOf(drone) * 31;
-                float thumb = (since - turnNow * every) / HandMoves.CelebrateTime;
-                drone.hands.Gesture = HandVariants.GestureAt(order, turnNow);
-                drone.hands.GestureSeed = order + turnNow;
-                drone.hands.GestureHead = drone.head;
-                drone.hands.CelebrateProgress = !drone.thumbDone && !GameSettings.ReducedMotion && thumb >= 0f && thumb < 1f ? thumb : -1f;
+                bool person = SendEmote != null && drone.actor >= 0 && !Manager.IsBotActor(drone.actor);
+                // A person's favourite is on its way: don't start something else just before it
+                drone.nextGesture = landed + (person ? 1.2f : 0f);
+                if (person && drone == myDrone) SendEmote(GameSettings.Emote);
+            }
+            if (Emotes != null && Emotes.TryGetValue(drone.actor, out Emote emote) && emote.at != drone.emoteAt)
+            {
+                drone.emoteAt = emote.at;
+                if (time - emote.at < 8f) StartGesture(drone, emote.gesture, emote.seed, time);
+            }
+            else if (!drone.thumbDone && time >= drone.nextGesture)
+            {
+                int order = AwardSum(drone.award) + drones.IndexOf(drone) * 31;
+                StartGesture(drone, (int)HandVariants.GestureAt(order, drone.gestureTurn), order + drone.gestureTurn, time);
+                drone.gestureTurn++;
             }
         }
+        float p = drone.gestureAt < 0f ? 1f : (time - drone.gestureAt) / HandMoves.CelebrateTime;
+        drone.hands.Gesture = (HandVariants.Gesture)drone.gesture;
+        drone.hands.GestureSeed = drone.gestureSeed;
+        drone.hands.GestureHead = drone.head;
+        drone.hands.CelebrateProgress = !GameSettings.ReducedMotion && p < 1f ? p : -1f;
+    }
+
+    private static void StartGesture(Drone drone, int gesture, int seed, float time)
+    {
+        drone.gesture = gesture;
+        drone.gestureSeed = seed;
+        drone.gestureAt = time;
+        drone.nextGesture = time + 6.5f + Mathf.Repeat(drone.phase, 2f);
     }
 
     // The camera eases in from a little further back and higher up as the screen opens
@@ -1422,8 +1470,9 @@ public class AwardStage : MonoBehaviour
     // Your own drone's jump and crouch this frame; returns how far it's moved up (down when crouched)
     private float MoveMine(float dt)
     {
-        bool jump = !GameInput.Blocked && (touchJump || GameInput.Pressed(GameInput.Jump));
-        bool crouch = !GameInput.Blocked && (touchCrouch || GameInput.Pressed(GameInput.Crouch));
+        bool ready = !GameInput.Blocked && !EmoteWheel.IsOpen;
+        bool jump = ready && (touchJump || GameInput.Pressed(GameInput.Jump));
+        bool crouch = ready && (touchCrouch || GameInput.Pressed(GameInput.Crouch));
         touchJump = touchCrouch = false;
         if (jump || crouch) myDrone.thumbDone = true;
         if (jump && myHeight <= 0f && myRise <= 0f)
@@ -1480,7 +1529,7 @@ public class AwardStage : MonoBehaviour
             myGunRest = myGun.localRotation;
             myGunRestSet = true;
         }
-        if (GameInput.Blocked) { ResetTouch(); return; }
+        if (GameInput.Blocked || EmoteWheel.IsOpen) { ResetTouch(); return; }
         Quaternion rest = myGun.parent.rotation * myGunRest;
         Quaternion target = rest;
 
@@ -1504,6 +1553,7 @@ public class AwardStage : MonoBehaviour
         {
             nextStageShot = Time.unscaledTime + LobbyShowcaseRules.ShotInterval(myDrone.form.fireRate);
             myDrone.thumbDone = true;
+            myDrone.gestureAt = -1f;
             myDrone.satellites?.FireDisplayShot();
             FireStageTracers();
             myDrone.sounds?.PlayShot(myDrone.form);
@@ -1557,16 +1607,19 @@ public class AwardStage : MonoBehaviour
         UITheme.Stretch(desktopStageControls);
         Text hint = UITheme.NewText("Controls",desktopStageControls,20,UITheme.MutedText,TextAnchor.MiddleCenter);
         UITheme.Stretch(hint.rectTransform);
-        hint.text = "AIM  ·  JUMP  ·  CROUCH  ·  FIRE";
+        hint.text = "AIM  ·  JUMP  ·  CROUCH  ·  FIRE" + (highlightStage ? "" : "  ·  " + Manager.KeyFor(GameInput.Emote) + " EMOTE (HOLD FOR ALL)");
         hint.raycastTarget = false;
 
         touchStageControls = new GameObject("Touch pose controls",typeof(RectTransform)).GetComponent<RectTransform>();
         touchStageControls.SetParent(stageControls,false);
         UITheme.Stretch(touchStageControls);
-        AddControl("DRAG TO AIM",0f,.31f, null, true);
-        AddControl("JUMP",.33f,.54f,()=>touchJump=true);
-        AddControl("CROUCH",.56f,.77f,()=>touchCrouch=true);
-        AddControl("FIRE",.79f,1f,null,false,true);
+        // The Play of the Game stage has no emotes: its four buttons share the row
+        float w = highlightStage ? 1f : .8f;
+        AddControl("DRAG TO AIM",0f,.31f*w, null, true);
+        AddControl("JUMP",.33f*w,.54f*w,()=>touchJump=true);
+        AddControl("CROUCH",.56f*w,.77f*w,()=>touchCrouch=true);
+        AddControl("FIRE",.79f*w,w,null,false,true);
+        if (!highlightStage) AddControl("EMOTE",.82f,1f,()=> { if (SendEmote != null) EmoteWheel.Open(screen, SendEmote); });
         touchStageControls.gameObject.SetActive(TouchControls.UsingTouch);
         desktopStageControls.gameObject.SetActive(!TouchControls.UsingTouch);
 

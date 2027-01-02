@@ -32,6 +32,8 @@ public sealed partial class LobbyRoom : MonoBehaviour
         // Presentation only. Never consumed by the gameplay Manager.
         public int poseRevision, poseAction;
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
+        // The last chosen gesture (HandVariants.Gesture), or -1 for a plain cheer
+        public int emote = -1;
         public int aimX, aimY;
         public bool crouched;
         public int teamPreference = -1, team = -1;
@@ -625,7 +627,11 @@ public sealed partial class LobbyRoom : MonoBehaviour
         member.poseRevision++;
         if(action==LobbyShowcaseRules.Jump) member.jumpRevision++;
         if(action==LobbyShowcaseRules.Fire) member.fireRevision++;
-        if(action==LobbyShowcaseRules.Cheer) member.cheerRevision++;
+        if(action==LobbyShowcaseRules.Cheer||LobbyShowcaseRules.IsEmote(action))
+        {
+            member.emote=action==LobbyShowcaseRules.Cheer?-1:action-LobbyShowcaseRules.EmoteBase;
+            member.cheerRevision++;
+        }
         if(action==LobbyShowcaseRules.Jump||action==LobbyShowcaseRules.Crouch) member.stanceRevision++;
         member.crouched = LobbyShowcaseRules.NextCrouch(member.crouched, action);
         dirty = true;

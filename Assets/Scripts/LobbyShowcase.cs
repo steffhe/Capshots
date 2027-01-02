@@ -85,6 +85,8 @@ public sealed partial class LobbyShowcase : MonoBehaviour
         public LineRenderer flash;
         public int actor = -1, hat = -1, face = -1, poseRevision;
         public int jumpRevision, fireRevision, cheerRevision, stanceRevision;
+        // The gesture of the last cheer (-1: any), and the seed that makes it look the same to everyone
+        public int emote = -1, emoteSeed;
         public bool ready, crouched, local, hatLocked, faceLocked, previewFiring;
         public float arrived, jumpAt = -100, shotAt = -100, cheerAt = -100, departingAt = -1, crouch;
         // Another player's held trigger, replayed at their gun's rate (LobbyShowcaseRules.HeldFireWindow).

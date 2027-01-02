@@ -5,11 +5,13 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-// Local lobby hangar input: jump, crouch, cheer and decorative fire requests (sent to the host
+// Local lobby hangar input: jump, crouch, emote and decorative fire requests (sent to the host
 // through LobbyRoom), touch and mouse aim, and pointer inspection of drones. Runs on every peer for its own drone.
 public sealed partial class LobbyShowcase
 {
-    private bool CanInteract => room != null && room.Active && room.LocalRegistered && localVisible &&
+    private bool CanInteract => !EmoteWheel.IsOpen && CanEmote;
+
+    private bool CanEmote => room != null && room.Active && room.LocalRegistered && localVisible &&
                                 room.State.countdown < 0 && !room.State.deploying && image != null && StageVisible && !MenuDialog.IsOpen && !LobbyRoomUI.Typing && !GameInput.Blocked;
 
     internal bool LocalCrouched => LocalSlot()?.crouched ?? false;
@@ -50,8 +52,11 @@ public sealed partial class LobbyShowcase
             slot.jumpTravel = JumpTravel(slot);
             slot.jumpAt = now;
         }
-        else if (action == LobbyShowcaseRules.Cheer)
+        else if (action == LobbyShowcaseRules.Cheer || LobbyShowcaseRules.IsEmote(action))
         {
+            slot.emote = action == LobbyShowcaseRules.Cheer ? -1 : action - LobbyShowcaseRules.EmoteBase;
+            // Your own plays before the host has counted it
+            slot.emoteSeed = slot.actor * 31 + slot.cheerRevision + (slot.local ? 1 : 0);
             slot.cheerAt = now;
             slot.shell?.Celebrate(1.2f);
         }
@@ -141,9 +146,18 @@ public sealed partial class LobbyShowcase
         PoseUsed = true;
     }
 
+    private void PlayEmote(int gesture) => RequestLocalPose(LobbyShowcaseRules.EmoteBase + gesture);
+
+    // The touch button, which has no key to hold
+    internal void OpenEmoteWheel()
+    {
+        if (CanInteract) EmoteWheel.Open(image, PlayEmote);
+    }
+
     private void Update()
     {
         if (!hasStage) return;
+        EmoteWheel.Listen(image, PlayEmote, CanEmote && LocalSlot() != null);
         if (!CanInteract) ResetPoseInput();
         if (TryInspectPointer())
         {
@@ -202,9 +216,6 @@ public sealed partial class LobbyShowcase
                 RequestLocalPose(LobbyShowcaseRules.Jump);
             if ((GameInput.Pressed(GameInput.Crouch) && !(pad != null && pad.buttonEast.wasPressedThisFrame)) || LobbyPadCrouch(pad))
                 RequestLocalPose(LobbyShowcaseRules.Crouch);
-            // The controller's cheer is the right stick press, which also aims: a press while the stick
-            // is pushed over is a slip while aiming, not a cheer
-            if (GameInput.Pressed(GameInput.Emote) && !RightStickAiming()) RequestLocalPose(LobbyShowcaseRules.Cheer);
             var mouse = Mouse.current;
             if (MenuNavigation.UsingGamepad)
             {
@@ -224,12 +235,6 @@ public sealed partial class LobbyShowcase
 
     private static bool LobbyPadJump(Gamepad pad) => pad != null && pad.buttonNorth.wasPressedThisFrame;
     private static bool LobbyPadCrouch(Gamepad pad) => pad != null && pad.buttonWest.wasPressedThisFrame;
-
-    private static bool RightStickAiming()
-    {
-        Gamepad pad = Gamepad.current;
-        return pad != null && MenuNavigation.UsingGamepad && pad.rightStickButton.isPressed && pad.rightStick.ReadValue().sqrMagnitude > .35f * .35f;
-    }
 
     internal void SetTouchFire(int pointer, Vector2 screenPoint, bool held)
     {

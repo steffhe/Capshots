@@ -1,8 +1,9 @@
 using UnityEngine;
 
-// The lobby drones' hand gestures (DroneHands.Perform): a wave on arriving, each at its own moment, something cheerful on readying up or
-// cheering, and one now and then while they wait. Stops at a shot, a launch or a close-up. Local looks only;
-// which one comes next follows from who the drone is, so nothing is sent.
+// The lobby drones' hand gestures (DroneHands.Perform): a wave on arriving, each at its own moment, something cheerful on readying up, the one
+// a player picks (EmoteWheel), and one now and then while they wait. Stops at a shot, a launch or a close-up. Local looks only;
+// which one comes
+// next follows from who the drone is, so only a picked one is sent (as a pose, LobbyRoom).
 public partial class LobbyShowcase
 {
     private static readonly HandVariants.Gesture[] readyGestures =
@@ -14,6 +15,8 @@ public partial class LobbyShowcase
         public bool ready;
         public float arrived, cheered, next;
     }
+
+    private float gesturePreviewUntil = -1f;
 
     private readonly GestureState[] gestures = new GestureState[LobbyShowcaseRules.PageSize];
 
@@ -34,15 +37,17 @@ public partial class LobbyShowcase
         state.cheered = slot.cheerAt;
         if (slot.hands == null) return;
         if (arrived) state.next = now + ArrivalDuration + .2f + WaveDelay(index, slot.actor);
-        if (stopped || now - slot.shotAt < 1.5f)
+        if (slot.local && now < gesturePreviewUntil) return;
+        if (stopped || (now - slot.shotAt < 1.5f && slot.cheerAt <= slot.shotAt))
         {
             slot.hands.StopGesture();
             state.next = Mathf.Max(state.next, now + 3f);
             return;
         }
         if (!readied && !cheered && now < state.next) return;
-        int seed = slot.actor * 31 + state.count;
-        HandVariants.Gesture gesture = readied ? readyGestures[(seed & 0x7fffffff) % readyGestures.Length]
+        bool picked = cheered && slot.emote >= 0;
+        int seed = picked ? slot.emoteSeed : slot.actor * 31 + state.count;
+        HandVariants.Gesture gesture = picked ? (HandVariants.Gesture)slot.emote : readied ? readyGestures[(seed & 0x7fffffff) % readyGestures.Length]
             : arrived || state.count == 0 && !cheered ? HandVariants.Gesture.Wave : HandVariants.GestureAt(slot.actor, state.count);
         slot.hands.Perform(gesture, seed, slot.head);
         state.count++;

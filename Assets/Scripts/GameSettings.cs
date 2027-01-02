@@ -229,6 +229,19 @@ public static class GameSettings
         }
     }
 
+    // The favourite hand gesture (EmoteWheel), a HandVariants.Gesture number
+    public static int Emote
+    {
+        get => Launcher.myProfile == null ? 0 : HandVariants.ValidGesture(Launcher.myProfile.emote);
+        set
+        {
+            var profile = Launcher.myProfile;
+            if (profile == null || HandVariants.ValidGesture(value) != value || profile.emote == value) return;
+            profile.emote = value;
+            Data.SaveProfile(profile);
+        }
+    }
+
     // Keep older saves' level checkpoints as a floor. New views record individual item IDs.
     private static int LegacyHatLevel => GetInt("hats.seenLevel", 0);
     private static int LegacyFaceLevel => GetInt("faces.seenLevel", LegacyHatLevel);

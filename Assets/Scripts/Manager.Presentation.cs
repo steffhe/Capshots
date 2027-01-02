@@ -1035,6 +1035,8 @@ public partial class Manager
             if (awards != null && awards.Count > 0 && !SkipRequested && Time.unscaledTime < slotEnd - CutFadeTime - AwardsFadeIn)
             {
                 activeAwardsStage = AwardStage.Create(AwardEntries(), mapcam.GetComponentInChildren<Camera>(), MatchCanvas);
+                activeAwardsStage.Emotes = awardEmotes;
+                activeAwardsStage.SendEmote = SendAwardEmote;
                 black.transform.SetAsLastSibling();
                 // The victory loop for winners; the mellower menu loop for everyone else
                 if (localOutcome > 0) MatchMusic.PlayVictory();

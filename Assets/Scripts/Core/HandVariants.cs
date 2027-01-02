@@ -14,6 +14,7 @@ public static class HandVariants
     public enum Grenade { Steady, Roll, Adjust }
     public enum Switch { Regrip, Flourish, Catch }
     public enum Idle { None, Drum, Adjust, Stretch, TapCore, InspectHand }
+    // Saved as the favourite emote and sent to the others: append only
     public enum Gesture { ThumbsUp, DoubleThumbs, Peace, FingerGun, Wave, SlowClap, FistBump, Salute, AdjustCap, Point, RockPaperScissors }
     public const int Idles = 6, Gestures = 11;
 
@@ -91,6 +92,14 @@ public static class HandVariants
         if (live) log[written++ % log.Length] = new Played { actor = actor, kind = (int)kind, tick = tick, variant = variant };
         return variant;
     }
+
+    private static readonly string[] gestureNames =
+        { "THUMBS UP", "DOUBLE THUMBS", "PEACE", "FINGER GUN", "WAVE", "SLOW CLAP", "FIST BUMP", "SALUTE", "ADJUST CAP", "POINT", "ROCK PAPER SCISSORS" };
+
+    public static string GestureName(int gesture) => gestureNames[ValidGesture(gesture)];
+
+    // A saved or received gesture number, or the thumbs-up if there's no such gesture
+    public static int ValidGesture(int gesture) => gesture >= 0 && gesture < Gestures ? gesture : 0;
 
     // The gestures one after another in an order of this seed's own, each once before any comes again
     public static Gesture GestureAt(int seed, int index)

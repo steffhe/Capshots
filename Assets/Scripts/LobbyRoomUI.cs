@@ -241,7 +241,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
                                                 {if(TouchControls.UsingTouch&&fireButton.IsInteractable())stage.SetTouchFire(e.pointerId,e.position,true); });
         FireEvent(EventTriggerType.PointerUp, e => stage.SetTouchFire(e.pointerId, e.position, false));
         // Pointer cancellation is also checked against live touches by the stage.
-        cheerButton = UITheme.NewButton(rosterPanel, "CHEER", UITheme.ButtonStyle.Secondary, () => stage.RequestLocalPose(LobbyShowcaseRules.Cheer), UITheme.MenuBodySize, 40);
+        cheerButton = UITheme.NewButton(rosterPanel, "EMOTE", UITheme.ButtonStyle.Secondary, () => stage.OpenEmoteWheel(), UITheme.MenuBodySize, 40);
         rowsRoot = UITheme.NewRect("Roster rows", rosterPanel);
         for (int i = 0; i < rows.Length; i++) rows[i] = MakeRow();
 
@@ -1188,7 +1188,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         if (stage != null) stage.SetAspect(width / height);
     }
 
-    // Jump, crouch, fire and cheer (Emote) have game keys and controller buttons, so only touch
+    // Jump, crouch, fire and emote have game keys and controller buttons, so only touch
     // shows them on screen. Relaid when the input device changes.
     private void LayoutStageActions(float x, float y, float width, float height)
     {
@@ -1400,7 +1400,7 @@ public sealed class LobbyRoomUI : MonoBehaviour
         stageHint.text = !localVisible ? "CONNECTING TO SQUAD" : touch ? "YOUR DRONE  /  DRAG TO AIM"
                                                                        : (padHint ? pad.buttonNorth.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Jump)) + " JUMP  /  " +
                                                                          (padHint ? pad.buttonWest.displayName.ToUpperInvariant() : Manager.KeyFor(GameInput.Crouch)) + " CROUCH  /  " +
-                                                                         Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " CHEER";
+                                                                         Manager.KeyFor(GameInput.Fire) + " FIRE  /  " + Manager.KeyFor(GameInput.Emote) + " EMOTE (HOLD FOR ALL)";
         bool returnToDrone = !localVisible && room.LocalRegistered && count > 0;
         // Without the touch buttons the hint names the keys until the player has used one; on touch in
         // landscape the nameplate under the drone already marks it, so only the status copy shows.
