@@ -42,6 +42,8 @@ public partial class FpsCounter : MonoBehaviour
     // and the frames around a warp-in, so what's left of them is drawing and the rest of the frame
     private int droneCreates, warpFrames;
     private double droneCreateMs, droneCreateWorst, warpFrameMs, warpFrameWorst;
+    // Of those frames: the game thread's whole frame (player loop) and the camera drawing in it, mean and at the worst frame
+    private double warpLoopMs, warpDrawMs, warpWorstLoop, warpWorstDraw;
 
     internal static bool Sampling => instance != null && instance.sampling;
 
@@ -225,6 +227,7 @@ public partial class FpsCounter : MonoBehaviour
             bodyBuildMs = bodyBuildWorst = 0d;
             droneCreates = 0;
             droneCreateMs = droneCreateWorst = warpFrameMs = warpFrameWorst = 0d;
+            warpLoopMs = warpDrawMs = warpWorstLoop = warpWorstDraw = 0d;
             managedStart = System.GC.GetTotalMemory(false);
             allocatedStart = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
             heapStart = Browser.WasmHeapMiB;
@@ -266,6 +269,8 @@ public partial class FpsCounter : MonoBehaviour
         {
             SampleControls(ms);
             ReadSystems(ms, now - benchmarkStart);
+            double frameDraw = frameCameraMs;
+            frameCameraMs = 0d;
             benchmarkTotal++;
             benchmarkMs += ms;
             benchmarkWorst = Mathf.Max(benchmarkWorst, ms);
@@ -280,6 +285,14 @@ public partial class FpsCounter : MonoBehaviour
             {
                 allWarp++;
                 warpFrameMs += ms;
+                double loop = systems[PlayerLoop].Last / 1e6;
+                warpLoopMs += loop;
+                warpDrawMs += frameDraw;
+                if (ms > warpFrameWorst)
+                {
+                    warpWorstLoop = loop;
+                    warpWorstDraw = frameDraw;
+                }
                 warpFrameWorst = System.Math.Max(warpFrameWorst, ms);
             }
             if (ms > 33.33f)
@@ -338,7 +351,8 @@ public partial class FpsCounter : MonoBehaviour
             (GameSettings.HasAdaptiveVideo ? "\nTime at world scale: " + ScaleTimes() : "") +
             (bodyBuilds > 0 ? $"\nDrone spawns: {bodyBuilds}, set-up {bodyBuildMs / bodyBuilds:0.0} ms mean, {bodyBuildWorst:0.0} ms max" +
                 (droneCreates > 0 ? $" | object creation ({droneCreates}) {droneCreateMs / droneCreates:0.0} ms mean, {droneCreateWorst:0.0} ms max" : "") : "") +
-            (allWarp > 0 ? $"\nWarp-in frames (that or the previous frame): {allWarp}, {warpFrameMs / allWarp:0.0} ms mean, {warpFrameWorst:0.0} ms max" : "") +
+            (allWarp > 0 ? $"\nWarp-in frames (that or the previous frame): {allWarp}, {warpFrameMs / allWarp:0.0} ms mean, {warpFrameWorst:0.0} ms max" +
+                $" | game thread {warpLoopMs / allWarp:0.0} ms mean, camera drawing {warpDrawMs / allWarp:0.0} ms mean | worst frame: game thread {warpWorstLoop:0.0} ms, camera drawing {warpWorstDraw:0.0} ms" : "") +
             (initialGoal > 0 ? $"\nLate relative to initial {initialGoal} FPS target (+20%): {lateGoalFrames}/{benchmarkTotal} | longest run: {longestLate} frames" : "") +
             (Browser.IsBrowser ? $"\nWASM heap: {heapStart} -> {Browser.WasmHeapMiB} MiB" : "") +
             (GameSettings.HasAdaptiveVideo ? $"\nAdaptive drops: {BrowserGraphics.LowerCount-downStart} | raises: {BrowserGraphics.RaiseCount-upStart} | rollbacks: {BrowserGraphics.RollbackCount-rollbackStart} | isolated hitches: {BrowserGraphics.HitchCount-hitchStart} | GC windows: {BrowserGraphics.GcWindowCount-gcWindowStart} | last decision: {BrowserGraphics.LastDecision} (session)" +

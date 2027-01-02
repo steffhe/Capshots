@@ -122,6 +122,9 @@ public partial class FpsCounter
     private bool partTest;
 
     private double renderStarted, renderMs;
+    // Camera drawing since the last sampled frame: the frame whose interval is being sampled (FpsCounter's
+    // Update runs before that frame's rendering, so this is the previous frame's)
+    private double frameCameraMs;
     private int renderFrames;
     private bool workloadChanged;
     private string role;
@@ -303,7 +306,7 @@ public partial class FpsCounter
         }
         memory = new Counter[memoryNames.Count];
         for (int i = 0; i < memory.Length; i++) memory[i].Begin(memoryNames[i]);
-        renderStarted = renderMs = 0d;
+        renderStarted = renderMs = frameCameraMs = 0d;
         renderFrames = 0;
         RenderPipelineManager.beginContextRendering += RenderBegan;
         RenderPipelineManager.endContextRendering += RenderEnded;
@@ -339,6 +342,7 @@ public partial class FpsCounter
         if (renderStarted <= 0d) return;
         double ms = (Time.realtimeSinceStartupAsDouble - renderStarted) * 1000d;
         renderMs += ms;
+        frameCameraMs += ms;
         steps[StepAt(Time.realtimeSinceStartupAsDouble - benchmarkStart)].cameras += ms;
         renderStarted = 0d;
     }

@@ -25,7 +25,8 @@ using UnityEngine.SceneManagement;
 // shadows off; BrowserPerformanceRules), judged against 60 FPS at most so a 120 Hz screen doesn't cost
 // the shadows: between 60 and a higher goal the player chose only the resolution gives way. They come back one step at a
 // time, after the resolution, once frames are steady (7.5 s a step); a step that slows frames again is undone. Nothing is
-// saved, and changing a video setting starts again from the player's own choices.
+// saved, and changing a video setting starts again from the player's own choices. Replays (a death's kill cam, an
+// objective's) are not learned from, like a pause: a short heavier scene would otherwise turn effects off and on around each one.
 public class BrowserGraphics : MonoBehaviour
 {
     public const float MinScale = 0.6f;
@@ -212,7 +213,7 @@ public class BrowserGraphics : MonoBehaviour
             ResetMeasurements();
         }
 
-        bool shouldSuspend = !adaptive || !Application.isFocused || !browserVisible || GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready || (Manager.Instance != null && (Pause.paused || Manager.Instance.Ending || Manager.Instance.MatchOver));
+        bool shouldSuspend = !adaptive || !Application.isFocused || !browserVisible || GamePrewarmer.MapWarmupPending || !GamePrewarmer.Ready || (Manager.Instance != null && (Pause.paused || Manager.Instance.Ending || Manager.Instance.MatchOver || Manager.Instance.ShowingReplay));
         if (shouldSuspend != suspended) { suspended = shouldSuspend; ResetMeasurements(); }
         if (!suspended) Adapt();
     }
