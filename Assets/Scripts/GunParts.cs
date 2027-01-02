@@ -22,24 +22,24 @@ public static class GunParts
     {
         // Titanium: bead-blasted grey alloy, polished titanium accents
         { new Surface(0x4a5361, .85f, .80f), new Surface(0x6f7d8f, .95f, .78f), new Surface(0xbcc8d4, 0f, .70f), new Surface(0xa7b4c2, 1f, .86f), new Surface(0x24262b, 0f, .22f) },
-        // Onyx: polished black stone, dark chrome
-        { new Surface(0x15161b, .10f, .97f), new Surface(0x3d4450, .95f, .84f), new Surface(0x2a2e38, .05f, .90f), new Surface(0x5d6470, 1f, .92f), new Surface(0x121317, 0f, .32f) },
+        // Onyx: polished black stone, dark chrome mechanisms, gold accents like its veins
+        { new Surface(0x15161b, .10f, .97f), new Surface(0x3d4450, .95f, .84f), new Surface(0x3a3f4c, .05f, .90f), new Surface(0xd9b26a, 1f, .92f), new Surface(0x121317, 0f, .32f) },
         // Ceramic: white glaze, chrome mechanisms, matte bisque grips
         { new Surface(0xe6e9ec, 0f, .97f), new Surface(0x9aa3ad, 1f, .90f), new Surface(0xb5bfc9, 0f, .92f), new Surface(0xd4dbe2, 1f, .94f), new Surface(0xcfd3d8, 0f, .45f) },
         // Midnight: blue anodized aluminium
         { new Surface(0x233968, .85f, .90f), new Surface(0x41609a, .95f, .82f), new Surface(0xb1c4dc, 0f, .72f), new Surface(0x8299c2, 1f, .88f), new Surface(0x1a2442, .20f, .32f) },
-        // Copper: satin copper body, polished copper mechanisms and accents, dark bronze grips
-        { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x5a3324, .70f, .46f) },
-        // Arctic: frosted ice-blue alloy, white panels
-        { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x3d6478, .20f, .34f) },
-        // Gold: polished gold body, mirror gold mechanisms and accents, antique gold grips
-        { new Surface(0xb88a2c, 1f, .98f), new Surface(0xf0b43a, 1f, .92f), new Surface(0xffd56a, 1f, .88f), new Surface(0xffd27c, 1f, .95f), new Surface(0x6e5120, .80f, .52f) },
+        // Copper: satin copper body, polished copper mechanisms and accents, walnut grips
+        { new Surface(0x9a5233, 1f, .92f), new Surface(0xd77a4c, 1f, .86f), new Surface(0xeb9b6c, 1f, .80f), new Surface(0xf2ad85, 1f, .93f), new Surface(0x3a221a, 0f, .46f) },
+        // Arctic: frosted ice-blue alloy, white panels, deep glacier blue grips
+        { new Surface(0x72afca, .85f, .85f), new Surface(0x5a90ac, .95f, .80f), new Surface(0xe7f4fa, 0f, .86f), new Surface(0xbfdeec, 1f, .90f), new Surface(0x2a5580, .10f, .34f) },
+        // Gold: the same polished, engraved gold on every part, grips too
+        { new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f), new Surface(0xf0b840, 1f, .94f) },
         // Afterburn: vermilion enamel, smoked steel, porcelain panels and amber rails
         { new Surface(0xe33721, .12f, .90f), new Surface(0x45252a, .85f, .78f), new Surface(0xfff1dd, 0f, .88f), new Surface(0xff981f, .82f, .92f), new Surface(0x281f24, 0f, .30f) },
-        // Supernova, Black Ice and Kintsugi. The chassis and panels share the drone coating.
-        { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x271932,0f,.3f) },
-        { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x121b24,0f,.28f) },
-        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0x574637,.8f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0x332a26,0f,.28f) }
+        // Supernova, Black Ice and Kintsugi: the same patterns as the drone skins (GunFinishes.Coats)
+        { new Surface(0x492683,.87f,.94f), new Surface(0x30234d,.8f,.8f), new Surface(0x8157cb,.75f,.92f), new Surface(0x83dde8,.95f,.9f), new Surface(0x3f2a80,0f,.3f) },
+        { new Surface(0x101d2d,.62f,.96f), new Surface(0x273b50,.9f,.83f), new Surface(0x132738,.6f,.94f), new Surface(0x62dcef,.88f,.9f), new Surface(0x1f4358,0f,.28f) },
+        { new Surface(0xf6f1e6,.08f,.87f), new Surface(0xa8742c,1f,.8f), new Surface(0xfffaf1,.04f,.91f), new Surface(0xe9ae45,1f,.93f), new Surface(0xc8912f,1f,.5f) }
     };
 
     // How strongly each finish shows brushed grain on its metals.
@@ -76,8 +76,10 @@ public static class GunParts
         int role = Role(finish);
         Surface surface = role >= 0 ? Surfaces[skin, role] : new Surface(0x24262b, 0f, .22f);
         float metallic = surface.metallic, smoothness = surface.smoothness;
-        // Keep the skin's hue on the overmould but separate it from the polished chassis.
-        if (finish == GunDesign.Finish.Rubber)
+        // Keep the skin's hue on the overmould but separate it from the polished chassis, unless the pattern covers it too
+        GunFinishes.Coat coat = GunFinishes.CoatOf(skin);
+        bool coated = role >= 0 && (coat.Roles & 1 << role) != 0;
+        if (finish == GunDesign.Finish.Rubber && !coated)
         {
             metallic *= .22f;
             smoothness = Mathf.Min(smoothness, .32f);
@@ -93,15 +95,48 @@ public static class GunParts
         material.SetColor("_BaseColor", FinishColor(finish, skin));
         if (supported)
         {
-            if (skin >= GunFinishes.Supernova && skin <= GunFinishes.Kintsugi && (role == 0 || role == 2))
-                material.SetFloat("_Coating", skin - GunFinishes.Supernova + 1);
+            if (coated)
+                Lay(material, FinishPattern(skin), coat.Tiling, false, coat.InkMetal, coat.InkGlow, coat.Film);
             material.SetFloat("_Brush", metallic * Brush[skin]);
-            material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber ? 1f : 0f);
+            material.SetFloat("_Grip", finish == GunDesign.Finish.Rubber && !coated ? 1f : 0f);
             material.SetFloat("_Panel", finish == GunDesign.Finish.Ceramic ? 1f : 0f);
             material.SetFloat("_Merged", merged ? 1f : 0f);
         }
         studioMaterials[key] = material;
         return material;
+    }
+
+    private static readonly Dictionary<int, Texture2D> finishPatterns = new Dictionary<int, Texture2D>();
+
+    private static Texture2D FinishPattern(int skin)
+    {
+        if (finishPatterns.TryGetValue(skin, out Texture2D texture) && texture != null) return texture;
+        GunFinishes.Coat coat = GunFinishes.CoatOf(skin);
+        const int size = 256;
+        return finishPatterns[skin] = PatternTexture("Gun Finish " + GunFinishes.Name(skin), size, SurfacePatterns.Cover(coat.Pattern, size, coat.Seed, coat.InkRgb, coat.Ink2Rgb));
+    }
+
+    internal static Texture2D PatternTexture(string name, int size, Color32[] pixels)
+    {
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+        {
+            name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(true, true);
+        return texture;
+    }
+
+    // Lays a pattern (SurfacePatterns.Cover) over a studio material's paint. byUv: by the mesh's uv, for drones
+    internal static void Lay(Material material, Texture2D pattern, float tiling, bool byUv, float inkMetal, float inkGlow, float film)
+    {
+        material.SetFloat("_Coating", 1f);
+        material.SetTexture("_Pattern", pattern);
+        material.SetFloat("_PatternTiling", tiling);
+        material.SetFloat("_PatternUV", byUv ? 1f : 0f);
+        material.SetFloat("_InkMetal", inkMetal);
+        material.SetFloat("_InkGlow", inkGlow);
+        material.SetFloat("_Film", film);
     }
 
     // A material on the studio shader (Resources/GunStudio): polished surfaces reflect a baked soft box
@@ -463,12 +498,13 @@ pixels[y * size + x] =
     }
 
     // Several parts as one mesh. GunStudio draws brushing, tread, seams and coatings from a point's place in
-    // its own part, so that goes along in UV4 (xyz) with the recess depth (w), for materials with _Merged on.
+    // its own part, so that goes along in UV4 (xyz) with the recess depth (w), and its part's size in UV3, for materials with _Merged on.
     internal static Mesh Merge(string name, List<(Mesh mesh, Matrix4x4 pose)> pieces)
     {
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var places = new List<Vector4>();
+        var sizes = new List<Vector3>();
         var triangles = new List<int>();
         foreach ((Mesh mesh, Matrix4x4 pose) in pieces)
         {
@@ -477,17 +513,20 @@ pixels[y * size + x] =
             Vector2[] cavity = mesh.uv4;
             // Parts are stretched, so their normals need the inverse transpose
             Matrix4x4 turn = pose.inverse.transpose;
+            Vector3 size = new Vector3(pose.GetColumn(0).magnitude, pose.GetColumn(1).magnitude, pose.GetColumn(2).magnitude);
             for (int i = 0; i < points.Length; i++)
             {
                 vertices.Add(pose.MultiplyPoint3x4(points[i]));
                 normals.Add(turn.MultiplyVector(directions[i]).normalized);
                 places.Add(new Vector4(points[i].x, points[i].y, points[i].z, cavity.Length > i ? cavity[i].x : 0f));
+                sizes.Add(size);
             }
             foreach (int corner in mesh.triangles) triangles.Add(start + corner);
         }
         Mesh merged = new Mesh { name = name, hideFlags = HideFlags.DontSave };
         merged.SetVertices(vertices);
         merged.SetNormals(normals);
+        merged.SetUVs(2, sizes);
         merged.SetUVs(3, places);
         merged.SetTriangles(triangles, 0);
         merged.RecalculateBounds();

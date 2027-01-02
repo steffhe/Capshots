@@ -570,6 +570,57 @@ public partial class PlayerCap
         return mesh;
     }
 
+    // A flat zigzag of lightning hanging from its top (y 0) to its point (y -1), with a little thickness
+    private static Mesh LightningBolt()
+    {
+        const string key = "Lightning Bolt";
+        if (meshes.TryGetValue(key, out Mesh mesh) && mesh != null) return mesh;
+        mesh = ProceduralAssets.Mesh(HatMeshKey(key));
+        if (mesh != null) { meshes[key] = mesh; return mesh; }
+        // Its left and right edge, from the top down; the last pair meets in the point
+        Vector2[] left = { new Vector2(-0.06f, 0f), new Vector2(-0.24f, -0.48f), new Vector2(-0.05f, -0.48f), new Vector2(-0.16f, -1f) };
+        Vector2[] right = { new Vector2(0.2f, 0f), new Vector2(0.08f, -0.34f), new Vector2(0.26f, -0.34f), new Vector2(-0.16f, -1f) };
+        const float thick = 0.05f;
+        var vertices = new System.Collections.Generic.List<Vector3>();
+        var normals = new System.Collections.Generic.List<Vector3>();
+        var uvs = new System.Collections.Generic.List<Vector2>();
+        var triangles = new System.Collections.Generic.List<int>();
+        void Add(Vector2 at, float z, Vector3 normal)
+        {
+            vertices.Add(new Vector3(at.x, at.y, z));
+            normals.Add(normal);
+            uvs.Add(at);
+        }
+        for (int face = -1; face <= 1; face += 2)
+        {
+            int start = vertices.Count;
+            for (int i = 0; i < left.Length; i++)
+            {
+                Add(left[i], thick * face, Vector3.forward * face);
+                Add(right[i], thick * face, Vector3.forward * face);
+                if (i > 0) Quad(vertices, normals, triangles, start + 2 * i - 2, start + 2 * i - 1, start + 2 * i, start + 2 * i + 1);
+            }
+        }
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector2[] edge = side < 0 ? left : right;
+            for (int i = 1; i < edge.Length; i++)
+            {
+                Vector2 along = edge[i] - edge[i - 1];
+                Vector3 normal = new Vector3(-along.y, along.x, 0f).normalized * side;
+                int start = vertices.Count;
+                Add(edge[i - 1], -thick, normal);
+                Add(edge[i - 1], thick, normal);
+                Add(edge[i], -thick, normal);
+                Add(edge[i], thick, normal);
+                Quad(vertices, normals, triangles, start, start + 1, start + 2, start + 3);
+            }
+        }
+        mesh = FinishMesh(key, vertices, normals, uvs, triangles);
+        meshes[key] = mesh;
+        return mesh;
+    }
+
     // A tapered fabric point folded over a quadratic arch. All three share the mesh.
     private static Mesh JesterTip()
     {
